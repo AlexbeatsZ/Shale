@@ -51,6 +51,7 @@ it('inserts at the captured caret and maps typing before it without following a 
   upload.resolve({ path: 'assets/photo.png' });
   await operation;
   expect(target.session.snapshot.text).toBe('new before\n![[assets/photo.png]]\nafter');
+  expect(target.view.state.selection.main.head).toBe(target.session.snapshot.text.length);
   expect(target.session.undo()).toBe(true);
   expect(target.session.snapshot.text).toBe('new before\nafter');
   expect(target.session.redo()).toBe(true);
@@ -61,8 +62,18 @@ it('replaces the captured selection with one ordered multi-image paste', async (
   const target = fixture('before remove after', 7, 13);
   await insertUploadedImages(target.capture(), [image('one'), image('two')], async file => ({ path: file.name }), vi.fn());
   expect(target.session.snapshot.text).toBe('before \n![[one]]\n![[two]]\n after');
+  expect(target.view.state.selection.main.empty).toBe(true);
+  expect(target.view.state.selection.main.head).toBe('before \n![[one]]\n![[two]]\n'.length);
   target.session.undo();
   expect(target.session.snapshot.text).toBe('before remove after');
+});
+
+it('places the caret after the complete image reference for a collapsed paste', async () => {
+  const target = fixture();
+  await insertUploadedImages(target.capture(), [image('one.png')], async file => ({ path: file.name }), vi.fn());
+  expect(target.view.state.selection.main.head).toBe('before\n![[one.png]]'.length);
+  target.view.dispatch(target.view.state.replaceSelection('typed'));
+  expect(target.session.snapshot.text).toBe('before\n![[one.png]]typed\nafter');
 });
 
 it('preserves new typing that replaces an old selection during upload', async () => {
@@ -84,6 +95,7 @@ it('commits concurrent paste batches in capture order even when the second uploa
   first.resolve({ path: 'first' });
   await Promise.all([firstPaste, secondPaste]);
   expect(target.session.snapshot.text).toBe('before\n![[first]]\n![[second]]\nafter');
+  expect(target.view.state.selection.main.head).toBe('before\n![[first]]\n![[second]]'.length);
 });
 
 it('keeps successful files in one undo step when another upload fails', async () => {
