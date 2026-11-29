@@ -754,6 +754,7 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
 }
 .md-callout-title > .cm-line > .cm-quote-prefix { flex: none; }
 .cm-callout-head { display: inline-flex; align-items: center; min-width: 0; }
+.cm-callout-head.has-custom-title .cm-callout-type { margin-inline-end: .4em; }
 .cm-callout-heading > .cm-callout-head { flex: none; }
 .cm-callout-heading > .cm-callout-title { min-width: 0; }
 /* Equal visible gaps: rule's right edge → icon and icon → title text. The rule

@@ -7,7 +7,7 @@ import {
   ViewUpdate,
   WidgetType,
 } from '@codemirror/view';
-import { StateField, StateEffect, type EditorState, type Range } from '@codemirror/state';
+import { MapMode, StateField, StateEffect, type EditorState, type Range } from '@codemirror/state';
 import { getIndentUnit, foldedRanges } from '@codemirror/language';
 import { markdownListLine } from './listLayout';
 import { calloutDefaultTitle } from './callouts';
@@ -369,22 +369,21 @@ class MediaWidget extends WidgetType {
 
 /** Presents the type token/separator; custom title text stays native and editable. */
 class CalloutHeadWidget extends WidgetType {
-  constructor(readonly icon: string, readonly defaultTitle: string, readonly quoteGap: string) { super(); }
-  eq(o: CalloutHeadWidget) { return o.icon === this.icon && o.defaultTitle === this.defaultTitle && o.quoteGap === this.quoteGap; }
+  constructor(readonly icon: string, readonly type: string, readonly hasTitle: boolean, readonly quoteGap: string) { super(); }
+  eq(o: CalloutHeadWidget) { return o.icon === this.icon && o.type === this.type && o.hasTitle === this.hasTitle && o.quoteGap === this.quoteGap; }
   toDOM() {
     const span = document.createElement('span');
-    span.className = 'cm-callout-head';
+    span.className = 'cm-callout-head' + (this.hasTitle ? ' has-custom-title' : '');
     const icon = document.createElement('span');
     icon.className = 'cm-callout-icon';
     icon.dataset.quoteGap = this.quoteGap;
     icon.innerHTML = this.icon;
     span.appendChild(icon);
-    if (this.defaultTitle) {
-      const title = document.createElement('span');
-      title.className = 'cm-callout-title';
-      title.textContent = this.defaultTitle;
-      span.appendChild(title);
-    }
+    const type = document.createElement('span');
+    type.className = 'cm-callout-type' + (this.hasTitle ? '' : ' cm-callout-title');
+    type.dataset.calloutType = this.type;
+    type.textContent = calloutDefaultTitle(this.type);
+    span.appendChild(type);
     return span;
   }
   ignoreEvent(event: Event) { return event.type === 'mousedown'; }
@@ -1067,7 +1066,16 @@ const QUOTE_MARKERS_RE = /^(?: {0,3}> ?)+/;
 export const calloutFoldState = StateField.define<readonly number[]>({
   create: () => [],
   update(value, tr) {
-    let v = tr.docChanged ? value.map((p) => tr.changes.mapPos(p, 1)) : value;
+    let v = value;
+    if (tr.docChanged && value.length) {
+      const starts = new Set(tr.state.field(blockModel).containers.filter(block => block.kind === 'callout').map(block => block.from));
+      // A deleted header must not donate its override to the next block at the
+      // mapped boundary. A quote that loses its type marker also loses its override.
+      v = value.flatMap(from => {
+        const mapped = tr.changes.mapPos(from, 1, MapMode.TrackAfter);
+        return mapped !== null && starts.has(mapped) ? [mapped] : [];
+      });
+    }
     for (const e of tr.effects) {
       if (e.is(toggleCalloutFold)) {
         v = v.includes(e.value) ? v.filter((x) => x !== e.value) : [...v, e.value];
@@ -1727,7 +1735,7 @@ function buildDecorations(view: EditorView): DecorationSet {
             const quoteGap = text.slice(0, header.markerFrom - line.from).split('>').at(-1)!;
             all.push(Decoration.mark({ class: 'cm-callout-heading', inclusive: true }).range(header.markerFrom, line.to));
             pushReplace(header.markerFrom, header.titleFrom, Decoration.replace({
-              widget: new CalloutHeadWidget(calloutStyle(header.type).icon, header.title ? '' : calloutDefaultTitle(header.type), quoteGap),
+              widget: new CalloutHeadWidget(calloutStyle(header.type).icon, header.type, Boolean(header.title), quoteGap),
             }));
           }
           all.push(Decoration.widget({

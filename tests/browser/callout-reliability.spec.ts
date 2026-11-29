@@ -1,0 +1,127 @@
+import { expect, test } from './test';
+import type { Page } from '@playwright/test';
+
+async function reset(page: Page, source: string) {
+  await page.evaluate(source => window.renderHarness.reset(source), source);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.view(0)?.state.doc.toString())).toBe(source);
+  await page.evaluate(length => window.renderHarness.cursor(0, length), source.length);
+}
+async function select(page: Page, from: number, to = from) {
+  await page.evaluate(({ from, to }) => { window.renderHarness.cursor(0, from, to); window.renderHarness.focus(0); }, { from, to });
+}
+const head = (page: Page, type: string, slot = 0) => page.locator(`[data-slot="${slot}"] .md-callout[data-callout="${type}"] > .md-callout-title`);
+const undoKey = process.platform === 'darwin' ? 'Meta+z' : 'Control+z';
+const redoKey = process.platform === 'darwin' ? 'Meta+Shift+z' : 'Control+Shift+z';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/__render-test');
+  await page.waitForFunction(() => Boolean(window.renderHarness));
+});
+
+test('custom titles always retain the exact semantic type in live and reading views', async ({ page }) => {
+  const source = '> [!proof]+ 关于等式的证明\n> body\n\n> [!my-result] 自定义标题\n> body\n\nend';
+  await reset(page, source);
+  for (const slot of [0, 1]) {
+    await expect(head(page, 'proof', slot).locator('.cm-callout-type')).toHaveText('Proof');
+    await expect(head(page, 'proof', slot).locator('.cm-callout-title').last()).toHaveText('关于等式的证明');
+    await expect(head(page, 'my-result', slot).locator('.cm-callout-type')).toHaveText('My result');
+  }
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+});
+
+test('deleting a folded callout cannot transfer its fold override to the surviving block', async ({ page }) => {
+  const source = '> [!tip]+ First\n> first body\n\n> [!proof]+ Surviving\n> surviving body\n\nend';
+  await reset(page, source);
+  await head(page, 'tip').locator('.cm-callout-fold').click();
+  await expect(head(page, 'tip').locator('.cm-callout-fold')).toHaveAttribute('aria-expanded', 'false');
+  const next = source.indexOf('> [!proof]');
+  await select(page, 0, next);
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source.slice(next));
+  await expect(head(page, 'proof').locator('.cm-callout-fold')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('[data-slot="0"] .md-callout-body')).toContainText('surviving body');
+  await page.keyboard.press(undoKey);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  await page.keyboard.press(redoKey);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source.slice(next));
+  await expect(head(page, 'proof').locator('.cm-callout-fold')).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('removing and retyping a type marker drops the old block fold override', async ({ page }) => {
+  const source = '> [!tip]+ Title\n> body\n\nend';
+  await reset(page, source);
+  await head(page, 'tip').locator('.cm-callout-fold').click();
+  await select(page, 2, source.indexOf('Title'));
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('[data-slot="0"] .md-callout')).toHaveCount(0);
+  await page.keyboard.insertText('[!tip]+ ');
+  await select(page, source.length);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  await expect(head(page, 'tip').locator('.cm-callout-fold')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('[data-slot="0"] .md-callout-body')).toContainText('body');
+});
+
+test('surviving callout fold overrides follow preceding edits and native title edits', async ({ page }) => {
+  const source = 'intro\n\n> [!proof]+ Title\n> body\n\nend';
+  await reset(page, source);
+  await head(page, 'proof').locator('.cm-callout-fold').click();
+  await select(page, 0);
+  await page.keyboard.insertText('new ');
+  await expect(head(page, 'proof').locator('.cm-callout-fold')).toHaveAttribute('aria-expanded', 'false');
+  await select(page, source.indexOf('Title') + 4 + 2);
+  await page.keyboard.insertText('X');
+  await expect(head(page, 'proof').locator('.cm-callout-fold')).toHaveAttribute('aria-expanded', 'false');
+  await head(page, 'proof').locator('.cm-callout-fold').click();
+  await page.evaluate(() => { const h = window.renderHarness; h.cursor(0, h.source(0).indexOf('body') + 1); });
+  await head(page, 'proof').locator('.cm-callout-fold').click();
+  const caret = await page.evaluate(() => { const state = window.renderHarness.view(0)!.state; return { head: state.selection.main.head, titleEnd: state.doc.line(3).to }; });
+  expect(caret.head).toBe(caret.titleEnd);
+  await expect(head(page, 'proof').locator('.cm-callout-fold')).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('Backspace merging folded quotes reveals the caret instead of concealing the surviving body', async ({ page }) => {
+  const source = '> [!proof]- First\n> first body\n\n> [!tip]- Second\n> second body\n\nend';
+  await reset(page, source);
+  const next = source.indexOf('> [!tip]');
+  await select(page, next);
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  const merged = source.slice(0, next - 2) + source.slice(next);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(merged);
+  await expect(head(page, 'proof').locator('.cm-callout-fold')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('[data-slot="0"] .md-callout-body')).toContainText('second body');
+});
+
+test('marker deletion, partial body edits and undo redo restore nested math rendering and saved source', async ({ page }) => {
+  const source = '> [!note]+ Outer\n> outer body\n> > [!proof]+ Inner\n> > body text\n> > $$\n> > x^2 + y^2\n> > $$\n\nend';
+  await reset(page, source);
+  const markerEnd = source.indexOf('[!proof]') + '[!proof]'.length;
+  await select(page, markerEnd);
+  await page.keyboard.press('Backspace');
+  await expect(head(page, 'proof')).toHaveCount(0);
+  await expect(head(page, 'note')).toHaveCount(1);
+  await page.keyboard.press(undoKey);
+  await select(page, source.length);
+  await expect(head(page, 'proof').locator('.cm-callout-head')).toBeVisible();
+  const body = source.indexOf('body text');
+  await select(page, body, body + 5);
+  await page.keyboard.press('Delete');
+  const edited = source.slice(0, body) + source.slice(body + 5);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(edited);
+  await page.keyboard.press(undoKey);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  await page.keyboard.press(redoKey);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(edited);
+  await select(page, edited.indexOf('[!proof]') + 3);
+  await expect(head(page, 'proof').locator('.cm-callout-source')).toHaveCount(1);
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+  await expect.poll(() => page.evaluate(() => window.renderHarness.view(0)?.state.selection.main.head)).toBe(edited.length);
+  await expect(head(page, 'proof').locator('.cm-callout-source')).toHaveCount(0);
+  await expect(page.locator('[data-slot="0"] .md-callout[data-callout="proof"] mjx-container[display="true"]')).toHaveCount(1);
+  await page.evaluate(() => window.renderHarness.save(0));
+  const saved = await page.evaluate(() => window.renderHarness.writes.at(-1));
+  expect(saved).toBe(edited);
+  await reset(page, saved!);
+  await expect(head(page, 'proof').locator('.cm-callout-head')).toBeVisible();
+  await expect(page.locator('[data-slot="0"] .md-callout[data-callout="proof"] mjx-container[display="true"]')).toHaveCount(1);
+});

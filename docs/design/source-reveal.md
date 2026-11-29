@@ -34,6 +34,11 @@
 `cm-callout-source`:去掉类型色、粗体、标题竖线(只把边框设为透明，宽度不变)和折叠
 箭头;本行的 `>` 同时显示为灰色。仅光标碰到 `>` 不展开类型标记，这一既有独立性不变。
 
+PRD 1.84（2026-11-29）：独立 `.cm-callout-type` 标签与图标共用现有 token replacement；光标进入
+类型 token 时一起还原源码，光标退出时一起恢复。嵌套 callout 的删除、Undo/Redo、真实文档末尾按键
+与保存重开已专项验证。本批复现到的“内容消失”根因是失效折叠 override，不代表已复现或修复所有
+历史“卡在源码”的操作；显式 sourceRegion、公式前缀问题继续由原模块及公式方向负责。
+
 ## 验证
 
 `tests/browser/source-syntax.spec.ts` 按表逐项把光标放进语法，比较灰色与 `.cm-blockid`

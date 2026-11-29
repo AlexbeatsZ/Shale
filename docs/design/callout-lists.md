@@ -87,6 +87,10 @@ aggregate prefixTo replacement is removed.
 Both title and body `>` use the same cm-quote-prefix producer, measurement and
 independent caret-reveal predicate. Touching `>` alone does not reveal the type tag.
 The type's visual width may change when rendered, but `>` never gains or loses width.
+PRD 1.84 keeps a visible type label even with a custom title: the existing token
+widget owns `.cm-callout-type[data-callout-type]`, while the custom title remains
+native CodeMirror text. No label is inserted into the Markdown source. Existing
+icon centering, source-token reveal and quote-prefix coordinates retain their owners.
 
 Removed the 12px title inset, 22px fixed icon column and absolute icon positioning.
 The later first-line-only `1lh` icon rule was a mistaken interpretation and is
@@ -233,6 +237,22 @@ fold; explicit close moves a body selection to the title in the same transaction
 Nonempty selections, normal text patches, deletion and DocumentSession undo
 remain unchanged. Remote/content changes use the same mapped local caret rule,
 not a special Backspace or multiple-change heuristic. Reading mode is excluded.
+
+### Deleted-header fold state (2026-11-29)
+
+Real keyboard reproduction confirmed two stale-override paths: selecting and
+deleting a manually folded Callout mapped its title start onto the next Callout;
+removing and retyping `[!type]` kept an override even while no Callout existed.
+Both made valid surviving body text unexpectedly disappear. On document changes,
+override starts now map with CodeMirror `MapMode.TrackAfter` and must remain an
+actual Callout start in the existing block model. Deleted header content or a
+quote that loses its type discards that override. Surviving blocks retain their
+override through preceding edits and title edits. Source defaults (`-` versus
+`+`/none), selection deletion and caret expansion after merged quotes are unchanged.
+No deletion interceptor, source rewrite, new parser or forced refresh is added.
+Tests cover both failing keyboard paths, folding with a caret inside, merged
+quotes, marker deletion/Undo, nested multiline math, render restoration on
+document-end navigation, Redo, and save/reopen through DocumentSession.
 
 ## Lists
 
