@@ -2,7 +2,9 @@ import { searchEntries, searchSettings, subscribeSearch, matchName, fileCandidat
 import { documents } from './documents';
 import { contentReferenceSuggestions, resolveContentLink } from './contentReferences';
 import { extractMetadata, mathRegions, equations, equationAnchor, equationLabel, equationReferenceName, type MarkdownModel, type Equation } from '@shale/markdown-core';
-import { syntaxModel } from './syntaxModel';
+import { syntaxModel, sourceOf } from './syntaxModel';
+import { footnotes, footnoteBody, markdownComments } from '@shale/markdown-core';
+import { insertFootnote, nextFootnoteId } from './footnoteEditor';
 import { api } from './api';
 import { renderMath, mathDefinitionContext } from './mathjax';
 import { EditorView, ViewPlugin, ViewUpdate, keymap } from '@codemirror/view';
@@ -26,11 +28,12 @@ interface Item {
   note?: string; // secondary text (folder path)
   insert: string; // text replacing the query
   match: FuzzyMatch;
+  createFootnote?: boolean;
   equation?: { value: Equation; model: MarkdownModel; path: string; target: string };
 }
 
 interface Ctx {
-  mode: 'link' | 'tag' | 'yaml';
+  mode: 'link' | 'tag' | 'yaml' | 'footnote';
   embed: boolean;
   from: number; // start of the query text (after the trigger)
   query: string;
@@ -55,6 +58,17 @@ function detect(view: EditorView): Ctx | null {
       return { mode: 'link', embed: ob > 0 && before[ob - 1] === '!', from: line.from + ob + 2, query: q };
     }
     return null;
+  }
+
+  const foot = /\[\^([^\]\n]*)$/.exec(before);
+  if (foot && (foot.index === 0 || before[foot.index - 1] !== '[')) {
+    const model = view.state.field(syntaxModel), start = line.from + foot.index;
+    const escaped = (before.slice(0, foot.index).match(/\\*$/)?.[0].length ?? 0) % 2;
+    const end = line.text.indexOf(']', sel.head - line.from);
+    const definition = end >= 0 && line.text[end + 1] === ':';
+    if (!escaped && !definition && ![...model.literal, ...model.htmlBlocks, ...markdownComments(model), ...mathRegions(model), ...(model.frontmatter ? [model.frontmatter] : [])]
+      .some(range => start >= range.from && start < range.to))
+      return { mode: 'footnote', embed: false, from: start + 2, query: foot[1] };
   }
 
   const all = view.state.doc.toString();
@@ -83,7 +97,17 @@ function detect(view: EditorView): Ctx | null {
 function computeItems(ctx: Ctx, view: EditorView): Item[] {
   const pq = prepareQuery(ctx.query);
   const out: Item[] = [];
-  if (ctx.mode === 'link') {
+  if (ctx.mode === 'footnote') {
+    const source = sourceOf(view.state), query = ctx.query.toLocaleLowerCase();
+    for (const note of footnotes(source.model).notes) {
+      const body = footnoteBody(source.model, note);
+      if (note.inline || !body || !(note.id + ' ' + body.text).toLocaleLowerCase().includes(query)) continue;
+      out.push({ label: `[^${note.id}]`, note: body.text.replace(/\s+/g, ' ').slice(0, 120) || '空脚注', insert: note.id,
+        match: { score: 0, matches: [] } });
+    }
+    if (!ctx.query && !contextOf(view).sourceFragment) out.push({ label: '新建脚注', note: `[^${nextFootnoteId(view)}]`, insert: '', createFootnote: true,
+      match: { score: -1, matches: [] } });
+  } else if (ctx.mode === 'link') {
     const hash = ctx.query.indexOf('#'),
       pipe = ctx.query.indexOf('|');
     if (hash >= 0 || pipe >= 0) {
@@ -411,6 +435,17 @@ class SuggestState {
     if (!ctx || !item || this.view.composing || this.view.state.readOnly) return;
     const view = this.view;
     const head = view.state.selection.main.head;
+    if (ctx.mode === 'footnote') {
+      const extra = view.state.sliceDoc(head, head + 1) === ']' ? 1 : 0;
+      this.hide();
+      if (item.createFootnote) insertFootnote(view, { from: ctx.from - 2, to: head + extra });
+      else {
+        view.dispatch({ changes: { from: ctx.from, to: head + extra, insert: item.insert + ']' },
+          selection: { anchor: ctx.from + item.insert.length + 1 }, userEvent: 'input.complete' });
+        view.focus();
+      }
+      return;
+    }
     if (item.equation) {
       try {
         const { value, model, path, target } = item.equation;

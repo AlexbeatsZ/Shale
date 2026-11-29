@@ -5,6 +5,7 @@ import { followRenderedLink, linkIntent } from './fragmentNavigation';
 import { syntaxModel, sourceOf } from './syntaxModel';
 import { livePreviewReadonly } from './renderState';
 import { RenderLifetime } from './shale/renderLifetime';
+import { editFootnote } from './footnoteEditor';
 
 export function bindRenderedLink(anchor: HTMLAnchorElement, view: EditorView, target: string, footnote = false) {
   anchor.href = target; anchor.dataset.previewLink = target;
@@ -22,7 +23,7 @@ export function bindRenderedLink(anchor: HTMLAnchorElement, view: EditorView, ta
   });
 }
 
-export function mountLinkPreview(host: HTMLElement, context: RenderContext, target: string): () => void {
+export function mountLinkPreview(host: HTMLElement, context: RenderContext, target: string, editFootnote?: () => void): () => void {
   const document = host.ownerDocument, lifetime = new RenderLifetime(); void lifetime.load();
   let active: RenderLifetime | undefined, pending: RenderLifetime | undefined;
   const resolved = resolveTarget(target, context.sourcePath, context.files());
@@ -30,7 +31,12 @@ export function mountLinkPreview(host: HTMLElement, context: RenderContext, targ
   title.textContent = resolved.status === 'resolved' ? resolved.path + (resolved.fragment ? '#' + resolved.fragment : '') : target;
   title.href = target; title.onclick = event => { event.preventDefault(); context.openLink(target, linkIntent(event)); };
   const body = document.createElement('div'); body.className = 'cm-link-preview-body';
-  host.append(title, body); body.textContent = '加载预览…';
+  host.append(title);
+  if (editFootnote) {
+    const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'cm-footnote-edit-button'; edit.textContent = '编辑脚注';
+    edit.onclick = editFootnote; host.append(edit);
+  }
+  host.append(body); body.textContent = '加载预览…';
   lifetime.register(() => { pending?.unload(); active?.unload(); delete body.dataset.renderPending; });
   const mount = (source: string, from: number, model: ReturnType<typeof import('@shale/markdown-core')['analyzeMarkdown']>, scoped: RenderContext) => {
     if (lifetime.signal.aborted) return;
@@ -109,20 +115,20 @@ export class LinkPreviewPopover {
   popup?: HTMLElement; dispose?: () => void;
   timer?: ReturnType<typeof setTimeout>; closing?: ReturnType<typeof setTimeout>;
   element?: HTMLElement; target?: string;
-  schedule(element: HTMLElement, target: string, context: RenderContext) {
+  schedule(element: HTMLElement, target: string, context: RenderContext, editFootnote?: () => void) {
     clearTimeout(this.closing);
     if (this.element === element && this.target === target && (this.popup || this.timer)) return;
     this.close(); this.element = element; this.target = target;
-    this.timer = setTimeout(() => { this.timer = undefined; this.show(element, target, context); }, 300);
+    this.timer = setTimeout(() => { this.timer = undefined; this.show(element, target, context, editFootnote); }, 300);
   }
-  show(element: HTMLElement, target: string, context: RenderContext) {
+  show(element: HTMLElement, target: string, context: RenderContext, editFootnote?: () => void) {
     const box = element.getBoundingClientRect();
     if (!element.isConnected || element.closest('[hidden]') || box.bottom < 0 || box.top > window.innerHeight) return;
     const popup = document.createElement('div'); popup.className = 'cm-link-preview'; popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', '链接预览');
     popup.style.position = 'fixed'; popup.style.zIndex = '1200';
     popup.onmouseenter = () => clearTimeout(this.closing); popup.onmouseleave = () => this.leave();
     popup.addEventListener('click', event => { if ((event.target as Element).closest('a')) queueMicrotask(this.close); }, true);
-    document.body.append(popup); this.popup = popup; this.dispose = mountLinkPreview(popup, context, target);
+    document.body.append(popup); this.popup = popup; this.dispose = mountLinkPreview(popup, context, target, editFootnote);
     const rect = element.getBoundingClientRect();
     popup.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - Math.min(480, window.innerWidth - 16) - 8)) + 'px';
     const top = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - 260));
@@ -173,7 +179,11 @@ export const linkPreview = ViewPlugin.fromClass(class {
   };
   schedule() {
     if (!this.target || (!this.target.footnote && !this.modifier && !this.view.state.field(livePreviewReadonly))) return;
-    this.popover.schedule(this.target.element, this.target.target, { ...contextOf(this.view), mathSource: sourceOf(this.view.state) });
+    const source = sourceOf(this.view.state);
+    const fragment = parseLinkTarget(this.target.target).fragment;
+    const note = this.target.target.startsWith('#') ? footnotes(source.model).notes.find(note => footnoteFragment(note) === fragment && note.status === 'resolved') : undefined;
+    this.popover.schedule(this.target.element, this.target.target, { ...contextOf(this.view), mathSource: source },
+      note ? () => { this.close(); editFootnote(this.view, note.id); } : undefined);
   }
   leave() { this.popover.leave(); }
   out = (event: MouseEvent) => {

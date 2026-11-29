@@ -45,6 +45,33 @@ path-only pending 和 path-only history 已删除。没有增加文档保存服�
 正常用户安装和实际 EXE 验证：独立配置与原化学笔记副本，深色主题下双模式编号回跳、预览、
 完整正文高亮和自动清除通过。原 Vault/profile、物理 IME、长期使用和其他平台不在该验证范围。
 
+## 2026-11-29 脚注插入与编辑（PRD 1.84）
+
+用户本轮明确指出“插入编辑不好写”，并要求只读逆向检查 Obsidian 程序。参考 OMEN
+`%APPDATA%/obsidian/obsidian-1.15.0.asar` 的 app.js：`insertFootnote`（UTF-16
+偏移 2259073）保留正文位置并立即打开可编辑浮窗；`$I` 补全（2463339 附近）在输入 `[^`
+时查现有定义正文并提供新建入口；`footnotes:open`（3015753 附近）另有可编辑侧栏。
+仅用这些行为作对照，不复制闭源实现。成熟开源参考为
+[markdown-it-footnote](https://github.com/markdown-it/markdown-it-footnote/blob/master/index.mjs)，
+继续沿原始 ID／首次引用显示编号／每次引用独立回跳；没有引入另一套 parser。
+
+本批补齐正文原位插入、立即编辑和已有脚注补全。`editor:insert-footnote` 在一次事务中加入
+引用与定义，把正文光标留在新引用末尾并打开“编辑脚注”浮窗；不以文末/选区分支使用不同
+替换语义。浮窗写的是 Markdown 正文，引用标记和续行缩进由原源文档所有者处理。
+Esc、返回正文和 Command/Ctrl+Enter 关闭后继续原位置写作；Command/Ctrl+Z、Redo 和保存
+复用原 DocumentSession。已有脚注可从 `editor:edit-footnote`、预览的“编辑脚注”按钮进入。
+正文点击仍沿用定位定义及逐处返回，不改变原打开意图。
+
+`footnoteBody.ts` 只投影既有 grammar 定义的正文范围，支持空定义、非数字 ID、嵌套段落、
+callout/list 容器；差量写回保留范围外 BOM/CRLF 与所有原始 ID。续行重新加回源容器缩进，
+并用同一 parser 校验编辑后身份与边界。缺失/重复定义、冲突、路径锁不接受旧范围写入；
+组合输入期间原文变化会保留输入并提示重新打开，不静默覆盖。浮窗无独立保存文档。
+
+输入 `[^` 时既有 suggester 查当前完整模型中的已解析普通脚注，可按 ID 或正文筛选，键盘或
+点击复用同一 ID；空查询提供“新建脚注”，不进入 wiki/代码/公式/注释/定义标记内。
+侧栏、内嵌片段中新建脚注和真实触屏手势尚未在本批实现；普通脚注编辑复用既有片段来源。
+不更改公共内容引用／公式编号接口。专项结果见 `tests/reports/footnote-editing-20261129.md`。
+
 ## 稳定内容目标
 
 `[[^heading-ID]]` 等路径无关引用通过同一 VaultCatalog 和已打开文档会话解析，

@@ -11,3 +11,12 @@
 .cm-footnote-body .cm-editor { background: transparent !important; }
 .cm-footnote-returns { display: flex; flex-wrap: wrap; gap: .5em; }
 .cm-footnote-reference.is-unresolved { text-decoration: underline wavy; opacity: .75; }
+
+.cm-footnote-editor { position: fixed; z-index: 1250; }
+.cm-footnote-editor header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.cm-footnote-editor header strong { flex: 1; }
+.cm-footnote-editor textarea { width: 100%; min-height: 130px; max-height: 40vh; box-sizing: border-box; resize: vertical; color: var(--text-normal); background: var(--background-primary); font: inherit; line-height: 1.5; padding: 8px; border: 1px solid var(--background-modifier-border); border-radius: 4px; }
+.cm-footnote-editor small { display: block; color: var(--text-muted); margin-top: 6px; }
+.cm-footnote-editor [role=status] { color: var(--text-error, #c33); margin: 6px 0 0; }
+.cm-footnote-editor [role=status]:empty { margin: 0; }
+.cm-footnote-edit-button { margin-bottom: 8px; }

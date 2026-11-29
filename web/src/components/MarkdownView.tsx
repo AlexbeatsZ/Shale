@@ -17,6 +17,7 @@ import { bindEditorMode } from '../lib/activeEditor';
 import { editorPhrases } from '../lib/editorPhrases';
 import { bindFragmentNavigation, navigationExtensions, followRenderedLink } from '../lib/fragmentNavigation';
 import { linkPreview } from '../lib/linkPreview';
+import { footnoteEditor, insertFootnote, editFootnoteTarget } from '../lib/footnoteEditor';
 import { nativeWritingExtensions } from '../lib/writing/extensions';
 import { mathEditingExtensions } from '../lib/writing/latex/editor_extensions/math_tooltip';
 import { captureWritingState, restoreWritingState, snippetChangeEffects, writingOperation, snippetGroup, type WritingViewState } from '../lib/writing/editing';
@@ -226,6 +227,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
     const showMenu = (menu: { x: number; y: number; items: RenderMenuItem[] }) => openContextMenu({ ...menu,
       context: menuContext, items: attachMenuContext(protect(menu.items), menuContext) });
     const linkItems: RenderMenuItem[] = link && v ? [
+      ...(linkElement?.dataset.footnote ? [{ id: 'link:edit-footnote', label: '编辑脚注', onClick: () => editFootnoteTarget(v, link) }] : []),
       { id: 'link:open', label: '打开链接', onClick: () => followRenderedLink(v, link) },
       { id: 'link:tab', label: '在新侧栏标签页打开', onClick: () => followRenderedLink(v, link, { disposition: 'tab' }) },
       { id: 'link:side', label: '在分栏打开', onClick: () => followRenderedLink(v, link, { disposition: 'side' }) },
@@ -286,6 +288,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
             { id: 'editor:insert:link', label: "外部链接", onClick: () => { if (v) surroundSelection(v, '[', '](url)'); } },
             { id: 'editor:insert:embed', label: "嵌入文件", onClick: () => insert('![[]]', 3) },
             { id: 'editor:insert:callout', label: "标注", onClick: () => insert('> [!note] Title\n> ', 18) },
+            { id: 'editor:insert:footnote', label: '脚注', onClick: () => { if (v) insertFootnote(v); } },
             { id: 'editor:insert:table', label: "表格", onClick: () => insert('\n| Column 1 | Column 2 |\n| --- | --- |\n|  |  |\n') },
             { id: 'editor:insert:rule', label: "水平分割线", onClick: () => insert('\n---\n') },
             { id: 'editor:insert:tag', label: "标签", onClick: () => insert('#') },
@@ -329,7 +332,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
       selection: { anchor: initPos },
       extensions: [
         nativeVimExtensions({ undo: () => historyAction(false), redo: () => historyAction(true), save: () => latest.current.onSave?.() }),
-        indentUnit.of('    '), EditorState.tabSize.of(4), editorPhrases, navigationExtensions, linkPreview,
+        indentUnit.of('    '), EditorState.tabSize.of(4), editorPhrases, navigationExtensions, linkPreview, footnoteEditor,
         editorSelection, editorDebugging, softKeyboardScroll, syntaxModel.init(() => p.analysis ?? analyzeMarkdown(p.snapshot.text, p.context.sourcePath, p.snapshot.version)), documentMetadata, embeddedFormulasField, blockModel,
         contextComp.of(renderContext.of(scopedContext)),
         clipboard.extension,

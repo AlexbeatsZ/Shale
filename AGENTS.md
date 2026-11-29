@@ -51,6 +51,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-11-29 PRD1.84 脚注子批次已实现并专项验证：原位插入/编辑浮窗、`[^` 复用/新建补全、源范围/容器缩进保护与失败输入恢复；30 单元、19 浏览器及 web 类型通过。尚未构建正式包或更新设备，由总协调统一整合。报告 `tests/reports/footnote-editing-20261129.md`。
 - 2026-11-29 用户新规：所有需确认的产品问题集中交由总协调对话 `01a22848-b26d-7372-b55a-d6a9ed946b74` 询问；各方向只做必要复现/自检，修好后由总协调统一整合测试、正式包验收、发布及更新已有设备，各方向不单独发版安装。
 - 2026-11-29 callout 确定缺陷批次已验证：删除/移除类型后不再遗留折叠 override；类型标签 `.cm-callout-type[data-callout-type]` 始终独立显示，真实标题不写入标签。40 项相关浏览器/Web 类型检查通过；新增类型清单、语言与迁移待集中确认。接口与报告见 `docs/design/editor-reliability.md`、`tests/reports/callout-reliability-20261129.md`。
 - 2026-11-29 PRD 1.84：用户要求将编辑器反馈分六个独立对话推进（callout、编号引用/变量表、公式粘贴、脚注、H7/大纲、图片）。需求与共享主检出排队规则见 `docs/design/editor-reliability.md`。任何仓库修改/core 构建/浏览器或实包测试/提交推送须先原子持有 `/tmp/.agents/shale-editor-20261129/repo-write-lock`；不得改动别人持有的锁，各方向不单独发版或部署，最终统一整合。
