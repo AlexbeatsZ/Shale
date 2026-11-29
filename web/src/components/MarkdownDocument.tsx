@@ -10,6 +10,7 @@ import MarkdownView from './MarkdownView';
 import { analyzeMarkdown, fragmentRange, equationContext } from '@shale/markdown-core';
 import { nativeReviewExtension, reviewExtension } from '../lib/review/view';
 import { syncReviewSource } from '../lib/review/sync';
+import { diskReviewSource } from '../lib/review/disk';
 import { propertyTypesSnapshot, subscribePropertyTypes } from '../lib/propertyTypes';
 import type { LinkIntent } from '../lib/fragmentNavigation';
 import { BacklinksPanel, OutgoingPanel } from './NoteLinks';
@@ -44,6 +45,8 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
   const editorExtensions = useMemo(() => [
     ...(extensions ?? []),
     ...(!configuration && !embedded && !fragment ? [nativeReviewExtension(path), reviewExtension(path, syncReviewSource)] : []),
+    // A disk version that differs from unsaved text must be reviewable wherever the text can be edited, configuration included.
+    ...(!embedded && !fragment ? [reviewExtension(path, diskReviewSource)] : []),
   ], [extensions, configuration, path, embedded, fragment]);
   useEffect(() => session && !configuration && !reading && mode !== 'reading' ? bindTimestampUpdates(session, notify) : undefined,
     [session, configuration, reading, mode, notify]);
@@ -102,7 +105,7 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
     }} />;
   return aggregate ? <div className={configuration ? 'virtual-configuration-editor' : 'virtual-text-source'}
     data-virtual-loading={editorView ? undefined : true}>
-    {snapshot.conflict && <p role="alert">此文件存在外部修改冲突，请处理后保存。</p>}
+    {snapshot.conflict && <p role="alert">此文件在磁盘上有另一个版本，保存已暂停且内容已备份；请在下方逐块审阅。</p>}
     {view}
   </div> : view;
 }

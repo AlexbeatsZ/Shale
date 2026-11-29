@@ -9,7 +9,10 @@ const revisionOf = (bytes: Buffer): string => createHash('sha256').update(bytes)
 const queues = new Map<string, Promise<void>>();
 
 export async function readTextFile(absolutePath: string): Promise<{ content: string; revision: string }> {
-  const bytes = await fs.readFile(absolutePath);
+  const bytes = await fs.readFile(absolutePath).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') throw Object.assign(new Error('File does not exist'), { status: 404, code: 'ENOENT' });
+    throw error;
+  });
   const content = bytes.toString('utf8');
   if (!Buffer.from(content, 'utf8').equals(bytes)) {
     throw Object.assign(new Error('File is not lossless UTF-8; editing is disabled'), { status: 415 });
@@ -34,7 +37,8 @@ async function writeBytes(absolutePath: string, bytes: Buffer, baseRevision?: st
       throw error;
     }) : null;
     if (baseRevision !== undefined && (!existing || revisionOf(existing) !== baseRevision)) {
-      throw Object.assign(new Error('File changed outside this session; local edits were preserved'), { status: 409 });
+      // Distinct from transient 409s (maintenance lease): only this one means the disk version differs.
+      throw Object.assign(new Error('File changed outside this session; local edits were preserved'), { status: 409, code: 'REVISION_CONFLICT' });
     }
     if (existing?.equals(bytes)) return;
     await fs.mkdir(path.dirname(absolutePath), { recursive: true });

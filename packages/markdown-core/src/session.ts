@@ -139,7 +139,14 @@ export class DocumentSession {
 
   /** External updates are accepted only when they cannot discard local work. */
   acceptExternal(raw: string, revision?: string): boolean {
-    if (raw === this.savedRaw) return true;
+    if (raw === this.savedRaw) {
+      // Identical bytes: only the remembered identity (and a stale conflict flag) can be out of date.
+      const stale = revision !== this.revision || this.conflict && !this.current.dirty;
+      if (revision !== undefined) this.revision = revision;
+      if (!this.current.dirty) this.conflict = false;
+      if (stale) this.emit();
+      return true;
+    }
     if (this.current.dirty || this.saving) { this.conflict = true; this.emit(); return false; }
     const source = new SourceDocument(raw);
     const changes = changesBetween(this.source.text, source.text);
@@ -155,10 +162,35 @@ export class DocumentSession {
     return true;
   }
 
+  /**
+   * The disk version differs from the one this session was built on while it holds unsaved text.
+   * Never silently choose: benign differences re-base at once, real ones go to diff review.
+   * `raw === null` means the file was deleted; the local text is kept and re-creates it.
+   */
+  reconcileDisk(raw: string | null, revision?: string): 'rebased' | 'review' {
+    if (raw === null || raw === this.source.raw || raw === this.savedRaw) this.rebase(raw ?? '', raw === null ? undefined : revision);
+    else return 'review';
+    return 'rebased';
+  }
+
+  /** Adopt a disk version as the new save base while keeping the current text; the next save writes over it. */
+  rebase(raw: string, revision: string | undefined): void {
+    this.savedRaw = raw;
+    this.revision = revision;
+    this.conflict = false;
+    this.emit();
+  }
+
+  clearConflict(): void {
+    if (!this.conflict) return;
+    this.conflict = false;
+    this.emit();
+  }
+
   save(expectedRaw?: string): Promise<void> {
     if (expectedRaw !== undefined && this.source.raw !== expectedRaw)
       return Promise.reject(new Error('Reviewed content changed before save; edits were preserved'));
-    if (this.conflict) return Promise.reject(new Error('External changes conflict with local edits; save stopped'));
+    if (this.conflict) return Promise.reject(Object.assign(new Error('磁盘上的版本与本机不同，保存已暂停，未保存内容仍保留；请在笔记顶部审阅两个版本'), { code: 'DISK_REVIEW_PENDING' }));
     this.requested = true;
     if (!this.pending) this.pending = this.persist().finally(() => { this.pending = undefined; });
     return this.pending;
@@ -180,7 +212,10 @@ export class DocumentSession {
         this.revision = result.revision;
       }
     } catch (error) {
-      if ((error as { status?: number }).status === 409) this.conflict = true;
+      // Only a revision mismatch means the disk differs. Other 409s (maintenance lease, Vault switch) are
+      // transient or unrelated and must never lock the session; the registry retries them.
+      const failure = error as { status?: number; code?: string };
+      if (failure.status === 409 && failure.code === 'REVISION_CONFLICT') this.conflict = true;
       throw error;
     } finally {
       this.saving = false;

@@ -12,6 +12,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-11-28 PRD1.81（源码，未构建发布）：审查墨笺同类事故后，Shale 编辑会话只因 `REVISION_CONFLICT` 暂停保存，瞬时 409 退避重试，磁盘版本不同进入与同步冲突相同的 diff 审阅并备份草稿/被替换版本，add 事件与前台刷新补齐。设计 `docs/design/editor-disk-conflict.md`。平板/K70 仍在 0.1.110，未含此修复。
 - 2026-11-27 PRD1.80 同步协议 v2 已发布：桌面 v0.1.110/latest、android-v0.1.110、sync-server-v0.6.0（ROG 已部署）、file-sync-core v0.4.0；Mac/OMEN/ROG/平板/K70 均为 0.1.110，Mac 已上传 129 个文件夹条目。平板/K70 安装时锁屏，v2 同步待解锁后回读。文件夹是同步条目（file-sync-core 0.4.0 / 同步服务 0.6.0），仅大小写改名按改名处理，单项失败不停整库，>2 万项自动分批，打开时和手动同步时完整扫描（不做定时扫描，回到前台不触发）。部署顺序：先 ROG 服务，再 Mac，然后平板/K70；v1 客户端遇到仅大小写改名的清单会整体拒绝，所以在用设备要一起升级。
 - 2026-11-27 PRD1.79 / Android 0.1.108（12dba07，`android-v0.1.108` 预发布）：平板与 Mac 差距大的根因是远端删除/改名后留下空文件夹，同步报错只在悬停提示且移动布局隐藏状态栏。引擎现清理变空的父目录、只推迟写入中的单个文件，错误带路径并常驻显示。平板验收通过（4 待收项落盘、端到端新建/删除文件夹约 20 秒）；平板/K70 历史残留空目录已手工清理。K70 已装 0.1.108 但服务锁屏未响应。桌面 0.1.108 尚未构建发布，Mac/OMEN/ROG 仍为 0.1.107。
 - 2026-11-27 PRD1.78 / 0.1.107 已发布并原位更新 Mac、OMEN、ROG、K70、平板。中央两栏使用同一 Pane 和共享文档会话，编辑模式、工具栏按标签身份。格式化与批量标签跟随聚焦真实来源。普通与连续文档共用编辑审阅、分页和大纲，三处标签共用文件动作、排序与相邻关闭。恢复分屏使用独立网格轨道，Mac 与 ROG 正式包验证网页首帧尺寸及访客保留。Android 验收至安装和启动，详见当月日志。
@@ -73,6 +74,7 @@
 - Windows 安装在 Session1 进行(一次性 Interactive 计划任务):先 `CloseMainWindow` 正常关闭，再 `Shale-<ver>-win-x64-setup.exe /S`。Android 从 OMEN `git archive` 隔离目录构建时需把 Mac 已解压的 `android/.runtime`(nodejs-mobile)放入，并临时复制 `Shale/android/.signing`,构建后删除。
 
 ## Durable Lessons
+- 编辑器保存基线用内容哈希，不要用 mtime/inode（HyperOS 的 FUSE 会让被 rename 覆盖的文件 mtime 过几分钟回跳）；所有 409 必须带原因，保存路径不得把瞬时失败当作永久冲突；不一致一律进 diff 审阅并先备份，不拒绝、不静默覆盖。
 - 任何界面元素不得在某种布局里永久 `display:none`（用户 2026-11-27：要永久隐藏就不如不加入）；同步/后台错误必须有常驻可见文字并带出文件路径，不能只放 hover `title`（触屏没有悬停）。
 - 同步/后台任务不能依赖渲染器 WebSocket 存活：Android WebView 和睡眠桌面会静默断开。任何“需要窗口确认”的闸门必须有零窗口策略，客户端套接字必须重连并在重连后重读错过的事件；一个文件的冲突或闸门拒绝不得中止整轮同步(查平板状态：`adb forward tcp:<端口> tcp:<端口>` 后 `GET /api/file-sync`，端口从 `/proc/net/tcp` 的 127.0.0.1 LISTEN 找)。
 - Electron33 的 role 菜单在 accelerator 为 null/undefined 时仍补默认键，须显式空字符串；Mac role 原生 selector 还可能先于 click 执行，同目录动作必须移除 role 再转发。reload 须复用 saveWorkspaceBeforeExit 保存布局与文档，仅保存文档会被 beforeunload 的布局脏状态阻止。
@@ -111,6 +113,7 @@
 - 新建文件与附件默认位置 → `docs/design/file-placement.md`。
 - Shale 身份、profile/Vault/跨设备迁移 → `docs/design/identity-migration.md`。
 - 原生 Vim 与输入法联动 → `docs/design/vim-input-method.md`。
+- 编辑器与磁盘版本不一致、保存重试与草稿 → `docs/design/editor-disk-conflict.md`。
 - 原生同步、自动合并与冲突审阅 → `docs/design/file-sync.md`；MCP 审阅 → `docs/design/native-mcp.md`。
 - 打字时忽略触控板点击 → `docs/design/typing-pointer-guard.md`。
 - 桌面网页浏览与用户脚本 → `docs/design/web-viewer.md`、`docs/design/browser-userscripts.md`。

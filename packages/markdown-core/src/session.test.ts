@@ -53,8 +53,70 @@ it('does not write an unchanged document or overwrite dirty content from outside
   doc.setText('local');
   expect(doc.acceptExternal('remote', 'r2')).toBe(false);
   expect(doc.snapshot.raw).toBe('local');
-  await expect(doc.save()).rejects.toThrow('conflict');
+  await expect(doc.save()).rejects.toMatchObject({ code: 'DISK_REVIEW_PENDING' });
   expect(writes).toBe(0);
+});
+
+const failure = (status: number, code?: string) => Object.assign(new Error('x'), { status, code });
+
+it('only a revision mismatch locks the session; a busy Vault or unknown 409 keeps it saveable', async () => {
+  let attempts = 0;
+  const doc = new DocumentSession('a.md', 'a', 'r1', async () => {
+    attempts++;
+    if (attempts === 1) throw failure(409, 'VAULT_BUSY');
+    if (attempts === 2) throw failure(409);
+    return { revision: 'r2' };
+  });
+  doc.setText('b');
+  await expect(doc.save()).rejects.toMatchObject({ code: 'VAULT_BUSY' });
+  expect(doc.snapshot.conflict).toBe(false);
+  await expect(doc.save()).rejects.toMatchObject({ status: 409 });
+  expect(doc.snapshot.conflict).toBe(false);
+  await doc.save();
+  expect(doc.snapshot).toMatchObject({ dirty: false, revision: 'r2' });
+});
+
+it('a revision conflict pauses saving, and review ends it by re-basing on the disk version', async () => {
+  const bases: (string | undefined)[] = [];
+  let reject = true;
+  const doc = new DocumentSession('a.md', 'a', 'r1', async (_id, _raw, revision) => {
+    bases.push(revision);
+    if (reject) throw failure(409, 'REVISION_CONFLICT');
+    return { revision: 'r3' };
+  });
+  doc.setText('mine');
+  await expect(doc.save()).rejects.toMatchObject({ code: 'REVISION_CONFLICT' });
+  expect(doc.snapshot.conflict).toBe(true);
+  expect(doc.reconcileDisk('theirs', 'r2')).toBe('review');
+  expect(doc.snapshot).toMatchObject({ conflict: true, raw: 'mine', dirty: true });
+  doc.rebase('theirs', 'r2');
+  reject = false;
+  await doc.save();
+  expect(bases).toEqual(['r1', 'r2']);
+  expect(doc.snapshot).toMatchObject({ conflict: false, dirty: false, raw: 'mine', revision: 'r3' });
+});
+
+it('benign disk differences re-base without review: identical text, unchanged base, deleted file', () => {
+  const make = () => { const doc = new DocumentSession('a.md', 'base', 'r1', async () => ({})); doc.setText('mine'); return doc; };
+  const same = make();
+  expect(same.reconcileDisk('mine', 'r2')).toBe('rebased');
+  expect(same.snapshot).toMatchObject({ dirty: false, revision: 'r2', conflict: false });
+  const metadataOnly = make();
+  expect(metadataOnly.reconcileDisk('base', 'r9')).toBe('rebased');
+  expect(metadataOnly.snapshot).toMatchObject({ dirty: true, revision: 'r9', raw: 'mine' });
+  const deleted = make();
+  expect(deleted.reconcileDisk(null)).toBe('rebased');
+  expect(deleted.snapshot).toMatchObject({ dirty: true, revision: undefined, raw: 'mine' });
+});
+
+it('an identical external version refreshes the remembered revision and clears a stale conflict', async () => {
+  const doc = new DocumentSession('a.md', 'a', 'r1', async () => { throw failure(409, 'REVISION_CONFLICT'); });
+  doc.setText('b');
+  await expect(doc.save()).rejects.toBeTruthy();
+  doc.setText('a');
+  expect(doc.snapshot.conflict).toBe(true);
+  expect(doc.acceptExternal('a', 'r5')).toBe(true);
+  expect(doc.snapshot).toMatchObject({ conflict: false, revision: 'r5' });
 });
 
 it('rejects stale view edits and serializes saves using the new revision', async () => {

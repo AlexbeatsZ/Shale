@@ -32,7 +32,7 @@ export function invalidateVaultRequests() {
 export async function vaultRequestIdentity(): Promise<string> {
   if (vaultIdentity) return vaultIdentity;
   identityRequest ??= req<{ vault: string }>('/api/vault-identity').then(result => {
-    if (vaultSessionStale) throw new ApiError('Vault 已切换，已忽略旧身份请求', 409);
+    if (vaultSessionStale) throw new ApiError('Vault 已切换，已忽略旧身份请求', 409, 'VAULT_CHANGED');
     if (typeof result.vault !== 'string' || !result.vault) throw new ApiError('无效的 Vault 身份', 502);
     vaultIdentity = result.vault;
     return result.vault;
@@ -51,10 +51,10 @@ let uiSettingsWrites: Promise<unknown> = Promise.resolve();
 async function req<T>(url: string, opts: RequestInit & { vault?: string } = {}, trackMutation = true, binary = false): Promise<T> {
   const scoped = url.startsWith('/api/') && url !== '/api/vault-identity';
   if (vaultSessionStale && scoped && !url.startsWith('/api/settings'))
-    throw new ApiError('Vault 已切换，请重新加载应用；旧文档会话保留', 409);
+    throw new ApiError('Vault 已切换，请重新加载应用；旧文档会话保留', 409, 'VAULT_CHANGED');
   const expectedVault = scoped ? opts.vault ?? await vaultRequestIdentity() : undefined;
   if (vaultSessionStale && scoped && !url.startsWith('/api/settings')) {
-    throw new ApiError('Vault 已切换，请重新加载应用；旧文档会话保留', 409);
+    throw new ApiError('Vault 已切换，请重新加载应用；旧文档会话保留', 409, 'VAULT_CHANGED');
   }
   // The settings switch owns the server maintenance lease. Counting its own
   // request as a document writer would prevent that lease from ever starting.
@@ -80,19 +80,21 @@ async function req<T>(url: string, opts: RequestInit & { vault?: string } = {}, 
   });
   if (!res.ok) {
     let msg = res.statusText;
+    let code: string | undefined;
     try {
       const error = await res.json();
       msg = error.error ?? msg;
+      if (typeof error.code === 'string') code = error.code;
       if (error.code === 'VAULT_CHANGED') invalidateVaultRequests();
     } catch {
       /* ignore */
     }
-    throw new ApiError(msg, res.status);
+    throw new ApiError(msg, res.status, code);
   }
   const ct = res.headers.get('content-type') ?? '';
   const result = await (binary ? res.arrayBuffer() : ct.includes('application/json') ? res.json() : res.text()) as T;
   if (scoped && vaultSessionStale && !url.startsWith('/api/settings'))
-    throw new ApiError('Vault 已切换，已忽略旧请求结果', 409);
+    throw new ApiError('Vault 已切换，已忽略旧请求结果', 409, 'VAULT_CHANGED');
   return result;
   } finally { if (mutation) { mutations--; mutationChanged(); } }
 }
@@ -105,6 +107,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    /** Server reason for a 409: REVISION_CONFLICT (disk differs), VAULT_BUSY (retry) or VAULT_CHANGED. */
+    public code?: string,
   ) {
     super(message);
   }
@@ -122,7 +126,7 @@ export const api = {
     );
     if (!file || typeof file !== 'object' || typeof file.content !== 'string' || typeof file.vault !== 'string' || !file.vault)
       throw new ApiError('无效的文本文档响应，未创建文档会话', 502);
-    if (file.vault !== expected) { invalidateVaultRequests(); throw new ApiError('文档来自其他 Vault，已保留当前会话', 409); }
+    if (file.vault !== expected) { invalidateVaultRequests(); throw new ApiError('文档来自其他 Vault，已保留当前会话', 409, 'VAULT_CHANGED'); }
     return file;
   },
   write: (path: string, content: string, baseRevision?: string, vault?: string) =>
@@ -131,6 +135,10 @@ export const api = {
       body: JSON.stringify({ path, content, baseRevision }),
       vault,
     }),
+  /** Unsaved-text safety copy in application data; `disk` keeps the other version before it is replaced. */
+  saveDraft: (path: string, content: string, kind: 'draft' | 'disk' = 'draft') =>
+    req<{ ok: true }>('/api/drafts', { method: 'POST', body: JSON.stringify({ path, content, kind }) }, false),
+  clearDraft: (path: string) => req<{ ok: true }>(`/api/drafts?path=${encodeURIComponent(path)}`, { method: 'DELETE' }, false),
   createFolder: (path: string) =>
     req<{ ok: true }>('/api/files/folder', { method: 'POST', body: JSON.stringify({ path }) }),
   enableVirtualDocument: (folder: string) => req<{ ok: true }>('/api/files/virtual-document', {

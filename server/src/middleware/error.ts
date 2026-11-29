@@ -19,5 +19,5 @@ export function errorHandler(err: any, _req: Request, res: Response, next: NextF
   // authenticated remote URL) before this message hits the client OR the logs.
   const message = redactUrlCreds(err?.message ?? 'Internal Server Error');
   if (status >= 500) console.error('[error]', message, err?.stack ? `\n${redactUrlCreds(err.stack)}` : '');
-  res.status(status).json({ error: message, ...(err?.code === 'VAULT_CHANGED' ? { code: err.code } : {}) });
+  res.status(status).json({ error: message, ...(['VAULT_CHANGED', 'REVISION_CONFLICT', 'VAULT_BUSY'].includes(err?.code) ? { code: err.code } : {}) });
 }

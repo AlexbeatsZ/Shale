@@ -15,7 +15,8 @@ type Lease = { token: string; failure?: string; released?: Promise<void>; unatte
   checks: Map<WebSocket, { id: string; blockers?: string[]; paths?: string[] }> };
 let lease: Lease | undefined;
 let inspection: Lease | undefined;
-const conflict = (message: string) => Object.assign(new Error(message), { status: 409 });
+/** 409 without a revision meaning: the Vault is busy; callers retry and never treat it as a document conflict. */
+const conflict = (message: string) => Object.assign(new Error(message), { status: 409, code: 'VAULT_BUSY' });
 const operations = new AsyncLocalStorage<{ active: boolean; vault?: string }>();
 const requestPath = (req: Request) => (req.originalUrl || req.url).split('?')[0].replace(/\/$/, '');
 const adapterReadRequest = (req: Request) => req.method === 'POST' && requestPath(req) === '/api/plugins/adapter' && isReadOnlyAdapterOperation(req.body?.op);
@@ -68,10 +69,11 @@ export function maintenanceClientMessage(client: WebSocket, message: unknown): v
 }
 
 export const guardVaultMutations: RequestHandler = (req, res, next) => {
-  if (readOnlyRequest(req) || req.path === '/api/attachments/execute') {
+  // Drafts live in application data, never in the Vault, so a maintenance lease must not refuse them.
+  if (readOnlyRequest(req) || req.path === '/api/attachments/execute' || requestPath(req).startsWith('/api/drafts')) {
     next(); return;
   }
-  if (lease) { res.status(409).json({ error: '正在复查和清理附件，请稍后保存' }); return; }
+  if (lease) { res.status(409).json({ error: '正在复查和清理附件，请稍后保存', code: 'VAULT_BUSY' }); return; }
   next();
 };
 

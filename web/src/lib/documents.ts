@@ -13,6 +13,12 @@ export class DocumentRegistry {
   private timers = new Map<DocumentSession, ReturnType<typeof setTimeout>>();
   private stops = new Map<DocumentSession, () => void>();
   private pathQueue: Promise<unknown> = Promise.resolve();
+  private disks = new Map<string, { raw: string; revision: string | undefined }>();
+  private diskListeners = new Set<() => void>();
+  private reconciling = new Map<string, Promise<void>>();
+  private streaks = new Map<DocumentSession, { failures: number; draftVersion: number }>();
+  /** Reports a document-level event the user must know about; replaced by the store. */
+  onNotice: (message: string, sticky?: boolean) => void = () => {};
   pathVersion = 0;
   private changing: { from: string; to?: string; done: Promise<unknown> } | undefined;
   private pinned = new WeakSet<DocumentSession>();
@@ -30,6 +36,90 @@ export class DocumentRegistry {
   }
 
   pin(session: DocumentSession) { this.pinned.add(session); }
+
+  /** The disk version awaiting review for a note whose unsaved text differs from it. */
+  diskConflict(path: string) { return this.disks.get(path); }
+  subscribeDiskConflicts(listener: () => void): () => void {
+    this.diskListeners.add(listener);
+    return () => { this.diskListeners.delete(listener); };
+  }
+  private setDisk(path: string, disk: { raw: string; revision: string | undefined } | undefined) {
+    if (disk ? this.disks.get(path)?.revision === disk.revision && this.disks.get(path)?.raw === disk.raw : !this.disks.has(path)) return;
+    if (disk) this.disks.set(path, disk); else this.disks.delete(path);
+    for (const listener of this.diskListeners) listener();
+  }
+
+  /**
+   * Review finished: keep the user's text, remember the disk version as a recovery copy, adopt the disk
+   * revision as the save base and write. Another disk change in between simply starts a new review.
+   */
+  async finishDiskReview(path: string): Promise<void> {
+    const session = this.sessions.get(path), disk = this.disks.get(path);
+    if (!session || !disk) return;
+    await api.saveDraft(path, disk.raw, 'disk').catch(error => {
+      throw new Error(`无法保存磁盘版本的备份，已保留审阅：${error instanceof Error ? error.message : String(error)}`);
+    });
+    session.rebase(disk.raw, disk.revision);
+    this.setDisk(path, undefined);
+    try {
+      await session.save();
+      if (!session.snapshot.dirty) void api.clearDraft(path).catch(() => {});
+    } catch (error) { this.onError(error); }
+  }
+
+  /**
+   * A conflicted or externally changed session meets the disk. Benign differences re-base silently;
+   * a real difference is queued for diff review. Unsaved text is never discarded or left unreachable.
+   */
+  reconcile(path: string): Promise<void> {
+    const running = this.reconciling.get(path);
+    if (running) return running;
+    const job = (async () => {
+      const session = this.sessions.get(path);
+      if (!session) return;
+      await session.whenSaved().catch(() => {});
+      let disk: { content: string; revision: string | undefined } | null;
+      try {
+        const file = await api.read(path, this.vaults.get(session));
+        disk = { content: file.content, revision: file.revision };
+      } catch (error) {
+        if ((error as { status?: number })?.status !== 404) throw error;
+        disk = null;
+      }
+      if (this.sessions.get(path) !== session) return;
+      if (!session.snapshot.dirty) {
+        if (disk) session.acceptExternal(disk.content, disk.revision); else session.clearConflict();
+        this.setDisk(path, undefined);
+        return;
+      }
+      if (session.reconcileDisk(disk?.content ?? null, disk?.revision) === 'review') {
+        const first = !this.disks.has(path);
+        this.setDisk(path, { raw: disk!.content, revision: disk!.revision });
+        void this.backUp(session, true);
+        if (first) this.onNotice(`${path} 在磁盘上有另一个版本，你的修改已暂存并备份；请在笔记顶部逐块审阅后保存`, true);
+      } else {
+        this.setDisk(path, undefined);
+        if (!disk) this.onNotice(`${path} 在磁盘上已被删除，已保留你的版本并将重新创建`);
+      }
+    })().catch(error => {
+      // The disk could not be read (offline, busy): the edits stay in memory and the check repeats.
+      this.onError(error);
+      const session = this.sessions.get(path);
+      if (session?.snapshot.conflict) setTimeout(() => { if (this.sessions.get(path) === session && session.snapshot.conflict) void this.reconcile(path); }, 3000);
+    }).finally(() => this.reconciling.delete(path));
+    this.reconciling.set(path, job);
+    return job;
+  }
+
+  /** Unsaved text must also exist outside renderer memory while it cannot be written. */
+  private backUp(session: DocumentSession, force = false): Promise<void> {
+    const streak = this.streaks.get(session) ?? { failures: 0, draftVersion: -1 };
+    this.streaks.set(session, streak);
+    const snapshot = session.snapshot;
+    if (!snapshot.dirty || !force && streak.draftVersion === snapshot.version) return Promise.resolve();
+    streak.draftVersion = snapshot.version;
+    return api.saveDraft(session.id, snapshot.raw).then(() => {}, () => { streak.draftVersion = -1; });
+  }
 
   async open(path: string): Promise<DocumentSession> {
     const session = await this.openSession(path);
@@ -69,19 +159,16 @@ export class DocumentRegistry {
       const session = new WorkspaceDocumentSession(path, file.content, file.revision, (id, raw, revision) => api.write(id, raw, revision, file.vault));
       this.vaults.set(session, file.vault);
       this.sessions.set(path, session);
-      let version = session.snapshot.version, locked = !!session.snapshot.locked;
+      let version = session.snapshot.version, locked = !!session.snapshot.locked, held = session.snapshot.conflict;
       this.stops.set(session, session.subscribe(() => {
         const snapshot = session.snapshot;
+        if (snapshot.conflict && !held) void this.reconcile(session.id);
         if (!snapshot.dirty || snapshot.conflict || snapshot.locked) this.cancelSave(session);
-        else if (snapshot.version !== version || locked) {
-          this.cancelSave(session);
-          this.timers.set(session, setTimeout(() => {
-            this.timers.delete(session);
-            void session.save().catch(error => this.onError(error));
-          }, 900));
-        }
+        else if (snapshot.version !== version || locked || held) this.scheduleSave(session, 900);
+        if (!snapshot.conflict) this.setDisk(session.id, undefined);
         version = snapshot.version;
         locked = !!snapshot.locked;
+        held = snapshot.conflict;
         for (const listener of this.listeners) listener(snapshot);
       }));
       for (const listener of this.listeners) listener(session.snapshot);
@@ -120,7 +207,7 @@ export class DocumentRegistry {
         // newer than this read. Read again rather than rolling them back.
         if (existing.snapshot.revision !== revision) { this.refreshAgain.add(path); continue; }
         if (!this.canRefresh(path)) { this.deferredRefreshes.add(path); break; }
-        existing.acceptExternal(file.content, file.revision);
+        if (!existing.acceptExternal(file.content, file.revision)) void this.reconcile(path);
       } while (this.refreshAgain.has(path));
       return existing;
     })().finally(() => this.pending.delete(path));
@@ -128,13 +215,29 @@ export class DocumentRegistry {
     return loading;
   }
 
+  /** Background refresh: a file deleted behind an open session is not an error, the session keeps its text. */
+  async refreshQuietly(path: string): Promise<void> {
+    try { await this.refresh(path); }
+    catch (error) { if ((error as { status?: number })?.status !== 404) throw error; }
+  }
+
   async saveLeaving(path: string | null | undefined): Promise<void> {
     const session = path ? this.sessions.get(path) : undefined;
     if (!session) return;
     if (path && !this.canRefresh(path)) throw new Error('Vault 已切换，请先处理旧会话的内容');
-    if (session.snapshot.locked || session.snapshot.conflict) throw new Error('笔记正在移动或存在冲突，请处理后重试');
-    if (session.snapshot.dirty || session.snapshot.saving) await session.save();
-    if (session.snapshot.dirty || session.snapshot.conflict || session.snapshot.locked) throw new Error('笔记保存期间又有修改，请保存后重试');
+    if (session.snapshot.locked) throw new Error('笔记正在移动，请稍后重试');
+    // A disk-version review keeps the unsaved text in this session (and in a backup copy): leaving the tab is safe.
+    if (session.snapshot.conflict) return;
+    for (let attempt = 0; session.snapshot.dirty || session.snapshot.saving; attempt++) {
+      try { await session.save(); break; }
+      catch (error) {
+        // A maintenance lease (sync publishing) is a pause, not a failure: wait it out.
+        if ((error as { code?: string })?.code !== 'VAULT_BUSY' || attempt >= 8) throw error;
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+    }
+    if (session.snapshot.conflict) return;
+    if (session.snapshot.dirty || session.snapshot.locked) throw new Error('笔记保存期间又有修改，请保存后重试');
   }
 
   flushDeferredRefreshes() {
@@ -197,6 +300,29 @@ export class DocumentRegistry {
   private async waitForPath(path: string) {
     const change = this.changing;
     if (change && (this.under(path, change.from) || change.to && this.under(path, change.to))) await change.done;
+  }
+  /** Saves run on a timer; any failure that is not a disk conflict is retried with backoff, never abandoned. */
+  private scheduleSave(session: DocumentSession, delay: number) {
+    this.cancelSave(session);
+    this.timers.set(session, setTimeout(() => {
+      this.timers.delete(session);
+      void session.save().then(() => {
+        const streak = this.streaks.get(session);
+        if (streak?.failures) {
+          this.streaks.delete(session);
+          void api.clearDraft(session.id).catch(() => {});
+          this.onNotice(`${session.id} 已保存`);
+        }
+      }, (error: unknown) => {
+        if (this.sessions.get(session.id) !== session || session.snapshot.conflict || !session.snapshot.dirty) return;
+        const streak = this.streaks.get(session) ?? { failures: 0, draftVersion: -1 };
+        this.streaks.set(session, streak);
+        streak.failures++;
+        if (streak.failures === 1) this.onError(error);
+        void this.backUp(session);
+        this.scheduleSave(session, Math.min(1000 * 2 ** Math.min(streak.failures, 4), 15000));
+      });
+    }, delay));
   }
   private cancelSave(session: DocumentSession) {
     clearTimeout(this.timers.get(session));

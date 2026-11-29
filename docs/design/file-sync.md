@@ -162,9 +162,11 @@ Mature tools (Syncthing, Dropbox, Obsidian Sync, Dayweave's own hub) isolate pro
   foreground also requests one sync pass (throttled to 5 s), like Dayweave's scheduler.
 - The server pings sockets every 30 s and terminates those that miss a pong, so a vanished window
   cannot stall each gate check for its 5 s acknowledgement timeout.
-- Sync publishes with `withVaultMaintenance(..., { unattended: true })`: zero connected windows means no
-  unsaved buffer on this host, and a window with a dead socket still saves through `baseRevision` CAS and
-  gets a document conflict instead of overwriting. Connected windows are still asked and their blockers
+- Sync publishes with `withVaultMaintenance(..., { unattended: true })`: zero connected windows is treated as no
+  unsaved buffer, and a window with a dead socket still saves through `baseRevision` CAS and gets a document
+  conflict instead of overwriting. (2026-11-28: the assumption is weaker on Android, where a backgrounded WebView
+  loses its socket but keeps unsaved text. That case is safe because the document conflict is now a diff review,
+  see editor-disk-conflict.md; the maintenance lease answers saves with a retryable `VAULT_BUSY`.) Connected windows are still asked and their blockers
   (unsaved/conflicted/saving documents) still refuse publication. Attachment cleanup keeps requiring a window.
 - A gate refusal (HTTP 409) of the journaled downloads at the start of a pass is not fatal: the pass still
   scans and uploads, then retries the journal at the end. Uploads and downloads cover disjoint paths, so

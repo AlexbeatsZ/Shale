@@ -4,7 +4,15 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-11-27 (同步协议 v2)
+Cập nhật lần cuối: 2026-11-28 (保存永不拒绝与磁盘版本审阅)
+
+### 保存永不拒绝与磁盘版本审阅（PRD 1.81）
+
+- [x] 服务端 409 带原因（REVISION_CONFLICT/VAULT_BUSY/VAULT_CHANGED），读取缺失文件返回 404。
+- [x] 会话只因 REVISION_CONFLICT 暂停保存；瞬时失败退避重试；conflict 经 reconcile 换基线或进入 diff 审阅。
+- [x] 未保存内容写入应用数据草稿，被替换的磁盘版本备份；标签显示 ⚠；离开笔记不再被拦。
+- [x] add 事件、前台刷新、Ctrl+S 格式化失败降级、同步写入中判定对 mtime 回跳加固。
+- [ ] 平板/K70 真机验收（需发布新版本后安装）。
 
 ### 同步协议 v2（PRD 1.80）
 

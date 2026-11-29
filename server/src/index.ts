@@ -13,6 +13,7 @@ import { loadSettings, getSettings, updateSettings, ensureVaultBrowsable } from 
 import { errorHandler } from './middleware/error.js';
 import { requireLocal, isLocalRequest } from './middleware/localAccess.js';
 import { filesRouter } from './routes/files.js';
+import { draftsRouter } from './routes/drafts.js';
 import { operationsRouter } from './routes/operations.js';
 import { mcpRouter } from './routes/mcp.js';
 import { bindOperationClient, operationWorkspaceMessage } from './services/operationWorkspace.js';
@@ -164,6 +165,7 @@ async function main() {
 
   // Specific routes precede the shared search router. Access is checked once above.
   app.use('/api/files', filesRouter);
+  app.use('/api/drafts', draftsRouter);
   app.use('/api/operations', operationsRouter);
   app.use(mcpRouter);
   app.use('/api/settings', settingsRouter);

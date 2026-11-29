@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { readTextFile, writeFileFromSource, writeTextFile } from './textFile.js';
+import { fileSignature, stageLocalFile, SyncFileBusyError } from './syncStorage.js';
 
 const folders: string[] = [];
 afterEach(async () => { for (const folder of folders.splice(0)) await fs.rm(folder, { recursive: true, force: true }); });
@@ -18,8 +19,37 @@ it('rejects a stale save and preserves exact UTF-8 bytes', async () => {
   const snapshot = await readTextFile(file);
   expect(snapshot.content).toBe(original);
   await writeTextFile(file, 'remote', snapshot.revision);
-  await expect(writeTextFile(file, 'local', snapshot.revision)).rejects.toMatchObject({ status: 409 });
+  await expect(writeTextFile(file, 'local', snapshot.revision)).rejects.toMatchObject({ status: 409, code: 'REVISION_CONFLICT' });
   expect(await fs.readFile(file, 'utf8')).toBe('remote');
+});
+
+it('tells a deleted file apart from a conflict: reads answer 404 and saves with an old base are revision conflicts', async () => {
+  const base = path.join(os.tmpdir(), '.agents');
+  await fs.mkdir(base, { recursive: true });
+  const folder = await fs.mkdtemp(path.join(base, 'gone-'));
+  folders.push(folder);
+  const file = path.join(folder, 'note.md');
+  await fs.writeFile(file, 'a');
+  const { revision } = await readTextFile(file);
+  await fs.unlink(file);
+  await expect(readTextFile(file)).rejects.toMatchObject({ status: 404 });
+  await expect(writeTextFile(file, 'mine', revision)).rejects.toMatchObject({ status: 409, code: 'REVISION_CONFLICT' });
+  await writeTextFile(file, 'mine');
+  expect(await fs.readFile(file, 'utf8')).toBe('mine');
+});
+
+it('hashing a file whose mtime moves without content change is not "still being written"', async () => {
+  const base = path.join(os.tmpdir(), '.agents');
+  await fs.mkdir(base, { recursive: true });
+  const folder = await fs.mkdtemp(path.join(base, 'signature-'));
+  folders.push(folder);
+  const file = path.join(folder, 'note.md');
+  await fs.writeFile(file, 'stable');
+  const before = fileSignature(await fs.stat(file));
+  await fs.utimes(file, new Date(2020, 0, 1), new Date(2020, 0, 1));
+  expect(await stageLocalFile(file, path.join(folder, 'blobs'), before)).toMatch(/^[a-f0-9]{64}$/);
+  await fs.writeFile(file, 'longer than before');
+  await expect(stageLocalFile(file, path.join(folder, 'blobs'), before)).rejects.toBeInstanceOf(SyncFileBusyError);
 });
 
 it('creates synced files on storage that rejects hard links without replacing existing files', async () => {

@@ -178,7 +178,7 @@ it('waits for actual GET migration writes and releases failed route/background o
   expect(Object.keys(state.native)).toHaveLength(1);
   const release = beginBackgroundVaultWrite(); release(); release();
   const generation = vaultGeneration();
-  expect((await fetch(url + '/api/files/content?path=missing.md', { headers: { 'X-Vault-Identity': (await vaultConfigurationIdentity()).vault } })).status).toBe(500);
+  expect((await fetch(url + '/api/files/content?path=missing.md', { headers: { 'X-Vault-Identity': (await vaultConfigurationIdentity()).vault } })).status).toBe(404);
   expect(vaultGeneration()).toBe(generation);
   await withVaultMaintenance(async () => {}, async () => {});
 });

@@ -530,8 +530,10 @@ export async function saveWorkspaceBeforeExit(): Promise<void> {
   await flushWorkspaceState();
   const state = useStore.getState();
   if (workspaceHasUnsavedChanges() || pendingMutations() ||
-      documents.snapshots().some(snapshot => snapshot.dirty || snapshot.saving || snapshot.conflict || snapshot.locked))
-    throw new Error('仍有未保存内容、冲突或写入请求，请处理后再关闭');
+      documents.snapshots().some(snapshot => snapshot.dirty || snapshot.saving || snapshot.conflict || snapshot.locked)) {
+    const waiting = documents.snapshots().filter(snapshot => snapshot.conflict).map(snapshot => snapshot.id);
+    throw new Error(waiting.length ? `这些笔记与磁盘版本不同，请先审阅后再关闭：${waiting.join('、')}` : '仍有未保存内容或写入请求，请稍后再关闭');
+  }
 }
 
 export const useStore = create<AppState>()(
@@ -1254,7 +1256,8 @@ useStore.subscribe((state, prev) => {
   }
 });
 
-documents.onError = error => useStore.getState().notify(String(error));
+documents.onError = error => useStore.getState().notify(error instanceof Error ? error.message : String(error));
+documents.onNotice = (message, sticky) => useStore.getState().notify(message, sticky ? 0 : 6000);
 documents.isOpen = path => {
   const state = useStore.getState();
   return state.tabs.some(tab => tab.path === path) || state.panes.split.path === path || state.rightTabs.some(tab => tab.state.file === path)

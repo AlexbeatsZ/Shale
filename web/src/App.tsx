@@ -130,8 +130,9 @@ export default function App() {
       try {
         const msg = JSON.parse(ev.data);
         if (msg.type === 'fs') {
-          if (msg.event === 'change' && documents.get(msg.path)) {
-            try { await documents.refresh(msg.path); }
+          // A deleted-then-recreated or renamed-in file arrives as `add`; the open session must follow it too.
+          if ((msg.event === 'change' || msg.event === 'add') && documents.get(msg.path)) {
+            try { await documents.refreshQuietly(msg.path); }
             catch (error) { useStore.getState().notify(String(error)); }
           }
           writingFileChanged(msg.path);
@@ -208,7 +209,7 @@ export default function App() {
       // Filesystem events sent while disconnected were lost: reread the tree and every open document.
       loadTree();
       for (const snapshot of documents.snapshots())
-        void documents.refresh(snapshot.id).catch(error => useStore.getState().notify(String(error)));
+        void documents.refreshQuietly(snapshot.id).catch(error => useStore.getState().notify(String(error)));
       notifyIndexChanged();
       void refreshSyncConflicts().catch(() => {});
     };
@@ -228,8 +229,15 @@ export default function App() {
         retryDelay = Math.min(retryDelay * 2, 10000);
       };
     };
+    let lastForegroundRefresh = 0;
     const revive = () => {
       if (disposed || document.visibilityState === 'hidden') return;
+      // Events sent while the window slept are gone; reread open notes so a stale save base is never kept.
+      if (Date.now() - lastForegroundRefresh > 5000) {
+        lastForegroundRefresh = Date.now();
+        for (const snapshot of documents.snapshots())
+          void documents.refreshQuietly(snapshot.id).catch(error => useStore.getState().notify(String(error)));
+      }
       // Only the socket is revived. Sync keeps its own interval; switching apps or unlocking starts no extra pass.
       if (ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) { retryDelay = 500; connect(); }
     };

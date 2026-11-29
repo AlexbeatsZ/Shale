@@ -43,8 +43,14 @@ export async function stageSyncBlob(source: Readable, directory: string, expecte
 
 export async function stageLocalFile(filename: string, directory: string, expectedSignature: string): Promise<string> {
   const hash = await stageSyncBlob(createReadStream(filename), directory);
-  if (fileSignature(await fs.stat(filename)) !== expectedSignature) throw new SyncFileBusyError();
-  return hash;
+  if (fileSignature(await fs.stat(filename)) === expectedSignature) return hash;
+  // Some Android storage (HyperOS FUSE) changes mtime/ctime of an unchanged file minutes after a rename. A
+  // different signature is only "still being written" when the bytes themselves move: hash again, and accept
+  // two identical reads of the same size.
+  const again = await stageSyncBlob(createReadStream(filename), directory);
+  const info = await fs.stat(filename);
+  if (again === hash && String(info.size) === expectedSignature.split(':')[0]) return hash;
+  throw new SyncFileBusyError();
 }
 
 /** The file changed while it was being hashed. Callers defer only that path to the next pass. */

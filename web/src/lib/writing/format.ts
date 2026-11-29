@@ -265,7 +265,16 @@ export function manualSave(path: string) {
     const session = documents.get(path) ?? (await documents.open(path));
     while (current.requested) {
       current.requested = false;
-      if (formatterSettings().lintOnSave) await formatSession(session);
+      if (formatterSettings().lintOnSave) {
+        // Formatting is a convenience: its failure must never keep the user's text from being saved.
+        try { await formatSession(session); }
+        catch (error) {
+          if (!session.snapshot.conflict) {
+            const { useStore } = await import('../store');
+            useStore.getState().notify(`格式化未完成，已直接保存原文：${error instanceof Error ? error.message : String(error)}`, 6000);
+          }
+        }
+      }
       await session.save();
     }
     if (formatterSettings().lintOnSave) await runAfterCommands();

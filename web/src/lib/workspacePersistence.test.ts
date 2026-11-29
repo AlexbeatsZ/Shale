@@ -266,9 +266,12 @@ describe('dirty exit save barrier', () => {
   it('rejects a conflict and preserves the draft without invoking its writer', async () => {
     await workspace.useStore.getState().loadUiState();
     const session = await documents.open('first.md');
+    host.read.mockResolvedValue({ content: 'external', revision: 'external revision', vault: 'fixture' });
     session.setText('local');
     session.acceptExternal('external', 'external revision');
-    await expect(workspace.saveWorkspaceBeforeExit()).rejects.toThrow('冲突');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(documents.diskConflict('first.md')).toEqual({ raw: 'external', revision: 'external revision' });
+    await expect(workspace.saveWorkspaceBeforeExit()).rejects.toThrow('first.md');
     expect(session.snapshot.raw).toBe('local');
     expect(host.write).not.toHaveBeenCalled();
   });
