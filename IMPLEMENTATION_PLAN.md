@@ -4,7 +4,14 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-11-28 (保存永不拒绝与磁盘版本审阅)
+Cập nhật lần cuối: 2026-11-28 (图片清理误判修复 0.1.113)
+
+### 图片清理误判修复（PRD 1.83）
+
+- [x] 隐藏 `.virtual-document.json` 作为引用源；SVG/HTML 不按 Markdown 解析；原生 query 围栏不阻塞。
+- [x] 在途写入等待并重试；阻塞原因归并显示。
+- [x] 真实 Vault 只读扫描 `canExecute=true`；发布 0.1.113 并安装五台设备。
+- [ ] 平板/K70 亮屏后真机回读（同步、磁盘审阅、图片清理）。
 
 ### 保存永不拒绝与磁盘版本审阅（PRD 1.81）
 
