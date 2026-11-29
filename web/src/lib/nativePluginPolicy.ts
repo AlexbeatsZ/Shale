@@ -2,7 +2,7 @@
 export const nativePlusModules = {
   anyBlock: '自定义块效果',
   menuManager: '右键菜单',
-  unusedImages: '未引用附件清理',
+  unusedImages: '未引用图片清理',
   multiTag: '批量标签',
   tagWrangler: '标签管理',
 } as const;
@@ -12,7 +12,7 @@ export const migratedPluginIds: Record<string, string> = {
   'any-block-local': '已由内置自定义块效果接管，请在 Vault 中注册效果',
   'webviewer-userscripts': '桌面端使用内置浏览器脚本管理',
   'obsidian-menu-manager': '已由内置配置式右键菜单接管',
-  'oz-clear-unused-images': '已由内置未引用附件清理接管',
+  'oz-clear-unused-images': '已由内置未引用图片清理接管',
   'multi-tag': '已由内置批量标签接管',
   'tag-wrangler': '已由内置标签管理接管',
 };

@@ -24,9 +24,8 @@ import { loadPlugins, sharedApp } from './lib/plugins';
 import { useIsMobile } from './lib/useIsMobile';
 import { notifyIndexChanged } from './lib/indexEvents';
 import { bindVaultMaintenance } from './lib/vaultMaintenance';
-import { initializeNativeMenus, attachmentDialogHost, readNativeFeatures } from './lib/nativeFeatures';
+import { initializeNativeMenus, readNativeFeatures } from './lib/nativeFeatures';
 import { notifyMenuConfigurationFileChanged } from './lib/configuredMenus/controller';
-import AttachmentCleanupDialog from './components/AttachmentCleanupDialog';
 import TagOperationsHost from './components/TagOperationsHost';
 import ReviewHost from './components/ReviewHost';
 import { bindOperationWorkspace } from './lib/review/client';
@@ -110,7 +109,6 @@ export default function App() {
 
   useEffect(() => {
     let stopMenus = initializeNativeMenus();
-    void readNativeFeatures().then(value => { attachmentDialogHost.initialOptions = value.attachments; }).catch(console.error);
     loadTree();
     void refreshSearch().catch(console.error);
     const stopWritingFiles=watchExternalWritingSources();
@@ -155,7 +153,6 @@ export default function App() {
           stopMenus = initializeNativeMenus();
           window.dispatchEvent(new Event('vault-changed'));
           void window.shaleDesktop?.userscripts?.request('list').catch(console.error);
-          void readNativeFeatures().then(value => { attachmentDialogHost.initialOptions = value.attachments; }).catch(console.error);
           loadTree();
           notifyIndexChanged();
         } else if (msg.type === 'native-features-changed') {
@@ -449,7 +446,6 @@ export default function App() {
       <Settings />
       <VersionHistory />
       <TrashView />
-      <AttachmentCleanupDialog host={attachmentDialogHost} />
       <TagOperationsHost />
       <ReviewHost />
       <ContextMenu />

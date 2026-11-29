@@ -1,11 +1,5 @@
 import type { VaultCatalog } from '../catalog.js';
 
-export interface CleanupOptions {
-  /** Exact Vault-relative directories, including descendants. Never skips reference discovery. */
-  excludeDirectories: string[];
-  /** Extensions without a dot; applies to candidates only. */
-  excludeExtensions: string[];
-}
 export interface CleanupIssue {
   path: string;
   code: string;
@@ -28,7 +22,6 @@ export interface CleanupPreview {
   issues: CleanupIssue[];
   canExecute: boolean;
   scannedSources: number;
-  options: CleanupOptions;
 }
 export interface CleanupResult {
   moved: { path: string; trashPath: string }[];

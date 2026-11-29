@@ -1,9 +1,8 @@
 import { request } from './api';
-import type { CleanupOptions } from './attachments/types';
 import type { TagPreferences } from '@shale/markdown-core';
 
 export interface NativeFeaturePreferences {
-  vault: string; tags: TagPreferences; attachments: CleanupOptions;
+  vault: string; tags: TagPreferences;
 }
 let current: NativeFeaturePreferences | undefined;
 let generation = 0;
@@ -17,7 +16,7 @@ export async function readNativeFeatures() {
   current = value;
   return value;
 }
-export async function saveNativeFeatures(value: { vault: string; tags?: Partial<TagPreferences>; attachments?: CleanupOptions }) {
+export async function saveNativeFeatures(value: { vault: string; tags?: Partial<TagPreferences> }) {
   const started = generation;
   const result = await request<NativeFeaturePreferences>('/api/native-features', { method: 'PUT', body: JSON.stringify(value) });
   if (started !== generation) throw new Error('保存功能设置期间仓库已切换');

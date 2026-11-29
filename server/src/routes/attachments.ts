@@ -3,10 +3,6 @@ import { z } from 'zod';
 import { asyncHandler } from '../middleware/error.js';
 import { AttachmentCleanupService } from '../services/attachment-cleanup/service.js';
 
-const optionsSchema = z.object({
-  excludeDirectories: z.array(z.string().max(2048)).max(200).default([]),
-  excludeExtensions: z.array(z.string().max(32)).max(200).default([]),
-}).strict();
 const executeSchema = z.object({
   token: z.string().uuid(), paths: z.array(z.string().min(1).max(2048)).min(1).max(10_000),
   confirm: z.literal(true),
@@ -15,11 +11,9 @@ const executeSchema = z.object({
 /** Mount once at /api/attachments after the coordinator supplies the real mutation lease. */
 export function createAttachmentsRouter(service: AttachmentCleanupService) {
   const router = Router();
-  // Personal local application: the existing random, expiring preview token owns the operation.
-  router.post('/scan', asyncHandler(async (req, res) => {
-    const parsed = optionsSchema.safeParse(req.body ?? {});
-    if (!parsed.success) { res.status(400).json({ error: '附件扫描排除配置无效' }); return; }
-    res.json(await service.preview(parsed.data, 'local'));
+  // Only a local image-only scan; no user-selectable folders or extension filters.
+  router.post('/scan', asyncHandler(async (_req, res) => {
+    res.json(await service.preview('local'));
   }));
   router.post('/execute', asyncHandler(async (req, res) => {
     const parsed = executeSchema.safeParse(req.body);

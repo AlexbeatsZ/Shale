@@ -25,8 +25,6 @@ nativeFeaturesRouter.put('/', asyncHandler(async (req, res) => {
     wranglerEnabled: z.boolean().optional(), folderTags: z.object({ enabled: z.boolean(), pruneAncestors: z.boolean(),
       rules: z.array(z.object({ folder: z.string().max(4096), tags: z.array(z.string().max(256)).min(1).max(128), recursive: z.boolean() }).strict()).max(256),
     }).strict().optional() }).strict().optional(),
-    attachments: z.object({ excludeDirectories: z.array(z.string().max(4096)).max(256),
-      excludeExtensions: z.array(z.string().max(100)).max(256) }).strict().optional(),
   }).strict().safeParse(req.body);
   if (!input.success) { res.status(400).json({ error: 'Invalid native feature settings' }); return; }
   const settings = await patchNativeFeatureSettings(input.data);

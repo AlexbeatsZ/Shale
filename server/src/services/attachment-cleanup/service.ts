@@ -6,12 +6,15 @@ import { trash } from '../vault.js';
 import { getVaultRoot, readFileSnapshot, resolveInVault } from '../vaultFile.js';
 import { collectReferences } from './references.js';
 import { readKnownPluginReferences } from './pluginReaders.js';
-import type { Candidate, CleanupHost, CleanupIssue, CleanupOptions, CleanupPreview, CleanupResult, CleanupState } from './types.js';
+import type { Candidate, CleanupHost, CleanupIssue, CleanupPreview, CleanupResult, CleanupState } from './types.js';
 
 const SOURCE_EXTENSIONS = new Set(['md', 'markdown', 'canvas', 'json', 'yaml', 'yml', 'base', 'css', 'html', 'htm', 'txt', 'svg', 'tex', 'sty', 'cls', 'bib']);
-/** Opaque leaf formats only. Unknown/plugin formats are protected, never inferred unused. */
-export const ATTACHMENT_EXTENSIONS = new Set([
+/** Only image files may be selected for unused-image cleanup. */
+export const IMAGE_EXTENSIONS = new Set([
   'avif', 'bmp', 'gif', 'jpeg', 'jpg', 'png', 'svg', 'webp', 'ico', 'tif', 'tiff', 'heic',
+]);
+/** Other known media are protected documents, never deletion candidates. */
+const NON_IMAGE_EXTENSIONS = new Set([
   'pdf', 'mp3', 'wav', 'm4a', '3gp', 'flac', 'ogg', 'oga', 'opus', 'aac',
   'mp4', 'webm', 'ogv', 'mov', 'mkv', 'avi', 'wmv',
   'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp',
@@ -36,21 +39,6 @@ interface Scan {
 }
 interface Ticket { scan: Scan; owner: string }
 
-export function normalizeCleanupOptions(options: CleanupOptions): CleanupOptions {
-  const directories = options.excludeDirectories.map((dir) => {
-    const normalized = dir.trim().replace(/\\/g, '/').replace(/\/+$/, '');
-    if (!normalized || normalized.startsWith('/') || normalized.split('/').some((part) => !part || part === '.' || part === '..') || /[:\0]/.test(normalized))
-      reject('排除目录必须是 Vault 内的相对目录', 400);
-    return normalized;
-  });
-  const extensions = options.excludeExtensions.map((ext) => {
-    const normalized = ext.trim().replace(/^\./, '').toLowerCase();
-    if (!/^[a-z\d][a-z\d-]{0,31}$/.test(normalized)) reject('排除类型必须是扩展名', 400);
-    return normalized;
-  });
-  return { excludeDirectories: [...new Set(directories)], excludeExtensions: [...new Set(extensions)] };
-}
-
 /** On-demand maintenance service. No watcher, body cache, index or boot-time disk work. */
 export class AttachmentCleanupService {
   private tickets = new Map<string, Ticket>();
@@ -63,13 +51,13 @@ export class AttachmentCleanupService {
     this.busy = true;
     try { return await work(); } finally { this.busy = false; }
   }
-  async preview(options: CleanupOptions, owner: string): Promise<CleanupPreview> {
+  async preview(owner: string): Promise<CleanupPreview> {
     return this.task(async () => {
       for (const [token, ticket] of this.tickets) if (ticket.scan.preview.expiresAt <= Date.now()) this.tickets.delete(token);
       // Bound retained previews, and supersede this authenticated session's old preview.
       for (const [token, ticket] of this.tickets) if (ticket.owner === owner) this.tickets.delete(token);
       while (this.tickets.size >= 8) this.tickets.delete(this.tickets.keys().next().value!);
-      const scan = await this.scan(normalizeCleanupOptions(options));
+      const scan = await this.scan();
       if (scan.preview.canExecute) this.tickets.set(scan.preview.token, { scan, owner });
       return scan.preview;
     });
@@ -80,14 +68,16 @@ export class AttachmentCleanupService {
       if (!ticket || ticket.owner !== owner || ticket.scan.preview.expiresAt <= Date.now()) reject('扫描已过期或不属于此会话，请重新扫描');
       this.tickets.delete(token); // One attempt, including failure; never replay a partial result.
       const prior = ticket.scan;
-      if (!selected.length || new Set(selected).size !== selected.length) reject('请选择附件，且不要重复选择', 400);
+      if (!selected.length || new Set(selected).size !== selected.length) reject('请选择图片，且不要重复选择', 400);
+      if (selected.some(p => !IMAGE_EXTENSIONS.has(extOf(p))))
+        reject('清理范围仅限图片，拒绝处理 PDF、其他文档或非图片文件', 400);
       const originals = new Map(prior.preview.candidates.map((item) => [item.path, item]));
       if (selected.some((p) => !originals.has(p))) reject('所选路径不属于本次扫描', 400);
       return this.host.withExclusiveMutation(async () => {
         await this.host.assertWorkspaceSafe();
         this.assertState(prior, await this.host.captureState());
         // Scan all current sources again. No graph-only or cached-body deletion decisions.
-        const current = await this.scan(prior.preview.options);
+        const current = await this.scan();
         if (!current.preview.canExecute) reject('执行前引用检查失败，未移动任何文件：' + current.preview.issues.filter((i) => i.blocking).map((i) => i.message).join('；'));
         const fresh = new Map(current.preview.candidates.map((item) => [item.path, item]));
         for (const p of selected) if (!fresh.has(p) || fresh.get(p)!.revision !== originals.get(p)!.revision)
@@ -148,6 +138,7 @@ export class AttachmentCleanupService {
     return stat;
   }
   private async candidate(p: string): Promise<Candidate> {
+    if (!IMAGE_EXTENSIONS.has(extOf(p))) reject('仅允许清理图片：' + p, 400);
     const before = await this.fileStat(p);
     // Binary files have no textFile revision; stream a concurrency token, never retain bytes.
     const digest = createHash('sha256');
@@ -173,7 +164,7 @@ export class AttachmentCleanupService {
         reject('目录成员在扫描后发生变化：' + (p || '/'));
     }
   }
-  private async scan(options: CleanupOptions): Promise<Scan> {
+  private async scan(): Promise<Scan> {
     const state = await this.host.captureState(), catalog = this.host.getCatalog();
     if (state.root !== await getVaultRoot()) reject('Vault 状态尚未就绪');
     const trashDirectory = (await getSettings()).vault.trash;
@@ -188,16 +179,16 @@ export class AttachmentCleanupService {
     const issue = (p: string, code: string, message: string, blocking = true) => issues.push({ path: p, code, message, blocking });
     for (const blocker of state.blockers) issue('', 'workspace', blocker);
     const ignored = (p: string) => under(p, trashDirectory) || p.split('/').some((part) => part === '.git' || part === 'node_modules');
-    const exclude = (p: string) => options.excludeDirectories.some((dir) => under(p.toLocaleLowerCase('en-US'), dir.toLocaleLowerCase('en-US'))) || options.excludeExtensions.includes(extOf(p));
     for (const [p, entry] of catalog.entries) {
       if (entry.kind !== 'file' || ignored(p)) continue;
       const ext = extOf(p);
       if (SOURCE_EXTENSIONS.has(ext)) sources.add(p);
-      if (ATTACHMENT_EXTENSIONS.has(ext)) {
-        if (exclude(p)) protectedItems.push({ path: p, reason: '用户排除' }); else possible.push(p);
+      if (IMAGE_EXTENSIONS.has(ext)) {
+        possible.push(p);
       } else {
-        protectedItems.push({ path: p, reason: SOURCE_EXTENSIONS.has(ext) ? '文档或配置' : '未知格式或插件数据' });
-        if (!SOURCE_EXTENSIONS.has(ext)) issue(p, 'unknown-format', '未知格式已保护，不作为清理候选；未解析其私有内部依赖', false);
+        protectedItems.push({ path: p, reason: SOURCE_EXTENSIONS.has(ext) ? '引用源文档或配置' : NON_IMAGE_EXTENSIONS.has(ext) ? '非图片文件，永不清理' : '未知格式或插件数据' });
+        if (!SOURCE_EXTENSIONS.has(ext) && !NON_IMAGE_EXTENSIONS.has(ext))
+          issue(p, 'unknown-format', '未知格式已保护，不作为清理候选；未解析其私有内部依赖', false);
       }
     }
     // Reconcile existing catalog directories with current disk membership. This is a
@@ -299,7 +290,7 @@ export class AttachmentCleanupService {
     }
     const scan: Scan = {
       state, catalog, stamps, directories, trashDirectory,
-      preview: { token: randomUUID(), expiresAt: Date.now() + TTL, candidates, totalBytes: candidates.reduce((n, c) => n + c.size, 0), protected: protectedItems, issues, canExecute: false, scannedSources, options },
+      preview: { token: randomUUID(), expiresAt: Date.now() + TTL, candidates, totalBytes: candidates.reduce((n, c) => n + c.size, 0), protected: protectedItems, issues, canExecute: false, scannedSources },
     };
     try { this.assertState(scan, await this.host.captureState()); await this.verifyStamps(scan); }
     catch (error) { issue('', 'changed', errorMessage(error)); }

@@ -11,8 +11,7 @@ export async function nativeFeatureSettings() {
   if (!value) {
     const updated = await updateSettings(draft => {
       if (vaultPathKey(draft.vault.path) !== key) throw Object.assign(new Error('Vault changed during feature settings initialization'), { status: 409 });
-      draft.nativeFeatures[key] ??= { tags: { batchEnabled: true, wranglerEnabled: true, folderTags: { enabled: false, pruneAncestors: true, rules: [] } },
-        attachments: { excludeDirectories: [], excludeExtensions: [] } };
+      draft.nativeFeatures[key] ??= { tags: { batchEnabled: true, wranglerEnabled: true, folderTags: { enabled: false, pruneAncestors: true, rules: [] } } };
     });
     value = updated.nativeFeatures[key];
   }
@@ -21,7 +20,6 @@ export async function nativeFeatureSettings() {
 
 export async function patchNativeFeatureSettings(input: {
   vault: string; tags?: Partial<TagPreferences>;
-  attachments?: { excludeDirectories: string[]; excludeExtensions: string[] };
 }) {
   const current = await nativeFeatureSettings();
   if (current.vault !== input.vault) throw Object.assign(new Error('Vault changed; reopen settings'), { status: 409 });
@@ -33,7 +31,6 @@ export async function patchNativeFeatureSettings(input: {
     const target = draft.nativeFeatures[key];
     if (!target) throw new Error('Native settings are not initialized');
     if (input.tags) Object.assign(target.tags, input.tags, input.tags.folderTags ? { folderTags: normalizeFolderTags(input.tags.folderTags) } : {});
-    if (input.attachments) target.attachments = input.attachments;
   });
   return nativeFeatureSettings();
 }

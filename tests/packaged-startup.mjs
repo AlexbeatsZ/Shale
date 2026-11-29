@@ -58,6 +58,7 @@ await fs.writeFile(path.join(vault, 'query-fixture.md'), querySource);
 const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=', 'base64');
 await fs.writeFile(path.join(vault, 'used.png'), pixel);
 await fs.writeFile(path.join(vault, 'unused.png'), pixel);
+await fs.writeFile(path.join(vault, 'unused.pdf'), Buffer.from('%PDF-1.4\n'));
 await fs.writeFile(path.join(vault, 'image-reference.md'), '![[used.png]]');
 await fs.writeFile(path.join(vault, 'features.md'), [
   '# Features', '', '$$x^2$$ ^eq-fixture', '', 'Reference [[#^eq-fixture]]', '',
@@ -209,11 +210,12 @@ try {
   await page.locator('.tab-bar [role="tab"][aria-selected="true"]').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Acceptance menu', exact: true }).waitFor();
   await page.keyboard.press('Escape');
-  const scan = await api.post('/api/attachments/scan', { data: { excludeDirectories: [], excludeExtensions: [] } });
+  const scan = await api.post('/api/attachments/scan', { data: {} });
   assert.equal(scan.status(), 200);
   const preview = await scan.json();
   assert(preview.candidates.some(item => item.path === 'unused.png'), 'Unused attachment is a scan candidate');
   assert(!preview.candidates.some(item => item.path === 'used.png'), 'Referenced attachment is protected');
+  assert(!preview.candidates.some(item => item.path === 'unused.pdf'), 'PDF must never be a cleanup candidate');
   await fs.access(path.join(vault, 'unused.png')); // Preview alone must not delete anything.
   checkpoint('reading/source modes, pinyin search, configured menu and attachment protection');
   await page.getByRole('button', { name: '新建右侧标签页' }).click();

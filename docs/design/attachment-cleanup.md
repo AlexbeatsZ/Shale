@@ -1,61 +1,28 @@
-# Native unused attachment cleanup
+# Native unused image cleanup
 
-## Goal and ownership
+## User-facing behavior and scope
 
-The native command `attachments:cleanup` opens a scan/preview dialog for unused
-attachments. It shows paths, count and bytes, preserves user directory/type
-exclusions, supports individual selection/all selection, then requires a separate
-confirmation before moving files through the existing Vault trash service.
-It never calls permanent removal, even if the normal file deletion mode is
-`permanent`. Existing Trash UI and restore endpoints own recovery.
-Scanning is read-only. Exclusion persistence has a separate explicit save button;
-the scan action never writes settings or Vault files. Opening the dialog reads
-current Vault-specific exclusions before enabling scan, so asynchronous startup
-does not replace an existing user's exclusions with defaults.
+The original user request and referenced Shale Plus 1.3.1 module `src/unused-images/{core,module}.ts` both concern **unused images only**. An earlier native implementation incorrectly broadened the candidate allowlist to PDF/Office documents, video, fonts and archives and introduced an exclusion/configuration modal without the user's request. Those extensions and the modal were removed.
 
-This is an on-demand maintenance operation. `VaultCatalog` remains the only saved
-membership owner; `catalog.resolve(target, source, 'allFiles')` and its existing
-`TargetIndex` own resolution. Markdown-only link graph semantics are unchanged.
-There is no new disk watcher, search index, persistent body mirror, path resolver,
-command registry or editor-session registry. No scan runs on menu opens/typing.
+The existing native command ID `attachments:cleanup` (including existing shortcut bindings and migrated plugin command aliases) triggers the operation immediately. There is no selection dialog, separate confirmation or folder/extension filter. The application reports progress and final count in its existing toast system, and the built-in Trash can restore moved images. It does not run on startup or automatically in the background.
 
-The implementation is isolated in:
+Implementation: `server/src/services/attachment-cleanup/{types,references,pluginReaders,service}.ts`, `server/src/routes/attachments.ts`, `web/src/lib/attachments/{types,commands}.ts`. The former `AttachmentCleanupDialog` is removed.
 
-- `server/src/services/attachment-cleanup/{types,references,pluginReaders,service}.ts`.
-- `server/src/routes/attachments.ts`, factory `createAttachmentsRouter(service)`.
-- `web/src/lib/attachments/{types,commands}.ts`.
-- `web/src/components/AttachmentCleanupDialog.{tsx,css}`.
+## Safety and reference detection
 
-Shared startup/settings/command/plugin-loader/session/maintenance-lease wiring is
-owned by the coordinating chat. Its exact integration contract and progress are
-in `.local/feature-integration/attachments/integration.md`. Until the real
-maintenance lease and authoritative workspace checks are connected, execution
-must remain unavailable. An empty/fake safety adapter is not a supported mode.
+Scanning the Vault is read-only. Every Markdown, Canvas, reference-supporting configuration and relevant plugin source is analyzed conservatively; ambiguous links protect all possible image targets. Unknown or dynamic references can block deletion rather than treating unresolved images as unused. The server enforces the image extension allowlist when assembling candidates, before accepting execution paths, and again before moving each image. A successful preview is not enough: execution acquires the existing Vault maintenance lease and repeats reference and file-state checks. Any source edit, open dirty document, failed parser or unexpected filesystem change aborts.
 
-## Legacy implementation and migration
+The command submits the current scanner's complete image candidate set for execution. Even when the Vault is configured for permanent deletion, the operation uses the existing Vault Trash only. The user is not asked for per-run approval because the explicit shortcut action is the authorization.
 
-Read-only source baseline: local Shale Plus 1.3.1,
-`src/unused-images/core.ts`, `src/unused-images/module.ts` and its `AGENTS.md`.
-Its focused unused-image module has a fixed image extension list, resolved-link
-cache plus text/frontmatter/Canvas fallbacks, `.trash` only, sequential moves and
-whole-run abort on discovery failure. It does not provide preview, candidate
-revision validation or a configurable exclusion policy. The native feature
-retains its conservative discovery principle, broadens beyond images and adds
-the preview/lease/revalidation boundary.
+**External-reference limitation:** files moved outside the Vault stop contributing links. In particular, OCR Markdown files temporarily moved to the desktop during review no longer protect their referenced images. Avoid running unused-image cleanup until those Markdown files have been reviewed/restored if their images must remain accessible.
 
-The coordinator suppresses `oz-clear-unused-images` and only the `unusedImages`
-module in Shale Plus. Other Plus modules remain active as appropriate. Map
-`oz-clear-unused-images:clear-unused-images` and
-`obsidian-plus:clear-unused-images` to the new native command. Existing plugin
-files/settings are preserved, including explicitly configured exclusions; native
-options are merged/persisted by the existing settings service, not written into
-the legacy plugin directory. No default shortcut is reserved.
+## Legacy integration
+
+The old `oz-clear-unused-images` command and Shale Plus `unusedImages` module map to the native command ID. The module's narrower scope is preserved; no alternate cleanup registry or modal is maintained. Earlier stored directory/extension exclusions were retired with settings migration.
 
 ## Candidate and reference coverage
 
-Candidate leaf types are an explicit allowlist: images, audio/video, PDF/office
-documents, archives and fonts. SVG is both a potential attachment and a reference
-source. Markdown/Markdown aliases, Canvas, JSON/YAML/Base, HTML/CSS and plain text
+Candidate leaf types are an explicit **image-only** allowlist: AVIF, BMP, GIF, JPEG/JPG, PNG, SVG, WEBP, ICO, TIF/TIFF and HEIC. SVG is both a candidate and a reference source. PDF, Office documents, audio/video, archives and fonts are never candidates. Markdown/Markdown aliases, Canvas, JSON/YAML/Base, HTML/CSS and plain text
 are reference sources and protected documents/configuration. TeX/STY/CLS/Bib
 files are also protected sources, with literal TeX media collection. Unknown
 extensions are protected non-candidates with an explicit coverage notice; their
@@ -64,10 +31,7 @@ The catalog's existing ignored Git/dependency directories and configured trash
 are outside cleanup. Symlinks and unindexed visible files block cleanup. Unknown
 private hidden data is protected/reported rather than inferred to be an attachment.
 
-Directory exclusions are exact Vault-relative directory prefixes, extensions
-are normalized case-insensitively. Exclusions affect candidates only: documents
-in excluded directories still participate in reference discovery. There is no
-"ignore discovery errors" or "force delete" option.
+There are no user-defined directory or extension exclusions. All reference sources are scanned, and there is no "ignore discovery errors" or "force delete" option.
 
 | Reference source | Handling |
 | --- | --- |
@@ -92,8 +56,7 @@ Percent-decoding failures and denied local targets block execution. A reference
 reader must not catch a parse/read error and return an empty set.
 
 This coverage does not promise arbitrary opaque-format/plugin-code dependency
-analysis. Unknown files remain protected and the preview states that their private
-internal dependencies were not parsed. Unknown-file presence alone does not create
+analysis. Unknown files remain protected; an internal scan records that their private dependencies were not parsed. Unknown-file presence alone does not create
 a whole-Vault ban. An observed dynamic resource expression with no bounded target
 scope does block cleanup until that expression is supported. There is no option to
 ignore such a discovered error or bypass it.
@@ -133,21 +96,17 @@ time; no performance measurement or background maintenance claim is made.
 ## Unsaved state, execution and failure semantics
 
 Client safety must include all existing DocumentRegistry sessions, unsaved Canvas
-buffers, conflicts and pending requests/writes, not just the active file. The UI
-blocks scan/execute while local blockers exist and invalidates the preview when
-that safety state changes. A server-side maintenance lease then drains in-flight
+buffers, conflicts and pending requests/writes, not just the active file. The shortcut checks local blockers before scanning, and the service revalidates workspace state and catalog revisions before execution. A server-side maintenance lease then drains in-flight
 mutations, freezes connected clients and checks authoritative clean acknowledgments.
 Unknown/unsafe clients block execution; an execute-body boolean cannot replace
 this check. Root/index/config changes and external watcher events must feed the
 host's epoch/lease guard.
 
-1. Preview has a random session-bound token, 10-minute expiry, at most eight
-   retained sessions, and only one current preview per session.
-2. Execution consumes the token once, validates selected paths against the
-   server-retained candidate set, acquires the host lease and rechecks root,
+1. An internal read-only scan returns a random session-bound token, expiring after ten minutes. The shortcut does not display a preview or ask for another confirmation.
+2. Execution consumes the token once, validates the entire image candidate set against the server-retained set, acquires the host lease and rechecks root,
    catalog identity, epoch and all workspace blockers.
 3. A fresh complete source scan repeats reference discovery. Every selected
-   attachment must still be a candidate with the original stat/content revision.
+   image must still be a candidate with the original stat/content revision.
    Failure before this point moves nothing.
 4. Before each move, recheck workspace lease safety, root/catalog/trash config,
    directory membership and source stamps, then stream the candidate revision.
@@ -171,17 +130,14 @@ directory/stat/content checks reduce that race and stop observed changes. A writ
 at the final OS rename boundary cannot be universally excluded by this service.
 Keep sync/external editors quiescent during user acceptance of cleanup.
 
-The UI prevents duplicate execute requests and closing during an active execute,
-rejects stale async scan responses, traps dialog focus and returns focus on close.
-Paths are React text, never HTML. Transport failure does not imply no movement:
-the dialog directs the user to inspect Trash/files before retrying.
+The shortcut command prevents concurrent invocations, checks local unsaved-workspace blockers, and reports progress/results via a transient notification. It neither opens nor mounts a modal. Transport failure does not imply no movement: the notification directs users to inspect the Vault Trash before retrying.
 
 ## HTTP and recovery
 
 The local-only router uses the server-wide local access check, `asyncHandler`, error
 middleware and strict zod validation:
 
-- `POST /api/attachments/scan`: `{excludeDirectories, excludeExtensions}`.
+- `POST /api/attachments/scan`: `{}` (internal scan, images only, no exclusions).
 - `POST /api/attachments/execute`: `{token, paths, confirm: true}`.
 
 Restore through the existing Trash modal (`setTrash(true)`),
@@ -191,14 +147,4 @@ delete, empty-trash or automatic rollback path. It does not rewrite notes.
 
 ## Validation boundary
 
-2026-10-22: feature-scoped TypeScript checks with current source aliases pass for
-server and web; isolated ESM bundles for router/service/dialog and service syntax
-check pass. Outputs are under
-`%TEMP%/.agents/attachment-cleanup-static`; no existing runtime assets are replaced.
-Regression scenarios are authored as fixtures but not executed.
-
-No unit/HTTP/browser/Electron/server invocation, live Vault edit, actual trash
-operation or portable build is authorized in this pass. Shared integration still
-needs the coordinator's final whole-application static checks. UI, keyboard
-registry wiring, authoritative multi-client freeze, source correctness on a real
-Vault and recovery acceptance remain unverified until separately authorized.
+The 2026-11-28 correction adds a dedicated image-only service test with an unreferenced uppercase PDF, additional PDF/Office/archive/media samples, and a forged PDF execute request. The complete unit suite passes; the packaged-startup fixture also asserts that PDF does not appear in the candidate list. Packaging/actual installed runtime must be tested separately. No live user Vault cleanup is authorized as part of this correction.

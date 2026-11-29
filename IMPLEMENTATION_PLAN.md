@@ -370,7 +370,7 @@ Cập nhật lần cuối: 2026-11-28 (保存永不拒绝与磁盘版本审阅)
 
 - [x] Managed desktop userscripts: source/file/URL imports, approvals, GM storage/APIs, guest lifecycle and optional automatic updates.
 - [x] Per-Vault JSONC menus: includes, conditions, stable IDs, hide/rename/order/groups/submenus and existing-command actions.
-- [x] Unused attachment scan/preview/selection/confirmation, reference revalidation and existing Vault trash/restore workflow.
+- [x] Unused-image-only command with no dialog or exclusions, conservative reference revalidation and existing Vault trash/restore workflow.
 - [x] Existing HTTP/Git/file-update drains and authenticated WS maintenance inspection/freeze; dirty/conflict/Canvas/unknown clients fail closed.
 - [x] Native tag tree/search/rename/merge/batches/drag/Tag Pages/hover with source patches and shared document history.
 - [x] Per-Vault native settings, one-time tag preference import and selective legacy plugin/module takeover.

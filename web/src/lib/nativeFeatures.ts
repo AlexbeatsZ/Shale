@@ -1,4 +1,3 @@
-import { request, subscribeMutations } from './api';
 import { documents } from './documents';
 import { useStore } from './store';
 import { sharedApp } from './plugins';
@@ -7,8 +6,6 @@ import { getEditorForPath, getActiveEditor } from './activeEditor';
 import { initializeConfiguredMenus } from './configuredMenus/controller';
 import { configuredMenuStorage } from './configuredMenus/storage';
 import type { MenuContext } from './configuredMenus/types';
-import { workspaceMaintenanceBlockers } from './vaultMaintenance';
-import type { CleanupDialogHost } from './attachments/types';
 import { openTagOperation } from './tags/actions';
 import { readNativeFeatures, saveNativeFeatures } from './nativeFeaturePreferences';
 export { readNativeFeatures, saveNativeFeatures } from './nativeFeaturePreferences';
@@ -50,24 +47,3 @@ export function initializeNativeMenus(): () => void {
     },
   });
 }
-
-export const attachmentDialogHost: CleanupDialogHost = {
-  request, getBlockers: workspaceMaintenanceBlockers,
-  loadOptions: async () => (await readNativeFeatures()).attachments,
-  subscribeSafety(changed) {
-    const stopDocuments = documents.subscribe(changed);
-    const stopStore = useStore.subscribe((next, before) => {
-      if (next.vaultSessionStale !== before.vaultSessionStale) changed();
-    });
-    const stopMutations = subscribeMutations(changed);
-    window.addEventListener('vault-changed', changed);
-    return () => { stopDocuments(); stopStore(); stopMutations(); window.removeEventListener('vault-changed', changed); };
-  },
-  openTrash: () => useStore.getState().setTrash(true),
-  refreshFiles: () => useStore.getState().loadTree(),
-  async saveOptions(options) {
-    const value = await readNativeFeatures();
-    await saveNativeFeatures({ vault: value.vault, attachments: options });
-    attachmentDialogHost.initialOptions = options;
-  },
-};

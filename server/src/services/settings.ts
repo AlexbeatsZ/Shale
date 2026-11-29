@@ -15,7 +15,6 @@ const SettingsSchema = z.object({
         folder: z.string(), tags: z.array(z.string()), recursive: z.boolean(),
       })) }).default({ enabled: false, pruneAncestors: true, rules: [] }),
     }),
-    attachments: z.object({ excludeDirectories: z.array(z.string()), excludeExtensions: z.array(z.string()) }),
   })).default({}),
   version: z.number().default(1),
   vault: z
@@ -127,8 +126,12 @@ export async function loadSettings(): Promise<Settings> {
     return initial;
   }
   // Parse, migration and persistence failures preserve the existing file.
-  const parsed = SettingsSchema.parse(JSON.parse(raw));
-  if (ensureVaultBrowsable(parsed)) await persist(parsed);
+  const disk = JSON.parse(raw);
+  const hadLegacyImageFilters = Object.values(disk?.nativeFeatures ?? {}).some(value =>
+    value !== null && typeof value === 'object' && 'attachments' in value);
+  const parsed = SettingsSchema.parse(disk);
+  const browsableChanged = ensureVaultBrowsable(parsed);
+  if (browsableChanged || hadLegacyImageFilters) await persist(parsed);
   cache = parsed;
   return parsed;
 }
