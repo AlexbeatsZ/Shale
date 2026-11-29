@@ -89,7 +89,9 @@ test('shows completed sync only after all work reaches the discovered revision',
   await update({ queuedThrough: 3 }, '待继续同步');
   await update({ pendingIncoming: 4 }, '待接收 4');
   await update({ pendingOutgoing: 1 }, '待发送 1');
-  await update({ phase: 'recovery' }, '等待恢复');
+  // A problem is always visible as text next to the label (PRD 1.79); without a reason the button says so.
+  await update({ phase: 'recovery', message: '等待编辑闸门' }, '等待恢复等待编辑闸门');
+  await update({ phase: 'recovery' }, '等待恢复同步未完成，原因未知');
   await update({ phase: 'conflict', conflictCount: 2 }, '2 个冲突');
   await update({}, '已同步');
 });

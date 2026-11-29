@@ -8,7 +8,7 @@ import { pagedDocumentLabel } from '../lib/pdf/documentResource';
 import { VirtualReadingSession, registerVirtualReading, type ReadingTarget } from '../lib/virtualReading';
 import type { PdfSession } from '../lib/pdf/session';
 import { activatePdfSession, usePagedSession, usePdfSession, usePdfSnapshot } from '../lib/pdf/react';
-import { scrollToPdfPage, usePagedNavigation } from '../lib/pdf/navigation';
+import { scrollInset, scrollToPdfPage, usePagedNavigation } from '../lib/pdf/navigation';
 import { PagedToolbar, usePagedToolbar } from './PagedToolbar';
 import { usePdfZoom } from '../lib/pdf/zoom';
 import { pdfMenuItems } from '../lib/pdf/menu';
@@ -143,7 +143,7 @@ function PdfChapterPages({ source, reader, root, width, target, layoutVersion, o
   useEffect(() => {
     if (state.status !== 'ready' || !target?.page) return;
     const frame = requestAnimationFrame(() => {
-      scrollToPdfPage(root.current, host.current, target.page!, 0);
+      scrollToPdfPage(root.current, host.current, target.page!, scrollInset(root.current));
       session.observePage(target.page!);
     });
     return () => cancelAnimationFrame(frame);
@@ -301,7 +301,7 @@ function ContinuousReader({ reader }: { reader: VirtualReadingSession }) {
       if (element && current && slot) {
         const target = reader.getSnapshot().target;
         const page = navigationIndex.current === current.index && target?.path === stream.files[current.index]?.path && target.page;
-        if (page && scrollToPdfPage(element, slot, page, 0)) {
+        if (page && scrollToPdfPage(element, slot, page, scrollInset(element))) {
           current.offset = element.getBoundingClientRect().top - slot.getBoundingClientRect().top;
         } else element.scrollTop += slot.getBoundingClientRect().top - element.getBoundingClientRect().top + current.offset;
         observedTop.current = element.scrollTop;

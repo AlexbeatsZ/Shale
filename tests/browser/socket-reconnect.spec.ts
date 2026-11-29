@@ -35,7 +35,7 @@ const test = base.extend<{ backend: { url: string; vault: string } }>({
   },
 });
 
-test('reconnects a dropped application socket, rereads missed changes and syncs on returning to the foreground', async ({ page, backend }) => {
+test('reconnects a dropped application socket, rereads missed changes, and on returning to the foreground rereads open notes without starting a sync', async ({ page, backend }) => {
   test.setTimeout(60000);
   const syncRuns: string[] = [];
   await page.route('**/api/**', async route => {
@@ -89,10 +89,12 @@ test('reconnects a dropped application socket, rereads missed changes and syncs 
   await expect.poll(() => connections.length, { timeout: 10000 }).toBeGreaterThanOrEqual(2);
   await expect(editor).toContainText('After external edit', { timeout: 10000 });
 
+  // Returning to the foreground never starts a sync pass (PRD 1.80), but open notes are reread because events sent
+  // while the window slept are gone. The reconnected sockets here are silent, so only that reread can show the edit.
   const before = syncRuns.length;
+  await fs.writeFile(path.join(backend.vault, 'note.md'), '# Note\n\nAfter foreground return\n');
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect.poll(() => syncRuns.length).toBe(before + 1);
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await page.waitForTimeout(300);
-  expect(syncRuns.length, 'foreground sync is throttled').toBe(before + 1);
+  await expect(editor).toContainText('After foreground return', { timeout: 10000 });
+  await page.waitForTimeout(500);
+  expect(syncRuns.length, 'foreground starts no sync pass').toBe(before);
 });

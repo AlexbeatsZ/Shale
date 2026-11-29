@@ -2,6 +2,9 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { usePdfSnapshot } from './react';
 import type { PdfSession } from './session';
 
+/** A scroller's own `scroll-padding-top`: what `scrollIntoView({block:'start'})` used to leave above a target page. */
+export const scrollInset = (root: HTMLElement | null): number => root ? parseFloat(getComputedStyle(root).scrollPaddingTop) || 0 : 0;
+
 export function scrollToPdfPage(root: HTMLElement | null, pages: HTMLElement | null, page: number, inset: number) {
   const slot = pages?.querySelector<HTMLElement>(`[data-page-number="${page}"]`);
   if (!slot || !root) return false;

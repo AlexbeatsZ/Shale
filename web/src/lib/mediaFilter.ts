@@ -35,8 +35,10 @@ function subscribeTheme(doc: Document, host: HTMLElement, listener: () => void) 
     doc.defaultView!.addEventListener('embed-properties-changed', changed);
     watch = { listeners, observe, stop: () => {
       observer.disconnect(); theme.disconnect(); doc.removeEventListener('load', changed, true);
-      doc.defaultView!.removeEventListener('embed-properties-changed', changed);
-      if (frame) doc.defaultView!.cancelAnimationFrame(frame);
+      // A detached owner document (a removed print iframe) has no window any more.
+      const view = doc.defaultView;
+      view?.removeEventListener('embed-properties-changed', changed);
+      if (frame) view?.cancelAnimationFrame(frame);
     } };
     watches.set(doc, watch);
   }

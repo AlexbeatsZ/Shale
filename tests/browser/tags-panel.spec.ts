@@ -1,5 +1,8 @@
 import { test, expect } from './test';
 
+// macOS opens a context menu on Control+click; the primary multi-select modifier there is Command.
+const primary = process.platform === 'darwin' ? 'Meta' : 'Control';
+
 // Disposable fixture: every tag API response is mocked; no Vault is read or written.
 test.beforeEach(async ({ page }) => {
   const previews: unknown[] = [], applies: unknown[] = [];
@@ -72,7 +75,7 @@ test('the tags panel has no separate batch manager and merges a multi-selection 
 });
 
 test('modifier clicks select without a mode, Escape clears, and rename edits the row in place', async ({ page }) => {
-  await page.getByRole('button', { name: 'chemistry', exact: true }).click({ modifiers: ['Control'] });
+  await page.getByRole('button', { name: 'chemistry', exact: true }).click({ modifiers: [primary] });
   await page.getByRole('button', { name: 'physik', exact: true }).click({ modifiers: ['Shift'] });
   const bar = page.getByRole('toolbar', { name: '所选标签操作' });
   await expect(bar).toContainText('已选 4');
@@ -99,8 +102,8 @@ test('context menus act on the clicked tag in place or on the whole selection', 
   await expect(input).toBeFocused();
   await input.press('Escape');
   await expect(input).toHaveCount(0);
-  await page.getByRole('button', { name: 'chemistry', exact: true }).click({ modifiers: ['Control'] });
-  await page.getByRole('button', { name: 'physik', exact: true }).click({ modifiers: ['Control'] });
+  await page.getByRole('button', { name: 'chemistry', exact: true }).click({ modifiers: [primary] });
+  await page.getByRole('button', { name: 'physik', exact: true }).click({ modifiers: [primary] });
   await page.getByRole('button', { name: 'physik', exact: true }).click({ button: 'right' });
   await expect(page.getByText('重命名 #physik', { exact: true })).toHaveCount(0);
   await page.getByText('删除所选 2 个标签…', { exact: true }).click();

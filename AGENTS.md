@@ -76,6 +76,7 @@
 - Windows 安装在 Session1 进行(一次性 Interactive 计划任务):先 `CloseMainWindow` 正常关闭，再 `Shale-<ver>-win-x64-setup.exe /S`。Android 从 OMEN `git archive` 隔离目录构建时需把 Mac 已解压的 `android/.runtime`(nodejs-mobile)放入，并临时复制 `Shale/android/.signing`,构建后删除。
 
 ## Durable Lessons
+- 浏览器回归在 macOS 上用 Command 做多选/主快捷键（Control+点击会弹右键菜单挡住后续点击）。`appearance` 窄窗口、`async-media-transition` 窄嵌入、`elements` 宽图 Callout 共 4 项在 11-05 代码上同样失败，疑为系统 Chrome 与 Electron 33 Chromium 版本差异，改相关布局前先在打包应用里验证，不要凭这 4 项判断回归。
 - 编辑器保存基线用内容哈希，不要用 mtime/inode（HyperOS 的 FUSE 会让被 rename 覆盖的文件 mtime 过几分钟回跳）；所有 409 必须带原因，保存路径不得把瞬时失败当作永久冲突；不一致一律进 diff 审阅并先备份，不拒绝、不静默覆盖。
 - 任何界面元素不得在某种布局里永久 `display:none`（用户 2026-11-27：要永久隐藏就不如不加入）；同步/后台错误必须有常驻可见文字并带出文件路径，不能只放 hover `title`（触屏没有悬停）。
 - 同步/后台任务不能依赖渲染器 WebSocket 存活：Android WebView 和睡眠桌面会静默断开。任何“需要窗口确认”的闸门必须有零窗口策略，客户端套接字必须重连并在重连后重读错过的事件；一个文件的冲突或闸门拒绝不得中止整轮同步(查平板状态：`adb forward tcp:<端口> tcp:<端口>` 后 `GET /api/file-sync`，端口从 `/proc/net/tcp` 的 127.0.0.1 LISTEN 找)。

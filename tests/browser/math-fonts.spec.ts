@@ -60,8 +60,9 @@ test('formula text metrics and cached SVG follow the effective body font family'
   const source = '外部中文正文 Text123\n\n公式 $\\text{中文 Text123}+x_i$\n\n$$\\text{中文 Text123}+x_i$$\n\nTail';
   await mount(page, source);
   const capture = () => page.locator('[data-slot="1"] .cm-math-body').evaluateAll(bodies => bodies.map(body => {
-    const text = body.querySelector('svg [data-mml-node="mtext"] text')!;
-    const svg = body.querySelector('svg')!;
+    const text = body.querySelector('svg [data-mml-node="mtext"] text'), svg = body.querySelector('svg');
+    // Mid-render formulas have no SVG yet; polls retry until every formula is drawn.
+    if (!text || !svg) return null as never;
     return { family: getComputedStyle(text).fontFamily, textWidth: text.getBoundingClientRect().width,
       viewBox: svg.getAttribute('viewBox'), mathPaths: svg.querySelectorAll('path').length };
   }));
@@ -70,7 +71,7 @@ test('formula text metrics and cached SVG follow the effective body font family'
   // Reopen the same source under another effective font. Equal TeX/size/width
   // must not retrieve SVG metrics cached for the previous host's font family.
   await page.evaluate(source => window.renderHarness.reset(source), source);
-  await expect.poll(async () => (await capture()).every(row => row.family.startsWith('"Noto Serif SC"'))).toBe(true);
+  await expect.poll(async () => (await capture()).every(row => row?.family.startsWith('"Noto Serif SC"'))).toBe(true);
   await page.evaluate(() => document.fonts.ready);
   const changed = await capture();
   for (let i = 0; i < changed.length; i++) {
