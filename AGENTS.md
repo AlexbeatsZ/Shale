@@ -51,6 +51,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-11-29 最新 caption/别名更正：图片标题和引用永不自动显示图片文件名；`~` 对所有对象统一取 ID 中首个连字符后的名称。表格前 `[|]` 标题为空，`[|~]` 显示 ID 名称，自动编号保留。覆盖此前图片文件名 fallback；其他对话继续暂停，勿为传递此更正同时唤醒。
 - 2026-11-29 用户要求节省额度，分阶段串行，每次只启用一个实现对话；其他方向暂停分析/预研/测试/争锁。已有改动保留，最后统一测试、发布和更新设备。补充已确认：固定 fig/eq/table/heading/code/html/range 前缀；表格前 `[|标题]`（竖线前留给 AnyBlock）；boxed 仅展示公式，范围为全文/连续文档当前分组全部 Markdown 来源。Callout 改型迁移策略尚未回答。
 - 2026-11-29 PRD1.85 用户已定规则：Callout 定义可编辑且无需重编译，标题仍显示类型，必须先真实渲染图供用户审阅样式；实际 H1 章序、无 H1 为 0-x、各类型独立计数。Fig./Eq. (a-b)/Table/实际 Callout 类型英文引用；块 ID 实际类型-名称（Callout 不用 callout-），三种全库/指定文件/本文档搜索与空/~别名规则见 `docs/design/editor-reliability.md`。任意选中文字自动 range 引用；右侧栏只收 boxed 公式；图片默认等比/Shift自由宽高/超正文 #full。固定前缀、表标题源码与 boxed 范围见上条最新确认；改型策略未回答不得推定。真实 Vault 迁移留给总协调整合执行。
 - 2026-11-29 PRD1.84 公式方向源码/专项完成：quote 纳入多行公式；闭合展示公式粘贴布局保留前缀；HTML TeX 源恢复；渲染公式复制/阅读选区反馈。42 单元、28 个不同浏览器用例、Web 类型通过。外部两个油猴拥有仓库已推修复和同源码 ChatGPT 窄资产构建，日用脚本仍0.2.1/3.4.11-local；勿批准旧多站待审更新，统一升版/发布/安装交总协调。见 `tests/reports/math-paste-20261129.md`。
