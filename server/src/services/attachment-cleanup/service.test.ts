@@ -67,3 +67,49 @@ it('only images can enter a preview; PDF/office/archive/audio never become clean
   expect(await fs.readFile(path.join(state.root, 'unused.png'), 'utf8')).toBe('image');
   service.dispose();
 });
+
+async function previewOf(files: Record<string, string>) {
+  const catalog = new VaultCatalog();
+  for (const [name, content] of Object.entries(files)) {
+    await fs.mkdir(path.dirname(path.join(state.root, name)), { recursive: true });
+    await fs.writeFile(path.join(state.root, name), content);
+    // The real catalog indexes folders but never dotfiles.
+    for (let dir = path.dirname(name); dir !== '.'; dir = path.dirname(dir)) catalog.putPath(dir, true);
+    if (!path.basename(name).startsWith('.')) catalog.putPath(name);
+  }
+  const service = new AttachmentCleanupService({
+    getCatalog: () => catalog,
+    captureState: async () => ({ root: state.root, generation: 'stable', blockers: [] }),
+    withExclusiveMutation: async work => work(),
+    assertWorkspaceSafe: async () => {},
+  });
+  const preview = await service.preview('test');
+  service.dispose();
+  return preview;
+}
+
+it('real-vault shapes do not block a cleanup: hidden manifests, namespaced SVG markup and the native query fence', async () => {
+  const preview = await previewOf({
+    'Slides/.virtual-document.json': JSON.stringify({ title: 'Slides', streams: [{ title: '课件', pattern: '.*\\.pdf$' }] }),
+    'Slides/lecture.pdf': 'pdf',
+    'art/drawing.svg': '<svg xmlns:ns0="http://x" xmlns:rdf="http://r"><ns0:defs/><rdf:RDF><dc:format>image/svg+xml</dc:format></rdf:RDF><image href="used.png"/></svg>',
+    'used.png': 'image',
+    'unused.png': 'image',
+    'todo.md': '```query\nQUESTION\n```\n',
+  });
+  expect(preview.issues.filter(issue => issue.blocking)).toEqual([]);
+  expect(preview.canExecute).toBe(true);
+  expect(preview.candidates.map(item => item.path).sort()).toEqual(['art/drawing.svg', 'unused.png']);
+});
+
+it('a hidden manifest that names an image protects it, and Dataview fences still block execution', async () => {
+  const protectedImage = await previewOf({
+    'Deck/.virtual-document.json': JSON.stringify({ title: 'Deck', streams: [{ title: '图', files: ['cover.png'] }] }),
+    'Deck/cover.png': 'image',
+    'Deck/loose.png': 'image',
+  });
+  expect(protectedImage.candidates.map(item => item.path)).toEqual(['Deck/loose.png']);
+  const dynamic = await previewOf({ 'a.md': '```dataviewjs\ndv.pages()\n```\n', 'x.png': 'image' });
+  expect(dynamic.canExecute).toBe(false);
+  expect(dynamic.issues.some(issue => issue.code === 'dynamic-reference' && issue.blocking)).toBe(true);
+});

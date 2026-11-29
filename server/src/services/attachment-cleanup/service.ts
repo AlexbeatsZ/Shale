@@ -208,6 +208,13 @@ export class AttachmentCleanupService {
             protectedItems.push({ path: p, reason: '私有隐藏数据，非候选' });
             issue(p, 'hidden-data', '私有隐藏数据已保护，不推断其未声明依赖', false); continue;
           }
+          // The catalog excludes dotfiles. A readable hidden configuration source (.virtual-document.json) is scanned for
+          // references like any other source and is never a candidate.
+          if (entry.name.startsWith('.') && entry.isFile() && SOURCE_EXTENSIONS.has(extOf(p))) {
+            sources.add(p);
+            protectedItems.push({ path: p, reason: '引用源文档或配置' });
+            continue;
+          }
           if (entry.isSymbolicLink() || !catalog.entries.has(p)) issue(p, 'membership', '文件尚未进入目录索引或为未知隐藏数据，请重建索引/检查后重试');
         }
       } catch (error) { issue(dir, 'directory-read', errorMessage(error)); }

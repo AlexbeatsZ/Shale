@@ -52,10 +52,15 @@ export function collectReferences(path: string, raw: string, options: { literalD
       if (/\.[^/]+$/.test(m[2])) add(m[2], true);
       else for (const ext of ['png', 'jpg', 'jpeg', 'pdf', 'svg', 'eps']) add(m[2] + '.' + ext, true);
     }
-    const model = analyzeMarkdown(text, path);
-    for (const target of extractMetadata(model).links) add(target);
-    // Lezer handles balanced/escaped destinations and reference definitions.
-    for (const node of model.nodes) if (node.name === 'URL') add(text.slice(node.from, node.to), true);
+    // SVG/HTML are markup, not Markdown: Lezer would read prefixed element names such as <ns0:defs> or <rdf:RDF> as
+    // autolinks with a custom protocol and block the whole cleanup. Their real references are the attributes and url()
+    // forms scanned below.
+    if (!/\.(?:svg|html?)$/i.test(path)) {
+      const model = analyzeMarkdown(text, path);
+      for (const target of extractMetadata(model).links) add(target);
+      // Lezer handles balanced/escaped destinations and reference definitions.
+      for (const node of model.nodes) if (node.name === 'URL') add(text.slice(node.from, node.to), true);
+    }
     // HTML attributes, quoted/unquoted, including media posters and object embeds.
     for (const m of text.matchAll(/\b(?:src|href|poster|data|xlink:href|data-src|data-href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s'"=<>`]+))/gi))
       add(decodeHtmlEntity(m[1] ?? m[2] ?? m[3]), true);
@@ -74,7 +79,8 @@ export function collectReferences(path: string, raw: string, options: { literalD
       else add(decodeHtmlEntity(value), true);
     }
     for (const m of text.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi)) add(m[1] ?? m[2], true);
-    if (!options.literalData && /<(?:script|base)\b|\bon\w+\s*=|\b(?:eval|dv\.io|app\.vault)\s*\(|(?:`{3,}|~{3,})\s*(?:dataview|dataviewjs|templater|query)\b/i.test(text))
+    // The native `query` fence only lists other notes' text; any image it shows is referenced by those notes already.
+    if (!options.literalData && /<(?:script|base)\b|\bon\w+\s*=|\b(?:eval|dv\.io|app\.vault)\s*\(|(?:`{3,}|~{3,})\s*(?:dataview|dataviewjs|templater)\b/i.test(text))
       fail('dynamic-reference', '存在动态脚本、查询或 HTML base，无法证明附件未被间接引用');
     // A missing CSS close/unsupported image-set must not silently drop dependencies.
     if ((text.match(/\burl\s*\(/gi)?.length ?? 0) !==

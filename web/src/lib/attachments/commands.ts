@@ -4,23 +4,45 @@ import { workspaceMaintenanceBlockers } from '../vaultMaintenance';
 import type { CleanupPreview, CleanupResult } from './types';
 
 let running = false;
+const WRITES_PENDING = '仍有写入请求未完成';
+const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+/** Blocking scan issues grouped by message, so one repeated cause is shown once with its count and a sample path. */
+function describeBlocking(issues: CleanupPreview['issues']): string {
+  const groups = new Map<string, { count: number; path: string }>();
+  for (const item of issues.filter(entry => entry.blocking)) {
+    const group = groups.get(item.message);
+    if (group) group.count++; else groups.set(item.message, { count: 1, path: item.path });
+  }
+  return [...groups].slice(0, 3).map(([message, group]) =>
+    `${message}${group.count > 1 ? `（共 ${group.count} 处）` : ''}${group.path ? '：' + group.path : ''}`).join('；');
+}
 
 /** Native shortcut/command: no dialog, only unused images, reversible trash. */
 export async function cleanUnusedImages(): Promise<void> {
   const notify = useStore.getState().notify;
   if (running) { notify('图片清理已在进行中'); return; }
-  const blockers = workspaceMaintenanceBlockers();
+  // An autosave or workspace write that is merely in flight settles within moments; only wait for that cause.
+  let blockers = workspaceMaintenanceBlockers();
+  for (let attempt = 0; attempt < 8 && blockers.length && blockers.every(item => item === WRITES_PENDING); attempt++) {
+    await wait(500); blockers = workspaceMaintenanceBlockers();
+  }
   if (blockers.length) { notify('未清理：' + blockers.join('；'), 7000); return; }
   running = true;
   notify('正在检查未引用图片…', 0);
   try {
     // Complete source scan first; the server rechecks under an exclusive Vault
     // lease before moving any image, using its existing recoverable trash.
-    const preview = await request<CleanupPreview>('/api/attachments/scan', {
-      method: 'POST', body: JSON.stringify({}),
-    });
-    if (!preview.canExecute) throw new Error('引用扫描不完整：' +
-      preview.issues.filter(item => item.blocking).map(item => item.message).slice(0, 3).join('；'));
+    let preview: CleanupPreview;
+    for (let attempt = 0; ; attempt++) {
+      preview = await request<CleanupPreview>('/api/attachments/scan', { method: 'POST', body: JSON.stringify({}) });
+      // The server asks this window for in-flight writes at scan time; a write that started meanwhile is transient.
+      const blocking = preview.issues.filter(item => item.blocking);
+      const transient = blocking.length > 0 && blocking.every(item => item.code === 'workspace' && item.message === WRITES_PENDING);
+      if (preview.canExecute || !transient || attempt >= 6) break;
+      await wait(1000);
+    }
+    if (!preview.canExecute) throw new Error('引用扫描不完整：' + describeBlocking(preview.issues));
     if (!preview.candidates.length) { notify('没有发现未引用图片'); return; }
     const result = await request<CleanupResult>('/api/attachments/execute', {
       method: 'POST',

@@ -30,9 +30,37 @@ it('the existing shortcut invokes scan and execute without any modal or exclusio
   expect(mock.notify.mock.lastCall?.[0]).toContain('1 张');
 });
 
+it('a write that is merely in flight is waited out, then the scan retried, instead of failing the cleanup', async () => {
+  vi.useFakeTimers();
+  try {
+    mock.blockers = ['仍有写入请求未完成'];
+    mock.request.mockResolvedValueOnce({ token: '', candidates: [], canExecute: false,
+      issues: [{ blocking: true, code: 'workspace', path: '', message: '仍有写入请求未完成' }] })
+      .mockResolvedValueOnce({ token: 't', candidates: [], canExecute: true, issues: [] });
+    const done = cleanUnusedImages();
+    await vi.advanceTimersByTimeAsync(500);
+    mock.blockers = [];
+    await vi.advanceTimersByTimeAsync(1500);
+    await done;
+    expect(mock.request).toHaveBeenCalledTimes(2);
+    expect(mock.notify.mock.lastCall?.[0]).toContain('没有发现');
+  } finally { vi.useRealTimers(); }
+});
+
+it('repeated blocking causes are reported once with their count and a sample path', async () => {
+  mock.request.mockResolvedValueOnce({ token: '', candidates: [], canExecute: false, issues: [
+    ...Array.from({ length: 28 }, (_, index) => ({ blocking: true, code: 'membership', path: `d${index}/.virtual-document.json`, message: '文件尚未进入目录索引' })),
+    { blocking: true, code: 'dynamic-reference', path: 'a.md', message: '存在动态脚本' },
+  ] });
+  await cleanUnusedImages();
+  const message = mock.notify.mock.lastCall?.[0] as string;
+  expect(message).toContain('文件尚未进入目录索引（共 28 处）：d0/.virtual-document.json');
+  expect(message).toContain('存在动态脚本：a.md');
+});
+
 it('incomplete scans never request deletion', async () => {
   mock.request.mockResolvedValueOnce({ token: '', candidates: [{ path: 'unused.png' }], canExecute: false,
-    issues: [{ blocking: true, message: '引用无法确认' }] });
+    issues: [{ blocking: true, code: "x", path: "", message: "引用无法确认" }] });
   await cleanUnusedImages();
   expect(mock.request).toHaveBeenCalledOnce();
   expect(mock.notify.mock.lastCall?.[0]).toContain('引用无法确认');
