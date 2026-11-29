@@ -1,7 +1,8 @@
 # PRD — Shale
 
 > Product Requirements Document
-> Phiên bản: 1.84 · Cập nhật: 2026-11-29 · Trạng thái: Draft
+> Phiên bản: 1.85 · Cập nhật: 2026-11-29 · Trạng thái: Draft
+> Changelog 1.85（用户确认的编号、引用与可编辑 Callout 规则，进行中）Callout 类型定义独立于编译源码且修改后无需重新构建；有标题仍显示类型，具体排版须先给用户真实渲染图审阅。所有对象按实际 H1 顺序编号，各类型独立计数，第一条 H1 前为 0-x；图片下方 Fig.、表格上方 Table，公式引用 Eq. (a-b)，Callout 引用为类型与编号。区分缺省、显式空和 ~ 别名，块 ID 用“实际类型-名称”（名称可含连字符），Callout 使用 proof-/tip- 等实际类型。新增全库/指定文件/本文档块 ID 搜索语法、任意选中文字的 range 创建命令和菜单。右侧变量表暂只自动收录 boxed 公式并提供定位/显式嵌入/隐式引用。图片默认等比、Shift 自由宽高、可越过正文并回写 #full；H7 排除 H1–H6 自动层级调整。精确规则、待确认边界及迁移/验收要求见 docs/design/editor-reliability.md。
 > Changelog 1.84（编辑器可靠性与学术写作，进行中）按用户反馈分六个方向推进：callout 删除/源码恢复及独立语义类型；callout/图/表自动标题编号、任意内容引用与重要定义/boxed 公式的变量表；多行公式、引用前缀与粘贴规范化、公式选择和复制；脚注交互；H7 最底层语义与大纲显示/定位；图片自由缩放回写和粘贴光标。详细原始需求、责任边界与共享检出协作规则见 docs/design/editor-reliability.md。尚未实现或验证的项目不得视为已交付。
 > Changelog 1.83（图片清理不再被误判阻塞）真实 Vault 扫描显示三类误判会让整轮清理被拒：隐藏的 `.virtual-document.json` 被当作未入目录索引的未知文件，SVG 里的 `ns0:defs`、`rdf:RDF` 等带前缀元素被 Markdown 解析成自定义协议链接，原生 `query` 围栏被当成动态引用。现隐藏清单作为引用源扫描（仍永不作为候选），SVG/HTML 不再按 Markdown 解析，`query` 围栏只列出其他笔记内容故不阻塞（Dataview/Templater/脚本仍阻塞）。写入请求仍在途时等待并重试，阻塞原因按条目归并并带样例路径。
 > Changelog 1.81（保存永不拒绝，磁盘版本不同进入 diff 审阅）审查墨笺同类事故后：保存冲突原因分类，只有磁盘内容与基线不同才暂停保存；同步维护租约等瞬时 409 自动退避重试，不再锁死会话。磁盘版本不同时，本机未保存内容与磁盘版本进入与同步冲突相同的逐块审阅，替换前备份被替换的版本；文件被删则保留本机内容并重建。未保存内容在保存失败时写入应用数据草稿。已打开笔记在 add/change 事件、重连和回到前台时刷新。Ctrl+S 的格式化失败不再阻止保存；同步在 HyperOS 的 mtime/ctime 回跳下不再长期判为写入中。设计见 docs/design/editor-disk-conflict.md。

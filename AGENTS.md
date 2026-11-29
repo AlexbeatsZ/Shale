@@ -51,6 +51,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-11-29 PRD1.85 用户已定规则：Callout 定义可编辑且无需重编译，标题仍显示类型，必须先真实渲染图供用户审阅样式；实际 H1 章序、无 H1 为 0-x、各类型独立计数。Fig./Eq. (a-b)/Table/实际 Callout 类型英文引用；块 ID 实际类型-名称（Callout 不用 callout-），三种全库/指定文件/本文档搜索与空/~别名规则见 `docs/design/editor-reliability.md`。任意选中文字自动 range 引用；右侧栏只收 boxed 公式；图片默认等比/Shift自由宽高/超正文 #full。具体固定前缀/表标题源码/改型策略/inline boxed 与范围已补问，未回答不得推定。真实 Vault 迁移留给总协调整合执行。
 - 2026-11-29 PRD1.84 公式方向源码/专项完成：quote 纳入多行公式；闭合展示公式粘贴布局保留前缀；HTML TeX 源恢复；渲染公式复制/阅读选区反馈。42 单元、28 个不同浏览器用例、Web 类型通过。外部两个油猴拥有仓库已推修复和同源码 ChatGPT 窄资产构建，日用脚本仍0.2.1/3.4.11-local；勿批准旧多站待审更新，统一升版/发布/安装交总协调。见 `tests/reports/math-paste-20261129.md`。
 - 2026-11-29 PRD1.84 脚注子批次已实现并专项验证：原位插入/编辑浮窗、`[^` 复用/新建补全、源范围/容器缩进保护与失败输入恢复；30 单元、19 浏览器及 web 类型通过。尚未构建正式包或更新设备，由总协调统一整合。报告 `tests/reports/footnote-editing-20261129.md`。
 - 2026-11-29 用户新规：所有需确认的产品问题集中交由总协调对话 `01a22848-b26d-7372-b55a-d6a9ed946b74` 询问；各方向只做必要复现/自检，修好后由总协调统一整合测试、正式包验收、发布及更新已有设备，各方向不单独发版安装。
