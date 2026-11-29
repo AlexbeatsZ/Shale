@@ -12,6 +12,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-11-28 0.1.112 已发布（桌面 `v0.1.112`/latest、`android-v0.1.112` 预发布，源码 9a7c425）：含 PRD1.81 磁盘版本审阅与 PRD1.82 图片清理修复。Mac/OMEN/ROG/平板/K70 均为 0.1.112；平板锁屏、K70 同步未读到最终状态，待真机回读。OMEN 无登录会话时 Session1 计划任务不会运行，直接用 ps1 `Start-Process Setup.exe /S -Wait` 可静默安装。
 - 2026-11-28 PRD 1.82 / Mac 0.1.111（已安装验收）: 未引用附件清理恢复为仅图片候选(PDF/Office等均不可进入候选和执行路径), 快捷键直接扫描并清理到回收站, 删除弹窗及排除目录/扩展名配置; 复用现有引用复核和维护租约。专项测试见 server/src/services/attachment-cleanup/service.test.ts。
 - 2026-11-28 PRD1.81（源码，未构建发布）：审查墨笺同类事故后，Shale 编辑会话只因 `REVISION_CONFLICT` 暂停保存，瞬时 409 退避重试，磁盘版本不同进入与同步冲突相同的 diff 审阅并备份草稿/被替换版本，add 事件与前台刷新补齐。设计 `docs/design/editor-disk-conflict.md`。平板/K70 仍在 0.1.110，未含此修复。
 - 2026-11-27 PRD1.80 同步协议 v2 已发布：桌面 v0.1.110/latest、android-v0.1.110、sync-server-v0.6.0（ROG 已部署）、file-sync-core v0.4.0；Mac/OMEN/ROG/平板/K70 均为 0.1.110，Mac 已上传 129 个文件夹条目。平板/K70 安装时锁屏，v2 同步待解锁后回读。文件夹是同步条目（file-sync-core 0.4.0 / 同步服务 0.6.0），仅大小写改名按改名处理，单项失败不停整库，>2 万项自动分批，打开时和手动同步时完整扫描（不做定时扫描，回到前台不触发）。部署顺序：先 ROG 服务，再 Mac，然后平板/K70；v1 客户端遇到仅大小写改名的清单会整体拒绝，所以在用设备要一起升级。
