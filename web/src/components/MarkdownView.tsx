@@ -22,6 +22,7 @@ import { nativeWritingExtensions } from '../lib/writing/extensions';
 import { mathEditingExtensions } from '../lib/writing/latex/editor_extensions/math_tooltip';
 import { captureWritingState, restoreWritingState, snippetChangeEffects, writingOperation, snippetGroup, type WritingViewState } from '../lib/writing/editing';
 import { formatPaste, formatMathPaste } from '../lib/writing/format';
+import { mathClipboardText } from '../lib/mathClipboard';
 import { editorLineNumbers } from '../lib/editorLineNumbers';
 import { contentClipboard } from '../lib/contentClipboard';
 import { adoptTouchSelection, softKeyboardScroll } from '../lib/touchEditing';
@@ -118,13 +119,15 @@ export default function MarkdownView(props: MarkdownViewProps) {
     },
     writable: () => latest.current.mode !== 'reading' && !latest.current.snapshot.locked && !latest.current.documentSession?.snapshot.locked,
     projection: () => !!latest.current.context.sourceFragment,
-    format: (text, current, internal) => {
-      const selection = current.state.selection.main;
+    format: (text, current, internal, html, range) => {
+      const selection = range ?? current.state.selection.main;
       const model = current.state.field(syntaxModel);
       const literal = [...model.literal, ...model.htmlBlocks, ...model.html, ...(model.frontmatter ? [model.frontmatter] : [])];
       if (literal.some(range => selection.from >= range.from && selection.to <= range.to)) return text;
-      if (internal) return formatMathPaste(text, latest.current.context.sourcePath);
-      return formatPaste(text, latest.current.context.sourcePath, current.state.doc.lineAt(selection.from).text, current.state.sliceDoc(selection.from, selection.to));
+      const line = current.state.doc.lineAt(selection.from);
+      const before = current.state.sliceDoc(line.from, selection.from);
+      if (internal) return formatMathPaste(text, latest.current.context.sourcePath, before);
+      return formatPaste(mathClipboardText(text, html), latest.current.context.sourcePath, line.text, current.state.sliceDoc(selection.from, selection.to), before);
     },
     reportError: error => latest.current.context.reportError?.(String(error)),
   }), []);

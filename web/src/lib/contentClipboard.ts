@@ -17,13 +17,13 @@ interface Payload {
   ids: string[];
 }
 interface CutEntry { payload: Payload; source: () => MarkdownModel | undefined; moved: boolean }
-export interface ClipboardContent { text: string; metadata?: string }
+export interface ClipboardContent { text: string; metadata?: string; html?: string }
 export interface ClipboardActionOptions { focus?: boolean; menu?: boolean }
 export interface ClipboardOptions {
   source: () => { identity: string; model: MarkdownModel; offset: number; read: () => MarkdownModel | undefined };
   writable: () => boolean;
   projection: () => boolean;
-  format: (text: string, view: EditorView, internal: boolean) => string;
+  format: (text: string, view: EditorView, internal: boolean, html?: string, range?: SourceSpan) => string;
   pasteImages?: (files: readonly File[], view: EditorView) => void | Promise<void>;
   reportError: (error: unknown) => void;
 }
@@ -145,13 +145,16 @@ export function contentClipboard(options: ClipboardOptions) {
     view.dispatch({ ...at(view, selection).replaceSelection(''), userEvent: 'delete.cut' });
   };
   const apply = (view: EditorView, content: ClipboardContent, selection = view.state.selection) => {
-    if (!writable(view) || view.composing || !content.text) return false;
+    if (!writable(view) || view.composing || !content.text && !content.html) return false;
     const before = at(view, selection);
     const prepared: ReturnType<ContentClipboardPolicy['prepare']>[] = [];
     const changes = before.changeByRange(range => {
       const result = policy.prepare(content, before.field(syntaxModel), before.selection.ranges.length === 1);
       prepared.push(result);
-      const text = options.format(result.text, view, !!content.metadata);
+      const text = options.format(result.text, view, !!content.metadata, content.html, range);
+      // HTML-only data without a recoverable formula is not an empty-text paste.
+      // Preserve the selection instead of deleting it when the plain fallback is absent.
+      if (!text && !content.text) return { range };
       return { changes: { from: range.from, to: range.to, insert: text }, range: EditorSelection.cursor(range.from + text.length) };
     });
     view.dispatch({ ...changes, annotations: writingOperation.of('paste'), userEvent: 'input.paste', scrollIntoView: true });
@@ -207,9 +210,10 @@ export function contentClipboard(options: ClipboardOptions) {
       }
       const metadata = event.clipboardData.getData(CONTENT_CLIPBOARD_MIME) || event.clipboardData.getData(browserMime);
       const text = event.clipboardData.getData('text/plain');
-      if (!text) return false;
+      const html = event.clipboardData.getData('text/html');
+      if (!text && !html) return false;
       event.preventDefault();
-      try { apply(view, { text, metadata: metadata || undefined }); }
+      try { apply(view, { text, metadata: metadata || undefined, html: html || undefined }); }
       catch (error) { options.reportError(error); }
       return true;
     },
@@ -255,11 +259,12 @@ export function contentClipboard(options: ClipboardOptions) {
               }
               return;
             }
-            for (const item of items) if (item.types.includes('text/plain')) {
+            for (const item of items) if (item.types.includes('text/plain') || item.types.includes('text/html')) {
               const metadataType = item.types.find(type => type === browserMime || type === CONTENT_CLIPBOARD_MIME);
-              const text = await (await item.getType('text/plain')).text();
+              const text = item.types.includes('text/plain') ? await (await item.getType('text/plain')).text() : '';
+              const html = item.types.includes('text/html') ? await (await item.getType('text/html')).text() : undefined;
               // An empty sanitized read is not authoritative; ask the host clipboard.
-              if (text) content = { text, metadata: metadataType ? await (await item.getType(metadataType)).text() : undefined };
+              if (text || html) content = { text, html, metadata: metadataType ? await (await item.getType(metadataType)).text() : undefined };
               break;
             }
           }

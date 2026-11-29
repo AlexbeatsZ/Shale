@@ -375,3 +375,27 @@ paste paths, including native events and menu/physical-Control actions; there
 is no duplicate text-paste handler in nativeWritingExtensions. External text
 uses paste rules; internal payloads apply identity remapping/movement first and
 only formula cleanup afterward. Both remain one source transaction/undo step.
+
+## PRD 1.84 公式结构与粘贴（2026-11-29）
+
+`writing/mathLayout.ts` 复用原生 `mathRegions`，只在已闭合、非空展示公式上做源码插入。
+手动“数学块标记独占一行”规则与粘贴共用它：粘贴只整理原本含换行的公式，手动规则可整理
+单行展示公式。保留 `$$` / `\[ \]` 家族、公式正文、`\\`、`&`、化学式、标签和 ID；
+不补缺失定界符、不猜下标或正负号、不为未声明的裸 TeX 推断公式边界。
+
+在定界符边界插入换行时复制原 quote/list 续行前缀，闭合公式范围内缺少的引用续行由该公式的
+已知引用深度补齐。已有前缀/空白不删除；正文中的 TeX 不通过 Markdown 重新序列化。
+粘贴的上下文只采纳光标前纯结构前缀；普通正文或未闭合公式前文不会被拿来格式化再截断。
+代码、HTML 源码、frontmatter、忽略路径保留既有排除；仍由 ContentClipboard 用一个事务
+完成插入、末尾光标、身份重映射和 Undo。内部内容粘贴保留身份策略，再做 tag/多行布局整理。
+
+`contentClipboard` 只传递可选 HTML MIME，`MarkdownView` 在排除源码上下文后调用
+`mathClipboardText`。它在 detached HTML 中提取完整的 `alr-math[data-alr-tex]`、TeX
+annotation、MathJax source script 或已知源属性，用现有 Turndown 转换外围结构并原样回填 TeX。
+不把可见 glyph、辅助 MathML 或 accessibility 文本拼进 TeX；无可信来源时保留纯文本。
+此输入边界不改变 MathWidget 从原生源码模型取公式的合同，也不新增渲染器或依赖。
+实现参考 [Joplin Turndown 的 MathJax/MathML 源提取规则](https://github.com/laurent22/joplin/blob/dev/packages/turndown/src/commonmark-rules.js)，
+使用本项目现有 Turndown 依赖，没有复制其实现或另建 Markdown parser。
+
+专项与限制见 `tests/reports/math-paste-20261129.md`。复用其他项目代码时必须重新审查本项目
+`docs/design/`，不能直接复制格式化/复制规则。

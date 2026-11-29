@@ -19,6 +19,7 @@ import {
 import { documents } from '../documents';
 import { getEditorForPath } from '../activeEditor';
 import { writingOperation, snippetChangeEffects } from './editing';
+import { normalizeMathPasteLayout } from './mathLayout';
 
 export const formatRules = rules;
 let compiledSource: unknown, compiled: any;
@@ -117,16 +118,18 @@ export function formatText(
   if (ignoresFormatting(path, settings)) return text;
   return new RulesRunner().lintText(runOptions(text, path, stat, settings, now));
 }
-export function formatPaste(text: string, path: string, line: string, selected: string) {
+export function formatPaste(text: string, path: string, line: string, selected: string, before = '') {
   const settings = formatterSettings();
   if (ignoresFormatting(path, settings)) return text;
-  return new RulesRunner().runPasteLint(line, selected, runOptions(text, path, {}, settings));
+  const formatted = new RulesRunner().runPasteLint(line, selected, runOptions(text, path, {}, settings));
+  return normalizeMathPasteLayout(formatted, before);
 }
 /** Internal content transfers retain identity handling and skip unrelated paste rules. */
-export function formatMathPaste(text: string, path: string) {
+export function formatMathPaste(text: string, path: string, before = '') {
   const settings = formatterSettings();
-  return !ignoresFormatting(path, settings) && settings.ruleConfigs['remove-math-tags-on-paste'].enabled
-    ? removeMathTags(text) : text;
+  if (ignoresFormatting(path, settings)) return text;
+  const formatted = settings.ruleConfigs['remove-math-tags-on-paste'].enabled ? removeMathTags(text) : text;
+  return normalizeMathPasteLayout(formatted, before);
 }
 async function prepareCorrections(settings: any) {
   const config = settings.ruleConfigs['auto-correct-common-misspellings'];

@@ -3,7 +3,7 @@ import {Options, RuleType} from '../rules';
 import RuleBuilder, {ExampleBuilder, OptionBuilderBase} from './rule-builder';
 import dedent from 'ts-dedent';
 import {IgnoreTypes} from '../utils/ignore-types';
-import {makeSureMathBlockIndicatorsAreOnTheirOwnLines} from '../utils/mdast';
+import { normalizeMathLayout } from '../../mathLayout';
 
 class MoveMathBlockIndicatorsToOwnLineOptions implements Options {
   @RuleBuilder.noSettingControl()
@@ -25,7 +25,7 @@ export default class MoveMathBlockIndicatorsToOwnLine extends RuleBuilder<MoveMa
     return MoveMathBlockIndicatorsToOwnLineOptions;
   }
   apply(text: string, options: MoveMathBlockIndicatorsToOwnLineOptions): string {
-    return makeSureMathBlockIndicatorsAreOnTheirOwnLines(text, options.minimumNumberOfDollarSignsToBeAMathBlock);
+    return normalizeMathLayout(text);
   }
   get exampleBuilders(): ExampleBuilder<MoveMathBlockIndicatorsToOwnLineOptions>[] {
     return [

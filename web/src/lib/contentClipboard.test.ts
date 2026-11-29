@@ -7,6 +7,7 @@ import { ContentClipboardPolicy, contentClipboard, CONTENT_CLIPBOARD_MIME, type 
 import { syntaxModel } from './syntaxModel';
 import { EditorView } from '@codemirror/view';
 import { host } from './host';
+import { normalizeMathPasteLayout } from './writing/mathLayout';
 
 const empty = () => analyzeMarkdown('');
 const heading = '# Title ^heading-one\n\n[[^heading-one|label]] [local](#^heading-one)\n';
@@ -97,13 +98,13 @@ it.each([
   if (target.kind === 'code') expect(result).toContain('const text = "^code-one";');
 });
 
-function editor(text = '', writable = true, projection = false, pasteImages?: ClipboardOptions['pasteImages']) {
+function editor(text = '', writable = true, projection = false, pasteImages?: ClipboardOptions['pasteImages'], format: ClipboardOptions['format'] = text => text) {
   let state = EditorState.create({ doc: text, extensions: [syntaxModel, EditorState.allowMultipleSelections.of(true)] });
   const view = { get state() { return state; }, composing: false, focus: vi.fn(),
     dispatch: (spec: Parameters<EditorState['update']>[0]) => { state = state.update(spec).state; } } as unknown as EditorView;
   const controller = contentClipboard({ source: () => ({ identity: 'source.md', model: state.field(syntaxModel), offset: 0, read: () => state.field(syntaxModel) }),
     writable: () => writable, projection: () => projection,
-    format: text => text, pasteImages, reportError: error => { throw error; } });
+    format, pasteImages, reportError: error => { throw error; } });
   return { view, controller, setWritable: (value: boolean) => { writable = value; } };
 }
 
@@ -127,6 +128,23 @@ it('context-menu copy and paste share the MIME policy and clone each multi-selec
     const targets = contentTargets(target.view.state.field(syntaxModel)).targets;
     expect(targets).toHaveLength(2);
     expect(new Set(targets.map(target => target.id)).size).toBe(2);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('formats each paste range with its own structural context and HTML payload', async () => {
+  const html = '<span>source</span>', text = '$$a\n=b$$';
+  vi.stubGlobal('navigator', { clipboard: { read: async () => [{ types: ['text/plain', 'text/html'], getType: async (type: string) => new Blob([type === 'text/html' ? html : text]) }] } });
+  const seen: (string | undefined)[] = [];
+  try {
+    const target = editor('> \n\n> > ', true, false, undefined, (text, view, _internal, sourceHtml, range) => {
+      seen.push(sourceHtml);
+      const from = range!.from;
+      return normalizeMathPasteLayout(text, view.state.sliceDoc(view.state.doc.lineAt(from).from, from));
+    });
+    target.view.dispatch({ selection: EditorSelection.create([EditorSelection.cursor(2), EditorSelection.cursor(8)]) });
+    await target.controller.paste(target.view);
+    expect(target.view.state.doc.toString()).toBe('> $$\n> a\n> =b\n> $$\n\n> > $$\n> > a\n> > =b\n> > $$');
+    expect(seen).toEqual([html, html]);
   } finally { vi.unstubAllGlobals(); }
 });
 

@@ -64,6 +64,13 @@ describe('native formatting compatibility', () => {
     });
     expect(formatText('x', 'x.md', {}, settings, now)).toBe('x\n\\default');
   });
+  it('formats quoted multiline delimiters through native ranges without dropping quote prefixes or IDs', () => {
+    const settings = compileFormattingSettings({ ruleConfigs: { 'move-math-block-indicators-to-their-own-line': { enabled: true } } });
+    const source = '> [!tip]\n> $$\\begin{aligned}\n> x&=1\\\\\n> y&=2\n> \\end{aligned}$$ ^eq-test';
+    const expected = '> [!tip]\n> $$\n> \\begin{aligned}\n> x&=1\\\\\n> y&=2\n> \\end{aligned}\n> $$ ^eq-test';
+    expect(formatText(source, 'x.md', {}, settings, now)).toBe(expected);
+    expect(formatText(expected, 'x.md', {}, settings, now)).toBe(expected);
+  });
   it('does not rewrite documents explicitly excluded by frontmatter', () => {
     const settings = compileFormattingSettings(native);
     const source = '---\ndisabled rules: [all]\n---\ntext，test。  ';

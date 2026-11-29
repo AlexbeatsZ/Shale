@@ -2,6 +2,11 @@
 
 ## Source and ownership
 
+PRD 1.84（2026-11-29）：批量引用命令必须包含选区内展示/多行公式的全部物理行。
+原 `selectedMarkdownLines` 为避免公式被加标题/列表标记而跳过公式，也误用于 quote，导致
+正文获得 `>` 而公式没有；现在只对 quote 解除公式排除，标题/列表与代码排除保留。
+类型标记输入不承担公式源码重写，公式结构整理属于 `writing/mathLayout.ts`。
+
 The 2026-10-22 opinion changes use the existing Markdown model, DocumentSession
 source patches, CodeMirror selection and native folding. No duplicate Markdown
 parser, editable Callout body, note history or persistent fold store is added.

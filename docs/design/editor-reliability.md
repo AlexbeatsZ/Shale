@@ -42,6 +42,22 @@ core BlockContainer 的 marker/title/body 源码范围及内容引用身份，�
 
 ### 公式、引用前缀与粘贴
 
+2026-11-29 公式方向源码/专项已完成：批量 quote 不再跳过公式，粘贴和手动定界符布局共用
+`writing/mathLayout.ts`（原生闭合范围、幂等、保留引用/列表）；ContentClipboard 的可选
+HTML 交 MarkdownView 在非源码上下文恢复完整 TeX，MathWidget 提供源码复制及阅读选区反馈。
+无数学语义推断；源码/渲染/保存重开、真实剪贴板/按键等见 `tests/reports/math-paste-20261129.md`。
+callout 方向无需重复修复 `>`：已确定根因是通用选中行 helper 对所有展示公式做了排除，
+新增类型标签 `.cm-callout-type` 和标题源码入口保持。编号/引用方向沿用原方程模型与 ID，
+复制按钮的正文不包含编号/ID，clipboard 身份重映射先于公式布局。未改脚注/图片逻辑。
+
+用户确认原错误复制发生在 Shale 内置 ChatGPT 且启用自己的公式油猴。实际 Mac 安装是
+Copy Fix 3.4.11-local 与 Advanced LaTeX Renderer 0.2.1，后者 0.3.0 待审因多站点 matches
+扩展。本轮两个拥有仓库源码已经修复：`tampermonkey-scripts` 976cc0f（完整 alr 源提取）；
+`chatgpt-advanced-latex-renderer` d75647f/f6ad7fa（复制按钮、实际拖选反馈），95af751 增加
+同源码 `--site chatgpt` 窄资产构建。未升版本/Release/安装，须总协调统一执行，不能直接
+批准旧多站 candidate。原 name/namespace/grants/connect/两条 ChatGPT matches 保留，窄资产
+使用 `.chatgpt.user.js/.chatgpt.meta.js` 的固定更新 URL，默认多站构建保留且 payload 相同。
+
 - 用户选中一系列公式和正文插入 `>`，再在前面加一行 `>` 作为 callout 首行；输入 tip 后公式前面的 `>` 消失。检查所有相关格式化、引用命令和多行公式路径。
 - 多行公式从复制粘贴开始自动规范化，修复 AI 输出的可确定结构问题，同时保持数学内容和已引用层级，不猜测/改写数学含义。
 - 渲染公式应有明确选中反馈，并加入复制公式按钮；检查从 WebViewer/浏览器复制公式的 HTML、MathML、TeX 和纯文本来源，保证复制得到真正的公式。

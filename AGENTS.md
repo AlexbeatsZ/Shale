@@ -51,6 +51,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-11-29 PRD1.84 公式方向源码/专项完成：quote 纳入多行公式；闭合展示公式粘贴布局保留前缀；HTML TeX 源恢复；渲染公式复制/阅读选区反馈。42 单元、28 个不同浏览器用例、Web 类型通过。外部两个油猴拥有仓库已推修复和同源码 ChatGPT 窄资产构建，日用脚本仍0.2.1/3.4.11-local；勿批准旧多站待审更新，统一升版/发布/安装交总协调。见 `tests/reports/math-paste-20261129.md`。
 - 2026-11-29 PRD1.84 脚注子批次已实现并专项验证：原位插入/编辑浮窗、`[^` 复用/新建补全、源范围/容器缩进保护与失败输入恢复；30 单元、19 浏览器及 web 类型通过。尚未构建正式包或更新设备，由总协调统一整合。报告 `tests/reports/footnote-editing-20261129.md`。
 - 2026-11-29 用户新规：所有需确认的产品问题集中交由总协调对话 `01a22848-b26d-7372-b55a-d6a9ed946b74` 询问；各方向只做必要复现/自检，修好后由总协调统一整合测试、正式包验收、发布及更新已有设备，各方向不单独发版安装。
 - 2026-11-29 callout 确定缺陷批次已验证：删除/移除类型后不再遗留折叠 override；类型标签 `.cm-callout-type[data-callout-type]` 始终独立显示，真实标题不写入标签。40 项相关浏览器/Web 类型检查通过；新增类型清单、语言与迁移待集中确认。接口与报告见 `docs/design/editor-reliability.md`、`tests/reports/callout-reliability-20261129.md`。

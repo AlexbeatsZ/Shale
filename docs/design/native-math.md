@@ -123,6 +123,14 @@ a state-setting command is not inferred as a cross-formula declaration.
 
 ## Editing and output
 
+PRD 1.84（2026-11-29）：渲染的行内/展示公式在现有 block-controls 内增加“复制公式”按钮，
+直接复制 MathWidget 的真实 TeX 正文，不含 Markdown 定界符、自动编号、引用标识或 SVG/
+可访问性重复内容。Callout 内的公式仍把原 `</>` 留在标题，但每个公式自身保留复制入口。
+源码编辑预览不生成复制按钮，避免把 `mathPreviewTex` 的临时光标/高亮标记写进剪贴板；
+原 `mathTooltip` 的预览生命周期不变。阅读视图的非空选区与公式源范围相交时，整个公式
+显示 `cm-math-selected` 轮廓/背景；编辑视图继续用既有“选区进入公式即显示源码”的策略。
+选择只影响 presentation，不修改 TeX、历史或公式 cache key。按钮在触屏媒体条件下常显。
+
 ### Text fonts and code fallback (2026-10-24)
 
 The original enabled STEM Theme.css uses `MathJax_Main, MathJax_Math,
