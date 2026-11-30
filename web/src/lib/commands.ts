@@ -107,12 +107,13 @@ export class CommandManager extends Events {
     }
     return this.keyCache = { config, revision, native, mac, bindings, blocked };
   }
-  /** Signatures a focused web page guest hands back to Shale. Page editing keys and
-   *  editor-only commands stay with the page; plain keys remain page input. */
+  /** A user's explicit workspace binding may replace a page editing key.
+   *  Defaults and editor-only commands must not steal native guest editing. */
   guestHotkeys(): string[] {
     const index = this.keyIndex(), mac = isMacOS(), primary = mac ? 'Meta' : 'Ctrl';
     const editing = new Set(['c', 'v', 'x', 'a', 'z', 'Shift+z', ...(mac ? [] : ['y'])].map(key => `${primary}+${key}`));
-    return [...index.bindings].filter(([signature, candidates]) => !editing.has(signature) &&
+    return [...index.bindings].filter(([signature, candidates]) => (!editing.has(signature) ||
+      candidates.some(({ command, custom }) => custom && command.hotkeyScope !== 'editor')) &&
       (/^(Ctrl|Meta|Alt)\+/.test(signature) || /(^|\+)f\d{1,2}$/.test(signature)) &&
       candidates.some(({ command }) => command.hotkeyScope !== 'editor')).map(([signature]) => signature).sort();
   }

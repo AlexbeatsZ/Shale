@@ -10,6 +10,9 @@ await fs.mkdir(base, { recursive: true });
 const fixture = await fs.mkdtemp(path.join(base, 'shale-webviewer-'));
 const vault = path.join(fixture, 'vault'), profile = path.join(fixture, 'profile');
 await fs.mkdir(vault);
+await fs.mkdir(path.join(vault, '.shale'));
+const hotkeyFile = path.join(vault, '.shale/hotkeys.jsonc');
+await fs.writeFile(hotkeyFile, JSON.stringify({ version: 1, bindings: {} }));
 await fs.mkdir(profile);
 await fs.writeFile(path.join(vault, 'Note.md'), '# WebViewer fixture');
 await fs.writeFile(path.join(vault, 'Plain.txt'), 'A plain text fixture');
@@ -42,7 +45,9 @@ const server = createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/html' }).end(`<!DOCTYPE html>
     <title>Fixture ${req.url}</title>
     <a href="/second">Next page</a>
-    <a href="/popup" target="_blank">New tab</a>`);
+    <a href="/popup" target="_blank">New tab</a>
+    <p id="selection">Guest selection for native menu</p><input id="edit" value="input draft">
+    <img id="picture" width="40" height="24" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='24'%3E%3Crect width='40' height='24' fill='red'/%3E%3C/svg%3E">`);
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
@@ -50,7 +55,15 @@ const [executablePath, ...launchArgs] = process.argv.slice(2);
 const background = process.env.SHALE_TEST_BACKGROUND !== '0' && (process.platform === 'darwin' || process.env.SHALE_TEST_BACKGROUND === '1');
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
-let app;
+let app, savedClipboard;
+const restoreClipboard = async () => {
+  if (!app || !savedClipboard) return;
+  await app.evaluate(({ clipboard }, formats) => {
+    clipboard.clear();
+    for (const [type, data] of formats) clipboard.writeBuffer(type, Buffer.from(data));
+  }, savedClipboard);
+  savedClipboard = undefined;
+};
 const launch = () => electron.launch({
   executablePath, args: [`--user-data-dir=${profile}`, '--use-mock-keychain', ...(background ? ['--shale-test-background'] : []), ...launchArgs], cwd: fixture, env, timeout: 120000,
 });
@@ -63,6 +76,7 @@ const quit = async () => {
 };
 try {
   app = await launch();
+  savedClipboard = await app.evaluate(({ clipboard }) => clipboard.availableFormats().map(type => [type, Array.from(clipboard.readBuffer(type))]));
   const page = await app.firstWindow();
   const assertBackground = async () => {
     if (background) assert.deepEqual(await app.evaluate(({ BrowserWindow }) => {
@@ -172,6 +186,73 @@ try {
 
   // Bound Shale shortcuts still run while the page guest has keyboard focus.
   const guestId = await main.locator('webview').evaluate(element => element.getWebContentsId());
+  // Exercise the real guest event and native menu items without showing a popup
+  // over the user's desktop. Only this isolated test process replaces popup().
+  await app.evaluate(({ BrowserWindow, Menu }) => {
+    globalThis.fixtureMenus = [];
+    globalThis.fixtureHotkeys = [];
+    globalThis.fixtureOriginalPopup = Menu.prototype.popup;
+    Menu.prototype.popup = function () { globalThis.fixtureMenus.push(this); };
+    BrowserWindow.getAllWindows()[0].webContents.ipc.on('webviewer:hotkeys', (_event, keys) => { globalThis.fixtureHotkeys = keys; });
+  });
+  const guestKey = async (key, shifted = false) => app.evaluate(({ webContents }, { id, key, shifted }) => {
+    const guest = webContents.fromId(id), modifiers = [process.platform === 'darwin' ? 'meta' : 'control', ...(shifted ? ['shift'] : [])];
+    guest.sendInputEvent({ type: 'keyDown', keyCode: key, modifiers });
+    guest.sendInputEvent({ type: 'keyUp', keyCode: key, modifiers });
+  }, { id: guestId, key, shifted });
+  const signature = process.platform === 'darwin' ? 'Meta' : 'Ctrl';
+  await fs.writeFile(hotkeyFile, JSON.stringify({ version: 1, bindings: {
+    'app:toggle-left-sidebar': [{ modifiers: ['Ctrl', 'Shift'], key: 'Z' }],
+    'app:toggle-right-sidebar': [{ modifiers: ['Ctrl', 'Shift'], key: 'X' }],
+  } }));
+  await expect.poll(() => app.evaluate(() => globalThis.fixtureHotkeys)).toEqual(expect.arrayContaining([`${signature}+Shift+z`, `${signature}+Shift+x`]));
+  for (const [key, side] of [['Z', '左'], ['X', '右']]) {
+    const toggle = page.getByRole('button', { name: `折叠/展开${side}侧边栏`, exact: true });
+    const before = await toggle.getAttribute('aria-expanded');
+    await guestKey(key, true);
+    await expect(toggle).toHaveAttribute('aria-expanded', before === 'true' ? 'false' : 'true');
+    await guestKey(key, true);
+    await expect(toggle).toHaveAttribute('aria-expanded', before);
+  }
+  const showGuestMenu = async selector => {
+    const before = await app.evaluate(() => globalThis.fixtureMenus.length);
+    const point = await evaluateGuest(`(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return {x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2)}; })()`, main);
+    await app.evaluate(({ webContents }, { id, point }) => {
+      const guest = webContents.fromId(id);
+      guest.sendInputEvent({ type: 'mouseDown', button: 'right', clickCount: 1, ...point });
+      guest.sendInputEvent({ type: 'mouseUp', button: 'right', clickCount: 1, ...point });
+    }, { id: guestId, point });
+    await expect.poll(() => app.evaluate(() => globalThis.fixtureMenus.length)).toBe(before + 1);
+    return app.evaluate(() => globalThis.fixtureMenus.at(-1).items.map(item => ({ label: item.label, enabled: item.enabled, accelerator: item.accelerator })));
+  };
+  const chooseGuestMenu = label => app.evaluate(({}, label) => {
+    const menu = globalThis.fixtureMenus.at(-1), item = menu.items.find(item => item.label === label);
+    if (!item?.enabled) throw new Error('Guest menu action unavailable: ' + label);
+    item.click();
+  }, label);
+  await evaluateGuest(`(() => { const range = document.createRange(); range.selectNodeContents(document.querySelector('#selection')); const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range); })()`, main);
+  const menu = await showGuestMenu('#selection');
+  assert(menu.some(item => item.label === '复制' && item.enabled));
+  assert(menu.every(item => !item.accelerator), 'Guest menus must not create hidden accelerators');
+  await chooseGuestMenu('复制');
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Guest selection for native menu');
+  await evaluateGuest(`document.querySelector('#edit').focus(); document.querySelector('#edit').select()`, main);
+  await app.evaluate(({ clipboard }) => clipboard.writeText('pasted through native guest menu'));
+  await showGuestMenu('#edit'); await chooseGuestMenu('粘贴');
+  await expect.poll(() => evaluateGuest(`document.querySelector('#edit').value`, main)).toBe('pasted through native guest menu');
+  await showGuestMenu('#edit'); await chooseGuestMenu('撤销');
+  await expect.poll(() => evaluateGuest(`document.querySelector('#edit').value`, main)).toBe('input draft');
+  await showGuestMenu('#edit'); await chooseGuestMenu('重做');
+  await expect.poll(() => evaluateGuest(`document.querySelector('#edit').value`, main)).toBe('pasted through native guest menu');
+  await showGuestMenu('#picture'); await chooseGuestMenu('复制图片');
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readImage().getSize())).toEqual({ width: 40, height: 24 });
+  await showGuestMenu('a[href="/second"]'); await chooseGuestMenu('复制链接地址');
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(origin + '/second');
+  // Removing an override updates an already mounted guest, without a reload.
+  await fs.writeFile(hotkeyFile, JSON.stringify({ version: 1, bindings: {} }));
+  await expect.poll(() => app.evaluate(() => globalThis.fixtureHotkeys)).not.toContain(`${signature}+Shift+z`);
+  await app.evaluate(({ Menu }) => { Menu.prototype.popup = globalThis.fixtureOriginalPopup; });
+  await assertBackground();
   if (!background) {
     await page.bringToFront();
     await app.evaluate(({ app, BrowserWindow }) => {
@@ -190,7 +271,7 @@ try {
     await expect(page.locator('.palette-input')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.locator('.palette-backdrop')).toHaveCount(0);
-  } else console.log('Background mode excludes native guest-focus/sendInputEvent verification.');
+  } else console.log('Background mode verified guest input events and menu clipboard actions; physical native focus/fullscreen are excluded.');
 
   // A note tab dropped on the page itself (not only its toolbar) replaces it.
   const noteTab = mainTabs.locator('[data-tab-path="Note.md"]');
@@ -393,6 +474,7 @@ try {
       right: state.rightTabs?.find(tab => tab.id === state.rightActiveId)?.state.url };
   }).toEqual({ center: origin + '/central', right: origin + '/second' });
   await expect(page.getByText(/工作区保存失败/)).toHaveCount(0);
+  await restoreClipboard();
   await quit();
 
   app = await launch();
@@ -402,8 +484,9 @@ try {
   await expect(resumed.getByRole('button', { name: '刷新网页' })).toHaveCount(2);
   await assertBackground();
   await quit();
-  console.log(`Desktop WebViewer: launcher, ${background ? 'background DOM coverage (native guest-focus/fullscreen excluded)' : 'guest hotkeys/native focus/fullscreen'}, note drop on page, side tabs, stable sidebar expansion, guest isolation, navigation, imports, automatic update, permission review, layout persistence and normal quit passed`);
+  console.log(`Desktop WebViewer: launcher, guest hotkey config refresh, native context menu and OS clipboard, ${background ? 'background coverage (physical native focus/fullscreen excluded)' : 'native focus/fullscreen'}, note drop on page, side tabs, stable sidebar expansion, guest isolation, navigation, imports, automatic update, permission review, layout persistence and normal quit passed`);
 } finally {
+  if (app) await restoreClipboard().catch(() => {});
   const process = app?.process();
   if (process && process.exitCode === null && process.signalCode === null) {
     const exited = new Promise(resolve => process.once('exit', resolve));

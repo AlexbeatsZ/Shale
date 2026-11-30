@@ -292,11 +292,14 @@ test('split tab shells contain both members and keep the new-tab button after th
           const members = [...group.querySelectorAll('.tab')].map(tab => tab.getBoundingClientRect());
           const plus = bar.querySelector('[aria-label="新建中央标签页"]')!.getBoundingClientRect();
           return { groupRight: bounds.right, membersRight: Math.max(...members.map(box => box.right)),
-            plusLeft: plus.left, plusRight: plus.right, stripRight: scroll.right, viewport: innerWidth };
+            plusLeft: plus.left, plusRight: plus.right, stripRight: scroll.right, viewport: innerWidth,
+            lastRight: strip.lastElementChild!.getBoundingClientRect().right };
         });
         expect(layout.membersRight, `${direction}, parked=${parked}, width=${width}: members overflow their shell`).toBeLessThanOrEqual(layout.groupRight + 1);
         expect(layout.plusLeft).toBeGreaterThanOrEqual(layout.stripRight - 1);
         expect(layout.plusRight).toBeLessThanOrEqual(layout.viewport);
+        if (layout.lastRight <= layout.stripRight + 1)
+          expect(layout.plusLeft - layout.lastRight, `empty end gap: ${direction}, parked=${parked}, width=${width}`).toBeLessThanOrEqual(4);
       }
     }
   }
@@ -304,6 +307,28 @@ test('split tab shells contain both members and keep the new-tab button after th
   await page.getByRole('button', { name: '新建中央标签页', exact: true }).click();
   await expect(page.locator('.tab-split-group')).toHaveClass(/is-parked/);
   await expect(page.locator('.workspace-launcher')).toBeVisible();
+});
+
+test('new-tab button follows the last visible tab without an empty flex sizing gap', async ({ page }) => {
+  await page.evaluate(async () => {
+    const store = (window as any).groupFixture.store;
+    await store.getState().showTab('a.md');
+    for (const key of ['b.md', 'c.md']) await store.getState().closeTab(key);
+  });
+  for (const title of ['推导弱耦合近似', 'A'.repeat(120), '配位化学系统讲解'.repeat(8)]) {
+    await page.evaluate(title => (window as any).groupFixture.store.setState((s: any) => ({ tabs: s.tabs.map((tab: any) => ({...tab, title})) })), title);
+    for (const width of [1480, 800, 480]) {
+      await page.setViewportSize({ width, height: 780 });
+      const layout = await page.locator('.tab-bar').evaluate(bar => {
+        const last = bar.querySelector('.tab-scroll > :last-child')!.getBoundingClientRect();
+        const plus = bar.querySelector('[aria-label="新建中央标签页"]')!.getBoundingClientRect();
+        return { gap: plus.left - last.right, vertical: (plus.top + plus.bottom - last.top - last.bottom) / 2 };
+      });
+      expect(layout.gap, `title=${title.slice(0, 12)}, width=${width}`).toBeGreaterThanOrEqual(-1);
+      expect(layout.gap, `title=${title.slice(0, 12)}, width=${width}`).toBeLessThanOrEqual(4);
+      expect(Math.abs(layout.vertical), 'plus shares the tab label vertical center').toBeLessThanOrEqual(1);
+    }
+  }
 });
 
 test('physical Control group shortcut works in actual Vim Normal Visual and Insert modes', async ({ page }) => {

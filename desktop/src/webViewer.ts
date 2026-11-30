@@ -1,9 +1,10 @@
-import { app, session, type Session, type WebContents } from 'electron';
+import { app, BrowserWindow, session, type Session, type WebContents } from 'electron';
 import path from 'node:path';
 import { parseWebViewerUrl, webViewerPartition } from './webViewerAddress';
 import { eventHotkey, hotkeySignature } from '../../packages/search-core/src/hotkeys';
 import type { WebViewerHotkey } from './bridge';
 import { nativeEditShortcut, performNativeEdit } from './editShortcuts';
+import { webViewerMenu } from './webViewerMenu';
 
 const configuredSessions = new WeakSet<Session>();
 
@@ -65,10 +66,26 @@ export function configureWebViewer(host: WebContents, runtimePort: () => number,
       app.setAccessibilitySupportEnabled(true);
     }
     attachScripts(guest);
+    const openTab = (url: string) => {
+      if (allowed(url) && !host.isDestroyed()) host.send('webviewer:open-tab', { guestId: guest.id, url });
+    };
+    guest.on('context-menu', (event, params) => {
+      event.preventDefault();
+      if (host.isDestroyed() || guest.isDestroyed()) return;
+      webViewerMenu(guest, params, openTab, allowed).popup({ window: BrowserWindow.fromWebContents(host) ?? undefined });
+    });
     guest.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown' || input.isComposing || host.isDestroyed()) return;
       const key: WebViewerHotkey = { key: input.key, code: input.code, ctrlKey: input.control, metaKey: input.meta,
         altKey: input.alt, shiftKey: input.shift, repeat: input.isAutoRepeat };
+      // This list already excludes default page edits. Explicit workspace
+      // overrides take precedence, exactly as in the host command dispatcher.
+      const binding = eventHotkey(key);
+      if (binding && hotkeys.has(hotkeySignature(binding, mac))) {
+        event.preventDefault();
+        host.send('webviewer:hotkey', key);
+        return;
+      }
       // With menu accelerators removed these keys do not produce native edits
       // in a guest. Execute on this guest, without changing host/editor focus.
       const edit = nativeEditShortcut(key, mac);
@@ -77,10 +94,6 @@ export function configureWebViewer(host: WebContents, runtimePort: () => number,
         performNativeEdit(guest, edit);
         return;
       }
-      const binding = eventHotkey(key);
-      if (!binding || !hotkeys.has(hotkeySignature(binding, mac))) return;
-      event.preventDefault();
-      host.send('webviewer:hotkey', key);
     });
     const guard = (event: Electron.Event, url: string) => {
       if (!allowed(url)) event.preventDefault();
@@ -88,7 +101,7 @@ export function configureWebViewer(host: WebContents, runtimePort: () => number,
     guest.on('will-navigate', guard);
     guest.on('will-redirect', guard);
     guest.setWindowOpenHandler(({ url }) => {
-      if (allowed(url) && !host.isDestroyed()) host.send('webviewer:open-tab', { guestId: guest.id, url });
+      openTab(url);
       return { action: 'deny' };
     });
   });

@@ -19,12 +19,15 @@ vi.mock('./shale/editor', () => ({ Editor: class { constructor(public cm: Editor
 vi.mock('./shale/workspace', () => ({ MarkdownView: class {} }));
 const platform = vi.hoisted(() => ({ mac: false }));
 vi.mock('./platform', () => ({ isMacOS: () => platform.mac }));
+const keys = vi.hoisted(() => ({ bindings: {} as Record<string, { modifiers: string[]; key: string }[]> }));
+vi.mock('./search', () => ({ hotkeySettings: () => ({ version: 1, bindings: keys.bindings, platforms: {} }) }));
 
 import { CommandManager, commandContext, type Command, type CommandContext } from './commands';
 
 beforeEach(() => {
   host.active = null; host.views.clear(); host.sessions.clear(); host.paths = new WeakMap();
   host.state.activePath = 'A.md'; host.state.vaultSessionStale = false; host.state.notify.mockClear();
+  keys.bindings = {};
 });
 
 function fixture(native: { id: string; title: string; run(): unknown }[] = []) {
@@ -176,6 +179,21 @@ describe('web page guest hotkeys', () => {
     expect(manager().guestHotkeys()).toEqual(['Ctrl+Alt+m', 'Ctrl+Shift+x', 'Ctrl+p', 'f2']);
     platform.mac = true;
     expect(manager().guestHotkeys()).toEqual(['Ctrl+Alt+m', 'Ctrl+Shift+x', 'Meta+p', 'f2']);
+    platform.mac = false;
+  });
+
+  it('lets explicit workspace bindings override guest editing keys, including redo', () => {
+    platform.mac = true;
+    keys.bindings = { commands: [{ modifiers: ['Ctrl', 'Shift'], key: 'Z' }],
+      rename: [{ modifiers: ['Ctrl'], key: 'C' }], bold: [{ modifiers: ['Ctrl'], key: 'X' }] };
+    const commands = manager();
+    expect(commands.guestHotkeys()).toContain('Meta+Shift+z');
+    expect(commands.guestHotkeys()).toContain('Meta+c');
+    expect(commands.guestHotkeys()).not.toContain('Meta+x');
+    // Removing an override restores the page's standard edits without remounting.
+    keys.bindings = {};
+    expect(commands.guestHotkeys()).not.toContain('Meta+Shift+z');
+    expect(commands.guestHotkeys()).not.toContain('Meta+c');
     platform.mac = false;
   });
 });

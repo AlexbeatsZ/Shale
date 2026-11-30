@@ -6,6 +6,7 @@ import { openWebViewer, updateCentralWebViewer } from '../lib/openWebViewer';
 import { useStore } from '../lib/store';
 import { useActivePage } from '../lib/useActivePage';
 import { sharedApp } from '../lib/plugins';
+import { subscribeSearch } from '../lib/search';
 import Icon from './Icon';
 
 function addressUrl(input: string) {
@@ -56,6 +57,8 @@ export default function WebViewerTab({ id, url, active, sidebar = false }: { id:
     let ready = false;
     // Refresh the keys the focused guest hands back; the index is cached per configuration.
     const publishHotkeys = () => bridge.setHotkeys?.(sharedApp.commands.guestHotkeys());
+    const stopHotkeys = subscribeSearch(publishHotkeys);
+    publishHotkeys();
     const persistTab = (address: string, title: string) => {
       // Native close holds the workspace inert while saving its final layout.
       if (document.getElementById('root')?.inert) return;
@@ -106,6 +109,7 @@ export default function WebViewerTab({ id, url, active, sidebar = false }: { id:
     container.append(view);
     return () => {
       unsubscribe();
+      stopHotkeys();
       window.removeEventListener('desktop-close-cancelled', restoreAfterClose);
       view.remove();
       guest.current = undefined;

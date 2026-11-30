@@ -54,6 +54,8 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-11-30 新增反馈源码117：显式工作区网页快捷键/配置热更新、guest原生右键菜单、顶部+垂直对齐已验证（17单元、14浏览器、Mac正式dir WebViewer/真实剪贴板）；待统一发布/设备更新。输入滚动在合成长笔记和真实配位化学临时副本宽窄正式包未复现，ChatGPT图形组件差异未定位，均保持待办。独立Copy Fix3.4.13-local已在原仓库/Release/Raw发布当前SVG源码复制，权限身份保持、无MD内置；日用脚本安装尚未更新。验收见tests/reports/browser-followup-20261130.md。
+- 2026-11-30 PRD1.87：Bug.md新增五项反馈在总协调单方向处理：网页显式快捷键优先及配置同步、原生右键菜单、顶部+偏移、输入滚动漂移、ChatGPT图形组件差异。原笔记旧项标注已提交MCP候选fb69691e-319a-4775-af8b-35a0cc65acc2，遵循笔记规范等待本地审阅；本轮新项尚未发布。不要唤醒旧子对话。
 - 2026-11-29 六方向及文末Callout源码退出已随116交付五设备；仅两Android锁屏下服务健康/真实触控回读待完成。不要重新唤醒已完成子对话。
 - 2026-11-29 六方向及追加的\(…\)增量渲染/标题复制修复已随0.1.114交付。正式规则在 `docs/design/editor-reliability.md`，完成项与边界在整合报告；不再唤醒已完成的六个对话。需确认的问题只在总协调01a22848-b26d-7372-b55a-d6a9ed946b74询问；后续实施续办必须显式传订阅model `cp-pool-Z3B0LTYuMS1zb2w`，禁止省略或换成账号/API同名模型。
 - 剩余交付：K70尾网100.67.191.49在线但ADB拒绝、Mac/OMEN无USB/mDNS设备；小米平板离线。已集中请求连接，APK已发布；连接后先核对本地格式/草稿，再原位安装 `adb install -r --user current`，保留首次安装时间并回读版本/健康。不能说已更新Android。

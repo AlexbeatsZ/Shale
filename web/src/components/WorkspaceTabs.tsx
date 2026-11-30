@@ -380,7 +380,7 @@ export default function WorkspaceTabs() {
           <div className="tab-drop-end" aria-hidden="true" />
         </>}
       </div>
-      <button type="button" className="tab-new tab-ctl" title="主页" aria-label="新建中央标签页"
+      <button type="button" className="tab-new tab-ctl tab-add" title="主页" aria-label="新建中央标签页"
         onClick={() => void openHomepage().catch(error => notify(String(error)))}>
         <Icon name="plus" size={16} />
       </button>
