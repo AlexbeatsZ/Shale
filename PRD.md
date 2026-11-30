@@ -1,7 +1,8 @@
 # PRD — Shale
 
 > Product Requirements Document
-> Phiên bản: 1.85 · Cập nhật: 2026-11-29 · Trạng thái: Draft
+> Phiên bản: 1.86 · Cập nhật: 2026-11-29 · Trạng thái: Draft
+> Changelog 1.86（纠正公式功能作用范围与中文字号）浏览器公式选择反馈和复制按钮属于独立油猴/扩展仓库，经metadata更新URL交付；不内置到Shale，也不加入Markdown公式。撤销PRD1.84实施时误加的原生复制/选择UI，保留原公式编号、引用与源码入口。修正Markdown实际字体ex换算，使公式内中文与正文同字号；用相同文字的实际绘制尺寸验收，不能只比较容器CSS字号。
 > Changelog 1.85（用户确认的编号、引用与可编辑 Callout 规则，进行中）Callout 类型定义独立于编译源码且修改后无需重新构建；有标题仍显示类型，具体排版经真实渲染图审阅，用户已批准“Proof 1-1 标题”，真正编号 UI 由引用阶段接入。所有对象按实际 H1 顺序编号，各类型独立计数，第一条 H1 前为 0-x；图片下方 Fig.、表格上方 Table，公式引用 Eq. (a-b)，Callout 引用为类型与编号。图片标题与引用永不自动显示图片文件名；~ 统一显示块 ID 的名称，表格前 [|] 为空标题、[|~] 显示名称，自动编号保留；AnyBlock 多指令用逗号分隔，形式为 [指令一,指令二|标题]。区分缺省、显式空和 ~ 别名，块 ID 用“实际类型-名称”（名称可含连字符），Callout 使用 proof-/tip- 等实际类型。新增全库/指定文件/本文档块 ID 搜索语法、任意选中文字的 range 创建命令和菜单。右侧变量表暂只自动收录 boxed 公式并提供定位/显式嵌入/隐式引用。图片默认等比、Shift 自由宽高、可越过正文并回写 #full；无显式 fit 时 Shift 非等比拖动直接拉伸像素并回写 #fit=fill，显式 contain/cover 保留；H7 排除 H1–H6 自动层级调整。精确规则、待确认边界及迁移/验收要求见 docs/design/editor-reliability.md。
 > Changelog 1.84（编辑器可靠性与学术写作，进行中）按用户反馈分六个方向推进：callout 删除/源码恢复及独立语义类型；callout/图/表自动标题编号、任意内容引用与重要定义/boxed 公式的变量表；多行公式、引用前缀与粘贴规范化、公式选择和复制；脚注交互；H7 最底层语义与大纲显示/定位；图片自由缩放回写和粘贴光标。详细原始需求、责任边界与共享检出协作规则见 docs/design/editor-reliability.md。尚未实现或验证的项目不得视为已交付。
 > Changelog 1.83（图片清理不再被误判阻塞）真实 Vault 扫描显示三类误判会让整轮清理被拒：隐藏的 `.virtual-document.json` 被当作未入目录索引的未知文件，SVG 里的 `ns0:defs`、`rdf:RDF` 等带前缀元素被 Markdown 解析成自定义协议链接，原生 `query` 围栏被当成动态引用。现隐藏清单作为引用源扫描（仍永不作为候选），SVG/HTML 不再按 Markdown 解析，`query` 围栏只列出其他笔记内容故不阻塞（Dataview/Templater/脚本仍阻塞）。写入请求仍在途时等待并重试，阻塞原因按条目归并并带样例路径。

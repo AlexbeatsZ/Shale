@@ -8,6 +8,7 @@ export function createMathTooltip(view: EditorView, tex: string, options: {
   const dom = document.createElement('div');
   dom.className = 'cm-tooltip-cursor' + (options.above === undefined ? '' : options.above ? ' cm-tooltip-above' : ' cm-tooltip-below');
   const body = document.createElement('div'); body.className = 'cm-math-tooltip-body';
+  body.dataset.mathFontMetrics = '';
   body.textContent = '正在渲染…'; dom.appendChild(body);
   const status = document.createElement('span'); status.setAttribute('role', 'status');
   let controller = new AbortController(), previous: MathMetrics | undefined;
@@ -17,7 +18,7 @@ export function createMathTooltip(view: EditorView, tex: string, options: {
     view.requestMeasure({ key: dom, read: () => {
       if (destroyed || !dom.isConnected || !view.contentDOM.clientWidth) return;
       const metrics = readMathMetrics(body, view.contentDOM);
-      if (!invalid && previous?.em === metrics.em && previous.containerWidth === metrics.containerWidth && previous.family === metrics.family) return;
+      if (!invalid && previous?.em === metrics.em && previous.ex === metrics.ex && previous.containerWidth === metrics.containerWidth && previous.family === metrics.family) return;
       return metrics;
     }, write: metrics => {
       if (!metrics || destroyed || !dom.isConnected) return;

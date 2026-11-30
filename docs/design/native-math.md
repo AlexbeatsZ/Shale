@@ -127,13 +127,10 @@ a state-setting command is not inferred as a cross-formula declaration.
 
 ## Editing and output
 
-PRD 1.84（2026-11-29）：渲染的行内/展示公式在现有 block-controls 内增加“复制公式”按钮，
-直接复制 MathWidget 的真实 TeX 正文，不含 Markdown 定界符、自动编号、引用标识或 SVG/
-可访问性重复内容。Callout 内的公式仍把原 `</>` 留在标题，但每个公式自身保留复制入口。
-源码编辑预览不生成复制按钮，避免把 `mathPreviewTex` 的临时光标/高亮标记写进剪贴板；
-原 `mathTooltip` 的预览生命周期不变。阅读视图的非空选区与公式源范围相交时，整个公式
-显示 `cm-math-selected` 轮廓/背景；编辑视图继续用既有“选区进入公式即显示源码”的策略。
-选择只影响 presentation，不修改 TeX、历史或公式 cache key。按钮在触屏媒体条件下常显。
+PRD1.86范围纠正（2026-11-29）：用户明确指出复制按钮与选择反馈属于浏览器油猴脚本。
+撤销PRD1.84误加到MathWidget的mathCopyButton、cm-math-selected及相应CSS，保留此前
+展示公式的编号/引用和源码控件。脚本执行仍只接WebViewer guest，不接Markdown宿主，
+独立源码与发布位于chatgpt-advanced-latex-renderer和tampermonkey-scripts。
 
 ### Text fonts and code fallback (2026-10-24)
 
@@ -270,6 +267,20 @@ URL/LinkLabel和Markdown注释范围。普通括号、空格或文本修改也�
 空对填入内容、实际剪贴板粘贴、Undo及保存重开均有浏览器覆盖；不宣称复现所有历史偶发现象。
 
 
-行内公式的复制按钮置于公式上方，不覆盖短公式的可见字形。整合时实际复现旧按钮区域拦截
-点击、误执行复制导致无法进入源码；修复后真实点击/复制与滚动坐标、八次源码渲染往返均通过。
-该控件绝对定位，不参与行高和文字布局。
+## 中文实际字号换算（2026-11-29）
+
+readMathMetrics原先ex=em/2只是估计，CSS的SVG ex长度与MathJax继承中文的内部字号换算因此
+不一致，默认18px正文的两个中文字宽36px，旧公式约31.03px。现在给真实宿主预置
+data-math-font-metrics，以零宽、绝对定位的::after高度1ex读取真实字体ex，不新增逐公式
+测量DOM或缓存；原有measure批次/缓存key复用ex并比较其变化。Tooltip/侧栏/补全沿同一
+renderMath服务使用该指标。伪元素不参与行高、不可选择且无可见内容。
+
+相同“电极”分别为原生正文、直接中文、text、mathrm及mhchem；16/18/24/32px和live/reading
+均比较实际SVG文本绘制宽高，不能以font-size属性相等代替。保留TeX上下标原生缩放，不任意
+给整个公式乘经验比例。复用其他项目代码前重新审查本项目docs/design。
+
+英文同家族纠正：默认正文MathJax_Main/MathJax_Math对应旧TeX家族，因此SVG使用官方
+@mathjax/mathjax-tex-font 4.1.3，保持数学正体/斜体语义。排除NewCM与旧正文混用。SVG忽略
+MathItem scale，使用其官方output.options.scale，在既有串行转换内按实际CSS ex和字体x_height
+换算并finally恢复；传入的ex与该输出比例一致，数学em与继承中文同时等于正文em。
+不改glyph路径、SVG坐标或TeX文本。新增正体E实际宽度/墨迹基线与正文E对比。

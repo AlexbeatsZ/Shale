@@ -26,6 +26,7 @@ interface MathJaxRuntime {
 }
 interface Engine {
   profile: MathProfile; document: MathDocument; input: any;
+  convert(tex: string, metrics: MathOptions): Promise<HTMLElement>;
   commands: ReadonlySet<string>;
   stylesheet(): HTMLStyleElement;
   resetPackageState(): void;
@@ -96,7 +97,7 @@ export function loadMathJax(): Promise<MathJaxRuntime> {
         failed: (error: { message: string }) => reject(new Error(error.message)),
       },
       startup: { typeset: false }, tex: { tags: 'none' },
-      svg: { font: 'mathjax-newcm', fontCache: 'local', fontPath: '[fonts]/%%FONT%%',
+      svg: { font: 'mathjax-tex', fontCache: 'local', fontPath: '[fonts]/%%FONT%%',
         mtextInheritFont: true, merrorInheritFont: true, unknownFamily: 'var(--font-text)' },
       options: { safeOptions: {
         safeProtocols: { http: true, https: true, file: false, javascript: false, data: false },
@@ -173,7 +174,16 @@ async function createEngine(profile: MathProfile, definitions: readonly string[]
     }));
     validating = false;
     return {
-      profile, document: doc, input, commands: new Set(engineCommandNames({ input })), stylesheet: () => output.styleSheet(doc),
+      profile, document: doc, input,
+      async convert(tex, metrics) {
+        // SVG ignores the per-MathItem scale option. Its public output scale
+        // must use the same ex as inherited text. All conversions are queued.
+        const ex = metrics.em * output.font.params.x_height, previousScale = output.options.scale;
+        output.options.scale = ex / metrics.ex;
+        try { return await doc.convertPromise(tex, { ...metrics, ex }); }
+        finally { output.options.scale = previousScale; }
+      },
+      commands: new Set(engineCommandNames({ input })), stylesheet: () => output.styleSheet(doc),
       resetPackageState() {
         input.parseOptions.tags.reset();
         for (const [key, value] of optionState) options[key] = structuredClone(value);
@@ -231,7 +241,9 @@ async function convertFormula(tex: string, options: MathOptions, signal: AbortSi
       } else if (definitions.length) { engines.delete(contextKey); engines.set(contextKey, engine); }
       if (generation !== revision || ![...signals].some(s => !s.aborted)) return null;
       engine.resetPackageState();
-      const output = await engine.document.convertPromise('\\begingroupSandbox ' + tex, options as unknown as Record<string, unknown>);
+      // Match the mathematical em to the surrounding em. SVG uses CSS ex units;
+      // its container scale and inherited-text metrics must agree on that ex.
+      const output = await engine.convert('\\begingroupSandbox ' + tex, options);
       if (generation !== revision) return null;
       outputStyles.set(output, engine.stylesheet());
       if (!definition && !render.transient) {
@@ -266,11 +278,17 @@ export function readMathMetrics(body: HTMLElement, container = body.closest<HTML
   const win = body.ownerDocument.defaultView!;
   const bodyStyle = win.getComputedStyle(body);
   const em = parseFloat(bodyStyle.fontSize) || 18;
+  // SVG dimensions use the real CSS ex, while MathJax's inherited Chinese
+  // text also uses the supplied ex/em ratio. Assuming ex=em/2 makes that text
+  // smaller than the same font outside the formula. The zero-width pseudo
+  // probe inherits the host font and needs no per-formula DOM mutations.
+  const ex = parseFloat(win.getComputedStyle(body, '::after').height);
   const style = container && win.getComputedStyle(container);
   const width = container && container.clientWidth - (parseFloat(style!.paddingLeft) || 0) - (parseFloat(style!.paddingRight) || 0);
-  return { em, ex: em / 2, containerWidth: width && width > 0 ? width : 720, family: bodyStyle.fontFamily };
+  return { em, ex: Number.isFinite(ex) && ex > 0 ? ex : em / 2, containerWidth: width && width > 0 ? width : 720, family: bodyStyle.fontFamily };
 }
 export async function renderMath(body: HTMLElement, tex: string, display: boolean, signal: AbortSignal, options: MathRenderOptions = {}): Promise<void> {
+  body.dataset.mathFontMetrics = '';
   const tracing = debugEnabled(), startedAt = tracing ? performance.now() : 0;
   if (tracing) recordDebug('math.request', { tex: debugText(tex), display, path: options.sourcePath, transient: options.transient, revision, metrics: options.metrics });
   try {

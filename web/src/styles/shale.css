@@ -667,20 +667,15 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
   border: solid var(--text-on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
 /* Math (MathJax SVG; one spacing owner for display formulas) */
+[data-math-font-metrics]::after { content: ''; position: absolute; width: 0; height: 1ex; visibility: hidden; pointer-events: none; }
 /* CM sees one inline widget rectangle even when MathJax wraps its SVG output. */
 .cm-math-rendered.math-inline { display: inline-block; max-width: 100%; }
-/* Keep the copy affordance outside short inline formulas so clicking their
-   visible glyphs still enters source rather than hitting an overlaid button. */
-.cm-math-rendered.math-inline > .cm-block-controls { top: auto; bottom: 100%; right: 0; }
 /* The host keeps the text line box; scaled MathJax output contributes only its
    SVG ascent/descent, without another inherited text strut. */
 .cm-math-rendered.math-inline > .cm-math-body > mjx-container[jax="SVG"] { line-height: 0; }
 .cm-math-rendered.math-block { display: block; text-align: center; padding: 0.5em 0; width: max-content; min-width: 100%; max-width: none; }
 .cm-math-rendered.math-block > .cm-math-body { display: block; min-width: max-content; }
 .cm-math-status { color: var(--text-muted); font-size: var(--font-smaller); }
-.cm-math-rendered.cm-math-selected { outline: 2px solid var(--interactive-accent); outline-offset: 2px; background: var(--text-selection); }
-.cm-math-copy { font: 11px var(--font-mono); white-space: nowrap; }
-@media (hover: none) { .cm-math-rendered > .cm-block-controls { opacity: 1; } }
 .cm-math-rendered.mod-error .cm-math-status { color: var(--text-error); }
 .cm-highlight .math-inline, .cm-highlight + .cm-widgetBuffer + .math-inline { background-color: var(--text-highlight-bg); }
 .cm-math-rendered mjx-container[jax="SVG"][display="true"] { margin: 0; }

@@ -94,23 +94,22 @@ test('HTML MathML and enhanced-renderer fallback paste preserves source once; gl
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe('fallback');
 });
 
-test('rendered formula copy button retains real TeX and readonly formula selection is visible', async ({ page }, info) => {
+test('Markdown formulas keep native controls without browser-userscript copy UI', async ({ page }) => {
   const source = 'intro\n\n> [!tip]\n> $$\n> ' + tex.split('\n').join('\n> ') + '\n> $$\n\nTail';
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.evaluate(source => window.renderHarness.reset(source), source);
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
   await page.evaluate(() => window.renderHarness.cursor(0, window.renderHarness.source(0).length));
   const formula = page.locator('[data-slot="1"] .cm-math-rendered.math-block');
   await expect(formula.locator('.cm-math-body > mjx-container > svg')).toHaveCount(1);
-  await formula.hover(); await formula.getByRole('button', { name: '复制公式 TeX' }).click();
-  expect((await page.evaluate(() => navigator.clipboard.readText())).trim()).toBe(tex);
+  await formula.hover();
+  await expect(page.getByRole('button', { name: '复制公式 TeX' })).toHaveCount(0);
+  await expect(page.locator('alr-math, [data-alr-runtime]')).toHaveCount(0);
   await page.evaluate(() => {
     const source = window.renderHarness.source(1);
     window.renderHarness.cursor(1, source.indexOf('$$'), source.lastIndexOf('$$') + 2);
   });
-  await expect(formula).toHaveClass(/cm-math-selected/);
+  await expect(formula).not.toHaveClass(/cm-math-selected/);
   expect(await page.evaluate(() => window.renderHarness.source(1))).toBe(source);
-  await page.screenshot({ path: info.outputPath('native-math-selection-copy.png') });
 });
 
 test('actual HTML clipboard uses MathML annotation once and code paste remains literal', async ({ page }) => {

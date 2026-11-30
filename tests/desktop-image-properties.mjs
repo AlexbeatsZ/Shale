@@ -41,7 +41,7 @@ let tableEnd = header;
 while (tableEnd < sourceLines.length && sourceLines[tableEnd].startsWith('|')) tableEnd++;
 let directive = header - 1;
 while (directive >= 0 && !sourceLines[directive].trim()) directive--;
-assert(/^\[exTable(?:\||\])/.test(sourceLines[directive]), 'The Bravais table must retain its effect directive');
+assert(/^\[exTable(?:,|\||\])/.test(sourceLines[directive]), 'The Bravais table must retain its effect directive');
 const latticeName = 'Native Bravais lattice.md';
 const latticeNote = '# Bravais lattice fixtures\n\n' + sourceLines.slice(directive, tableEnd).join('\n') + '\n\nend';
 const latticeImages = imageEmbeds(analyzeMarkdown(latticeNote)).map(image => ({

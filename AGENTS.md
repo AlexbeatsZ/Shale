@@ -52,6 +52,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-11-29 PRD1.86范围纠正进行中：撤销误加MD公式复制/选择UI，油猴继续独立仓库/更新器；源码guest注入链路相对113无变化。真实中文字号差异复现为ex=em/2错误估值，现读实际ex，4字号/两视图绘制几何与英文E基线、64相关浏览器通过；改用官方TeX家族与正文对应；0.1.115旧候选暂缓，最终源码重建后统一验收。Renderer0.3.3已正式发布并经Mac更新器抓取，原生guest真剪贴板通过；0.3.4按用户新规仅展示公式有按钮，等待发布。
 - 2026-11-29 最终截图又发现窄单列表格caption竖排，补修源码与4几何回归完成，115/code115正式包重建/交付中；114保持已发布/三桌面安装事实，115尚未发布安装，不混淆。
 - 2026-11-29 六方向及追加的\(…\)增量渲染/标题复制修复已随0.1.114交付。正式规则在 `docs/design/editor-reliability.md`，完成项与边界在整合报告；不再唤醒已完成的六个对话。需确认的问题只在总协调01a22848-b26d-7372-b55a-d6a9ed946b74询问；后续实施续办必须显式传订阅model `cp-pool-Z3B0LTYuMS1zb2w`，禁止省略或换成账号/API同名模型。
 - 剩余交付：K70尾网100.67.191.49在线但ADB拒绝、Mac/OMEN无USB/mDNS设备；小米平板离线。已集中请求连接，APK已发布；连接后先核对本地格式/草稿，再原位安装 `adb install -r --user current`，保留首次安装时间并回读版本/健康。不能说已更新Android。

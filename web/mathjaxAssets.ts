@@ -7,7 +7,7 @@ import { mathPackages, MATHJAX_PACKAGE_VERSION } from '../packages/markdown-core
 
 const require = createRequire(import.meta.url);
 const root = dirname(require.resolve('mathjax/package.json'));
-const fontRoot = dirname(createRequire(join(root, 'package.json')).resolve('@mathjax/mathjax-newcm-font/package.json'));
+const fontRoot = dirname(require.resolve('@mathjax/mathjax-tex-font/package.json'));
 export const mathJaxVersion: string = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
 if (mathJaxVersion !== MATHJAX_PACKAGE_VERSION) throw new Error('MathJax package descriptors require a version review');
 
@@ -19,7 +19,7 @@ export function mathJaxAssets(): Plugin {
     ['core.js', join(root, 'core.js')],
     ['input/tex.js', join(root, 'input/tex.js')],
     ['output/svg.js', join(root, 'output/svg.js')],
-    ['fonts/mathjax-newcm/svg.js', join(fontRoot, 'svg.js')],
+    ['fonts/mathjax-tex/svg.js', join(fontRoot, 'svg.js')],
     ['ui/safe.js', join(root, 'ui/safe.js')],
     ['LICENSE', join(root, 'LICENSE')],
   ]);
@@ -37,7 +37,6 @@ export function mathJaxAssets(): Plugin {
   }
   for (const [directory, target] of [
     [join(root, 'input/tex/extensions'), 'input/tex/extensions'],
-    [join(fontRoot, 'svg/dynamic'), 'fonts/mathjax-newcm/svg/dynamic'],
   ]) {
     for (const file of readdirSync(directory)) {
       if (file.endsWith('.js')) assets.set(`${target}/${file}`, join(directory, file));

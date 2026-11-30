@@ -133,17 +133,12 @@ test('partial heading text and explicit source selections keep their exact clipb
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(source);
 });
 
-test('the inline copy button stays outside the formula and does not intercept source editing', async ({ page }) => {
+test('inline Markdown math keeps its native source click without a browser-copy toolbar', async ({ page }) => {
   await reset(page, 'Before $x$ after\n\nEnd');
   await page.evaluate(() => window.renderHarness.cursor(0, window.renderHarness.source(0).length));
   const formula = page.locator('[data-slot="0"] .math-inline');
   await formula.hover();
-  const copy = formula.getByRole('button', { name: '复制公式 TeX' });
-  const glyphs = await formula.locator('svg').boundingBox(), button = await copy.boundingBox();
-  expect(glyphs).not.toBeNull(); expect(button).not.toBeNull();
-  expect(button!.y + button!.height).toBeLessThanOrEqual(glyphs!.y + 1);
-  await copy.click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('x');
+  await expect(formula.locator('.cm-block-controls')).toHaveCount(0);
   await formula.click();
   await expect(page.locator('[data-slot="0"] .cm-math')).toContainText('$x$');
 });

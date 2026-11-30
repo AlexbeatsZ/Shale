@@ -27,7 +27,6 @@ import { syntaxModel, blockModel, equationsOf, documentMetadata, embeddedFormula
 import { compositionSelection } from './inlineHtml';
 import { sourceButton, sourceIsOpen, sourceOwns, forceRendered } from './sourceControls';
 import { blockControls, knownReferenceButtons, referenceButtons } from './blockControls';
-import { mathCopyButton } from './mathCopy';
 import { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
 export { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
 import { BODY_HEADING_NODE, BODY_HEADING_LEVEL, bodyHeadingParts, changeTable, editTableCell, type SourceChange, type TableModel, type TableOperation, type MathRegion, type SourceSpan, stripQuotePrefix, sourceLinePrefix, caretTouches, sanitizeHtmlFragment as sanitizeHtml } from '@shale/markdown-core';
@@ -411,11 +410,11 @@ class MathWidget extends WidgetType {
     const mount = mathMounts.get(dom); mathMounts.delete(dom);
     mount?.controller?.abort(); mount?.stop();
   }
-  constructor(readonly tex: string, readonly display: boolean, readonly range?: { from: number; to: number }, readonly number?: string, readonly anchor?: string, readonly definitions: readonly string[] = [], readonly preview = false, readonly sourceInTitle = false, readonly selected = false) {
+  constructor(readonly tex: string, readonly display: boolean, readonly range?: { from: number; to: number }, readonly number?: string, readonly anchor?: string, readonly definitions: readonly string[] = [], readonly preview = false, readonly sourceInTitle = false) {
     super();
   }
   eq(o: MathWidget) {
-    return o.tex === this.tex && o.display === this.display && o.range?.from === this.range?.from && o.range?.to === this.range?.to && o.number === this.number && o.anchor === this.anchor && o.preview === this.preview && o.sourceInTitle === this.sourceInTitle && o.selected === this.selected && o.definitions.length === this.definitions.length && o.definitions.every((d,i) => d === this.definitions[i]);
+    return o.tex === this.tex && o.display === this.display && o.range?.from === this.range?.from && o.range?.to === this.range?.to && o.number === this.number && o.anchor === this.anchor && o.preview === this.preview && o.sourceInTitle === this.sourceInTitle && o.definitions.length === this.definitions.length && o.definitions.every((d,i) => d === this.definitions[i]);
   }
   updateDOM(dom: HTMLElement, _view: EditorView, previous: MathWidget) {
     const mount = mathMounts.get(dom);
@@ -428,6 +427,7 @@ class MathWidget extends WidgetType {
     span.className = 'cm-math-rendered' + (this.display ? ' math-block' : ' math-inline');
     const body = document.createElement('span');
     body.className = 'cm-math-body';
+    body.dataset.mathFontMetrics = '';
     const status = document.createElement('span'); status.className = 'cm-math-status';
     status.setAttribute('role', 'status'); status.setAttribute('aria-label', '正在渲染公式');
     status.textContent = this.display ? '正在渲染公式…' : '…';
@@ -437,7 +437,6 @@ class MathWidget extends WidgetType {
     let widget: MathWidget = this, previous: MathMetrics | undefined, invalid = true;
     const present = () => {
       span.classList.toggle('cm-math-edit-preview', widget.preview);
-      span.classList.toggle('cm-math-selected', widget.selected);
       span.classList.toggle('cm-numbered-equation', Boolean(widget.number));
       if (widget.anchor) span.dataset.equationId = widget.anchor;
       else delete span.dataset.equationId;
@@ -447,15 +446,13 @@ class MathWidget extends WidgetType {
         span.appendChild(label);
       }
       span.querySelector(':scope > .cm-block-controls')?.remove();
-      if (widget.range && !widget.preview) {
+      if (widget.display && widget.range && !widget.preview && !widget.sourceInTitle) {
         const range = widget.range, formula = editorMathRegions(view.state).find(region => region.from === range.from && region.to === range.to);
         const equation = equationAt(equationsOf(view.state), range.from);
-        const controls = blockControls(view,
-          widget.display && !widget.sourceInTitle && equation?.referenceable && !equation.ambiguous ? { range: () => widget.range!, kind: 'equation' } : undefined,
-          !widget.display || widget.sourceInTitle || view.state.readOnly ? undefined : sourceButton(view, range, '公式', {
-            selection: formula ? { from: formula.bodyFrom, to: formula.bodyTo } : range }));
-        controls.prepend(mathCopyButton(() => widget.tex));
-        span.appendChild(controls);
+        span.appendChild(blockControls(view,
+          equation?.referenceable && !equation.ambiguous ? { range: () => widget.range!, kind: 'equation' } : undefined,
+          view.state.readOnly ? undefined : sourceButton(view, range, '公式', {
+            selection: formula ? { from: formula.bodyFrom, to: formula.bodyTo } : range })));
       }
     };
     const mount: MathMount = {
@@ -475,7 +472,7 @@ class MathWidget extends WidgetType {
         if (!container) return;
         if (!span.isConnected || !container.clientWidth) return;
         const metrics = readMathMetrics(body, container);
-        if (!invalid && previous?.em === metrics.em && previous.containerWidth === metrics.containerWidth && previous.family === metrics.family) return;
+        if (!invalid && previous?.em === metrics.em && previous.ex === metrics.ex && previous.containerWidth === metrics.containerWidth && previous.family === metrics.family) return;
         return metrics;
       },
       render: metrics => {
@@ -842,8 +839,7 @@ function numberedMath(state: EditorState, tex: string, display: boolean, range: 
   const source = state.facet(renderContext).mathSource;
   const definitions = mathDefinitionContext(source?.model ?? state.field(syntaxModel), range.from + (source?.from ?? 0));
   return new MathWidget(tex, display, range, equation && !equation.tag ? equationLabel(equation) ?? undefined : undefined,
-    preview || equation?.ambiguous ? undefined : equation?.id, definitions, preview, state.field(blockModel).mathCallout.has(range.from),
-    !preview && state.selection.ranges.some(selection => !selection.empty && selection.from < range.to && selection.to > range.from));
+    preview || equation?.ambiguous ? undefined : equation?.id, definitions, preview, state.field(blockModel).mathCallout.has(range.from));
 }
 export const mathBlockField = StateField.define<DecorationSet>({
   create: buildMathBlocks, update: (value, transaction) => decorationInputsChanged(transaction) ? buildMathBlocks(transaction.state) : value,
