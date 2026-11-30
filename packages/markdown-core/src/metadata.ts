@@ -89,7 +89,9 @@ export function extractMetadata(source: string | MarkdownModel): Metadata {
   for (const node of model.nodes) {
     const match = node.name.match(/^ATXHeading([1-6])$/);
     const body = node.name === BODY_HEADING_NODE;
-    if ((!match && !body) || intersects(node.from, node.to)) continue;
+    // Inline code/math/HTML belongs to the heading. Only a protected region
+    // containing its marker (e.g. a heading-shaped TeX line) excludes the title.
+    if ((!match && !body) || forbidden.some(range => node.from >= range.from && node.from < range.to)) continue;
     const raw = text.slice(node.from, node.to);
     const parts = body ? bodyHeadingParts(raw)! : null;
     const content = parts ? raw.slice(parts.contentFrom, parts.contentTo).trim() : raw.replace(/^#{1,6}[ \t]+/, '')

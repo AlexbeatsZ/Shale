@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { analyzeMarkdown, DocumentSession, SourceDocument } from '@shale/markdown-core';
 import { planHeadingLevels } from './headingLevels';
 
-// Prepared regression source only; do not execute under the static-only boundary.
 describe('native heading level plans', () => {
   it('shifts the whole selection by one without serializing source', () => {
     const source = '##  parent ###\ntext\n####\tchild\n';
@@ -45,4 +44,12 @@ describe('native heading level plans', () => {
     expect(session.snapshot.raw).toBe('\ufeff###  first\r\n\r\n####\tsecond\n');
     session.undo(); expect(session.snapshot.raw).toBe(raw);
   });
+  it('adjusts structural titles containing inline formulas while leaving consecutive H7 intact', () => {
+    const source = '## Math $E_n$[^n] #tag\n####### Local $x$\n####### More `code`\n### Child \\(y_i\\)\n\n[^n]: note';
+    const plan = planHeadingLevels(analyzeMarkdown(source), { from: 0, to: source.length }, 'demote');
+    const result = new SourceDocument(source); result.apply(plan.changes);
+    expect(plan.count).toBe(2);
+    expect(result.raw).toBe('### Math $E_n$[^n] #tag\n####### Local $x$\n####### More `code`\n#### Child \\(y_i\\)\n\n[^n]: note');
+  });
+
 });

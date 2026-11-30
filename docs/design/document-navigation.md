@@ -57,3 +57,11 @@
 ## 必须覆盖的验证
 
 正文/PDF/右侧大纲/缩略图来回切换；无目录、损坏文档、无文字层、较多页面；快速换文件和卸载中的异步结果；当前页及页码跳转；命中显示与清除；Markdown 草稿、Undo、滚动和拖动不写源码；窄窗及明暗主题；真实旧 Vault 身份被拒绝而 PDF 查看不再误触发失效。打包 worker 和资源路径必须在隔离生产构建中核对，开发服务器通过不等于安装包通过。
+
+## PRD 1.84：大纲显示与精确定位（2026-11-29）
+
+- OutlineTree 的操作按钮清除 UA appearance/background/border，保留 hover、focus、当前项和键盘折叠。原截图不是笔记标题格式异常。
+- 普通笔记按真实 `{from,to}` 点选；连续文档轻量索引仍为 `{text,level}`，通过精确标题及同名零基序号 `ReadingTarget.headingOccurrence` 区分第二处等重复项，再按已加载来源的 metadata 解析范围。普通 wiki 标题链接仍首次匹配。
+- 连续文档不再自行只发滚动事务；复用既有 `navigateTo` 的 foldedRanges/unfoldEffect、revealNavigation 和渲染恢复。高度复测仍复用来源范围，但不聚焦、不添加重复历史。
+- 已运行专项必须检查目标文字实际进入正文视口、源选区确为第二处，及前章延迟长高后的稳定位置；DOM已挂载不算定位成功。
+- 参考 CodeMirror [scrollIntoView](https://github.com/codemirror/view/blob/main/src/editorview.ts) 与 [Markdown foldService](https://github.com/codemirror/lang-markdown/blob/main/src/markdown.ts)，沿用已安装依赖及本项目导航，无新增依赖/复制实现。复用其他项目代码前必须重新审查本项目 `docs/design/`，不能直接复制设计。

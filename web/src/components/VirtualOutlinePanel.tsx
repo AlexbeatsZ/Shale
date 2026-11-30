@@ -26,7 +26,7 @@ export default function VirtualOutlinePanel({ reader }: { reader: VirtualReading
     const current = state.activeSource === source.path;
     return { id: 'source:' + source.path, title: source.title, source: source.path, current, target: { path: source.path },
       children: entries ? pagedOutline(entries, source.path, current ? page : undefined, page => ({ path: source.path, page }))
-        : markdownOutline(headings, source.path, heading => ({ path: source.path, fragment: heading.text })) };
+        : markdownOutline(headings, source.path, (heading, headingOccurrence) => ({ path: source.path, fragment: heading.text, headingOccurrence })) };
   })];
   return <OutlineTree key={reader.progressKey} owner={reader} label="连续文档大纲" nodes={nodes} onNavigate={reader.go} />;
 }

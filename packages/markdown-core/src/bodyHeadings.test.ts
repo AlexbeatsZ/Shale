@@ -52,4 +52,20 @@ describe('native body-local headings', () => {
     expect(regions[0]).toMatchObject({ closed: false, tex: ' unfinished' });
     expect(regions[1]).toMatchObject({ closed: true, tex: 'x' });
   });
+  it('keeps inline formulas, code, footnotes and tags inside outline titles', () => {
+    const source = '# Chapter $E_n$ `code`[^n] #tag\n\n####### Local \\(x_i\\) and $y$ ^heading-local\n\nbody\n\n[^n]: footnote';
+    const model = analyzeMarkdown(source);
+    expect(extractMetadata(model).headings).toEqual([
+      expect.objectContaining({ level: 1, text: 'Chapter $E_n$ `code`[^n] #tag' }),
+      expect.objectContaining({ level: 7, kind: 'body', text: 'Local \\(x_i\\) and $y$' }),
+    ]);
+    expect(fragmentRange(model, 'Local \\(x_i\\) and $y$')?.focus.from).toBe(source.indexOf('#######'));
+  });
+
+  it('still excludes heading-shaped TeX lines and literal examples', () => {
+    const source = ['$$', '# tex', '####### body tex', '$$', '', '```md', '# code', '####### body code', '```', '',
+      '%%', '# comment', '%%', '', '# Real $x$'].join('\n');
+    expect(extractMetadata(source).headings.map(heading => heading.text)).toEqual(['Real $x$']);
+  });
+
 });

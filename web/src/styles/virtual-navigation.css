@@ -1,6 +1,7 @@
 .outline-tree ul { margin: 0; padding: 0; list-style: none; }
 .outline-tree li ul { padding-inline-start: 12px; }
 .outline-tree-row { display: flex; align-items: flex-start; min-width: 0; }
+.outline-tree button { appearance: none; border: 0; background: transparent; box-shadow: none; font: inherit; cursor: pointer; }
 .outline-tree-row .outline-item { display: flex; align-items: baseline; gap: 6px; flex: 1; width: auto; min-width: 0; padding: 4px 3px; text-align: start; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; }
 .outline-tree-row .outline-item > small { margin-inline-start: auto; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .outline-tree-row .outline-source { font-weight: 600; }

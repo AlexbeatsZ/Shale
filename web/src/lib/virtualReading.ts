@@ -4,7 +4,11 @@ import type { PdfOutlineEntry } from './pdf/types';
 import type { ViewMode } from './store';
 import { clampPdfZoom } from './pdf/zoom';
 
-export interface ReadingTarget { path: string; fragment?: string; page?: number; line?: number }
+export interface ReadingTarget {
+  path: string; fragment?: string; page?: number; line?: number;
+  /** Exact metadata label's zero-based occurrence, for explicit outline clicks. */
+  headingOccurrence?: number;
+}
 export interface VirtualReadingSnapshot {
   stream: string; serial: number; target?: ReadingTarget;
   configuration: boolean; mode: ViewMode; activeSource?: string;

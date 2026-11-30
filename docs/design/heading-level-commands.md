@@ -56,3 +56,11 @@ The previous blanket formula-overlap exclusion incorrectly blocked such lines.
 Standalone/display and multiline formula source remains protected, as do code
 and YAML. Option/Alt digit resolution still uses the existing physical key-code
 normalization and the user's bindings; no new default shortcuts are introduced.
+
+## Executed H7/inline-title regression (2026-11-29)
+
+H7 stays excluded from automatic hierarchy changes. Structural H1–H6 containing
+inline math/code/footnotes/tags remain eligible after the shared heading metadata
+fix; marker-only edits, protected code/formulas and shared undo still apply.
+The previously prepared unit sources now run under PRD1.84: focused heading/body
+suites pass (20 cases together with metadata/outline checks).

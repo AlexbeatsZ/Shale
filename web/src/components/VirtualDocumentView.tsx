@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import { DocumentSession, fragmentRange, resolveTarget } from '@shale/markdown-core';
+import { DocumentSession, extractMetadata, fragmentRange, resolveTarget } from '@shale/markdown-core';
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 import { useStore, viewModeFor } from '../lib/store';
 import { createVaultRenderContext } from '../lib/vaultRenderContext';
@@ -18,6 +18,7 @@ import { MarkdownDocument } from './MarkdownDocument';
 import { useExistingDocumentSnapshot } from '../lib/useDocumentSession';
 import type { ViewMode } from '../lib/store';
 import { documents } from '../lib/documents';
+import { navigateTo } from '../lib/fragmentNavigation';
 import { applyEdits, modify } from 'jsonc-parser';
 import type { RenderContext } from '../lib/renderContext';
 import { nonExecutingContext } from '../lib/renderContext';
@@ -83,6 +84,7 @@ function VirtualTextEditor({ path, reader, mode, target, layoutVersion = 0, conf
 }) {
   const snapshot = useExistingDocumentSnapshot(path);
   const [editor, setEditor] = useState<EditorView | null>(null);
+  const missingTarget = useRef<ReadingTarget>();
   const scrollLifecycle = useRef(layoutScroll); scrollLifecycle.current = layoutScroll;
   const layoutExtensions = useMemo(() => configuration ? [] : [ViewPlugin.fromClass(class {
     disposed = false;
@@ -112,9 +114,17 @@ function VirtualTextEditor({ path, reader, mode, target, layoutVersion = 0, conf
   useEffect(() => {
     const session = documents.get(path);
     if (!target || !session || !editor) return;
-    const range = target.fragment ? fragmentRange(session.analysis, target.fragment) : undefined;
+    const range = target.headingOccurrence !== undefined
+      ? extractMetadata(session.analysis).headings.filter(heading => heading.text === target.fragment)[target.headingOccurrence]
+      : target.fragment ? fragmentRange(session.analysis, target.fragment)?.focus : undefined;
+    if (target.fragment !== undefined && !range) {
+      if (missingTarget.current !== target) useStore.getState().notify('未找到大纲标题，内容可能已经改变');
+      missingTarget.current = target;
+      return;
+    }
+    missingTarget.current = undefined;
     const from = range?.from ?? (target.line !== undefined ? editor.state.doc.line(Math.min(editor.state.doc.lines, Math.max(1, target.line + 1))).from : undefined);
-    if (from !== undefined) editor.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: 'start' }) });
+    if (from !== undefined) void navigateTo(path, { range: range ?? { from, to: from }, viewId: reader.viewId, focus: false, history: false }, editor);
   }, [target, path, editor, snapshot.version, layoutVersion]);
   const setMode = (next: ViewMode) => useStore.getState().setViewMode(next, reader.viewId);
   const rename = useMemo(() => configuration ? undefined : renameSource(reader, path), [configuration, reader, path]);

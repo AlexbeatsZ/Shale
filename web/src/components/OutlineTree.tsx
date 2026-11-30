@@ -15,10 +15,13 @@ export interface OutlineNode<T> {
 }
 
 export function markdownOutline<H extends { text: string; level: number }, T>(headings: readonly H[], prefix: string,
-  target: (heading: H) => T): OutlineNode<T>[] {
+  target: (heading: H, occurrence: number) => T): OutlineNode<T>[] {
   const roots: OutlineNode<T>[] = [], stack: { node: OutlineNode<T>; level: number }[] = [];
+  const occurrences = new Map<string, number>();
   headings.forEach((heading, index) => {
-    const node = { id: prefix + ':' + index, title: heading.text, target: target(heading), children: [] };
+    const occurrence = occurrences.get(heading.text) ?? 0;
+    occurrences.set(heading.text, occurrence + 1);
+    const node = { id: prefix + ':' + index, title: heading.text, target: target(heading, occurrence), children: [] };
     while (stack.length && stack.at(-1)!.level >= heading.level) stack.pop();
     (stack.at(-1)?.node.children ?? roots).push(node);
     stack.push({ node, level: heading.level });

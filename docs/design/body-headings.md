@@ -69,3 +69,21 @@ The web build retains its existing large-chunk warning; no runtime size/speed
 acceptance is inferred. Those regression cases are prepared but not executed. No browser, Electron,
 server or real Vault is opened or modified. User typing/IME, actual navigation,
 visual parity and performance acceptance remain pending. No portable build.
+
+## PRD 1.84/1.85 clarification (2026-11-29)
+
+H7 retains the existing level-seven leaf rank and never participates in H1–H6
+Header Increment or promote/demote. No extra chapter or numbering semantics are
+introduced. `H1 → H7 → H2` and consecutive H7 retain their original hierarchy.
+
+Heading metadata now checks whether the marker starts inside a protected range.
+Inline math/code/HTML may be children of a legitimate heading and must not remove
+the entire title from the outline. Fenced code, YAML, comments and heading-shaped
+TeX inside display formulas remain excluded. Catalog schema 8 invalidates older
+heading snapshots through the existing rebuild lifecycle, without migrating notes.
+
+Executed validation supersedes the historical static-only boundary above: 20
+focused unit cases, 27 distinct browser cases and renderer/server typechecks pass.
+Actual typing, source/reading, undo/redo, save/reopen, folded sections, duplicate
+H7 targets and late predecessor layout are covered; native package/device testing
+remains with the coordinated release. See `tests/reports/outline-reliability-20261129.md`.

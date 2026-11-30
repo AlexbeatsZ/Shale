@@ -142,6 +142,11 @@ Copy Fix 3.4.11-local 与 Advanced LaTeX Renderer 0.2.1，后者 0.3.0 待审因
 - 修复大纲异常显示与点击无法准确跳转；覆盖单篇与连续文档、包含行内公式的标题、异步高度变化和折叠。
 - 截图：Vault `05附件/Pasted image 20261129054045.png`。先查阅图片和对应笔记定位具体显示问题。
 
+2026-11-29 H7/大纲确定缺陷已实现并完成专项自检。原截图标题逐项对应真实 `01项目/物理化学 草稿.md`；灰底白框来自大纲按钮缺少原生样式重置。标题保护区检查现改为检查 marker 起点，保留合法 inline math/code/HTML 标题；catalog schema 8 重建旧缓存。H7 继续使用既有 level7 叶子层级，Header Increment / promote / demote 保持排除，不增加章节编号语义。
+
+跨方向接口：`markdownOutline` 的 target 回调新增第二参数 `occurrence`（精确 metadata.text 同名项的零基序号）；连续文档传为 `ReadingTarget.headingOccurrence`，与真实 path/fragment 一起解析来源内范围。它只区分明确点击的同名项，不改变 wiki 标题链接原首次匹配、不改变 Heading 元数据形状或任何对象编号。连续文档复用 `navigateTo` 展开目标所在折叠区并恢复渲染，内部高度复测不抢焦点、不反复加入历史；原生源路径/会话与聚合锚点保持。
+专项：20 单元、27 不同浏览器及 web/server 类型通过，含普通/连续第二个同名H7、折叠、异步前章和真实正文视口。报告 `tests/reports/outline-reliability-20261129.md`；正式包/设备由总协调统一验收。
+
 ### 图片交互
 
 跨方向接口：新增 core `rewriteImageAttributes(model, from, values)` 产生单个 SourceChange，单属性入口保持；`imageResize` 通过 `captureImageEdit` 执行原编辑器的来源校验和事务。未改 ImageEmbed 编号/caption/alias 语义；引用阶段改图片模型时保留多属性写回与引用式 altRange。只读表格委托只用于确切 sourceRange，不能传播为任意只读片段写权限。
