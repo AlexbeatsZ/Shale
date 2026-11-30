@@ -141,10 +141,6 @@ export function createContentTarget(model: MarkdownModel, selection: SourceSpan,
   const requested = selection;
   if (selection.to > selection.from && text[selection.to - 1] === '\n') selection = { ...selection, to: selection.to - 1 };
   const contains = (span: SourceSpan) => selection.from >= span.from && selection.to <= span.to;
-  const existing = contentTargets(model).targets.filter(target => (!kind || target.kind === kind) &&
-    (target.kind === 'range' ? requested.from === target.from && requested.to === target.to : contains(target.focus)))
-    .sort((left, right) => left.focus.to - left.focus.from - (right.focus.to - right.focus.from))[0];
-  if (existing) return { id: existing.id, changes: [] };
   const meta = extractMetadata(model);
   const heading = meta.headings.find(contains);
   const equation = equations(model).find(contains);
@@ -154,6 +150,14 @@ export function createContentTarget(model: MarkdownModel, selection: SourceSpan,
   const separated = smallest(separatedBlocks(model));
   const structure = smallest([...(block ? [block] : []), ...(separated ? [separated] : [])]);
   const inferred = kind ?? (heading ? 'heading' : equation ? 'equation' : structure?.kind ?? 'range');
+  // Resolve the selected structural owner before looking for its identity. An anchored
+  // parent must not hide an unanchored (or invalid) formula, heading or nested block.
+  const selectedOwner = inferred === 'heading' ? heading : inferred === 'equation' ? equation
+    : inferred === 'code' || inferred === 'callout' ? block : inferred === 'table' || inferred === 'html' ? separated : undefined;
+  const existing = contentTargets(model).targets.find(target => target.kind === inferred &&
+    (inferred === 'range' ? requested.from === target.from && requested.to === target.to
+      : selectedOwner && target.focus.from === selectedOwner.from && target.focus.to === selectedOwner.to));
+  if (existing) return { id: existing.id, changes: [] };
   const namespace = inferred === 'equation' ? 'eq' : inferred;
   const name = id ?? `${namespace}-${globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
   if (!name.startsWith(namespace + '-') || !validContentTargetId(name)) throw new Error('Invalid typed content target ID');

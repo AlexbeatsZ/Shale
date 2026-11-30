@@ -316,3 +316,32 @@ it('never interprets global wiki links or embeds as footnotes while preserving t
   ]);
   expect(mixed.references.size).toBe(2);
 });
+
+
+it('creates an inner structural identity before reusing an enclosing Callout identity', () => {
+  for (const [body, needle, kind, id] of [
+    ['> $$x$$', 'x', 'equation', 'eq-inner'],
+    ['> > [!tip] Child\n> > child body', 'Child', 'callout', 'callout-inner'],
+    ['> ## Inner heading\n> inner body', 'Inner heading', 'heading', 'heading-inner'],
+    ['> ```js\n> inner()\n> ```', 'inner()', 'code', 'code-inner'],
+    ['> | Inner |\n> | --- |\n> | value |', 'Inner', 'table', 'table-inner'],
+  ] as const) {
+    const source = `> [!note] Outer\n> body\n>\n${body}\n>\n> ^callout-outer`;
+    const at = source.indexOf(needle);
+    const before = analyzeMarkdown(source);
+    expect(contentTargets(before).targets.find(target => target.id === 'callout-outer')?.kind).toBe('callout');
+    const { model, creation } = applyCreation(source, { from: at, to: at }, undefined, id);
+    expect(creation.id).toBe(id);
+    const target = contentTargets(model).targets.find(target => target.id === id)!;
+    expect(target?.kind).toBe(kind);
+    expect(contentTargets(model).targets.some(target => target.id === 'callout-outer')).toBe(true);
+    expect(createContentTarget(model, { from: at, to: at })).toEqual({ id, changes: [] });
+  }
+});
+
+it('keeps explicit parent kind selection and never falls back to it for a duplicate inner ID', () => {
+  const source = '> [!note] Outer\n> $$x$$ ^eq-duplicate\n>\n> ^callout-outer\n\n$$y$$ ^eq-duplicate';
+  const model = analyzeMarkdown(source), at = source.indexOf('x');
+  expect(createContentTarget(model, { from: at, to: at }, 'callout')).toEqual({ id: 'callout-outer', changes: [] });
+  expect(() => createContentTarget(model, { from: at, to: at })).toThrow();
+});

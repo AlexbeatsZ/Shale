@@ -268,7 +268,7 @@ class SuggestState {
       const file = ctx.query.slice(0, caret).trim(), query = ctx.query.slice(caret + 1);
       const targets = await contentReferenceSuggestions(query, file, contextOf(this.view).sourcePath);
       const ranked = targets.flatMap(target => {
-        const match = matchName(query, `${target.id} ${target.label} ${target.path}`);
+        const match = matchName(query, `${target.id} ${target.label} ${target.detail ?? ''} ${target.path}`);
         return match ? [{ target, match }] : [];
       }).sort((left, right) => right.match.score - left.match.score).slice(0, 20);
       const resolved = await Promise.all(ranked.map(async item => ({ ...item,

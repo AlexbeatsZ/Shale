@@ -51,6 +51,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-11-29 引用可靠性批次完成：createContentTarget 先确定内层结构再复用 ID，稳定引用补全包含公式正文 detail；40 单元/11 浏览器/Web 类型通过，PRD1.85 核心规则仍待后续批次。
 - 2026-11-29 H7/大纲源码及专项完成：含行内公式/代码的标题不再丢索引，catalog schema8重建旧缓存；连续大纲用精确标题+同名序号并复用折叠展开导航。20单元、27不同浏览器与web/server类型通过；H7仍排除H1–H6调整，无新编号语义；正式包/设备由总协调整合。报告 `tests/reports/outline-reliability-20261129.md`。
 - 2026-11-29 图片第二批源码/专项通过：默认等比/Shift自由宽高、超正文自动 #full、多属性单事务、原生/配置表格父来源写回及引用式图片。45相关单元/23图片浏览器/Web类型通过，未发版/设备。fit保留既有contain/cover，未显式fit时是否直接拉伸待总协调集中回答。当前图片实施收尾，H7/编号引用并行准备，下一锁由总协调交H7；此前“单方向”暂停记录按最新最多3方向安排覆盖。
 - 2026-11-29 最新 caption/别名更正：图片标题和引用永不自动显示图片文件名；`~` 对所有对象统一取 ID 中首个连字符后的名称。表格前 `[|]` 标题为空，`[|~]` 显示 ID 名称，自动编号保留。覆盖此前图片文件名fallback；并行/暂停安排以下条最新阶段规则为准。

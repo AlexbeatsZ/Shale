@@ -85,3 +85,53 @@ test('global completion inserts an ID while displaying the title and file', asyn
   await page.keyboard.press('Enter');
   expect(await page.evaluate(() => window.renderHarness.source(0))).toContain('[[^heading-one]]');
 });
+
+
+for (const prefix of ['[[', '[[folder/note', '![[']) test(`formula body search ${prefix} keeps detail candidates and inserts a stable ID`, async ({ page }) => {
+  await page.route('**/api/content-targets?**', route => route.fulfill({ json: { targets: [
+    { id: 'eq-stable', kind: 'equation', label: '(1-1)', detail: 'E = mc^2', path: 'folder/note.md' },
+  ] } }));
+  await page.route('**/api/resolve?**', route => route.fulfill({ json: { path: 'folder/note.md', status: 'resolved', targetOccurrences: [{ path: 'folder/note.md', valid: true }] } }));
+  const source = 'end\n\n';
+  await page.evaluate(source => window.renderHarness.reset(source), source);
+  await expect(page.locator('[data-slot="0"] .cm-content')).toContainText('end');
+  await page.evaluate(at => { window.renderHarness.cursor(0, at); window.renderHarness.focus(0); }, source.length);
+  await page.keyboard.type(prefix + '^mc');
+  await expect(page.locator('.suggestion-title')).toHaveText('(1-1)');
+  await page.keyboard.press('Enter');
+  const raw = await page.evaluate(() => window.renderHarness.source(0));
+  expect(raw).toBe(source + (prefix.startsWith('!') ? '!' : '') + '[[^eq-stable]]');
+  await page.evaluate(() => window.renderHarness.save(0));
+  expect(await page.evaluate(() => window.renderHarness.writes.at(-1))).toBe(raw);
+  await page.evaluate(raw => window.renderHarness.reset(raw), raw);
+  await expect(page.locator('[data-slot="0"] .cm-content')).toContainText('end');
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(raw);
+});
+
+for (const [body, needle, namespace] of [
+  ['> $$x$$', 'x', 'eq'],
+  ['> > [!tip] Child\n> > child body', 'Child', 'callout'],
+]) test(`copy command in anchored Callout creates and reuses the inner ${namespace} identity`, async ({ page }) => {
+  const source = `> [!note] Outer\n> body\n>\n${body}\n>\n> ^callout-outer\n\nend`;
+  await page.evaluate(source => window.renderHarness.reset(source), source);
+  await expect(page.locator('[data-slot="0"] .cm-content')).toContainText('end');
+  const links = await page.evaluate(async at => {
+    const copied: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (value: string) => { copied.push(value); } } });
+    const modulePath = '/src/lib/contentReferenceCommands.ts';
+    const { contentReferenceCommands } = await import(modulePath);
+    window.renderHarness.cursor(0, at); window.renderHarness.focus(0);
+    await contentReferenceCommands.find((command: { id: string }) => command.id === 'content-reference:copy').run();
+    await contentReferenceCommands.find((command: { id: string }) => command.id === 'content-reference:copy-embed').run();
+    return copied;
+  }, source.indexOf(needle));
+  expect(links[0]).toMatch(new RegExp(`^\\[\\[\\^${namespace}-[a-f\\d]+\\]\\]$`));
+  expect(links[1]).toBe('!' + links[0]);
+  const raw = await page.evaluate(() => window.renderHarness.source(0));
+  expect(raw).toContain('^callout-outer');
+  await page.evaluate(() => window.renderHarness.save(0));
+  expect(await page.evaluate(() => window.renderHarness.writes.at(-1))).toBe(raw);
+  await page.evaluate(raw => window.renderHarness.reset(raw), raw);
+  await expect(page.locator('[data-slot="0"] .cm-content')).toContainText('end');
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(raw);
+});
