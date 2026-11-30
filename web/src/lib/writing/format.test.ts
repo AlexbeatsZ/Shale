@@ -1,3 +1,4 @@
+import { analyzeMarkdown, contentTargets, createContentTarget } from '@shale/markdown-core';
 import { describe, it, expect } from 'vitest';
 import { compileFormattingSettings, formatText, ignoresFormatting, formatRules } from './format';
 import native from '../../../../tests/fixtures/writing-linter-settings.json';
@@ -83,4 +84,15 @@ describe('native formatting compatibility', () => {
     const source = '__bold__\n\n```js\n__code__\n```';
     expect(formatText(source, 'x.md', {}, settings, now)).toBe('**bold**\n\n```js\n__code__\n```');
   });
+});
+
+
+it('keeps exact inline range identities through native formatting', () => {
+  const source='Before selected text after';
+  const selection={from:source.indexOf('selected'),to:source.indexOf('selected')+8};
+  const made=createContentTarget(analyzeMarkdown(source),selection,'range','range-formatting');
+  let marked=source;for(const change of [...made.changes].reverse())marked=marked.slice(0,change.from)+change.insert+marked.slice(change.to);
+  const formatted=formatText(marked,'notes/example.md');
+  const target=contentTargets(analyzeMarkdown(formatted)).targets.find(target=>target.id==='range-formatting')!;
+  expect(formatted.slice(target.from,target.to)).toBe('selected');
 });

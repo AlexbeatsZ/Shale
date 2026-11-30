@@ -110,9 +110,9 @@ for (const prefix of ['[[', '[[folder/note', '![[']) test(`formula body search $
 
 for (const [body, needle, namespace] of [
   ['> $$x$$', 'x', 'eq'],
-  ['> > [!tip] Child\n> > child body', 'Child', 'callout'],
+  ['> > [!tip] Child\n> > child body', 'Child', 'tip'],
 ]) test(`copy command in anchored Callout creates and reuses the inner ${namespace} identity`, async ({ page }) => {
-  const source = `> [!note] Outer\n> body\n>\n${body}\n>\n> ^callout-outer\n\nend`;
+  const source = `> [!note] Outer\n> body\n>\n${body}\n>\n> ^note-outer\n\nend`;
   await page.evaluate(source => window.renderHarness.reset(source), source);
   await expect(page.locator('[data-slot="0"] .cm-content')).toContainText('end');
   const links = await page.evaluate(async at => {
@@ -128,7 +128,7 @@ for (const [body, needle, namespace] of [
   expect(links[0]).toMatch(new RegExp(`^\\[\\[\\^${namespace}-[a-f\\d]+\\]\\]$`));
   expect(links[1]).toBe('!' + links[0]);
   const raw = await page.evaluate(() => window.renderHarness.source(0));
-  expect(raw).toContain('^callout-outer');
+  expect(raw).toContain('^note-outer');
   await page.evaluate(() => window.renderHarness.save(0));
   expect(await page.evaluate(() => window.renderHarness.writes.at(-1))).toBe(raw);
   await page.evaluate(raw => window.renderHarness.reset(raw), raw);

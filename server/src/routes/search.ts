@@ -1,3 +1,4 @@
+import { readCalloutConfiguration } from '../services/calloutConfiguration.js';
 import { Router } from 'express';
 import { asyncHandler } from '../middleware/error.js';
 import { resolveVirtualDocument } from '../services/virtualDocuments.js';
@@ -16,7 +17,7 @@ export const searchRouter = Router();
 searchRouter.get(
   '/content-targets',
   asyncHandler(async (req, res) => {
-    res.json({ targets: catalog.suggestContentTargets(String(req.query.query ?? ''), Number(req.query.limit ?? 50), typeof req.query.path === 'string' ? req.query.path : undefined) });
+    res.json({ targets: catalog.suggestContentTargets(String(req.query.query ?? ''), Number(req.query.limit ?? 50), typeof req.query.path === 'string' ? req.query.path : undefined, undefined, (await readCalloutConfiguration()).configuration) });
   }),
 );
 

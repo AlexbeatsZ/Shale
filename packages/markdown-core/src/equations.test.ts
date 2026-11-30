@@ -4,7 +4,7 @@ import { equations, equationAnchor, equationAt, equationContext, equationTarget,
 import { fragmentRange } from './fragments.js';
 import { DocumentSession } from './session.js';
 
-describe('native equations (prepared; execution deferred by user)', () => {
+describe('native equations', () => {
   it('keeps the same block identity when a preceding formula changes the number', () => {
     const source = '# A\n$$x$$ ^eq-energy\n由 [[#^eq-energy]] 可得';
     const before = analyzeMarkdown(source), after = analyzeMarkdown(source.replace('# A\n', () => '# A\n$$y$$\n'));
@@ -12,7 +12,7 @@ describe('native equations (prepared; execution deferred by user)', () => {
     expect(equationTarget(equationContext(after), '^eq-energy')?.number).toBe('1-2');
     expect(after.text).toContain('[[#^eq-energy]]');
     const formula = equationTarget(equationContext(after), '^eq-energy')!;
-    expect(equationReferenceLabel(formula, null)).toBe('(1-2)');
+    expect(equationReferenceLabel(formula, null)).toBe('Eq. (1-2)');
     expect(equationReferenceLabel(formula, '')).toBe('energy');
     expect(equationReferenceLabel(formula, '能量')).toBe('能量');
     expect(equationReferenceName('^eq-migrated17')).toBe('migrated17');
@@ -20,7 +20,7 @@ describe('native equations (prepared; execution deferred by user)', () => {
   it('uses active H1 sections; excludes literal, comments, table and exempt math', () => {
     const source = '# Empty\n# A\n```md\n$$fake$$\n```\n%% $$hidden$$ %%\n$$a$$\n$$skip{{}}$$\n# B\n$$b$$\n';
     const list = equations(analyzeMarkdown(source));
-    expect(list.map(e => e.number)).toEqual(['1-1', null, '2-1']);
+    expect(list.map(e => e.number)).toEqual(['2-1', null, '3-1']);
     const table = analyzeMarkdown('| A |\n|---|\n| $$x$$ |\n');
     expect(equations(table)[0]?.number).toBeNull();
   });
@@ -84,15 +84,15 @@ describe('native equations (prepared; execution deferred by user)', () => {
     const at = (text: string) => source.indexOf(text);
     const ref = (text: string, alias: string | null = null, sourceName?: string) =>
       equationReferenceText(a, alias, equationOccurrenceBefore(context, 'eq-a', at(text)), sourceName);
-    expect(ref('[[#^eq-a]] 一')).toBe('(1-1)');
-    expect(ref('[[^eq-a]] 二')).toBe('(1-2)');
+    expect(ref('[[#^eq-a]] 一')).toBe('Eq. (1-1)');
+    expect(ref('[[^eq-a]] 二')).toBe('Eq. (1-2)');
     expect(ref('[[^eq-a|甲]]', '甲')).toBe('甲');
     expect(ref('[[^eq-a|甲]]', ' ')).toBe('a');
     // No instance before the reference: the original's own number, prefixed when it lives in another note.
     const far = { ...a, id: 'eq-far', number: '2-5' };
-    expect(equationReferenceText(far, null, equationOccurrenceBefore(context, 'eq-far', at('[[^eq-far]] 前')), '其他')).toBe('其他 (2-5)');
-    expect(equationReferenceText(far, null, equationOccurrenceBefore(context, 'eq-far', at('[[^eq-far]] 后')), '其他')).toBe('(1-3)');
-    expect(equationReferenceText(a, null, undefined)).toBe('(1-1)');
+    expect(equationReferenceText(far, null, equationOccurrenceBefore(context, 'eq-far', at('[[^eq-far]] 前')), '其他')).toBe('Eq. (2-5)');
+    expect(equationReferenceText(far, null, equationOccurrenceBefore(context, 'eq-far', at('[[^eq-far]] 后')), '其他')).toBe('Eq. (1-3)');
+    expect(equationReferenceText(a, null, undefined)).toBe('Eq. (1-1)');
     // The source's explicit tag or exemption is kept by every instance.
     const embed = context.occurrences[1];
     expect(equationInstanceNumber({ ...a, tag: 'A', number: 'A' }, embed)).toBe('A');
@@ -114,7 +114,7 @@ describe('native equations (prepared; execution deferred by user)', () => {
     const instances = context.occurrences.filter(o => o.embed);
     expect(instances.map(o => o.number)).toEqual(['1-2', '1-3', '1-4']);
     const x = equationTarget(sourceContext, '^eq-x')!;
-    expect(equationReferenceText(x, null, equationOccurrenceBefore(context, 'eq-x', host.text.indexOf('R [[')), '物化')).toBe('(1-2)');
+    expect(equationReferenceText(x, null, equationOccurrenceBefore(context, 'eq-x', host.text.indexOf('R [[')), '物化')).toBe('Eq. (1-2)');
     // The fragment renders with host numbers; the exempt formula stays unnumbered.
     const projected = embedEquationContext(sourceContext, instances);
     expect(projected.equations.map(e => e.number)).toEqual(['1-2', null, '1-3']);

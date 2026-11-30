@@ -88,6 +88,12 @@ BlockContainer源码范围和实际type身份，不能把类型/编号写入真�
 
 ### 编号、引用、图表标题与变量表
 
+第二批已接渲染/三入口/别名/MCP和任意文字range，新增共享copySourceContentReference
+供boxed侧栏使用；API精确签名见content-references.md。16主专项浏览器与3图片/API跟进通过，
+核心/剪贴板/引用/格式化/catalog专项通过。AnyBlock无指令[|]/[|~]可用，
+非表格[one|two]组合保留；带指令表标题分界待总协调转发答复，不擅自取第一或最后分隔符。
+Callout自动改型/迁移工具仍由下一批负责，整体未完成。
+
 核心第一批：实际 H1 / 0-x 与独立类型计数、fig及实际Callout ID、TableCaption [|标题]语法、
 统一别名/英文标签纯函数已实现。8专项核心用例与前后端类型通过。UI/全库改型事务/MCP/
 迁移尚未完成，不发布；后续批次继续。ContentTarget新增figure/number/type/caption/captionRange；

@@ -60,3 +60,12 @@ describe('live content reference resolution', () => {
     expect(await resolveContentLink('^heading-one', '')).toMatchObject({ path: 'new.md', status: 'resolved' });
   });
 });
+
+it('scopes tilde completion to the current source without resolving a file named tilde', async () => {
+  state.targets.mockResolvedValue({ targets: [] });
+  state.sessions.set('current.md', draft('current.md', '# Here ^heading-here'));
+  state.sessions.set('other.md', draft('other.md', '# Other ^heading-other'));
+  expect(await contentReferenceSuggestions('', '~', 'current.md')).toMatchObject([{ id: 'heading-here', path: 'current.md' }]);
+  expect(state.resolve).not.toHaveBeenCalled();
+  expect(state.targets).toHaveBeenCalledWith('', 'current.md');
+});

@@ -1,4 +1,4 @@
-import { createContentTarget, type ContentTarget, type SourceSpan } from '@shale/markdown-core';
+import { createContentTarget, type DocumentSession, type MarkdownModel, type ContentTarget, type SourceSpan } from '@shale/markdown-core';
 import type { EditorView } from '@codemirror/view';
 import { getActiveEditor } from './activeEditor';
 import { contextOf } from './renderContext';
@@ -20,6 +20,21 @@ export async function copyContentReference(view: EditorView, range: SourceSpan, 
   } catch (error) { useStore.getState().notify('创建内容引用失败：' + (error instanceof Error ? error.message : String(error))); }
 }
 
+export interface SourceContentReference {
+  session: DocumentSession; model: MarkdownModel; range: SourceSpan; kind?: ContentTarget['kind'];
+}
+/** Shared by offscreen chapters and panels; the exact source session owns edits, undo and saving. */
+export async function copySourceContentReference(source: SourceContentReference, embed: boolean): Promise<string> {
+  const { session, model, range, kind } = source;
+  if (session.analysis !== model || session.snapshot.conflict || session.snapshot.locked) throw new Error('来源文档已变化或存在冲突，请刷新后重试');
+  const prepared = createContentTarget(model, range, kind);
+  if (prepared.changes.length) session.edit(session.snapshot.version, prepared.changes, 'input.content-reference');
+  const reference = `${embed ? '!' : ''}[[^${prepared.id}]]`;
+  await session.save();
+  await navigator.clipboard.writeText(reference);
+  return reference;
+}
+
 /** Copies references to an existing identity without touching any note. */
 export async function copyKnownReference(id: string, embed: boolean) {
   try {
@@ -38,5 +53,5 @@ function copySelection(embed: boolean, kind?: ContentTarget['kind']) {
 export const contentReferenceCommands: NativeCommand[] = [
   { id: 'content-reference:copy', title: '复制稳定内容引用', run: () => copySelection(false) },
   { id: 'content-reference:copy-embed', title: '复制可编辑内容嵌入', run: () => copySelection(true) },
-  { id: 'content-reference:range', title: '将选中完整块创建为范围引用', run: () => copySelection(false, 'range') },
+  { id: 'content-reference:range', title: '复制选中文字的范围引用', run: () => copySelection(false, 'range') },
 ].map(command => ({ ...command, available: context => !!context.view && !context.view.state.readOnly && !contextOf(context.view).sourceFragment }));

@@ -1,3 +1,4 @@
+import { readCalloutConfiguration } from './calloutConfiguration.js';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -438,14 +439,14 @@ export async function callOperation(name: OperationName, raw: unknown): Promise<
     case 'shale_find_targets': {
       if (args.id !== undefined) {
         const id = String(args.id).replace(/^\^/, ''), resolved = catalog.resolve('^' + id);
-        if (!validContentTargetId(id)) fail('ID 需以 heading-/eq-/code-/callout-/table-/html-/range- 开头，后接字母、数字或 -', 400);
+        if (!validContentTargetId(id)) fail('ID 需为类型-名称，使用结构前缀或实际Callout类型，名称允许连字符', 400);
         return { vault: vaultId, scope: 'saved-index', id, status: resolved.status, link: `[[^${id}]]`, embed: `![[^${id}]]`,
           occurrences: resolved.targetOccurrences ?? [] };
       }
       const file = args.path ? visible(args.path) : undefined;
       const kind = args.kind === 'all' ? undefined : args.kind;
       return { vault: vaultId, scope: 'saved-index', query: args.query,
-        results: catalog.suggestContentTargets(args.query, args.limit, file, kind).map(target => ({ ...target, link: `[[^${target.id}]]`, embed: `![[^${target.id}]]` })) };
+        results: catalog.suggestContentTargets(args.query, args.limit, file, kind, (await readCalloutConfiguration()).configuration).map(target => ({ ...target, link: `[[^${target.id}]]`, embed: `![[^${target.id}]]` })) };
     }
     case 'shale_propose_changes': return nativeReview.propose(args);
     case 'shale_get_change_status': return nativeReview.status(args.proposal_id);

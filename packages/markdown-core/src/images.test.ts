@@ -34,26 +34,26 @@ it('ignores invalid existing values while validating property edits', () => {
   expect(validateImageAttribute('dark', 'true')).toBe(false);
 });
 
-it('numbers wiki and Markdown images by nonempty H1 chapters and excludes literal or commented images', () => {
+it('numbers wiki and Markdown images by every actual H1 chapter and excludes literal or commented images', () => {
   const source = '# Empty\n\n# First\n\n![[one.png|别名#dark]]\n\n[[one.png]]\n\n![说明#width=200](two.png)\n\n## Subsection\n\n![[three.svg]]\n\n# Empty again\n\n# Second\n\n> ![[four.png|]]\n\n`![[no.png]]`\n\n<!-- ![[no2.png]] -->\n\n%% ![[no3.png]] %%\n';
   const model = analyzeMarkdown(source, 'chapter.md');
   const images = imageEmbeds(model);
   expect(images.map(image => [image.target, image.number])).toEqual([
-    ['one.png', '1-1'], ['two.png', '1-2'], ['three.svg', '1-3'], ['four.png', '2-1'],
+    ['one.png', '2-1'], ['two.png', '2-2'], ['three.svg', '2-3'], ['four.png', '4-1'],
   ]);
   expect(imageEmbeds(model)).toBe(images);
   expect(imageAt(model, images[1].from)).toBe(images[1]);
   expect(imageAt(model, images[1].from + 1)).toBeUndefined();
-  expect(imageCaption(images[0])).toBe('图1-1 别名');
-  expect(imageCaption(images[3])).toBe('图2-1 four.png');
+  expect(imageCaption(images[0])).toBe('Fig. 2-1 别名');
+  expect(imageCaption(images[3])).toBe('Fig. 4-1');
 });
 
-it('preserves figure link alias semantics and uses the original filename for an empty alias', () => {
-  const image = imageEmbeds(analyzeMarkdown('![[assets/image.png|图像别名#dark]]'))[0];
-  expect(imageReferenceText(image, null)).toBe('图1-1');
-  expect(imageReferenceText(image, '')).toBe('image.png');
+it('preserves figure link alias semantics and uses the stable ID name for an empty alias', () => {
+  const image = imageEmbeds(analyzeMarkdown('![[assets/image.png|图像别名#dark]] ^fig-image-name'))[0];
+  expect(imageReferenceText(image, null)).toBe('Fig. 0-1');
+  expect(imageReferenceText(image, '')).toBe('image-name');
   expect(imageReferenceText(image, '自定义')).toBe('自定义');
-  expect(imageReferenceText(image, null, image.target, '其他笔记')).toBe('其他笔记 图1-1');
+  expect(imageReferenceText(image, null, image.target, '其他笔记')).toBe('Fig. 0-1');
   expect(imageReferenceText(undefined, null)).toBeUndefined();
 });
 
@@ -84,7 +84,7 @@ it('shares legacy spaced image targets with metadata and preserves their origina
   const text = '![旧图#dark](folder/my image.png "title")\n\n`![code](no image.png)`\n\n\\![escaped](no image.png)\n\n<!-- ![comment](no image.png) -->';
   const model = analyzeMarkdown(text), images = imageEmbeds(model);
   expect(images).toHaveLength(1);
-  expect(images[0]).toMatchObject({ target: 'folder/my image.png', alias: '旧图', number: '1-1', parameters: { dark: true } });
+  expect(images[0]).toMatchObject({ target: 'folder/my image.png', alias: '旧图', number: '0-1', parameters: { dark: true } });
   expect(extractMetadata(model).links).toEqual(['folder/my image.png']);
   const source = new SourceDocument(text);
   source.apply([rewriteImageAttribute(model, images[0].from, 'width', 320)]);

@@ -30,3 +30,10 @@ describe('block effects use the complete source grammar', () => {
     expect(next.text).toBe('prefix\n\n' + source);
   });
 });
+
+
+it('keeps non-table composed effects separate from the native caption syntax', () => {
+  const model=analyzeMarkdown('[one|two]\n- a\n- b');
+  expect(blockEffectTargets(model).map(effect=>[effect.kind,effect.names])).toEqual([['BulletList',['one','two']]]);
+  expect(model.nodes.some(node=>node.name==='TableCaption')).toBe(false);
+});

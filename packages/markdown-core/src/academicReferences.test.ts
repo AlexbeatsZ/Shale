@@ -44,7 +44,8 @@ it('parses the agreed caption block immediately before a table and preserves Any
     expect(contentCaption(target)).toBe(title);
     expect(model.text.slice(fragmentRange(model,'^table-energy-balance')!.from)).toBe(source);
   }
-  expect(academicBlocks(analyzeMarkdown('[sort|Title]\n| A |\n|---|\n| B |'))[0].caption).toBe('Title');
+  // Command-bearing table markers retain their original effect semantics until the separator rule is confirmed.
+  expect(academicBlocks(analyzeMarkdown('[sort|Title]\n| A |\n|---|\n| B |'))[0].caption).toBeUndefined();
 });
 
 it('creates each structural ID once and keeps it stable when chapters are inserted', () => {
@@ -72,4 +73,22 @@ it('does not create or guess an identity when rendering tilde without one', () =
   expect(imageCaption(imageEmbeds(model)[0])).toBe('Fig. 0-1');
   expect(model.text).toBe('![[filename.png|~]]');
   expect(contentTargets(model).targets).toEqual([]);
+});
+
+
+it('references exactly the selected arbitrary text and preserves surrounding formatting', () => {
+  const source='Before **important words** after';
+  const from=source.indexOf('important'), to=from+'important'.length;
+  const created=createContentTarget(analyzeMarkdown(source),{from,to},'range','range-selected');
+  let text=source; for(const c of [...created.changes].reverse()) text=text.slice(0,c.from)+c.insert+text.slice(c.to);
+  const model=analyzeMarkdown(text), target=contentTargets(model).targets[0];
+  expect(text.slice(target.from,target.to)).toBe('important');
+  expect(text.replace(/%%\^range-selected:(?:start|end)%%/g,'')).toBe(source);
+  expect(createContentTarget(model,target.focus,'range')).toEqual({id:'range-selected',changes:[]});
+});
+
+it('rejects range boundaries inside literal syntax and never indexes fake comment markers inside code', () => {
+  const text='Before `literal words` after', from=text.indexOf('literal');
+  expect(()=>createContentTarget(analyzeMarkdown(text),{from,to:from+7},'range','range-bad')).toThrow(/切断/);
+  expect(contentTargets(analyzeMarkdown('`%%^range-fake:start%%text%%^range-fake:end%%`')).targets).toEqual([]);
 });

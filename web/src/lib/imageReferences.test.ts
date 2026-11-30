@@ -34,10 +34,10 @@ beforeEach(() => {
 it('resolves the nearest preceding local instance and the first one for a forward reference', async () => {
   const source = '[[a.png]] 前\n\n![[a.png|别名]]\n\n[[a.png]] 中\n\n![[assets/a.png|再次]]\n\n[[a.png]] 后';
   const model = analyzeMarkdown(source, 'source.md');
-  expect(await resolveImageReference('a.png', 'source.md', model, 0, signal(), files)).toMatchObject({ label: '图1-1', sourcePath: 'source.md' });
-  expect(await resolveImageReference('a.png', 'source.md', model, source.indexOf('[[a.png]] 中'), signal(), files)).toMatchObject({ label: '图1-1' });
-  expect(await resolveImageReference('a.png', 'source.md', model, source.indexOf('[[a.png]] 后'), signal(), files)).toMatchObject({ label: '图1-2' });
-  expect(await resolveImageReference('a.png|', 'source.md', model, source.length, signal(), files)).toMatchObject({ label: 'a.png' });
+  expect(await resolveImageReference('a.png', 'source.md', model, 0, signal(), files)).toMatchObject({ label: 'Fig. 0-1', sourcePath: 'source.md' });
+  expect(await resolveImageReference('a.png', 'source.md', model, source.indexOf('[[a.png]] 中'), signal(), files)).toMatchObject({ label: 'Fig. 0-1' });
+  expect(await resolveImageReference('a.png', 'source.md', model, source.indexOf('[[a.png]] 后'), signal(), files)).toMatchObject({ label: 'Fig. 0-2' });
+  expect(await resolveImageReference('a.png|', 'source.md', model, source.length, signal(), files)).toMatchObject({ label: '' });
   expect(await resolveImageReference('a.png|指定', 'source.md', model, source.length, signal(), files)).toMatchObject({ label: '指定' });
   expect(fixture.backlinksRead).not.toHaveBeenCalled();
 });
@@ -47,11 +47,11 @@ it('reuses a unique cross-note original and refreshes it after an unsaved source
   fixture.backlinks = ['other.md', 'source.md'];
   fixture.contents.set('other.md', '# Chapter\n\n![[assets/a.png]]');
   const result = await resolveImageReference('a.png', 'source.md', model, 0, signal(), files);
-  expect(result).toMatchObject({ label: 'other 图1-1', sourcePath: 'other.md', status: 'resolved' });
-  expect(await resolveImageReference('a.png', 'source.md', model, 0, signal(), files)).toMatchObject({ label: 'other 图1-1' });
+  expect(result).toMatchObject({ label: 'Fig. 1-1', sourcePath: 'other.md', status: 'resolved' });
+  expect(await resolveImageReference('a.png', 'source.md', model, 0, signal(), files)).toMatchObject({ label: 'Fig. 1-1' });
   expect(fixture.backlinksRead).toHaveBeenCalledTimes(1);
   fixture.sessions.set('other.md', { analysis: analyzeMarkdown('# Chapter\n\n![[b.png]]\n\n![[a.png]]', 'other.md'), snapshot: { id: 'other.md', dirty: true } });
-  expect(await resolveImageReference('a.png', 'source.md', model, 0, signal(), files)).toMatchObject({ label: 'other 图1-2' });
+  expect(await resolveImageReference('a.png', 'source.md', model, 0, signal(), files)).toMatchObject({ label: 'Fig. 1-2' });
   expect(fixture.backlinksRead).toHaveBeenCalledTimes(2);
 });
 
@@ -89,7 +89,7 @@ it('honors cancellation before returning cross-note results', async () => {
 it('resolves table-escaped aliases against full-source figure instances', async () => {
   const source = '| Image | References |\n| --- | --- |\n| ![[a.png\\|Alias#dark]] | [[a.png]] [[a.png\\|]] [[a.png\\|Named\\|alias]] |';
   const model = analyzeMarkdown(source, 'source.md'), at = source.indexOf('[[a.png]]');
-  expect(await resolveImageReference('a.png', 'source.md', model, at, signal(), files)).toMatchObject({ label: '图1-1' });
-  expect(await resolveImageReference('a.png\\|', 'source.md', model, at, signal(), files)).toMatchObject({ label: 'a.png' });
+  expect(await resolveImageReference('a.png', 'source.md', model, at, signal(), files)).toMatchObject({ label: 'Fig. 0-1' });
+  expect(await resolveImageReference('a.png\\|', 'source.md', model, at, signal(), files)).toMatchObject({ label: '' });
   expect(await resolveImageReference('a.png\\|Named\\|alias', 'source.md', model, at, signal(), files)).toMatchObject({ label: 'Named|alias' });
 });

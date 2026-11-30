@@ -24,7 +24,10 @@ export async function resolveContentLink(target: string, sourcePath: string) {
 
 export async function contentReferenceSuggestions(query: string, file?: string, sourcePath = '') {
   let selectedPath: string | undefined;
-  if (file) {
+  if (file === '~') {
+    if (!sourcePath) return [];
+    selectedPath = sourcePath;
+  } else if (file) {
     const resolved = await api.resolve(file, sourcePath);
     if (resolved.status !== 'resolved' || !resolved.path || !/\.(md|markdown)$/i.test(resolved.path)) return [];
     selectedPath = resolved.path;

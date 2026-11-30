@@ -113,3 +113,24 @@ AI 通过 `shale_find_targets` 查询真实 ID 后写 `[[^id]]`/`![[^id]]`,不�
 时仍可复用该父块。补全排序同时消费 `detail`，保留服务端按公式正文找到的候选。
 这是现有结构和索引的修正，PRD1.85 计数/前缀/任意文字范围变更另批实现。
 复用其他项目实现时须重新审查本设计和关联 docs/design，不能直接复制。
+
+## PRD1.85 渲染、入口与任意文字范围（2026-11-29）
+
+Callout渲染遵循已批准的“类型标签 编号 真实标题”，标签由可编辑配置解析；标题源码保持原文。
+图/表/Callout引用共用contentReferenceLabel，公式沿用嵌入实例的编号投影，均不加来源文件名。
+[[^全库、[[file.md^指定文件、[[~^当前文档都在接受候选后写入全局稳定身份。
+脚注[^补全保留；搜索摘要detail不丢失。MCP发现接口新增figure种类和同样英文标签/配置label。
+
+任意文字range用配对的行内注释标记：%%^range-name:start%%文字%%^range-name:end%%。
+完整块仍可用独立行配对边界；两者是不同粒度的有效range，不是旧ID兼容。
+范围本身不扩大所选文字，切断代码/公式/身份或改变标题列表结构时可见报错，不能改坏语法。
+内容索引和fragment消费同一模型；格式化保留边界。复制完整行内定义会重映射两端ID，
+不复制周围正文；不完整身份不重映射。只有源DocumentSession可写/Undo/保存。
+
+共享动作copySourceContentReference({session,model,range,kind?},embed):Promise<string>验证确切
+session.analysis、conflict/locked，然后复用或建立ID，走Session保存及剪贴板，返回引用字符串。
+适用于未挂载连续章节；不使用当前activeEditor代替传入来源。失败抛错，调用方需可见提示。
+
+AnyBlock带标题表格的多指令分隔尚等用户答复：新增TableCaption目前只接[|标题]，
+原[one|two]继续原指令语法和组合语义，不能提前把two当标题。确认后再接带指令标题。
+自动Callout改型事务、旧格式离线迁移尚未落地，不能据本批推定已完成。

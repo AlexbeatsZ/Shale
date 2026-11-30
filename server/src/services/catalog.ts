@@ -1,4 +1,4 @@
-import { TargetIndex, isGlobalContentTarget, parseLinkTarget, type ResolvedTarget } from '@shale/markdown-core';
+import { contentReferenceLabel, emptyCalloutConfiguration, type CalloutConfiguration, TargetIndex, isGlobalContentTarget, parseLinkTarget, type ResolvedTarget } from '@shale/markdown-core';
 import type { CatalogEntry } from '@shale/search-core';
 import type { ParsedNote } from './markdown.js';
 
@@ -123,7 +123,7 @@ export class VaultCatalog {
       scope === 'markdown' ? (p) => /\.(md|markdown)$/i.test(p) : undefined,
     );
   }
-  suggestContentTargets(query = '', limit = 50, sourceFile?: string, kind?: ParsedNote['contentTargets']['targets'][number]['kind']) {
+  suggestContentTargets(query = '', limit = 50, sourceFile?: string, kind?: ParsedNote['contentTargets']['targets'][number]['kind'], configuration: CalloutConfiguration = emptyCalloutConfiguration()) {
     const needle = query.trim().replace(/^\^/, '').toLocaleLowerCase();
     const bound = Number.isFinite(limit) ? Math.min(100, Math.max(1, Math.floor(limit))) : 50;
     const results: { id: string; kind: ParsedNote['contentTargets']['targets'][number]['kind']; label: string; detail?: string; path: string }[] = [];
@@ -133,9 +133,10 @@ export class VaultCatalog {
       for (const target of note.contentTargets.targets) {
         if (seen.has(target.id) || (kind && target.kind !== kind)) continue;
         seen.add(target.id);
-        if (needle && !`${target.id}\n${target.label}\n${target.detail ?? ''}\n${path}`.toLocaleLowerCase().includes(needle)) continue;
+        const label = contentReferenceLabel(target, null, configuration);
+        if (needle && !`${target.id}\n${label}\n${target.label}\n${target.detail ?? ''}\n${path}`.toLocaleLowerCase().includes(needle)) continue;
         if (this.resolve(`^${target.id}`).status !== 'resolved') continue;
-        results.push({ id: target.id, kind: target.kind, label: target.label, ...(target.detail ? { detail: target.detail } : {}), path });
+        results.push({ id: target.id, kind: target.kind, label, ...(target.detail ? { detail: target.detail } : {}), path });
         if (results.length >= bound) return results;
       }
     }

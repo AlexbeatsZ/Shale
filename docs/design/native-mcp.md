@@ -387,3 +387,10 @@ revision 冲突检查与配置事件;不能选择隐藏路径或非 Markdown 文
 ## Host lifecycle update (2026-11-13)
 
 The current startup, readiness, shutdown, host capabilities and failure-recovery contract is defined in [host-lifecycle.md](host-lifecycle.md). This supersedes the older fixed-port reservation, fixed total startup timeout, DOM-based chrome/Back detection and desktop-specific plugin-request path described above.
+
+## PRD1.85 学术引用发现
+
+shale_find_targets新增figure kind，fig-ID和实际Callout类型前缀由统一核心结构验证。
+查询按ID/标题/TeX摘要/文件和可编辑Callout label匹配，返回已确认英文编号标签。
+无别名用Fig./Eq./Table/实际类型标签与编号；空或~别名为ID首个连字符后的名称。
+AI仍先查询真实ID，不猜编号作身份；候选修改仍通过本地审阅。无额外保存或索引系统。

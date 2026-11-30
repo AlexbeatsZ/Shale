@@ -106,10 +106,10 @@ test('English parameters render numbered alias-first captions and figure links f
   await reset(page, source);
   for (const index of [0, 1]) {
     const host = slot(page, index);
-    await expect(host.locator('.cm-image-caption')).toHaveText(['图1-1 别名', '图1-2 重复', '图2-1 第二张']);
-    await expect(host.locator('[data-image-reference]')).toHaveText(['图1-1', 'figure.png', '参见示意', '图1-2', '图2-1']);
-    await expect(host.locator('[data-image-number="1-1"]')).toHaveAttribute('data-image-dark');
-    await expect(host.locator('[data-image-number="1-1"] > img')).toHaveAttribute('width', '120');
+    await expect(host.locator('.cm-image-caption')).toHaveText(['Fig. 2-1 别名', 'Fig. 2-2 重复', 'Fig. 3-1 第二张']);
+    await expect(host.locator('[data-image-reference]')).toHaveText(['Fig. 2-1', '', '参见示意', 'Fig. 2-2', 'Fig. 3-1']);
+    await expect(host.locator('[data-image-number="2-1"]')).toHaveAttribute('data-image-dark');
+    await expect(host.locator('[data-image-number="2-1"] > img')).toHaveAttribute('width', '120');
     expect(await host.locator('.cm-image-caption').first().evaluate(element => parseFloat(getComputedStyle(element).fontSize)))
       .toBeLessThan(await host.locator('.cm-content').first().evaluate(element => parseFloat(getComputedStyle(element).fontSize)));
   }
@@ -229,8 +229,8 @@ test('table images keep escaped aliases, figure links and cell boundaries after 
   await page.evaluate(() => { window.renderHarness.mode(0, 'live'); window.renderHarness.mode(1, 'reading'); });
   for (const index of [0, 1]) {
     const host = slot(page, index);
-    await expect(host.locator('.cm-image-caption')).toHaveText('图1-1 别名|部分');
-    await expect(host.locator('[data-image-reference]')).toHaveText(['图1-1', 'figure.png', '参见|示意']);
+    await expect(host.locator('.cm-image-caption')).toHaveText('Fig. 0-1 别名|部分');
+    await expect(host.locator('[data-image-reference]')).toHaveText(['Fig. 0-1', '', '参见|示意']);
     await expect(host.locator('tbody tr')).toHaveCount(1);
     await expect(host.locator('tbody td')).toHaveCount(2);
     await host.locator('.cm-table').evaluate(table => { (table as HTMLElement).style.width = '40px'; });
@@ -245,10 +245,10 @@ test('table images keep escaped aliases, figure links and cell boundaries after 
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(changed);
   for (const index of [0, 1]) {
     const host = slot(page, index);
-    await expect(host.locator('.cm-image-caption')).toHaveText('图1-1 别名|部分');
+    await expect(host.locator('.cm-image-caption')).toHaveText('Fig. 0-1 别名|部分');
     await expect(host.locator('tbody td')).toHaveCount(2);
     await expect(host.locator('.cm-image-wrap')).not.toHaveAttribute('data-image-dark');
-    await expect(host.locator('[data-image-reference]')).toHaveText(['图1-1', 'figure.png', '参见|示意']);
+    await expect(host.locator('[data-image-reference]')).toHaveText(['Fig. 0-1', '', '参见|示意']);
   }
   await page.evaluate(() => window.renderHarness.undo(0));
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
@@ -298,7 +298,7 @@ test('personal exTable source spans give identical image cells independent numbe
     const table = slot(page, index).locator('.native-block-effect table');
     await expect(table).toHaveCount(1);
     await expect(table.locator('th')).toHaveAttribute('colspan', '2');
-    await expect(table.locator('.cm-image-caption')).toHaveText(['图1-1 Same', '图1-2 Same']);
+    await expect(table.locator('.cm-image-caption')).toHaveText(['Fig. 1-1 Same', 'Fig. 1-2 Same']);
     await expect(table.locator('[data-image-dark]')).toHaveCount(2);
   }
   await expect(page.locator('[data-render-pending]')).toHaveCount(0);
@@ -310,7 +310,7 @@ test('personal exTable source spans give identical image cells independent numbe
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(changed);
   for (const index of [0, 1]) {
     const table = slot(page, index).locator('.native-block-effect table');
-    await expect(table.locator('.cm-image-caption')).toHaveText(['图1-1 Same', '图1-2 Same']);
+    await expect(table.locator('.cm-image-caption')).toHaveText(['Fig. 1-1 Same', 'Fig. 1-2 Same']);
     await expect(table.locator('[data-image-number="1-1"]')).toHaveAttribute('data-image-dark');
     await expect(table.locator('[data-image-number="1-2"]')).not.toHaveAttribute('data-image-dark');
     await expect(table.locator('td')).toHaveCount(2);

@@ -32,7 +32,7 @@ export interface ContentTargets {
   issues: { id: string; message: string }[];
 }
 const cache = new WeakMap<MarkdownModel, ContentTargets>();
-export const validContentTargetId = (id: string) => contentTargetPrefix.test(id) && /^[\p{L}\p{N}_]+-[\p{L}\p{N}_-]+$/u.test(id);
+export const validContentTargetId = (id: string) => contentTargetPrefix.test(id) && /^[\p{L}\p{N}_]+-[\p{L}\p{N}-]+$/u.test(id);
 
 interface SeparatedBlock extends SourceSpan { kind: 'table' | 'html'; label: string }
 /** Tables and HTML blocks run until a blank line, so their ID line follows one blank line. */
@@ -117,7 +117,7 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
     }
   }
   const forbidden = [...model.literal, ...model.html, ...model.htmlBlocks, ...markdownComments(model), ...mathRegions(model), ...(model.frontmatter ? [model.frontmatter] : [])];
-  const markers: { id: string; edge: string; from: number; to: number; node?: SyntaxRange }[] = [];
+  const markers: { id: string; edge: string; from: number; to: number; node?: SyntaxRange; inline?: boolean }[] = [];
   for (const match of text.matchAll(/^(?:[\t ]*>[\t ]?)*[\t ]*(\^range-[^\s:]+):([^\s]+)[\t ]*$/gm)) {
     const from = match.index! + match[0].indexOf(match[1]), to = from + match[1].length + match[2].length + 1;
     if (forbidden.some(span => from < span.to && to > span.from)) continue;
@@ -126,6 +126,12 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
     const node = nodes.find(candidate => candidate.name === 'Paragraph' && candidate.from === from && candidate.to >= to && !text.slice(to, candidate.to).trim());
     markers.push({ id, edge: match[2], from, to, node });
   }
+  for (const comment of markdownComments(model)) {
+    const raw = text.slice(comment.from, comment.to);
+    const parsed = /^%%\^(range-[\p{L}\p{N}_-]+):(start|end)%%$/u.exec(raw);
+    if (parsed) markers.push({ id: parsed[1], edge: parsed[2], ...comment, inline: true });
+  }
+  markers.sort((a,b) => a.from-b.from);
   const groups = new Map<string, typeof markers>();
   for (const marker of markers) { const group = groups.get(marker.id) ?? []; group.push(marker); groups.set(marker.id, group); }
   for (const [id, group] of groups) {
@@ -133,16 +139,16 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
     if (!validContentTargetId(id) || group.length !== 2 || start.edge !== 'start' || end.edge !== 'end' || counts.has(id)) {
       issue(id, 'Range requires one unique start and end'); continue;
     }
-    if (!start.node || !end.node || start.node.parent !== end.node.parent || prefix(start.from) !== prefix(end.from)) {
+    if (!(start.inline && end.inline) && (!start.node || !end.node || start.node.parent !== end.node.parent || prefix(start.from) !== prefix(end.from))) {
       issue(id, 'Range boundaries must be complete blocks in the same container'); continue;
     }
     if (markers.some(marker => marker.id !== id && ((marker.from > start.from && marker.from < end.from) !==
       (groups.get(marker.id)?.every(other => other.from > start.from && other.from < end.from) ?? false)))) {
       issue(id, 'Crossing range boundaries'); continue;
     }
-    const from = Math.min(text.length, lineEnd(start.to) + 1), to = lineStart(end.from);
-    const children = nodes.filter(node => node.parent === start.node!.parent && node.from >= from && node.to <= to);
-    if (!children.some(node => !markers.some(marker => marker.node === node))) { issue(id, 'Range has no complete content blocks'); continue; }
+    const from = start.inline ? start.to : Math.min(text.length, lineEnd(start.to) + 1), to = end.inline ? end.from : lineStart(end.from);
+    const children = nodes.filter(node => node.parent === start.node?.parent && node.from >= from && node.to <= to);
+    if (from >= to || (!start.inline && !children.some(node => !markers.some(marker => marker.node === node)))) { issue(id, 'Range has no complete content blocks'); continue; }
     add({ id, kind: 'range', from, to, focus: { from, to }, label: id.slice(6),
       startAnchor: { from: start.from, to: start.to }, endAnchor: { from: end.from, to: end.to } });
   }
@@ -226,6 +232,23 @@ export function createContentTarget(model: MarkdownModel, selection: SourceSpan,
     append(separated.to, `\n${prefix.trimEnd()}\n${prefix}^${name}`);
   } else {
     const lineFrom = text.lastIndexOf('\n', selection.from - 1) + 1;
+    const completeLines = selection.from === lineFrom && (selection.to === text.length || text[selection.to] === '\n');
+    if (!completeLines && selection.from !== selection.to) {
+      const protectedRanges = [...model.literal, ...model.html, ...model.htmlBlocks, ...markdownComments(model), ...mathRegions(model),
+        ...(model.frontmatter ? [model.frontmatter] : []), ...contentTargets(model).targets.flatMap(target => target.protectedSpans)];
+      if (protectedRanges.some(span => selection.from > span.from && selection.from < span.to || selection.to > span.from && selection.to < span.to))
+        throw new Error('选区切断了代码、公式或引用身份，请在语法边界重新选择文字');
+      append(selection.from, `%%^${name}:start%%`);
+      append(selection.to, `%%^${name}:end%%`);
+      let next = text;
+      for (const change of [...changes].reverse()) next = next.slice(0, change.from) + change.insert + next.slice(change.to);
+      const updated = analyzeMarkdown(next);
+      const structure = (model: MarkdownModel) => model.nodes.filter(node => /^(?:ATXHeading[1-6]|BodyHeading|FencedCode|Table|Blockquote|ListItem)$/.test(node.name)).map(node => node.name).join(',');
+      if (structure(updated) !== structure(model)) throw new Error('选区边界会改变标题、列表或代码结构，请只选择正文文字');
+      if (!contentTargets(updated).targets.some(target => target.id === name)) throw new Error('此选区不能安全建立范围引用');
+      return { id: name, changes };
+    }
+
     if (selection.from === selection.to || selection.from !== lineFrom || (selection.to !== text.length && text[selection.to] !== '\n'))
       throw new Error('Select complete blocks for a range');
     const sourcePrefix = sourceLinePrefix(text.slice(lineFrom, text.indexOf('\n', lineFrom) < 0 ? text.length : text.indexOf('\n', lineFrom)));

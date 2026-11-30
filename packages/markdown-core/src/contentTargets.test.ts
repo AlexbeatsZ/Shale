@@ -20,7 +20,7 @@ it('distinguishes global raw typed links and scoped legacy links, including alia
     expect(fragmentRange(analyzeMarkdown('# Title'), raw)).toBeNull();
     expect(() => createContentTarget(analyzeMarkdown('# Title'), { from: 0, to: 0 }, 'heading', raw.slice(1))).toThrow();
   }
-  for (const raw of ['note#^heading-ID', '#^heading-ID', '^ordinary']) expect(isGlobalContentTarget(raw)).toBe(false);
+  for (const raw of ['note#^heading-ID', '#^heading-ID']) expect(isGlobalContentTarget(raw)).toBe(false);
 });
 
 it('keeps heading identity through renaming and same-name sections', () => {
@@ -41,8 +41,8 @@ it('rejects typed mismatches and duplicates including ordinary equation IDs', ()
 });
 
 it('attaches fenced code and callouts only to their own structural ends', () => {
-  const model = analyzeMarkdown('```js\nx()\n```\n^code-one\n\n> [!note] Title\n> body ^callout-one\n\n```\nx\n```\n\n^code-distant');
-  expect(contentTargets(model).targets.map(target => [target.id, target.kind])).toEqual([['code-one', 'code'], ['callout-one', 'callout']]);
+  const model = analyzeMarkdown('```js\nx()\n```\n^code-one\n\n> [!note] Title\n> body ^note-one\n\n```\nx\n```\n\n^code-distant');
+  expect(contentTargets(model).targets.map(target => [target.id, target.kind])).toEqual([['code-one', 'code'], ['note-one', 'callout']]);
   expect(contentTargets(model).targets.every(target => target.protectedSpans.length === 1)).toBe(true);
 });
 
@@ -90,7 +90,7 @@ it('creates validated source edits for each node kind and reuses existing owners
     ['# Heading', 'heading', 'heading-created'],
     ['$$x$$', 'equation', 'eq-created'],
     ['```js\nx\n```', 'code', 'code-created'],
-    ['> [!note] Title\n> body', 'callout', 'callout-created'],
+    ['> [!note] Title\n> body', 'callout', 'note-created'],
     ['| a |\n|---|\n| 1 |', 'table', 'table-created'],
     ['> | a |\n> |---|\n> | 1 |', 'table', 'table-quoted'],
     ['<div>\nx\n</div>', 'html', 'html-created'],
@@ -182,8 +182,8 @@ it('bounds nested headings by their structural container and preserves document 
 it('does not reclassify a callout title as a heading and defaults to the nearest nested owner', () => {
   const source = '> [!note] Outer\n> body\n> > [!tip] Inner\n> > inner body';
   const at = source.indexOf('inner body');
-  const { model } = applyCreation(source, { from: at, to: at }, undefined, 'callout-inner');
-  expect(contentTargets(model).targets.map(target => [target.id, target.kind, target.label])).toEqual([['callout-inner', 'callout', 'Inner']]);
+  const { model } = applyCreation(source, { from: at, to: at }, undefined, 'tip-inner');
+  expect(contentTargets(model).targets.map(target => [target.id, target.kind, target.label])).toEqual([['tip-inner', 'callout', 'Inner']]);
   const title = source.indexOf('Outer');
   expect(() => createContentTarget(analyzeMarkdown(source), { from: title, to: title }, 'heading', 'heading-wrong')).toThrow();
 });
@@ -266,23 +266,23 @@ it('preserves legacy heading links and outline labels when adding stable identit
 it('anchors the selected parent Callout instead of its last nested child', () => {
   for (const source of [
     '> [!note] Parent\n> body\n> > [!tip] Child\n> > child body',
-    '> [!note] Parent\n> > [!tip] Child\n> > child body ^callout-child\n\nuntouched',
+    '> [!note] Parent\n> > [!tip] Child\n> > child body ^tip-child\n\nuntouched',
     '> [!note] Outer\n> > [!warning] Parent\n> > > [!tip] Child\n> > > child body',
     '> [!note] Parent\n> ```js\n> const child = true;\n> ```',
   ]) {
     const before = analyzeMarkdown(source), selected = blockContainers(before).find(block => block.title === 'Parent')!;
-    const at = source.indexOf('Parent');
-    const { model, creation } = applyCreation(source, { from: at, to: at }, 'callout', 'callout-parent');
-    const targets = contentTargets(model).targets, target = targets.find(target => target.id === 'callout-parent')!;
+    const at = source.indexOf('Parent'), id = `${selected.type}-parent`;
+    const { model, creation } = applyCreation(source, { from: at, to: at }, 'callout', id);
+    const targets = contentTargets(model).targets, target = targets.find(target => target.id === id)!;
     expect(target.focus.from).toBe(selected.from);
     expect(target.focus.to).toBe(selected.to + creation.changes.reduce((length, change) => length + change.insert.length, 0));
     expect(blockContainers(model).find(block => block.title === 'Parent')?.to).toBe(target.focus.to);
     expect(target.label).toBe('Parent');
     expect(model.text.slice(target.focus.from, target.focus.to)).toContain('child');
-    expect(model.text.slice(target.anchor!.from, target.anchor!.to)).toBe('^callout-parent');
-    expect(createContentTarget(model, { from: at, to: at }, 'callout')).toEqual({ id: 'callout-parent', changes: [] });
-    if (source.includes('^callout-child')) {
-      expect(targets.find(target => target.id === 'callout-child')?.label).toBe('Child');
+    expect(model.text.slice(target.anchor!.from, target.anchor!.to)).toBe('^' + id);
+    expect(createContentTarget(model, { from: at, to: at }, 'callout')).toEqual({ id: id, changes: [] });
+    if (source.includes('^tip-child')) {
+      expect(targets.find(target => target.id === 'tip-child')?.label).toBe('Child');
       expect(model.text.endsWith('\n\nuntouched')).toBe(true);
     }
   }
@@ -291,7 +291,7 @@ it('anchors the selected parent Callout instead of its last nested child', () =>
 it('never resolves global typed references through file-only resolvers', () => {
   const files = ['source.md', '^heading-one.md', 'folder/target.md'];
   const index = new TargetIndex(files);
-  for (const raw of ['^heading-one', '^eq-one|alias', '^code-one', '^callout-one', '^range-one', '^heading-', '^heading-bad_id']) {
+  for (const raw of ['^heading-one', '^eq-one|alias', '^code-one', '^note-one', '^range-one', '^heading-', '^heading-bad_id']) {
     const expected = { ...parseLinkTarget(raw), status: 'missing', candidates: [] };
     expect(resolveTarget(raw, 'source.md', files)).toEqual(expected);
     expect(index.resolve(raw, 'source.md')).toEqual(expected);
@@ -321,27 +321,27 @@ it('never interprets global wiki links or embeds as footnotes while preserving t
 it('creates an inner structural identity before reusing an enclosing Callout identity', () => {
   for (const [body, needle, kind, id] of [
     ['> $$x$$', 'x', 'equation', 'eq-inner'],
-    ['> > [!tip] Child\n> > child body', 'Child', 'callout', 'callout-inner'],
+    ['> > [!tip] Child\n> > child body', 'Child', 'callout', 'tip-inner'],
     ['> ## Inner heading\n> inner body', 'Inner heading', 'heading', 'heading-inner'],
     ['> ```js\n> inner()\n> ```', 'inner()', 'code', 'code-inner'],
     ['> | Inner |\n> | --- |\n> | value |', 'Inner', 'table', 'table-inner'],
   ] as const) {
-    const source = `> [!note] Outer\n> body\n>\n${body}\n>\n> ^callout-outer`;
+    const source = `> [!note] Outer\n> body\n>\n${body}\n>\n> ^note-outer`;
     const at = source.indexOf(needle);
     const before = analyzeMarkdown(source);
-    expect(contentTargets(before).targets.find(target => target.id === 'callout-outer')?.kind).toBe('callout');
+    expect(contentTargets(before).targets.find(target => target.id === 'note-outer')?.kind).toBe('callout');
     const { model, creation } = applyCreation(source, { from: at, to: at }, undefined, id);
     expect(creation.id).toBe(id);
     const target = contentTargets(model).targets.find(target => target.id === id)!;
     expect(target?.kind).toBe(kind);
-    expect(contentTargets(model).targets.some(target => target.id === 'callout-outer')).toBe(true);
+    expect(contentTargets(model).targets.some(target => target.id === 'note-outer')).toBe(true);
     expect(createContentTarget(model, { from: at, to: at })).toEqual({ id, changes: [] });
   }
 });
 
 it('keeps explicit parent kind selection and never falls back to it for a duplicate inner ID', () => {
-  const source = '> [!note] Outer\n> $$x$$ ^eq-duplicate\n>\n> ^callout-outer\n\n$$y$$ ^eq-duplicate';
+  const source = '> [!note] Outer\n> $$x$$ ^eq-duplicate\n>\n> ^note-outer\n\n$$y$$ ^eq-duplicate';
   const model = analyzeMarkdown(source), at = source.indexOf('x');
-  expect(createContentTarget(model, { from: at, to: at }, 'callout')).toEqual({ id: 'callout-outer', changes: [] });
+  expect(createContentTarget(model, { from: at, to: at }, 'callout')).toEqual({ id: 'note-outer', changes: [] });
   expect(() => createContentTarget(model, { from: at, to: at })).toThrow();
 });

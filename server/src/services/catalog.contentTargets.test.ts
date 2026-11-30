@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import express from 'express';
 
+vi.mock('./calloutConfiguration.js', () => ({ readCalloutConfiguration: async () => ({ configuration: { types: {} } }) }));
+
 vi.mock('./search.js', () => ({ qmd: {} }));
 
 import { VaultCatalog, catalog, replaceCatalog } from './catalog.js';
@@ -117,14 +119,15 @@ it('keeps unresolved global graph identities separate without filename fallback'
   expect(graphData().nodes.filter(node => node.kind === 'unresolved').map(node => node.id)).toEqual(['unresolved:^heading-first', 'unresolved:^heading-second']);
 });
 
-it.each(['heading', 'eq', 'code', 'callout', 'range'] as const)('indexes the %s namespace through the core metadata contract', namespace => {
+it.each(['heading', 'eq', 'fig', 'code', 'proof', 'range'] as const)('indexes the %s namespace through the core metadata contract', namespace => {
   const id = `${namespace}-stable`;
   const note = parseNote('target.md', '');
-  const kind = namespace === 'eq' ? 'equation' : namespace;
-  note.contentTargets = { targets: [{ id, kind, from: 0, to: 0, focus: { from: 0, to: 0 }, label: namespace, protectedSpans: [] }], issues: [] };
+  const kind = namespace === 'eq' ? 'equation' : namespace === 'fig' ? 'figure' : namespace === 'proof' ? 'callout' : namespace;
+  const label = namespace === 'eq' ? 'Eq. (0-1)' : namespace === 'fig' ? 'Fig. 0-1' : namespace === 'proof' ? 'Proof 0-1' : namespace;
+  note.contentTargets = { targets: [{ id, kind, from: 0, to: 0, focus: { from: 0, to: 0 }, label, number: '0-1', type: namespace, protectedSpans: [] }], issues: [] };
   catalog.putNote('target.md', note);
   expect(catalog.resolve(`^${id}`)).toMatchObject({ status: 'resolved', path: 'target.md', fragment: `^${id}` });
-  expect(catalog.suggestContentTargets(id)).toEqual([{ id, kind, label: namespace, path: 'target.md' }]);
+  expect(catalog.suggestContentTargets(id)).toEqual([{ id, kind, label, path: 'target.md' }]);
   note.contentTargets.targets.push({ ...note.contentTargets.targets[0] });
   catalog.putNote('target.md', note);
   expect(catalog.resolve(`^${id}`)).toMatchObject({ status: 'ambiguous', path: '', targetOccurrences: [{ path: 'target.md', valid: true }, { path: 'target.md', valid: true }] });
@@ -157,7 +160,7 @@ it('serves global occurrences and bounded unique suggestions using existing reso
 it('filters by kind before the limit and searches numbered equation TeX', () => {
   put('physics.md', '# Relativity ^heading-relativity\n\n$$\nE = mc^2\n$$ ^eq-mass-energy\n');
   expect(catalog.suggestContentTargets('mc^2', 10, undefined, 'equation')).toEqual([
-    { id: 'eq-mass-energy', kind: 'equation', label: '(1-1)', detail: 'E = mc^2', path: 'physics.md' },
+    { id: 'eq-mass-energy', kind: 'equation', label: 'Eq. (1-1)', detail: 'E = mc^2', path: 'physics.md' },
   ]);
   expect(catalog.suggestContentTargets('', 1, undefined, 'equation').map(target => target.id)).toEqual(['eq-mass-energy']);
   expect(catalog.suggestContentTargets('mc^2', 10, undefined, 'heading')).toEqual([]);

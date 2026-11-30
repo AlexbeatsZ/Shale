@@ -1,3 +1,5 @@
+import { academicBlocks, contentReferenceLabel, contentCaption } from '@shale/markdown-core';
+import { calloutConfigurationSnapshot, subscribeCalloutConfiguration } from './calloutConfiguration';
 import { createPropertyEditor, disposePropertyEditor } from './propertyEditor';
 import {
   Decoration,
@@ -144,12 +146,13 @@ class WikilinkWidget extends WidgetType {
           if (controller.signal.aborted) return;
           const model = note?.read()?.mathSource?.model;
           const target = model && contentTargets(model).targets.find(candidate => '^' + candidate.id === destination.fragment);
-          a.textContent = this.alias !== null ? this.alias.trim() || destination.fragment.slice(1) : target?.label || this.label;
+          a.textContent = target ? contentReferenceLabel(target, this.alias, calloutConfigurationSnapshot().configuration) : this.label;
           a.title = target?.label ?? this.target;
           a.classList.toggle('is-unresolved', !target);
           view.requestMeasure();
         };
-        mount.stop = note?.subscribe(paint); paint();
+        const stopNote = note?.subscribe(paint), stopConfiguration = subscribeCalloutConfiguration(paint);
+        mount.stop = () => { stopNote?.(); stopConfiguration(); }; paint();
       }).catch(() => { if (!controller.signal.aborted) a.classList.add('is-unresolved'); });
     }
     if (this.aria && equationReferenceName(destination.fragment) === undefined) a.setAttribute('aria-label', this.aria);
@@ -172,7 +175,7 @@ class ImageReferenceWidget extends WidgetType {
     const anchor = view.dom.ownerDocument.createElement('a');
     anchor.className = 'cm-hmd-internal-link cm-wikilink internal-link'; anchor.dataset.menuLink = this.target;
     anchor.dataset.imageReference = this.target;
-    anchor.textContent = imageReferenceText(undefined, this.alias, this.target) ?? this.target;
+    anchor.textContent = imageReferenceText(undefined, this.alias, this.target) ?? 'Fig. ?';
     bindRenderedLink(anchor, view, this.target);
     const lifetime = new RenderLifetime(); imageReferenceMounts.set(anchor, lifetime);
     let generation = 0;
@@ -189,7 +192,7 @@ class ImageReferenceWidget extends WidgetType {
         this.model, this.at, lifetime.signal, context.files()).then(reference => {
         if (lifetime.signal.aborted || version !== generation) return;
         resolved = reference;
-        anchor.textContent = reference.label ?? imageReferenceText(undefined, this.alias, this.target) ?? this.target;
+        anchor.textContent = reference.label ?? imageReferenceText(undefined, this.alias, this.target) ?? 'Fig. ?';
         anchor.classList.toggle('is-unresolved', this.alias === null && reference.status !== 'resolved');
         anchor.title = reference.image ? imageCaption(reference.image) : this.target;
         view.requestMeasure();
@@ -1115,6 +1118,14 @@ class TableWidget extends WidgetType {
     const lifetime = new RenderLifetime(); tableMounts.set(wrap, lifetime);
     frame.appendChild(blockControls(view, { range: () => b, kind: 'table' }, this.ro ? undefined : sourceButton(view, b, '表格')));
     const table = document.createElement('table'); table.className = 'cm-table'; frame.appendChild(table);
+    const source = sourceOf(view.state), academic = academicBlocks(source.model).find(block => block.kind === 'table' && block.from === b.from + source.from);
+    const target = contentTargets(source.model).targets.find(target => target.kind === 'table' && target.focus.from === b.from + source.from);
+    if (academic) {
+      const caption = document.createElement('caption'); caption.className = 'cm-table-caption';
+      const title = academic.caption?.trim() === '~' ? '' : academic.caption?.trim() ?? '';
+      caption.textContent = target ? contentCaption(target) : `Table ${academic.number}${title ? ' ' + title : ''}`;
+      table.prepend(caption);
+    }
     const apply = (changes: SourceChange[]) => {
       if (lifetime.signal.aborted || view.state.readOnly || view.state.sliceDoc(b.from, b.to) !== b.key) return;
       if (changes.length) view.dispatch({ changes, userEvent: 'input.table' });
@@ -1462,8 +1473,7 @@ function buildDecorations(view: EditorView): DecorationSet {
   };
 
   const tree = view.state.field(syntaxModel).tree;
-  const boundaryMarkers = contentTargets(model).targets.filter(target => target.kind === 'range')
-    .flatMap(target => [target.startAnchor!, target.endAnchor!]);
+  const boundaryMarkers = contentTargets(model).targets.flatMap(target => target.protectedSpans);
 
   for (const { from, to } of view.visibleRanges) {
     tree.iterate({
@@ -1642,9 +1652,8 @@ function buildDecorations(view: EditorView): DecorationSet {
       }
 
       // Skip lines covered by a rendered table / HTML block widget.
-      const boundary = boundaryMarkers.find(marker => marker.from >= line.from && marker.to <= line.to);
-      if (boundary && !sourceLine && !lineActive(line.from)) {
-        pushReplace(boundary.from, boundary.to, Decoration.replace({})); continue;
+      if (!sourceLine && !lineActive(line.from)) for (const boundary of boundaryMarkers) {
+        if (boundary.from >= line.from && boundary.to <= line.to) pushReplace(boundary.from, boundary.to, Decoration.replace({}));
       }
       if (renderedTable(line.from, line.to) || renderedHtml(line.from, line.to)) continue;
       // Skip the frontmatter block (rendered by frontmatterField).
@@ -1692,7 +1701,7 @@ function buildDecorations(view: EditorView): DecorationSet {
             const quoteGap = text.slice(0, header.markerFrom - line.from).split('>').at(-1)!;
             all.push(Decoration.mark({ class: 'cm-callout-heading', inclusive: true }).range(header.markerFrom, line.to));
             pushReplace(header.markerFrom, header.titleFrom, Decoration.replace({
-              widget: new CalloutHeadWidget(calloutStyle(header.type).icon, header.type, calloutStyle(header.type).label, Boolean(header.title), quoteGap),
+              widget: new CalloutHeadWidget(calloutStyle(header.type).icon, header.type, `${calloutStyle(header.type).label} ${academicBlocks(sourceOf(view.state).model).find(block => block.kind === 'callout' && block.from === sourceOf(view.state).from + header.from)?.number ?? ''}`.trim(), Boolean(header.title), quoteGap),
             }));
           }
           all.push(Decoration.widget({
@@ -1814,7 +1823,7 @@ function buildDecorations(view: EditorView): DecorationSet {
       while ((m = cmtRe.exec(text))) {
         const s = line.from + m.index;
         const e = s + m[0].length;
-        if (inCode(s, e)) continue;
+        if (inCode(s, e) || boundaryMarkers.some(marker => marker.from === s && marker.to === e)) continue;
         all.push(Decoration.mark({ class: 'cm-comment' }).range(s, e));
       }
 
@@ -2118,11 +2127,14 @@ function buildTables(state: EditorState): DecorationSet {
       imageEmbeds(model).map(image => [image.from, image.to, image.target, image.number, image.alias])]) : '';
   // Like Shale, tables are ALWAYS shown as the interactive widget (never as raw
   // pipes) — editing happens in-cell, so the selection no longer reveals raw.
-  const ranges: Range<Decoration>[] = tables.map((t) =>
-    sourceBlockReplacement(state, t, new TableWidget(t, ro, JSON.stringify([
-      t.key.includes('[[') ? referenceKey : '', mathDefinitionContext(model, t.to + source.from),
-    ]))),
-  );
+  const ranges: Range<Decoration>[] = tables.map((t) => {
+    const academic = academicBlocks(model).find(block => block.kind === 'table' && block.from === t.from + source.from);
+    const target = contentTargets(model).targets.find(target => target.kind === 'table' && target.focus.from === t.from + source.from);
+    const range = academic?.captionRange ? { from: academic.captionRange.from - source.from, to: t.to } : t;
+    return sourceBlockReplacement(state, range, new TableWidget(t, ro, JSON.stringify([
+      t.key.includes('[[') ? referenceKey : '', mathDefinitionContext(model, t.to + source.from), academic?.number, academic?.caption, target?.id,
+    ])));
+  });
   return Decoration.set(ranges, true);
 }
 

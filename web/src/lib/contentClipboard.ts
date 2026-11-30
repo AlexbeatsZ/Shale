@@ -37,12 +37,10 @@ export class ContentClipboardPolicy {
   private cuts = new Map<string, CutEntry>();
   capture(model: MarkdownModel, selection: SourceSpan, source: string, mode: Payload['mode'], currentSource: () => MarkdownModel | undefined): ClipboardContent {
     const text = model.text.slice(selection.from, selection.to);
-    const complete = (selection.from === 0 || model.text[selection.from - 1] === '\n') &&
-      (selection.to === model.text.length || model.text[selection.to] === '\n' || model.text[selection.to - 1] === '\n');
-    const ids = complete ? contentTargets(model).targets.filter(target => {
+    const ids = contentTargets(model).targets.filter(target => {
       const bounds = definitionBounds(target);
-      return bounds.from >= selection.from && (bounds.to <= selection.to || !model.text.slice(selection.to, bounds.to).trim());
-    }).map(target => target.id) : [];
+      return bounds.from >= selection.from && bounds.to <= selection.to;
+    }).map(target => target.id);
     const payload: Payload = { version: 1, source, mode, text, ids, token: crypto.randomUUID() };
     if (mode === 'cut') {
       this.cuts.set(payload.token, { payload, source: currentSource, moved: false });
@@ -75,12 +73,13 @@ export class ContentClipboardPolicy {
       JSON.stringify(entry.payload.ids) === JSON.stringify(payload.ids) &&
       entry.payload.source === payload.source && sourceIds && definitions.every(target => !sourceIds.has(target.id) && !destinationIds.has(target.id));
     if (move) return { text: content.text, commit: () => { entry.moved = true; } };
-    const mapping = new Map(definitions.map(target => [target.id, `${target.id.split('-')[0]}-${crypto.randomUUID().replace(/-/g, '')}`]));
+    const mapping = new Map(definitions.map(target => [target.id, `${target.kind === 'callout' ? target.type : target.id.split('-')[0]}-${crypto.randomUUID().replace(/-/g, '')}`]));
     const edits: { from: number; to: number; insert: string }[] = [];
     for (const target of definitions) for (const span of target.protectedSpans) {
       const token = '^' + target.id;
       const raw = model.text.slice(span.from, span.to);
-      if (raw.startsWith(token)) edits.push({ from: span.from + 1, to: span.from + token.length, insert: mapping.get(target.id)! });
+      const at = raw.indexOf(token);
+      if (at >= 0) edits.push({ from: span.from + at + 1, to: span.from + at + token.length, insert: mapping.get(target.id)! });
     }
     const metadata = extractMetadata(model);
     const remap = (span: SourceSpan, raw: string) => {

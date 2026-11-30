@@ -1,3 +1,4 @@
+import { copyContentReference } from '../lib/contentReferenceCommands';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import '../styles/equations.css';
@@ -263,6 +264,8 @@ export default function MarkdownView(props: MarkdownViewProps) {
       y: e.clientY,
       items: [
         ...linkItems,
+        { id: 'content-reference:range', label: '复制选中文字的范围引用', disabled: !sel,
+          onClick: () => { if (v) void copyContentReference(v, v.state.selection.main, false, 'range'); } },
         {
           id: 'editor:format', label: "格式", icon: 'pencil', submenu: [
             { id: 'editor:format:bold', label: "粗体", onClick: () => { if (v) toggleInline(v, '**'); } },

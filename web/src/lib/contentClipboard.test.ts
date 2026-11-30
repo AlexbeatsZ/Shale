@@ -80,7 +80,7 @@ it('leaves external text, invalid MIME, changed text and partial block selection
 
 it.each([
   '```js\nconst text = "^code-one";\n```\n^code-one\n',
-  '> [!note] Title\n> body ^callout-one\n',
+  '> [!note] Title\n> body ^note-one\n',
   '$$x$$ ^eq-one\n',
   '^range-one:start\n\nparagraph\n\n^range-one:end\n',
 ])('clones structural definitions and both range boundaries: %s', source => {
@@ -332,4 +332,18 @@ it('Ctrl+V and context-menu image paste use the same insertion callback', async 
     ]);
     expect(target.view.state.doc.toString()).toBe('before');
   } finally { vi.unstubAllGlobals(); }
+});
+
+
+it('remaps both inline range comment identities without widening the copied source', () => {
+  const text='left %%^range-selected:start%%some **words**%%^range-selected:end%% right';
+  const from=text.indexOf('%%'), to=text.lastIndexOf('%%')+2;
+  const model=analyzeMarkdown(text), policy=new ContentClipboardPolicy();
+  const content=policy.capture(model,{from,to},'source.md','copy',()=>model);
+  const next=policy.prepare(content,empty()).text;
+  const target=contentTargets(analyzeMarkdown(next)).targets[0];
+  expect(target.id).not.toBe('range-selected');
+  expect(next.slice(target.from,target.to)).toBe('some **words**');
+  expect(next).not.toContain('left'); expect(next).not.toContain('right');
+  expect(next.match(new RegExp(target.id,'g'))).toHaveLength(2);
 });
