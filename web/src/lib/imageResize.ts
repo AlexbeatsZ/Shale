@@ -30,7 +30,7 @@ export function bindImageResize(view: EditorView, wrap: HTMLElement, position?: 
     const ratio = width / height, startX = event.clientX, startY = event.clientY;
     const oldStyle = img.getAttribute('style'), oldWrapStyle = wrap.getAttribute('style');
     const oldWidth = img.getAttribute('width'), oldHeight = img.getAttribute('height'), oldFull = wrap.hasAttribute('data-image-full');
-    let currentW = Math.round(width), currentH = Math.round(height), moved = false;
+    let currentW = Math.round(width), currentH = Math.round(height), moved = false, fill = false;
     const restore = () => {
       for (const [element, name, value] of [[img, 'style', oldStyle], [wrap, 'style', oldWrapStyle],
         [img, 'width', oldWidth], [img, 'height', oldHeight]] as const) {
@@ -58,6 +58,10 @@ export function bindImageResize(view: EditorView, wrap: HTMLElement, position?: 
         else h = w / ratio;
       }
       currentW = Math.max(1, Math.round(w)); currentH = Math.max(1, Math.round(h));
+      // The user opted into pixel stretching only for an unconfigured fit.
+      // Ignore subpixel rounding when a Shift gesture is still proportional.
+      fill = next.shiftKey && source.parameters.attributes.fit === undefined && Math.abs(currentH - currentW / ratio) > 0.5;
+      wrap.style.setProperty('--image-fit', fill ? 'fill' : source.parameters.fit);
       wrap.style.maxWidth = 'none'; wrap.style.setProperty('--image-max-width', 'none');
       wrap.toggleAttribute('data-image-full', oldFull || currentW * factorX > maxWidth + 0.5);
       img.style.width = currentW + 'px'; img.style.height = currentH + 'px';
@@ -71,7 +75,7 @@ export function bindImageResize(view: EditorView, wrap: HTMLElement, position?: 
       const full = oldFull || currentW * factorX > maxWidth + 0.5;
       stop(); restore();
       if (moved) {
-        try { source.commit({ width: currentW, height: currentH, ...(full ? { full: true } : {}) }); }
+        try { source.commit({ width: currentW, height: currentH, ...(full ? { full: true } : {}), ...(fill ? { fit: 'fill' } : {}) }); }
         catch (error) { contextOf(view).reportError?.(String(error)); }
       }
       view.requestMeasure();

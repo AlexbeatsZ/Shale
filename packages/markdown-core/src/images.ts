@@ -6,7 +6,7 @@ import type { SourceChange } from './source.js';
 import type { MarkdownModel, SourceSpan } from './syntax.js';
 
 export type ImageAlignment = 'left' | 'center' | 'right';
-export type ImageFit = 'contain' | 'cover';
+export type ImageFit = 'contain' | 'cover' | 'fill';
 export interface ImageAttributes {
   dark?: boolean;
   full?: boolean;
@@ -31,7 +31,7 @@ export const imagePropertyDefinitions: readonly ImagePropertyDefinition[] = [
   { name: 'scale', label: '倍率', type: 'number', min: Number.MIN_VALUE },
   { name: 'align', label: '对齐', type: 'enum', choices: ['left', 'center', 'right'] },
   { name: 'full', label: '允许超出正文宽度', type: 'boolean' },
-  { name: 'fit', label: '图片适应方式', type: 'enum', choices: ['contain', 'cover'] },
+  { name: 'fit', label: '图片适应方式', type: 'enum', choices: ['contain', 'cover', 'fill'] },
 ];
 
 interface AttributeToken { name?: string; value?: string | true; raw: string }
@@ -111,7 +111,7 @@ export function parseImageParameters(target: string, alias: string | null = null
   return { target, alias: parts.alias, attributes,
     dark: attributes.dark === true, full: attributes.full === true,
     width: number('width'), height: number('height'), scale: number('scale') ?? 1,
-    align: align === 'center' || align === 'right' ? align : 'left', fit: fit === 'cover' ? fit : 'contain' };
+    align: align === 'center' || align === 'right' ? align : 'left', fit: fit === 'cover' || fit === 'fill' ? fit : 'contain' };
 }
 
 const cache = new WeakMap<MarkdownModel, ImageEmbed[]>();

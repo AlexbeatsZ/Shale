@@ -142,3 +142,15 @@ it('resizes reference-image alt text without changing the shared destination or 
   source.apply([rewriteImageAttributes(model, images[0].from, { width: 180, height: 100 })]);
   expect(source.text).toBe(text.replace('Caption#width=120', 'Caption#width=180#height=100'));
 });
+
+it('supports explicit fill alongside contain/cover and preserves figure identity during atomic resize', () => {
+  for (const fit of ['contain', 'cover', 'fill']) {
+    expect(validateImageAttribute('fit', fit)).toBe(true);
+    expect(parseImageParameters('a.png', '#fit=' + fit).fit).toBe(fit);
+  }
+  const text = '![[a.png|Caption#width=120#height=80#scale=1.5#mystery=a\\#b]] ^fig-stretch-test';
+  const source = new SourceDocument(text);
+  source.apply([rewriteImageAttributes(analyzeMarkdown(text), 0, { width: 170, height: 140, fit: 'fill' })]);
+  expect(source.text).toBe('![[a.png|Caption#width=170#height=140#scale=1.5#fit=fill#mystery=a\\#b]] ^fig-stretch-test');
+  expect(imageEmbeds(analyzeMarkdown(source.text))[0]).toMatchObject({ id: 'fig-stretch-test', parameters: { fit: 'fill', scale: 1.5 } });
+});

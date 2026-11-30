@@ -537,3 +537,95 @@ test('resize corners stay on the image when the caption wraps and read-only imag
   await dragImage(page, wrap, 30, 0);
   await expect(wrap.locator('img')).toHaveAttribute('height', '80');
 });
+
+const stretchPixels = '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><rect width="240" height="160" fill="white"/><rect width="24" height="160" fill="blue"/><rect x="120" width="120" height="160" fill="red"/></svg>';
+async function expectStretchedPixels(image: Locator) {
+  const png = PNG.sync.read(await image.screenshot());
+  const sample = (x: number, y: number) => {
+    const at = (Math.floor(png.height * y) * png.width + Math.floor(png.width * x)) * 4;
+    return [...png.data.subarray(at, at + 3)];
+  };
+  // contain leaves a gap at the top; cover crops away the narrow blue edge.
+  // fill preserves that edge and puts actual colored pixels at the top too.
+  expect(sample(0.075, 0.08)).toEqual([0, 0, 255]);
+  expect(sample(0.9, 0.08)).toEqual([255, 0, 0]);
+}
+
+for (const syntax of ['wiki', 'markdown', 'reference']) test(`Shift stretches unconfigured ${syntax} image pixels and persists fill through history and reopen`, async ({ page }) => {
+  await page.route('**/image-properties/stretch.png', route => route.fulfill({ contentType: 'image/svg+xml', body: stretchPixels }));
+  const alt = 'Caption#width=120#height=80#scale=1.5#custom';
+  const source = (syntax === 'wiki' ? `![[/image-properties/stretch.png|${alt}]]`
+    : syntax === 'markdown' ? `![${alt}](/image-properties/stretch.png "Title")` : `![${alt}][stretch]`)
+    + (syntax === 'reference' ? '\n\n[stretch]: /image-properties/stretch.png "Title"' : '') + '\n\nend';
+  await reset(page, source);
+  const wrap = slot(page).locator('.cm-image-wrap'), image = wrap.locator(':scope > img');
+  const handle = wrap.locator('.cm-image-resize-bottom-right');
+  await wrap.hover();
+  const box = await handle.boundingBox(), x = box!.x + 5, y = box!.y + 5;
+  await page.keyboard.down('Shift');
+  try {
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x + 75, y + 90, { steps: 6 });
+    await expect(image).toHaveCSS('object-fit', 'fill');
+    expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+    await expectStretchedPixels(image);
+    await page.mouse.up();
+  } finally { await page.keyboard.up('Shift'); }
+  const changed = source.replace(alt, 'Caption#width=170#height=140#scale=1.5#fit=fill#custom');
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(changed);
+  expect(await dimensions(wrap)).toEqual({ width: 255, height: 210 });
+  await expectStretchedPixels(image);
+  await page.evaluate(() => window.renderHarness.save(0));
+  expect(await page.evaluate(() => window.renderHarness.writes.at(-1))).toBe(changed);
+  await page.evaluate(() => window.renderHarness.undo(0));
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  await expect(image).toHaveCSS('object-fit', 'contain');
+  await page.evaluate(() => window.renderHarness.focus(0));
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(changed);
+  await expectStretchedPixels(image);
+  await reset(page, changed);
+  await expect(image).toHaveCSS('object-fit', 'fill');
+  await expectStretchedPixels(image);
+  await image.screenshot({ path: test.info().outputPath('shift-fill-pixels.png') });
+});
+
+for (const fit of ['contain', 'cover']) test(`Shift keeps an explicit ${fit} instead of overriding it with fill`, async ({ page }) => {
+  const source = `![[/image-properties/figure.png|Caption#width=120#height=80#fit=${fit}]]\n\nend`;
+  await reset(page, source);
+  const wrap = slot(page).locator('.cm-image-wrap');
+  await dragImage(page, wrap, 50, 60, true);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source.replace('#width=120#height=80', '#width=170#height=140'));
+  await expect(wrap.locator('img')).toHaveCSS('object-fit', fit);
+});
+
+test('proportional Shift dragging and cancelled stretching do not add fill', async ({ page }) => {
+  const source = '![[/image-properties/figure.png|Caption#width=120#height=80]]\n\nend';
+  await reset(page, source);
+  const wrap = slot(page).locator('.cm-image-wrap');
+  await dragImage(page, wrap, 60, 40, true);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source.replace('#width=120#height=80', '#width=180#height=120'));
+  await reset(page, source);
+  await wrap.hover();
+  const box = await wrap.locator('.cm-image-resize-bottom-right').boundingBox();
+  await page.keyboard.down('Shift');
+  try {
+    await page.mouse.move(box!.x + 5, box!.y + 5); await page.mouse.down();
+    await page.mouse.move(box!.x + 55, box!.y + 65, { steps: 4 });
+    await expect(wrap.locator('img')).toHaveCSS('object-fit', 'fill');
+    await page.keyboard.press('Escape'); await page.mouse.up();
+  } finally { await page.keyboard.up('Shift'); }
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  await expect(wrap.locator('img')).toHaveCSS('object-fit', 'contain');
+  expect(await dimensions(wrap)).toEqual({ width: 120, height: 80 });
+});
+
+test('fit menu exposes the same persistent fill parameter', async ({ page }) => {
+  const source = '![[/image-properties/figure.png|Caption#width=120#height=140]]\n\nend';
+  await reset(page, source);
+  await openImageProperties(page);
+  await page.getByRole('menuitemcheckbox', { name: '图片适应方式 (fit)', exact: true }).hover();
+  await page.getByRole('menuitemcheckbox', { name: '拉伸填满', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source.replace('#height=140', '#height=140#fit=fill'));
+  await expect(slot(page).locator('.cm-image-wrap > img')).toHaveCSS('object-fit', 'fill');
+});

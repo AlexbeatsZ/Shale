@@ -6,7 +6,7 @@ import type { RenderMenuItem } from './renderContext';
 import { customEmbedProperties } from './embedProperties';
 import { promptInput } from './shale/ui';
 
-const choiceLabels: Record<string, string> = { left: '左对齐', center: '居中', right: '右对齐', contain: '完整显示', cover: '填充裁切' };
+const choiceLabels: Record<string, string> = { left: '左对齐', center: '居中', right: '右对齐', contain: '完整显示', cover: '填充裁切', fill: '拉伸填满' };
 
 /** Resolve the clicked instance through the owning editor, including projected source fragments. */
 export function imageMenuItems(view: EditorView, wrap: HTMLElement, sourcePosition?: number): RenderMenuItem[] | undefined {

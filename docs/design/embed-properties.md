@@ -45,7 +45,7 @@
 - 拖动只更新该 widget 预览，松开在同一事务中写入 `width`、`height`；超正文可用宽度时自动加 `full`，已有 `full` 保留。取消、Escape、窗口失焦、widget 卸载均清理监听并恢复预览，不写源码；拖动期间原文/来源改变时拒绝旧快照回写。仅选区变化不会使拖动失效，不主动聚焦。
 - `markdown-core.rewriteImageAttributes(model, from, values)` 是多参数单补丁入口，单参数 `rewriteImageAttribute` 继续委托它。原目标、别名、未知参数、scale、fit、表格转义及引用式图片定义保留。Wiki/Markdown/引用式图片均使用同一 ImageWidget；引用式图片只改本实例 alt，不修改共享 destination 定义。
 - 原生表格读取片段在 onReady 后绑定父编辑器缩放；配置生成表格只对 `block.renderMarkdown(..., sourceRange)` 已通过范围和原文字节校验的输出绑定。`bindFragmentImageResize` 还核对父/子来源路径与当前原文，不把临时生成内容或其他笔记嵌入误当成本表格来源。缩放写父会话/history，不提交局部旧草稿。父只读时没有写入拉手。
-- `fit` 保留原值。当前正式值为 contain/cover，默认 contain，因此 Shift 自由宽高当前改变显示框：contain 可能留白，cover 填满并裁切。本轮不擅自增加 fill。总协调已集中补问“未显式 fit 时 Shift 是否应直接拉伸图像（需新增 fill）”，该呈现语义尚未收到答案，不能将显示框尺寸通过当作图像任意拉伸已验收。
+- 用户已确认：未指定显示方式时，Shift 直接拉伸图片本身。正式 `fit` 为 contain/cover/fill，缺省仍为 contain；仅在没有显式 fit 且 Shift 实际改变比例时，预览使用 fill，并与尺寸在同一事务写入 `#fit=fill`。按比例拖动（含 Shift 等比例轨迹）、取消不添加 fill；已有显式 contain/cover/fill 保留，不被拖动重写。菜单“拉伸填满”复用同一正式值。
 
 ## 验收
 

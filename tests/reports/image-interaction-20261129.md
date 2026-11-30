@@ -2,7 +2,7 @@
 
 ## 范围与结果
 
-第一批完成异步附件粘贴选区修复；第二批完成默认等比/Shift自由尺寸框与超正文原子回写。未显式fit时是否拉伸像素尚待集中确认。未改变版本号、Release、安装、真实 Vault 或代理。
+第一批完成异步附件粘贴选区修复；第二批完成默认等比/Shift自由尺寸框与超正文原子回写。第三批依用户答案完成未显式fit时Shift像素拉伸及fill回写。未改变版本号、Release、安装、真实 Vault 或代理。
 
 ## 根因与实现
 
@@ -54,8 +54,24 @@
 
 命令：`RENDER_TEST_SKIP_CORE_BUILD=1 RENDER_TEST_BROWSER=/tmp/.agents/shale-editor-20261129/images/chrome-arm64 RENDER_TEST_PORT=5185 RENDER_TEST_OUTPUT_DIR=/tmp/.agents/shale-editor-20261129/images/resize-final npx playwright test tests/browser/image-properties.spec.ts tests/browser/image-paste.spec.ts --project=render --max-failures=2`。
 
-### 本批验收边界与待答
+### 第二批当时的边界（Shift补问已在第三批闭合）
 
-- 保留默认contain和显式cover/contain：Shift调整显示框时，contain按比例容纳可能留白，cover填满并裁切。本批尚未加入fit=fill，是否未显式fit时应直接拉伸像素已交总协调集中补问。不可将自由框尺寸通过宣称任意像素拉伸已经交付。
+- 第二批保留默认contain和显式cover/contain，当时只验收自由尺寸框；用户随后明确选择无显式fit时直接拉伸，第三批已按此补齐。显式contain/cover继续保持原语义。
 - 没有构建实包、更新日用软件、改真实笔记或设备配置。原生生产CSP/物理键鼠/Android触控真机、跨设备同步与正式包保存重开由总协调统一整合验收。
 - 最终浏览器证据在Mac `/tmp/.agents/shale-editor-20261129/images/resize-final/`，含Shift cover实际像素截图；无真实Vault副本。
+
+## 第三批：用户批准的 Shift 像素拉伸与 fill
+
+用户明确选择“未指定显示方式时，Shift直接拉伸图片本身”，显式contain/cover保留。正式fit增加fill；只有无显式fit且Shift实际改变比例时预览fill，与width/height/full在同一事务回写。默认/按比例Shift轨迹不添加fill，取消恢复原contain和源文。菜单增加“拉伸填满”，复用属性模型。保持引用方向09b1fda的actual H1/figure ID/caption模型，不修改编号和别名实现。
+
+验证：
+
+- `npm run build:core`、Web类型：通过。
+- images core受影响的属性/多参数/引用式/fill范围：9通过，3编号/别名用例未选中。
+- 首次完整images core：9通过、3失败。这3条仍断言旧“只含图的H1章序”、中文图号/空别名文件名、无H1为1-x，与09b1fda的新编号模型不一致，已明确交引用B/C更新；本批未把失败藏为全套通过，也未回退编号/caption行为。
+- 浏览器：12/12，通过。3种语法实际Shift拖动、scale保留、预览源码不提前写入、像素填满、尺寸与fit一次Undo/Redo、save回读及重建视图持久化；显式contain/cover均保留；等比例Shift和Escape取消不生成fill；菜单fill写回；既有默认等比三语法与超正文回归通过。
+- 像素夹具240×160，左侧24px蓝条、右半红色。拖成170×140/scale1.5，在实际截图(7.5%,8%)与(90%,8%)分别读到纯蓝/纯红：contain会在顶部留白，cover会裁掉该位置蓝边，因此同时排除仅外框增大与裁切冒充拉伸。截图已人工查看。
+
+命令：`npx vitest run packages/markdown-core/src/images.test.ts -t 'English image|invalid existing|edits only|patches Markdown|parses table|keeps escaped|rewrites a resize|resizes reference|supports explicit fill'`；浏览器沿用arm64包装/5185，`npx playwright test tests/browser/image-properties.spec.ts --project=render --grep 'Shift|drag resize|explicit dimensions|fit menu' --max-failures=1`。
+
+证据：Mac `/tmp/.agents/shale-editor-20261129/images/fill-followup/`，三种语法各有shift-fill-pixels.png。仍未构建正式包或改日用设备，最终统一验收/发布由总协调执行。
