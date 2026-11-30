@@ -1,3 +1,4 @@
+import { contentTargetName } from './numbering.js';
 import { extractMetadata } from './metadata.js';
 import { wikiLinkParts } from './links.js';
 import { isTableCellRange } from './tables.js';
@@ -47,6 +48,7 @@ export interface ImageParameters extends ImageAttributes {
   fit: ImageFit;
 }
 export interface ImageEmbed extends SourceSpan {
+  id?: string; anchor?: SourceSpan;
   kind: 'wiki' | 'markdown' | 'reference';
   target: string;
   alias: string | null;
@@ -146,9 +148,11 @@ export function imageEmbeds(model: MarkdownModel): ImageEmbed[] {
       line++; lineFrom = next + 1;
     }
     while (section + 1 < headings.length && headings[section + 1].from < link.from) { section++; counter = 0; }
-    if (!counter) chapter++;
+    chapter = section + 1;
     counter++;
-    result.push({ from: link.from, to: link.to, kind: link.kind === 'wiki' ? 'wiki' : link.kind === 'reference' ? 'reference' : 'markdown',
+    const anchor = metadata.blockIds.find(anchor => anchor.id.startsWith('fig-') && anchor.from >= link.to &&
+      /^[\t ]*$/.test(model.text.slice(link.to, anchor.from)));
+    result.push({ ...(anchor ? { id: anchor.id, anchor } : {}), from: link.from, to: link.to, kind: link.kind === 'wiki' ? 'wiki' : link.kind === 'reference' ? 'reference' : 'markdown',
       target: parameters.target, alias: parameters.alias, parameters, rawTarget, rawAlias, aliasRange, tableCell,
       number: `${chapter}-${counter}`, heading: headings[section]?.text ?? '', line });
   }
@@ -169,14 +173,15 @@ export function imageName(target: string): string {
   try { return decodeURIComponent(filename); } catch { return filename; }
 }
 export function imageCaption(image: ImageEmbed): string {
-  return `图${image.number} ${image.alias?.trim() || imageName(image.target)}`;
+  const title = image.alias?.trim() === '~' ? image.id ? contentTargetName(image.id) : '' : image.alias?.trim() ?? '';
+  return `Fig. ${image.number}${title ? ' ' + title : ''}`;
 }
-/** An omitted alias uses the number, an empty one uses the original filename. */
+/** Link aliases use the stable ID name; captions have a distinct empty-alias rule. */
 export function imageReferenceText(image: ImageEmbed | undefined, alias: string | null, target?: string, sourceName?: string): string | undefined {
-  if (alias !== null) return alias.trim() || imageName(target ?? image?.target ?? '');
+  if (alias !== null) return alias.trim() === '~' || !alias.trim() ? image?.id ? contentTargetName(image.id) : '' : alias.trim();
   if (!image) return;
-  const number = `图${image.number}`;
-  return sourceName ? `${sourceName} ${number}` : number;
+  const number = `Fig. ${image.number}`;
+  return number;
 }
 
 /** Only this image's source is patched. The editor owns transaction/history and stale-state checks. */

@@ -88,6 +88,11 @@ BlockContainer源码范围和实际type身份，不能把类型/编号写入真�
 
 ### 编号、引用、图表标题与变量表
 
+核心第一批：实际 H1 / 0-x 与独立类型计数、fig及实际Callout ID、TableCaption [|标题]语法、
+统一别名/英文标签纯函数已实现。8专项核心用例与前后端类型通过。UI/全库改型事务/MCP/
+迁移尚未完成，不发布；后续批次继续。ContentTarget新增figure/number/type/caption/captionRange；
+academicBlocks(model)提供Callout/Table的type/number/caption与绝对源码范围，配置label不作为ID。
+
 2026-11-29 可靠性批次已修：内层结构先于外层已有 ID 选择，公式正文 detail 参与补全。
 40 单元、11 浏览器、Web 类型通过；此批不代表 PRD1.85 核心规则已实现。
 共享 ContentTarget/createContentTarget 接口不变。报告 `tests/reports/reference-reliability-20261129.md`。

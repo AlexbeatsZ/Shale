@@ -1,3 +1,17 @@
+# PRD1.85 当前核心合同（2026-11-29）
+
+固定结构ID前缀为fig/eq/table/heading/code/html/range；Callout使用实际原始type，非显示label。
+类型配置可含连字符/中文，结构识别从实际块校验；名称总是第一个连字符后全部文字。
+编号和caption由academicBlocks/imageEmbeds/equations消费同一源码模型，类型与号不写入真实标题。
+表格前 [|标题] 是独立 TableCaption 语法节点，可紧贴表格；前部保留AnyBlock指令。
+[|]保留编号，[|~]只取table-ID名称；表格ID沿用表后空行独立行的结构绑定。
+ContentTarget新增figure/number/type/caption/captionRange，contentReferenceLabel/contentCaption为显示入口。
+旧callout-ID不是新格式兼容入口，真实Vault迁移须离线审阅计划，尚未执行。
+
+本核心提交的UI/三入口搜索/任意文字范围/改型事务/MCP与迁移工具仍在后续批次实现，
+下方为历史边界，不能据其旧前缀/整块限定推定PRD1.85已经交付。
+复用其他项目代码前须重新审查 docs/design，不直接复制外部规则。
+
 # 稳定内容引用
 
 ## 目标与所有者

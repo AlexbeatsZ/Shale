@@ -2,9 +2,10 @@ import { parser, GFM } from '@lezer/markdown';
 import { TreeFragment, type Tree, type ChangedRange } from '@lezer/common';
 import { bodyHeadingSyntax } from './bodyHeadings.js';
 import { blockEffectSyntax } from './blockEffectSyntax.js';
+import { tableCaptionSyntax } from './tableCaptionSyntax.js';
 import { footnoteSyntax } from './footnoteSyntax.js';
 
-export const nativeMarkdownSyntax = [{ remove: ['SetextHeading'] }, bodyHeadingSyntax, blockEffectSyntax, footnoteSyntax];
+export const nativeMarkdownSyntax = [{ remove: ['SetextHeading'] }, bodyHeadingSyntax, blockEffectSyntax, tableCaptionSyntax, footnoteSyntax];
 export const markdownParser = parser.configure([GFM, nativeMarkdownSyntax]);
 export interface SourceSpan { from: number; to: number }
 export interface SyntaxRange extends SourceSpan { name: string; parent: number | null }

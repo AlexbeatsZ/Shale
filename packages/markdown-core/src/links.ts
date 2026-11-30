@@ -18,13 +18,13 @@ export function wikiLinkParts(raw: string, tableCell = false): { destination: st
 }
 
 /** The only list of typed content-target ID namespaces. */
-export const CONTENT_TARGET_NAMESPACES = ['heading', 'eq', 'code', 'callout', 'table', 'html', 'range'] as const;
+export const CONTENT_TARGET_NAMESPACES = ['fig', 'heading', 'eq', 'code', 'table', 'html', 'range'] as const;
 /** Matches a typed namespace prefix such as `table-` at the start of an ID. */
-export const contentTargetPrefix = new RegExp(`^(?:${CONTENT_TARGET_NAMESPACES.join('|')})-`);
+export const contentTargetPrefix = /^[\p{L}\p{N}_]+-/u;
 
 export function isGlobalContentTarget(raw: string): boolean {
   const destination = raw.split(/(?<!\\)\|/, 1)[0].trim();
-  return destination.startsWith('^') && contentTargetPrefix.test(destination.slice(1));
+  return destination.startsWith('^');
 }
 
 /** Normalized link destination without alias, as stored in metadata link occurrences. */

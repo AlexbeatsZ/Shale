@@ -29,3 +29,7 @@ export * from './tags/types.js';
 export * from './tags/source.js';
 export * from './tags/folderRules.js';
 export * from './tags/values.js';
+
+export * from './numbering.js';
+export * from './academicBlocks.js';
+export * from './tableCaptionSyntax.js';

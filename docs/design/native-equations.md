@@ -1,3 +1,13 @@
+# PRD1.85 当前编号合同（2026-11-29）
+
+本节覆盖下方历史计数/显示说明：所有真实 H1 按源码顺序占章节，第一条 H1 前（或无 H1）是 0-x。
+公式/图片/表格和各实际 Callout 类型独立计数；H7不影响章节。公式本体仍显示 (a-b)，
+无alias引用显示 Eq. (a-b)，不附加来源文件名。空alias与~都取ID首个连字符之后全文。
+显式\tag与豁免计数、嵌入实例投影及稳定eq-ID保留原有所有者；重排不改ID。
+PRD1.85实现阶段进度与验收见 editor-reliability.md，核心通过不代表UI/迁移/设备完成。
+
+复用其他项目代码前必须重新审查本项目 docs/design，不直接复制外部计数或语法规则。
+
 # Native equation numbers and block references
 
 ## Source contract

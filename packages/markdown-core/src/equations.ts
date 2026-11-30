@@ -92,7 +92,7 @@ function compute(model: MarkdownModel, embedded?: EmbeddedFormulas): Analysis {
     return table < tables.length && tables[table].from <= from && to <= tables[table].to;
   };
   const next = () => {
-    if (!counter) activeSection++;
+    activeSection = section + 1;
     counter++;
     return `${activeSection}-${counter}`;
   };
@@ -209,7 +209,7 @@ export function equationReferenceName(fragment: string): string | undefined {
 }
 export function equationReferenceLabel(equation: Equation, alias: string | null): string {
   const name = equation.id!.slice(3);
-  return alias === null ? equationLabel(equation) ?? name : alias || name;
+  return alias === null ? equation.number === null ? name : `Eq. (${equation.number})` : alias.trim() === '~' ? name : alias.trim() || name;
 }
 const occurrenceCache = new WeakMap<readonly EquationOccurrence[], Map<string, EquationOccurrence[]>>();
 /** The closest explicit instance of `id` that starts before the absolute source position `at`. */
@@ -238,10 +238,10 @@ export function equationInstanceNumber(equation: Equation, occurrence: EquationO
  */
 export function equationReferenceText(equation: Equation, alias: string | null, local?: EquationOccurrence, sourceName?: string): string {
   const name = equation.id!.slice(3);
-  if (alias !== null) return alias.trim() || name;
+  if (alias !== null) return alias.trim() === '~' ? name : alias.trim() || name;
   const number = equationInstanceNumber(equation, local);
-  const label = number === null ? name : `(${number})`;
-  return !local && sourceName ? `${sourceName} ${label}` : label;
+  const label = number === null ? name : `Eq. (${number})`;
+  return label;
 }
 export function equationTarget(context: EquationContext, fragment: string): Equation | undefined {
   const name = equationReferenceName(fragment);

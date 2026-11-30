@@ -33,7 +33,7 @@ export function imagePresentation(target: string, alt: string) {
   const path = parameters.target.split(/[?#]/)[0];
   return {
     ...parameters, alt,
-    caption: parameters.alias?.trim() || imageName(parameters.target),
+    caption: parameters.alias?.trim() === '~' ? '' : parameters.alias?.trim() ?? '',
     svg: /\.svg$/i.test(path) || /^data:image\/svg\+xml(?:[;,])/i.test(target),
     center: parameters.align === 'center',
   };

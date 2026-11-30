@@ -101,7 +101,7 @@ export function extractMetadata(source: string | MarkdownModel): Metadata {
     headings.push({ from: node.from, to: node.to, level: body ? BODY_HEADING_LEVEL : Number(match![1]), text: label, ...(body ? { kind: 'body' as const } : {}) });
   }
   const blockIds: Metadata['blockIds'] = [];
-  for (const match of text.matchAll(/(?:^|[ \t])(\^[\p{L}\p{N}-]+)([ \t]+#+)?[ \t]*$/gmu)) {
+  for (const match of text.matchAll(/(?:^|[ \t])(\^[\p{L}\p{N}_-]+)([ \t]+#+)?[ \t]*$/gmu)) {
     const from = match.index! + match[0].indexOf(match[1]);
     if (match[2] && !model.nodes.some(node => (/^ATXHeading[1-6]$/.test(node.name) || node.name === BODY_HEADING_NODE) && node.from <= from && node.to >= from + match[0].trimStart().length)) continue;
     if (!intersects(from, from + match[1].length)) blockIds.push({ from, to: from + match[1].length, id: match[1].slice(1) });
