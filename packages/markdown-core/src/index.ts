@@ -6,6 +6,7 @@ export * from './html.js';
 export * from './links.js';
 export * from './metadata.js';
 export * from './blocks.js';
+export * from './calloutConfiguration.js';
 export * from './math.js';
 export * from './mathTags.js';
 export * from './mathPackages.js';

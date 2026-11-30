@@ -1,52 +1,99 @@
-# Callout 颜色与图标
+# 可编辑 Callout 类型、颜色与图标
 
-## 目标
+## 目标与状态
 
-新增 callout 类型只需要名称、颜色、图标三项，写一条 CSS 即可，不改源码、不重新构建。
-内置类型（Shale 标准类型与 proof/think/tactic/attention）保留。
+PRD 1.85：类型定义独立于编译源码，在当前 Vault 的 `.shale/callouts.jsonc` 中编辑，保存后
+自动应用。有自定义标题仍显示独立类型标签；不根据标题推断分类，不批量新增学术类型或改真实笔记。
+2026-11-29 已完成源码与专项验证，深浅主题真实渲染图已交主对话供用户审阅，尚未采用为日用安装。
 
-## 约定（与 Shale 相同）
+## 文件与入口
 
-```css
-.callout[data-callout="definition"] {
-  --callout-color: 99, 102, 241;      /* RGB 三元组，或任意 CSS 颜色：rgb(...)、#hex、颜色名 */
-  --callout-icon: lucide-book-open;   /* Lucide 名称（可省略 lucide- 前缀，旧名别名可用），或 '<svg …>…</svg>' */
+设置 → 外观 → Callout 类型提供配置路径、外部打开、复制路径、重新加载及首次创建按钮。
+读取/打开设置不创建文件；用户点击“创建配置文件”才生成含已有类型标签的 JSONC（不写颜色/图标，
+避免覆盖实际主题）。已有文件永不因点击创建被覆盖，修改只在外部编辑器进行。
+
+```jsonc
+{
+  "types": {
+    "proof": {
+      "label": "Proof",
+      "color": "34, 197, 94",
+      "icon": "lucide-check-circle"
+    },
+    "my-result": { "label": "Result" }
+  }
 }
 ```
 
-名称就是 `[!definition]` 的类型；始终显示独立类型标签 `Definition`，自定义标题接在标签后，
-不会覆盖类型名，也不会把标签写进 Markdown 标题。规则可写在应用 CSS、Vault 主题或
-`.shale/snippets/*.css`，按正常层叠顺序生效（片段最后加载，可覆盖内置）。
+类型键就是 `[!proof]` 的原始语义类型；读取时不区分大小写，不能有空白、方括号或竖线，大小写重复
+键报错。label/color/icon 均可省略；标签缺省为类型名将连字符变空格并首字母大写。键与 label 分离，
+编辑 label 不改变文档类型、ID 或引用。新键无需改源码/重新编译，服务端不把内置外观表当类型白名单。
+未知字段、重复键、无效结构和空字符串给出行号错误，不默默采用拼写错误。没有 version 兼容分支。
 
-## 实现（web/src/lib/calloutStyles.ts）
+- `label`：显示标签，用纯文本渲染，始终位于自定义标题前。
+- `color`：RGB 三元组或 CSS 颜色，支持当前主题下的 `var(...)`。未指定时沿用主题与片段；显式值
+  作为探针的行内自定义变量参与同一层叠（CSS `!important` 规则仍按正常层叠生效）。
+- `icon`：Lucide 名称（可省略 lucide-）或 SVG 字符串。显式值优先，省略时沿用主题/片段。
+  未识别的图标或无效颜色回落到内置外观；SVG 沿用现有净化流程。
 
-- 原生 Callout 容器只用 `md-callout`，**不能**加 `.callout` class：Vault 的 Theme.css 会给 `.callout`、
-  `.callout-title` 加 padding/flex/::before，破坏原生文本坐标（见 callout-lists.md）。所以用 body 下的
-  隐藏探针 `div.callout[data-callout=type]` 读计算样式，再把结果写到原生标题包装层的行内
-  `--callout-color` 和图标 widget 里。
-- 探针容器带当前主题 class（取第一个 `.theme-light/.theme-dark` 元素），`var()` 在探针处求值，
-  因此颜色是当前主题下的值；主题切换时需要重算。
-- 颜色统一转成 `r, g, b` 三元组（Vault Theme.css 写的是 `rgb(...)` 全色值，两种都要支持）；
-  无效值回落到内置 slot 颜色变量。
-- 图标解析顺序：固定版本资产（check-circle/lightbulb/file-signature，保持 proof/think/tactic 原形状）
-  → icons.ts 已有路径 → 完整 Lucide（`import('lucide')` 懒加载，约 830 KB/gzip 121 KB 独立 chunk）。
-  未解析时回落到内置 slot 图标。内联 SVG 经 DOMParser 解析并去掉 script/foreignObject/on* 属性。
-- 缓存按类型保存；以下情况重算全部已见类型，有变化才调用 `refreshBlockViews()` 重建装饰：
-  body/主题宿主的 class 变化、head 中样式表增删改、link/style 的 load 事件、Lucide 加载完成。
-  不观察编辑器子树。
-- 没有 DOM（单元测试）时直接用内置表。
+这是新配置来源，不是旧格式兼容读取。既有 CSS 的自定义/覆盖能力继续存在，不迁移或删除 Theme.css。
 
-## 失败与限制
+## 共同解析与存储
 
-- 探针挂在 body 下，带祖先限定的选择器（如 `.markdown-source-view .callout[...]`）不会命中；
-  Shale 片段通常写裸 `.callout[data-callout]`，可用。
-- `--callout-icon` 只影响原生 Callout；插件生成的 `.callout` HTML 仍由插件自己放图标。
+`markdown-core/calloutConfiguration.ts` 提供路径常量、CalloutConfiguration 类型、JSONC 严格解析、
+`calloutTypeDefinition(configuration, type)` 和创建样例。服务器、后续索引/引用消费者与渲染器复用
+同一数据规则，没有渲染器专属类型清单或进程全局可变 registry。原有默认 slot 表移到共享模块，
+仅负责外观回退，不限制自定义键。
 
-## PRD 1.84 的类型边界（2026-11-29）
+`server/services/calloutConfiguration.ts` 的 `readCalloutConfiguration(expectedVault?)` 返回
+`{ source, configuration }`，供其他服务直接复用。通过原有 VaultConfiguration/textFile 保证路径、
+1 MiB、符号链接、Vault 身份、revision 和新建不覆盖检查；读取没有缓存旧 Vault 数据。`GET /api/callouts`
+读取；`POST /api/callouts` 仅为显式首次创建，必须带捕获的 Vault 身份。无效文件返回400并保留原字节。
+不增加数据库、目录树项或笔记索引条目。
 
-只读核对真实 STEM Theme.css 与笔记：proof/think/tactic 等已有独立配色/图标；不少 `[!proof]`
-标题写着“推导:…”。《00管理/笔记规范.md》原来把 definition 分为概念/符号/约定，premise 分为
-公理/公设/假设/经验事实，conclusion 分为演绎/归纳/溯因，proof 兼作证明/推导。用户现要求独立
-类型，具体清单、显示语言、保留通用类型及迁移方式待总协调集中询问；不能自行扩成 theorem/lemma
-清单，也不能按标题自动改类。本批只恢复独立类型标签，沿用 calloutDefaultTitle 既有英文生成方式，
-不添加“类型:子类”解析、不修改真实规范或 Vault 笔记。CSS 自定义类型继续可用。
+## 热更新与生命周期
+
+原 watcher 已识别 `.shale/`；原 WebSocket `vault-configuration-changed` 通道传递配置变更。
+客户端仅对 callouts.jsonc 或其根目录事件合并80ms重读，一个 Vault 快照服务所有 Markdown 视图。
+没有额外文件 watcher、输入时读取或每块 HTTP 请求。异步请求使用 generation/sequence，切 Vault
+或卸载后不能把旧请求写回。无效配置保留本 Vault 上一次有效定义，设置显示错误并由应用通知；
+切 Vault 清空定义，上一个 Vault 的有效结果不能跨库保留。重新加载按钮用于主动重读。
+
+## 原生呈现与主题约定
+
+原生容器只用 `md-callout`，不能加 `.callout` class：真实 Vault Theme.css 会给该类和
+`.callout-title` 加 padding/flex/伪元素，破坏原生源码坐标。body 下的隐藏探针
+`div.callout[data-callout=type]` 读取主题、片段与配置后的计算颜色/图标，原生标题沿用同一呈现路径。
+
+```css
+.callout[data-callout="my-result"] {
+  --callout-color: 99, 102, 241;
+  --callout-icon: lucide-book-open;
+}
+```
+
+探针带当前 theme-light/theme-dark，颜色统一转为RGB三元组。图标解析仍为固定资产
+（proof/think/tactic）→已有路径→懒加载Lucide；SVG经过DOMParser移除script/foreignObject/on*。
+主题宿主class、head样式变化、link/style load、Lucide完成和类型配置快照变化均触发现有缓存失效；
+仅颜色、图标或标签真正变化才调用refreshBlockViews。不观察编辑器子树。
+带其他祖先限定的CSS选择器（例如 `.markdown-source-view .callout[...]`）仍不命中body下探针。
+插件生成的 `.callout` HTML 继续由插件自己的标题/样式负责。
+
+## 标题与引用方向接口
+
+`CalloutHeadWidget` 只呈现 `markerFrom..titleFrom`，标签类为
+`.cm-callout-type[data-callout-type="<规范化原始类型>"]`。widget equality包含解析后的label，确保
+热更新重建标题。自定义标题继续是widget后面的原生 `.cm-callout-title` mark，类型、图标不写入
+真实Markdown标题。编号方向在标签旁增加独立编号，使用实际type作计数/身份，复用共享定义获取label；
+不要把label当类型键或ID前缀。透明 `>`、sourceLinePrefix、源码显隐和原生折叠/引用控件保持原契约。
+
+用户已确认改型后自动同步修改ID和全部引用；事务及正式Vault迁移由后续引用阶段负责，本模块只管理
+定义和外观，不触发笔记改型/身份迁移。重新使用本代码前必须重新审查本项目 docs/design/ 的坐标、
+引用与会话设计，不应直接复制到其他项目。
+
+## 验证与预览
+
+专项 `tests/reports/callout-configuration-20261129.md`：16单元、前后端类型、11浏览器通过。
+真实RenderHarness截图包含有标题/无标题、嵌套及MathJax公式，深浅两种主题。未伪造未来Callout编号，
+未改真实Vault、用户主题或日用程序。样式是否采用等待用户在主对话审阅；最终实包/跨方向整合、发布
+和设备更新由总协调统一执行。

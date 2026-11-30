@@ -24,6 +24,7 @@ import McpSettings from './McpSettings';
 import { UserscriptSettings } from './UserscriptSettings';
 import { userscriptBridge } from '../lib/userscripts/client';
 import ConfigurationFile from './ConfigurationFile';
+import CalloutSettings from './CalloutSettings';
 import { readCssSnippets, setCssSnippetEnabled, type CssSnippets } from '../lib/cssSnippets';
 import { readNativeFeatures, saveNativeFeatures, type NativeFeaturePreferences } from '../lib/nativeFeatures';
 import { notifyIndexChanged } from '../lib/indexEvents';
@@ -682,6 +683,7 @@ function Appearance({ s }: { s: any }) {
       </SettingGroup>
       {uiError && <p role="alert">{uiError}</p>}
       <p role="status" aria-live="polite">{saving ? '正在保存…' : saved ? '已保存' : ''}</p>
+      <CalloutSettings />
       <SettingGroup title="CSS 样式片段">
         <ConfigurationFile name="图片自定义属性" path=".shale/embeds.css">
           <span>在此文件定义 .embed-property-NAME 样式，NAME 会出现在图片的“添加属性”菜单。</span>

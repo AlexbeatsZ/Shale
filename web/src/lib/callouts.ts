@@ -7,24 +7,8 @@ import fileSignature from '../assets/icons/lucide/file-signature.svg?raw';
  * Structural marker recognition and source ranges belong to markdown-core.
  */
 
-// data-callout type → color/icon slot.
-export const CALLOUT_SLOT: Record<string, string> = {
-  note: 'default',
-  proof: 'proof', think: 'think', tactic: 'tactic',
-  abstract: 'summary', summary: 'summary', tldr: 'summary',
-  info: 'info',
-  todo: 'todo',
-  important: 'important',
-  tip: 'tip', hint: 'tip',
-  success: 'success', check: 'success', done: 'success',
-  question: 'question', help: 'question', faq: 'question',
-  warning: 'warning', caution: 'warning', attention: 'attention',
-  failure: 'fail', fail: 'fail', missing: 'fail',
-  danger: 'error', error: 'error',
-  bug: 'bug',
-  example: 'example',
-  quote: 'quote', cite: 'quote',
-};
+export { BUILTIN_CALLOUT_SLOTS as CALLOUT_SLOT, defaultCalloutLabel as calloutDefaultTitle } from '@shale/markdown-core';
+import { BUILTIN_CALLOUT_SLOTS as CALLOUT_SLOT } from '@shale/markdown-core';
 
 // Lucide icon paths per slot (same icon family Shale ships).
 export const CALLOUT_ICON: Record<string, string> = {
@@ -44,16 +28,10 @@ export const CALLOUT_ICON: Record<string, string> = {
   quote: '<path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/><path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/>',
 };
 
-/** Default title: type with `-`→space, first letter capitalized (§7). */
-export function calloutDefaultTitle(type: string): string {
-  const t = type.replace(/-/g, ' ');
-  return t.charAt(0).toUpperCase() + t.slice(1);
-}
-
 /** Normalize the raw `[!…]` group-1 into `{type, slot}` (metadata after `|`). */
 export function calloutTypeSlot(group1: string): { type: string; slot: string } {
   const type = group1.split('|')[0].trim().toLowerCase().replace(/\s+/g, '-');
-  return { type, slot: CALLOUT_SLOT[type] ?? 'default' };
+  return { type, slot: Object.hasOwn(CALLOUT_SLOT, type) ? CALLOUT_SLOT[type] : 'default' };
 }
 
 // Exact upstream SVG assets, pinned to Lucide v0.263.1 with the requested names.

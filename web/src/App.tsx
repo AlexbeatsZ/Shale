@@ -32,6 +32,7 @@ import { bindOperationWorkspace } from './lib/review/client';
 import { clearNativeFeaturePreferences } from './lib/nativeFeaturePreferences';
 import { documents } from './lib/documents';
 import { initializePropertyTypes } from './lib/propertyTypes';
+import { initializeCalloutConfiguration } from './lib/calloutConfiguration';
 import { configureDebug, debugEnabled, recordDebug } from './lib/debug';
 import { defaultUiSettings, type UiSettings } from '../../server/src/contracts/uiSettings';
 import { configureMarkdownWheelZoom, type DocumentFontPreview } from './lib/markdownWheelZoom';
@@ -121,6 +122,7 @@ export default function App() {
     loadPlugins().catch(() => {});
     // websocket live updates
     const stopPropertyTypes = initializePropertyTypes(error => useStore.getState().notify(String(error)));
+    const stopCallouts = initializeCalloutConfiguration(error => useStore.getState().notify('Callout 配置：' + String(error)));
     let treeTimer: number | undefined;
     let indexTimer: number | undefined;
     let syncSeen: { conflict: string; resolution: string; problem: string } | undefined;
@@ -253,6 +255,7 @@ export default function App() {
       ws.close();
       unbindSocket();
       stopPropertyTypes();
+      stopCallouts();
       stopMenus();
       clearNativeFeaturePreferences();
       stopWritingFiles();

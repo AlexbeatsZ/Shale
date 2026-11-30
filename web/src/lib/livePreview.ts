@@ -10,7 +10,6 @@ import {
 import { MapMode, StateField, StateEffect, type EditorState, type Range } from '@codemirror/state';
 import { getIndentUnit, foldedRanges } from '@codemirror/language';
 import { markdownListLine } from './listLayout';
-import { calloutDefaultTitle } from './callouts';
 import { calloutStyle } from './calloutStyles';
 import { iconPaths, setIcon } from './icons';
 import { diagramRenderer } from './diagrams';
@@ -370,8 +369,8 @@ class MediaWidget extends WidgetType {
 
 /** Presents the type token/separator; custom title text stays native and editable. */
 class CalloutHeadWidget extends WidgetType {
-  constructor(readonly icon: string, readonly type: string, readonly hasTitle: boolean, readonly quoteGap: string) { super(); }
-  eq(o: CalloutHeadWidget) { return o.icon === this.icon && o.type === this.type && o.hasTitle === this.hasTitle && o.quoteGap === this.quoteGap; }
+  constructor(readonly icon: string, readonly type: string, readonly label: string, readonly hasTitle: boolean, readonly quoteGap: string) { super(); }
+  eq(o: CalloutHeadWidget) { return o.icon === this.icon && o.type === this.type && o.label === this.label && o.hasTitle === this.hasTitle && o.quoteGap === this.quoteGap; }
   toDOM() {
     const span = document.createElement('span');
     span.className = 'cm-callout-head' + (this.hasTitle ? ' has-custom-title' : '');
@@ -383,7 +382,7 @@ class CalloutHeadWidget extends WidgetType {
     const type = document.createElement('span');
     type.className = 'cm-callout-type' + (this.hasTitle ? '' : ' cm-callout-title');
     type.dataset.calloutType = this.type;
-    type.textContent = calloutDefaultTitle(this.type);
+    type.textContent = this.label;
     span.appendChild(type);
     return span;
   }
@@ -1740,7 +1739,7 @@ function buildDecorations(view: EditorView): DecorationSet {
             const quoteGap = text.slice(0, header.markerFrom - line.from).split('>').at(-1)!;
             all.push(Decoration.mark({ class: 'cm-callout-heading', inclusive: true }).range(header.markerFrom, line.to));
             pushReplace(header.markerFrom, header.titleFrom, Decoration.replace({
-              widget: new CalloutHeadWidget(calloutStyle(header.type).icon, header.type, Boolean(header.title), quoteGap),
+              widget: new CalloutHeadWidget(calloutStyle(header.type).icon, header.type, calloutStyle(header.type).label, Boolean(header.title), quoteGap),
             }));
           }
           all.push(Decoration.widget({

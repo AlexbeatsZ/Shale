@@ -1,4 +1,5 @@
 import { writingRouter } from './routes/writing.js';
+import { calloutsRouter } from './routes/callouts.js';
 import express from 'express';
 import helmet from 'helmet';
 import path from 'node:path';
@@ -170,6 +171,7 @@ async function main() {
   app.use(mcpRouter);
   app.use('/api/settings', settingsRouter);
   app.use('/api/writing', writingRouter);
+  app.use('/api/callouts', calloutsRouter);
   app.use('/api/git', gitRouter);
   app.use('/api/file-sync', fileSyncRouter);
   app.use('/api/plugins', pluginsRouter);

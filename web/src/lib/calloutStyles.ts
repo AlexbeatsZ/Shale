@@ -2,6 +2,8 @@ import type { IconNode } from 'lucide';
 import { CALLOUT_SLOT, calloutIconSvg, pinnedCalloutIcon } from './callouts';
 import { iconPaths } from './icons';
 import { refreshBlockViews } from './blocks/model';
+import { calloutTypeDefinition } from '@shale/markdown-core';
+import { calloutConfigurationSnapshot, subscribeCalloutConfiguration } from './calloutConfiguration';
 
 /**
  * Callout color/icon resolved through the Shale CSS contract:
@@ -14,7 +16,7 @@ import { refreshBlockViews } from './blocks/model';
  * snippets all apply in their normal order. Unset values fall back to the
  * built-in slot tables in callouts.ts.
  */
-export interface CalloutStyle { color: string; icon: string }
+export interface CalloutStyle { color: string; icon: string; label: string }
 
 const cache = new Map<string, CalloutStyle>();
 let probeRoot: HTMLElement | undefined;
@@ -25,8 +27,8 @@ let watching = false;
 let scheduled = false;
 
 function fallback(type: string): CalloutStyle {
-  const slot = CALLOUT_SLOT[type] ?? 'default';
-  return { color: `var(--callout-${slot})`, icon: calloutIconSvg(slot) };
+  const slot = Object.hasOwn(CALLOUT_SLOT, type) ? CALLOUT_SLOT[type] : 'default';
+  return { color: `var(--callout-${slot})`, icon: calloutIconSvg(slot), label: calloutTypeDefinition(calloutConfigurationSnapshot().configuration, type).label };
 }
 
 export function calloutStyle(type: string): CalloutStyle {
@@ -60,12 +62,14 @@ function resolve(type: string): CalloutStyle {
   const probe = document.createElement('div');
   probe.className = 'callout';
   probe.dataset.callout = type;
+  const definition = calloutTypeDefinition(calloutConfigurationSnapshot().configuration, type);
+  if (definition.color) probe.style.setProperty('--callout-color', definition.color);
   root().append(probe);
   const computed = getComputedStyle(probe);
   const color = rgbTriplet(computed.getPropertyValue('--callout-color'));
-  const icon = iconSvg(computed.getPropertyValue('--callout-icon'));
+  const icon = iconSvg(definition.icon ?? computed.getPropertyValue('--callout-icon'));
   probe.remove();
-  return { color: color ?? base.color, icon: icon ?? base.icon };
+  return { color: color ?? base.color, icon: icon ?? base.icon, label: definition.label };
 }
 
 /** Accepts Shale's `r, g, b` triplet and any CSS color (`rgb(...)`, `#hex`, names). */
@@ -151,7 +155,7 @@ function invalidate() {
     let changed = false;
     for (const [type, before] of cache) {
       const after = resolve(type);
-      if (after.color !== before.color || after.icon !== before.icon) { cache.set(type, after); changed = true; }
+      if (after.color !== before.color || after.icon !== before.icon || after.label !== before.label) { cache.set(type, after); changed = true; }
     }
     if (changed) refreshBlockViews();
   });
@@ -160,6 +164,7 @@ function invalidate() {
 function watch() {
   if (watching) return;
   watching = true;
+  subscribeCalloutConfiguration(invalidate);
   // Theme class switches: App mirrors the theme onto body; harnesses use one wrapper.
   // Only these elements are observed, never the editor subtree.
   const themes = new MutationObserver(invalidate);
