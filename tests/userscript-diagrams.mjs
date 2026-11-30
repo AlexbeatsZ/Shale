@@ -40,7 +40,8 @@ try {
     await entry.getByText('匹配、权限与兼容提示', { exact: true }).click();
     await entry.getByRole('checkbox', { name: '已检查当前源码、匹配范围与权限' }).check();
     await entry.getByRole('button', { name: '批准当前版本权限' }).click();
-    await entry.getByRole('checkbox', { name: '启用脚本' }).check();
+    await entry.getByRole('checkbox', { name: '启用脚本' }).click();
+    await expect(entry.getByRole('checkbox', { name: '启用脚本' })).toBeChecked();
     await page.getByRole('button', { name: '关闭设置' }).click();
     await page.locator('.workspace').getByRole('button', { name: '打开网页浏览器', exact: true }).click();
     const address = page.locator('.main-pane').getByRole('textbox', { name: '网页地址' });
