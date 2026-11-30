@@ -12,6 +12,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-11-29 0.1.115已发布/latest（桌面七资产ID462918968、Android预发布一APK ID462918967，运行源码41cfbda）：Mac/OMEN/ROG均已原位安装，保留配置/工作区/Windows关闭状态。撤回误加MD公式复制/选择UI，统一TeX字形/真实ex与英文基线，并修窄表标题；64浏览器、Web生产构建、两平台原生编辑器/隔离脚本复制通过。Mac独立Renderer0.3.4经原更新器安装，仅展示公式有按钮，GM与授权保持。Android无ADB，尚未安装115。
 - 2026-11-29 0.1.114/code114已发布：桌面v0.1.114/latest七资产，Android预发布一APK，运行源码43a4e03。Mac/OMEN/ROG已原位更新，保留Vault/工作区/Windows关闭状态；三端实际笔记引用迁移完成（29/27/27文件），OMEN同步恢复仍暂停。813单元/151不同浏览器、Mac和Windows正式包编辑器/WebViewer通过；Android未连接，尚未安装114。报告 `tests/reports/editor-integration-20261129.md`。
 - 2026-11-28 0.1.113 已发布（桌面 `v0.1.113`/latest、`android-v0.1.113` 预发布，源码 532dd3c）：在 0.1.112 之上修复图片清理被隐藏清单/SVG 前缀标签/query 围栏误判阻塞，并含 PDF 页导航落点与打印清理修复；五台设备均已安装，平板/K70 息屏未读回健康。（以下 0.1.112 条目保留作背景。）
 - 2026-11-28 0.1.112 已发布（桌面 `v0.1.112`/latest、`android-v0.1.112` 预发布，源码 9a7c425）：含 PRD1.81 磁盘版本审阅与 PRD1.82 图片清理修复。Mac/OMEN/ROG/平板/K70 均为 0.1.112；平板锁屏、K70 同步未读到最终状态，待真机回读。OMEN 无登录会话时 Session1 计划任务不会运行，直接用 ps1 `Start-Process Setup.exe /S -Wait` 可静默安装。
@@ -52,7 +53,6 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
-- 2026-11-29 PRD1.86范围纠正进行中：撤销误加MD公式复制/选择UI，油猴继续独立仓库/更新器；源码guest注入链路相对113无变化。真实中文字号差异复现为ex=em/2错误估值，现读实际ex，4字号/两视图绘制几何与英文E基线、64相关浏览器通过；改用官方TeX家族与正文对应；0.1.115旧候选暂缓，最终源码重建后统一验收。Renderer0.3.3已正式发布并经Mac更新器抓取，原生guest真剪贴板通过；0.3.4按用户新规仅展示公式有按钮，等待发布。
 - 2026-11-29 最终截图又发现窄单列表格caption竖排，补修源码与4几何回归完成，115/code115正式包重建/交付中；114保持已发布/三桌面安装事实，115尚未发布安装，不混淆。
 - 2026-11-29 六方向及追加的\(…\)增量渲染/标题复制修复已随0.1.114交付。正式规则在 `docs/design/editor-reliability.md`，完成项与边界在整合报告；不再唤醒已完成的六个对话。需确认的问题只在总协调01a22848-b26d-7372-b55a-d6a9ed946b74询问；后续实施续办必须显式传订阅model `cp-pool-Z3B0LTYuMS1zb2w`，禁止省略或换成账号/API同名模型。
 - 剩余交付：K70尾网100.67.191.49在线但ADB拒绝、Mac/OMEN无USB/mDNS设备；小米平板离线。已集中请求连接，APK已发布；连接后先核对本地格式/草稿，再原位安装 `adb install -r --user current`，保留首次安装时间并回读版本/健康。不能说已更新Android。

@@ -40,3 +40,36 @@
 - 跨文档改型的失败保护/备份/Undo专项通过；统一内存提交+逐文件CAS，不宣称掉电跨文件原子。本轮未做原生崩溃注入；既有物理IME等未覆盖项目继续保留。
 
 临时证据：integration/unit-final.log、browser-all.log/browser-followup.log及results；native-editor.png、native-images、native-editor.log/native-webviewer.log、editor-acceptance.json、mac-deployment.json、omen-deployment.json、rog-deployment.json。失败初轮日志保留作边界证据，不能与最终结果混淆。
+
+## 0.1.115范围纠正与优先Mac交付（2026-11-29）
+
+用户指出0.1.114误把浏览器公式复制需求实施到了Markdown原生组件，且实际中文字形大小不同。
+该原生按钮确属误实现；desktop/src/userscripts、WebViewer/preload相对113无改动，宿主未接入
+脚本执行。纠正源码41cfbda移除原生复制/选择UI，保留编号/引用/source，并以原TeX字体家族
+对应正文MathJax_Main/MathJax_Math，按实际CSS ex与官方SVG output scale统一em。
+
+- 64相关浏览器通过：4字号、live/reading、4种中文公式实际绘制宽高，英文正体E宽度/墨迹
+  基线、预览/打印/编号/配置失效/异步替换/输入历史与复制标题。此前旧ex估值的18px中文字形
+  宽度差约4.97px，原实现回放失败，纠正后小于0.25px。不能用CSS font-size相等代替实际字形。
+- Web类型与生产构建通过。Mac正式arm64目录包固定证书/identifier/certificate leaf及deep strict
+  通过，用户要求优先部署后原位安装115并正常启动，healthz ok，Vault/7标签/分屏工作区关键字段
+  与退出后快照一致。原生日用截图已目视确认MD复制按钮消失。
+- 外部Renderer0.3.3发布CI262单元/20扩展/10油猴通过，Mac经原更新器实际抓取，不是内置源码。
+  新增desktop-userscript-formula独立临时库测试：原包WebViewer默认拒绝navigator.clipboard时
+  按钮与Alt点击仍把完整aligned/mhchem源码写入OS剪贴板，MD宿主无alr-math/GM接口。
+- 用户随后要求仅跨行公式显示按钮，独立Renderer0.3.4源码/tag已推，262单元/10油猴及
+  默认/ChatGPT双profile同payload通过；发布CI262单元/20扩展/10油猴全部通过；Mac0.1.115原更新器实际抓取034并刷新，GM/ID/原授权范围回读保持。
+- Windows/Android旧115候选仅表标题，未发布/安装。已改以同一41cfbda源码补丁重建，须在
+  最终完成后回填发布/更新状态。Android仍无ADB，不宣称完成。Mac未因此等待其他设备。
+
+证据在Mac /tmp/.agents/shale-editor-20261129/integration/：font-regression、
+chinese-before-causal、mac-deployment-115.json；真实笔记、迁移plan和回执不提交。
+
+### 0.1.115最终交付回执
+
+- 桌面v0.1.115/latest七资产，Release ID462918968；android-v0.1.115预发布一APK，ID462918967。两tag均指向完整41cfbda0a0c157249f7e7c83bd304402c9fd808c，按Release-ID核对draft/名称/大小/uploaded后发布，未覆盖114资产。
+- Mac/OMEN/ROG均已原位115。Mac固定证书/identifier/certificate leaf/deep strict、正常启动和healthz通过；两Windows安装退出0，配置/工作区逐文本保持，仍为原关闭状态。
+- Windows最终候选原生编辑器与外部034脚本guest专项均退出0；后者在宿主默认拒绝navigator.clipboard时实际按钮/Alt点击完整TeX，MD宿主无注入。0.1.114完整WebViewer验收作为未改guest链路基线，本115未重复宣称完整前台/IME回归。
+- Android release/lint成功，aapt回读io.github.alexbeatsz.shale/code115/arm64、non-debug和原签名验证通过；Mac ADB/MDNS当前仍无设备，K70/平板尚未安装。
+- 独立Renderer0.3.4已正式发布，Mac原更新器抓取且页面重新加载；GM/ID/开关/原matches/grants/connect保持。不是Shale内置代码，Markdown误加UI已撤回。
+- 当前Mac包/115产物保留；已清理旧113/114重复构建和临时回滚App，Windows隔离源码/安装器在保存验收/部署回执后清理。迁移原文/journal与私有证据保留，不同步到公开仓库。
