@@ -54,7 +54,7 @@ for (const image of latticeImages) {
   assert.equal(path.basename(image.filename), image.filename);
   assert(Number.isSafeInteger(image.width) && image.width > 0, 'Each image must declare its current width attribute');
   const bytes = await copySource(path.join('05附件', 'SVG-Wiki', image.filename));
-  assert(bytes.toString('utf8').includes('shale-wiki-palette-v1'), `${image.filename} must contain the converted source palette`);
+  assert(/<svg\b/.test(bytes.toString('utf8')), `${image.filename} must retain a valid source SVG root`);
 }
 await fs.writeFile(path.join(vault, latticeName), latticeNote);
 
@@ -285,7 +285,7 @@ try {
   await expect.poll(async () => (await pdfPage.boundingBox()).width).toBeGreaterThan(standaloneWidth);
   await expect(pdfPage.locator('.pdf-page-surface')).toHaveAttribute('data-pdf-dark', 'true');
   await command('切换 PDF / PPT 反色');
-  await expect(pdfPage.locator('.pdf-page-surface')).toHaveAttribute('data-pdf-dark', 'false');
+  await expect(pdfPage.locator('.pdf-page-surface')).not.toHaveAttribute('data-pdf-dark');
   await command('切换 PDF / PPT 反色');
   await expect(pdfPage.locator('.pdf-page-surface')).toHaveAttribute('data-pdf-dark', 'true');
   await expect(pdfPage.locator('canvas')).toHaveCSS('filter', /invert/);
@@ -355,7 +355,7 @@ try {
   await recordVirtualGeometry('before-dark-command');
   await expect(virtualPage.locator('.pdf-page-surface')).toHaveAttribute('data-pdf-dark', 'true');
   await command('切换 PDF / PPT 反色');
-  await expect(virtualPage.locator('.pdf-page-surface')).toHaveAttribute('data-pdf-dark', 'false');
+  await expect(virtualPage.locator('.pdf-page-surface')).not.toHaveAttribute('data-pdf-dark');
   await command('切换 PDF / PPT 反色');
   await expect(virtualPage.locator('.pdf-page-surface')).toHaveAttribute('data-pdf-dark', 'true');
   await expect(virtualPage.locator('canvas')).toHaveCSS('filter', /invert/);

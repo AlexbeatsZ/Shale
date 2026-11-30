@@ -31,8 +31,10 @@ try {
   await expect(page.locator('.workspace-launcher')).toBeVisible({ timeout: 60000 });
   await app.evaluate(({ clipboard }) => { globalThis.__editorClipboard = clipboard.availableFormats().map(type => [type, clipboard.readBuffer(type)]); });
   const open = async name => {
-    await page.keyboard.press(`${primary}+o`); await page.locator('.palette-input').fill(name); await page.keyboard.press('Enter');
-    await expect(page.locator('.workspace .main-pane .cm-content')).toBeVisible();
+    await page.keyboard.press(`${primary}+o`); await page.locator('.palette-input').fill(name);
+    await expect(page.getByRole('option', { name: `${name} ${name}.md`, exact: true })).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(page.locator(`.workspace .main-pane [data-document-id="${name}.md"] .cm-content`).first()).toBeVisible();
   };
   const command = async title => {
     await page.keyboard.press(`${primary}+p`); await page.locator('.palette-input').fill(title); await page.keyboard.press('Enter');
@@ -52,16 +54,22 @@ try {
   await command('打开变量表');
   const panel = page.getByRole('region', { name: '变量表', exact: true });
   await expect(panel.locator('mjx-container')).toHaveAttribute('aria-label', String.raw`\boxed{E=mc^2}`);
+  await app.evaluate(({ clipboard }) => clipboard.writeText('editor fixture pending'));
   await panel.getByRole('button', { name: '隐式引用', exact: true }).click();
+  await expect(panel).toContainText('已复制隐式引用');
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toMatch(/^\[\[\^eq-[\p{L}\p{N}-]+\]\]$/u);
   const reference = await app.evaluate(({ clipboard }) => clipboard.readText());
   assert.match(reference, /^\[\[\^eq-[\p{L}\p{N}-]+\]\]$/u);
   await panel.getByRole('button', { name: '显式引用', exact: true }).click();
-  assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), '!' + reference);
+  await expect(panel).toContainText('已复制显式引用');
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('!' + reference);
   assert.equal((await fs.readFile(path.join(vault, 'Note.md'), 'utf8')).match(/\^eq-/g).length, 1);
   await open('Refs');
+  await main.locator('.cm-content').first().focus();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
   await expect(main.locator('.cm-wikilink')).toHaveText(['Proof 2-1', 'energy-balance', 'Table 2-1']);
   await open('Note');
-  const content = main.locator('.cm-content');
+  const content = main.locator('.cm-content').first();
   await content.focus(); await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
   await command('插入脚注');
   const footnote = page.getByRole('dialog', { name: '编辑脚注' });
@@ -75,7 +83,7 @@ try {
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
   for (let index = 0; index < 'exactword'.length; index++) await page.keyboard.press('Shift+ArrowLeft');
   await command('复制选中文字的范围引用');
-  assert.match(await app.evaluate(({ clipboard }) => clipboard.readText()), /^\[\[\^range-[\p{L}\p{N}-]+\]\]$/u);
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toMatch(/^\[\[\^range-[\p{L}\p{N}-]+\]\]$/u);
   await page.keyboard.press(`${primary}+s`);
   await expect.poll(() => fs.readFile(path.join(vault, 'Range.md'), 'utf8')).toMatch(/^Before %%\^range-[\p{L}\p{N}-]+:start%%exactword%%\^range-[\p{L}\p{N}-]+:end%%$/u);
   await open('Note');

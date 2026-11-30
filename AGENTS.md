@@ -12,7 +12,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
-- 2026-11-29 0.1.114/code114已准备统一交付元数据，正式包构建/原生验收进行中；当前已安装/正式发布仍0.1.113，真实Vault尚未应用迁移。
+- 2026-11-29 0.1.114/code114已发布：桌面v0.1.114/latest七资产，Android预发布一APK，运行源码43a4e03。Mac/OMEN/ROG已原位更新，保留Vault/工作区/Windows关闭状态；三端实际笔记引用迁移完成（29/27/27文件），OMEN同步恢复仍暂停。813单元/151不同浏览器、Mac和Windows正式包编辑器/WebViewer通过；Android未连接，尚未安装114。报告 `tests/reports/editor-integration-20261129.md`。
 - 2026-11-28 0.1.113 已发布（桌面 `v0.1.113`/latest、`android-v0.1.113` 预发布，源码 532dd3c）：在 0.1.112 之上修复图片清理被隐藏清单/SVG 前缀标签/query 围栏误判阻塞，并含 PDF 页导航落点与打印清理修复；五台设备均已安装，平板/K70 息屏未读回健康。（以下 0.1.112 条目保留作背景。）
 - 2026-11-28 0.1.112 已发布（桌面 `v0.1.112`/latest、`android-v0.1.112` 预发布，源码 9a7c425）：含 PRD1.81 磁盘版本审阅与 PRD1.82 图片清理修复。Mac/OMEN/ROG/平板/K70 均为 0.1.112；平板锁屏、K70 同步未读到最终状态，待真机回读。OMEN 无登录会话时 Session1 计划任务不会运行，直接用 ps1 `Start-Process Setup.exe /S -Wait` 可静默安装。
 - 2026-11-28 PRD 1.82 / Mac 0.1.111（已安装验收）: 未引用附件清理恢复为仅图片候选(PDF/Office等均不可进入候选和执行路径), 快捷键直接扫描并清理到回收站, 删除弹窗及排除目录/扩展名配置; 复用现有引用复核和维护租约。专项测试见 server/src/services/attachment-cleanup/service.test.ts。
@@ -52,30 +52,15 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
-- 2026-11-29 总协调整合源码：813全量单元/151不同浏览器及三端类型通过，修复短行内公式复制按钮遮挡源码点击、真实旧Callout标题/中间锚点迁移漏项；STEM仅dry-run235篇/29文件/324 ID/8归位、0问题。正式包/真实迁移/发布/设备尚待执行。主协调持repo-write-lock；无子方向继续写入。报告 `tests/reports/editor-integration-20261129.md`。
-- 2026-11-29 总协调追加源码修复：公式增量缓存补URL/LinkLabel与Markdown注释范围失效，跨行从标题可见开头复制/剪切保留H1–H7标记且范围一致；43相关单元、13浏览器/Web类型通过。补闭合/空对/实际粘贴/Undo/保存重开及其他基本Markdown补全已验收；正式包与设备接统一整合。
-- 2026-11-29 引用C源码/专项完成：Callout稳定结束/显式保存时自动改ID及语法引用，批量Session版本预检/草稿/CAS、Undo/Redo（含连字符类型）与冲突/碰撞保护；AnyBlock用逗号多指令和管道caption；离线dry-run/apply/restore工具已备，不写真实Vault、不发布。类型#^旧拼写运行时拒绝，须先由总协调迁移现存笔记。报告 `tests/reports/academic-references-20261129.md`。
-- 2026-11-29 用户明确本任务后续实施必须显式选择“订阅 · gpt-6.1-sol” `cp-pool-Z3B0LTYuMS1zb2w`，不得省略model或回到账号/API同名模型；其余完成方向不自动唤醒。
-- 2026-11-29 boxed变量表源码/专项完成：全文/当前连续分组全部Markdown、跳转/两种引用、共享Session/MathJax缓存和精确行身份；22相关单元、11浏览器/Web类型通过，实包/设备统一验收。AnyBlock用户最新确认多指令用逗号：`[one,two|标题]`；C需接入并迁移旧管道组合，已无该待答问题。
-- 2026-11-29 引用B2源码/专项完成：英文caption与类型编号、三入口/别名、任意文字range、MCP与copySourceContentReference共享API（未挂载来源Session可用）。自动改型/离线迁移及AnyBlock逗号多指令仍待C；B2保留的原组合待迁移。不改真实Vault、不发布。
-- 2026-11-29 PRD1.85引用核心第一批：实际H1/0-x、各类型计数、fig/实际Callout ID、[|标题]表格语法和统一标签纯函数已实现；8核心专项/前后端类型通过。UI/任意文字range/改型事务/MCP/迁移工具已在B/C补全，真实迁移/发布待总协调，不改真实Vault。
-- 2026-11-29 引用可靠性批次完成：createContentTarget 先确定内层结构再复用 ID，稳定引用补全包含公式正文 detail；40 单元/11 浏览器/Web 类型通过，PRD1.85 核心规则仍待后续批次。
-- 2026-11-29 H7/大纲源码及专项完成：含行内公式/代码的标题不再丢索引，catalog schema8重建旧缓存；连续大纲用精确标题+同名序号并复用折叠展开导航。20单元、27不同浏览器与web/server类型通过；H7仍排除H1–H6调整，无新编号语义；正式包/设备由总协调整合。报告 `tests/reports/outline-reliability-20261129.md`。
-- 2026-11-29 图片源码/专项完成：默认等比/Shift非等比时无显式fit则直接拉伸并回写#fit=fill，保留显式contain/cover；超正文#full、多属性事务/历史、表格父来源及reference图片。第二批45相关单元/23浏览器，fill跟进9属性core/12浏览器/Web类型通过，未发版/设备。09b1fda后images旧编号/文件名3个断言已过期，交引用B/C更新。图片fill提交释放锁后交回引用阶段。
-- 2026-11-29 最新 caption/别名更正：图片标题和引用永不自动显示图片文件名；`~` 对所有对象统一取 ID 中首个连字符后的名称。表格前 `[|]` 标题为空，`[|~]` 显示 ID 名称，自动编号保留。覆盖此前图片文件名fallback；并行/暂停安排以下条最新阶段规则为准。
-- 2026-11-29 用户为节省额度分阶段推进，最新允许最多三个实施方向并行准备；写入/构建/测试仍依次持锁，Callout/H7已完成，当前引用C源码专项已收尾，交总协调整合；其余方向不自动争锁。最后统一测试、发布和更新设备。补充已确认：固定 fig/eq/table/heading/code/html/range 前缀；表格前 `[|标题]`（竖线前留给 AnyBlock）；boxed 仅展示公式，范围为全文/连续文档当前分组全部 Markdown 来源。Callout改型已确认自动同步ID与全部引用，跨文档事务源码已在C完成，真实迁移/实包待总协调。
-- 2026-11-29 PRD1.85 用户已定规则：Callout 定义可编辑且无需重编译，标题仍显示类型，必须先真实渲染图供用户审阅样式；实际 H1 章序、无 H1 为 0-x、各类型独立计数。Fig./Eq. (a-b)/Table/实际 Callout 类型英文引用；块 ID 实际类型-名称（Callout 不用 callout-），三种全库/指定文件/本文档搜索与空/~别名规则见 `docs/design/editor-reliability.md`。任意选中文字自动 range 引用；右侧栏只收 boxed 公式；图片默认等比/Shift自由宽高/超正文 #full。固定前缀、表标题源码与boxed范围见上条确认；改型后自动同步ID与全部引用已确认，后续引用阶段实现。真实 Vault 迁移留给总协调整合执行。
-- 2026-11-29 PRD1.84 公式方向源码/专项完成：quote 纳入多行公式；闭合展示公式粘贴布局保留前缀；HTML TeX 源恢复；渲染公式复制/阅读选区反馈。42 单元、28 个不同浏览器用例、Web 类型通过。外部两个油猴拥有仓库已推修复和同源码 ChatGPT 窄资产构建，日用脚本仍0.2.1/3.4.11-local；勿批准旧多站待审更新，统一升版/发布/安装交总协调。见 `tests/reports/math-paste-20261129.md`。
-- 2026-11-29 PRD1.84 脚注子批次已实现并专项验证：原位插入/编辑浮窗、`[^` 复用/新建补全、源范围/容器缩进保护与失败输入恢复；30 单元、19 浏览器及 web 类型通过。尚未构建正式包或更新设备，由总协调统一整合。报告 `tests/reports/footnote-editing-20261129.md`。
-- 2026-11-29 用户新规：所有需确认的产品问题集中交由总协调对话 `01a22848-b26d-7372-b55a-d6a9ed946b74` 询问；各方向只做必要复现/自检，修好后由总协调统一整合测试、正式包验收、发布及更新已有设备，各方向不单独发版安装。
-- 2026-11-29 Callout PRD1.85源码/专项已完成：独立 `.shale/callouts.jsonc` 的label/icon/color、外部编辑入口与热更新；core共享解析/类型标签、server读取供索引/引用复用。16单元/11浏览器及前后端类型通过。深浅真实渲染图已交主对话，用户已批准“Proof 1-1 标题”样式，真正编号UI待引用阶段，未部署。类型label不改type/ID，编号/改型事务留引用阶段；此前删除折叠修复仍通过。设计 `docs/design/callout-styles.md`，报告 `tests/reports/callout-configuration-20261129.md`。
-- 2026-11-29 PRD 1.84：用户要求将编辑器反馈分六个独立对话推进（callout、编号引用/变量表、公式粘贴、脚注、H7/大纲、图片）。需求与共享主检出排队规则见 `docs/design/editor-reliability.md`。任何仓库修改/core 构建/浏览器或实包测试/提交推送须先原子持有 `/tmp/.agents/shale-editor-20261129/repo-write-lock`；不得改动别人持有的锁，各方向不单独发版或部署，最终统一整合。
+- 2026-11-29 六方向及追加的\(…\)增量渲染/标题复制修复已随0.1.114交付。正式规则在 `docs/design/editor-reliability.md`，完成项与边界在整合报告；不再唤醒已完成的六个对话。需确认的问题只在总协调01a22848-b26d-7372-b55a-d6a9ed946b74询问；后续实施续办必须显式传订阅model `cp-pool-Z3B0LTYuMS1zb2w`，禁止省略或换成账号/API同名模型。
+- 剩余交付：K70尾网100.67.191.49在线但ADB拒绝、Mac/OMEN无USB/mDNS设备；小米平板离线。已集中请求连接，APK已发布；连接后先核对本地格式/草稿，再原位安装 `adb install -r --user current`，保留首次安装时间并回读版本/健康。不能说已更新Android。
+- Mac实际脚本已通过正式设置更新：Copy Fix3.4.12-local、Renderer0.3.2 ChatGPT窄资产，ID/GM/启用/自动更新/原matches/grants/connect均保持，无待审；真实ChatGPT已显示新按钮。Renderer0.3.1发布CI拦截题目点击遮挡，0.3.2修复后258单元/20扩展/9油猴通过并发布；不得批准旧多站candidate。
+- 真实迁移计划与journal留在各设备系统Temp/.agents/shale-editor-*（Mac integration/vault-dry-run-delivery）；拒绝覆盖后来编辑，不把完整用户笔记备份提交GitHub。跨文档改型是统一内存提交+逐文件CAS及草稿备份，不宣称磁盘跨文件原子；断电/崩溃注入未做原生验收，源码/浏览器失败保护已通过。
+- 本轮共享主检出仍遵守 `/tmp/.agents/shale-editor-20261129/repo-write-lock` 原子目录锁；任何修改/构建/测试/提交须先持锁，不删除他人活锁。最多三个获恢复方向，当前只有总协调；统一发版/设备更新，不分方向发布。
 - 0.1.100 的 Mac/OMEN 旧 math、虚拟文档与图片格式迁移已执行。K70 两份生产配置已进入待接收队列，真实路径仍为旧格式；平板未做实库前台检查。新版严格拒绝旧 math `migration` 字段，其他旧数据的适用边界见正式包与部署报告。
 - 2026-11-26 同步 P0 源码：冲突选择和待收日志同检查点保存，按依赖组和脏文档路径拦截，缺同路径基线的首连差异留审阅。验收环境使用隔离库，设备既有冲突继续保留。设计和用例见 `docs/design/file-sync.md`、当月日志。
 - 【暂停，用户 2026-11-26 要求仅记录设备故障】OMEN 同步检查点总 revision 445，部分已选配置的基线版本 469 导致重启拒载；两份 CSS 冲突保留，无 incoming/outbox。0.1.100 已发布检查点加载修复并更新 OMEN 应用，真实库现场恢复仍未执行。见 2026-11 日志。
 - Android0.1.99：K70/平板 Mac adb 不可达，APK 已发布（`android/release/0.1.99`），设备在线后 `adb install -r --user current` 并核对首次安装时间。
-- `tests/browser/presentation.spec.ts` “dark command”用例自 PRD1.63 PDF 默认反色起过期（改动前即失败），需按默认开启重写断言。
-- `tests/desktop-image-properties.mjs` 已失效：读身份迁移前 `.shale/shale/blocks/` 与已改名真实笔记，需改用当前路径/素材。
 - Android0.1.97：K70/平板已原位安装code97且首次安装时间保留，当前进程与starting端点匹配；K70healthz503、平板超时，服务健康仍未通过（0.1.96亦未就绪）。真实长按/软键盘/完整同步仍延期，后续在设备前台确认。Mac既有完整输入法往返仍未完成；本轮Control回归为后台DOM/访客输入，不代表物理IME。
 - Android真机PPT/图表显示与触摸待后续验收。K70返回键/剪贴板/导出交互尚未验收，11月13日用户要求停止进一步设备检查，相关记录见 `tests/reports/host-lifecycle-20261113.md`。
 - MCP说明笔记已交付源码与本机安装，最近记录中用户尚未在设置 › MCP选择笔记，真实MCP客户端遵守情况待验收。
