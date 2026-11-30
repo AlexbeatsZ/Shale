@@ -86,3 +86,9 @@ Before-fix trace: Mac `/tmp/.agents/shale-editor-20261129/callouts/final-title-b
 Final browser evidence: `callouts/source-recovery-final/` under that same task directory.
 The packaged editor acceptance script now includes real title deletion, Escape and
 exact disk source verification; its final delivery result will be recorded below.
+
+Packaged acceptance: Mac fixed-certificate 0.1.116 and Windows Session1 0.1.116 both
+passed tests/desktop-editor-reliability.mjs, including final-title Backspace -> Escape
+-> save with exact source bytes. Web typecheck and production builds passed.
+Mac/OMEN/ROG/K70/tablet have been updated; mobile source migration and installation
+are recorded separately from locked-device health and physical editing acceptance.

@@ -73,3 +73,42 @@ chinese-before-causal、mac-deployment-115.json；真实笔记、迁移plan和�
 - Android release/lint成功，aapt回读io.github.alexbeatsz.shale/code115/arm64、non-debug和原签名验证通过；Mac ADB/MDNS当前仍无设备，K70/平板尚未安装。
 - 独立Renderer0.3.4已正式发布，Mac原更新器抓取且页面重新加载；GM/ID/开关/原matches/grants/connect保持。不是Shale内置代码，Markdown误加UI已撤回。
 - 当前Mac包/115产物保留；已清理旧113/114重复构建和临时回滚App，Windows隔离源码/安装器在保存验收/部署回执后清理。迁移原文/journal与私有证据保留，不同步到公开仓库。
+
+## 0.1.116 continued original-feedback delivery
+
+- Rechecked the original six directions. Existing numbering/reference/range/boxed,
+  footnote editing, image resize/paste, H7/outline and quote/multiline math work is
+  delivered. The concrete remaining Callout source-exit path was reproduced with
+  real title Backspace and failed Escape before the new fix.
+- Runtime source edb8c42a25f5c6252ec1f65aabf82f73fc9c7b18; 40 related browser cases,
+  Web typecheck and production builds passed. Mac fixed certificate/identifier/leaf
+  and deep strict passed; Mac and Windows packaged editor acceptance both passed.
+- Desktop v0.1.116/latest ID462947160 has exactly seven assets. Mac/OMEN/ROG are
+  installed 116; Mac health and workspace checks passed; Windows receipt exit0 and
+  exact config/workspace/closed state preservation passed.
+- Both Android devices reappeared through mDNS: tablet 192.168.31.191:44095,
+  K70's new port 192.168.31.118:37491. Read-only source snapshots produced zero-issue
+  plans: tablet230 notes/29 files/324IDs; K70226 notes/27 files/279IDs. App stopped,
+  every source compared against its original, each staged file compared again and
+  renamed, journal completed. Full originals/next and device-target plans remain
+  in integration/tablet-116 and k70-116 under the private task temp directory.
+- adb install -r --user current succeeded on both. versionName0.1.116/code116,
+  original firstInstallTime (tablet Nov23 23:32:04, K70 Nov23 23:30:54), semantic
+  settings and complete workspace JSON were preserved. Both devices are locked;
+  fresh native endpoint PIDs exist, but forwarded health checks time out. No unlock,
+  power-policy change, full mobile editing/sync or physical IME claim is made.
+- Signed non-debug arm64 APK build/lint/signature passed. android-v0.1.116 ID462949882
+  is now public with the single exact-size uploaded asset and tag edb8c42. Primary gh
+  upload stalled; direct HTTP/1.1 failed TLS/reset/low-speed/deadline checks. A temporary
+  loopback SSH local forward through the existing OMEN connection completed the same
+  end-to-end HTTPS request (SNI/certificate verification unchanged), then was closed.
+  No system/user proxy, credentials or application network settings were changed.
+- The requested actual Mac .shale/callouts.jsonc was generated from the existing
+  first-create template with wx (no overwrite), matching the selected Vault. Only
+  default labels were written; theme color/icon fallbacks remain.
+
+Current evidence: integration/mac-deployment-116.json, omen-deployment-116.json,
+rog-deployment-116.json, windows-editor-acceptance-116.json, native-editor-116.png,
+Android per-device deployment.json and migration journals; release-116.json records
+only completed publication phases. Temporary Windows build copies and installers
+were removed after receipt preservation. Real OMEN sync recovery remains paused.
