@@ -45,6 +45,7 @@ try {
   await expect(main.locator('.cm-callout-type')).toHaveText('Proof 2-1');
   await expect(main.locator('.cm-callout-title')).toHaveText('Energy balance');
   await expect(main.locator('caption')).toHaveText('Table 2-1 energy-balance');
+  await expect.poll(() => main.locator('caption').evaluate(e => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))).toBeLessThanOrEqual(2);
   // Natural filesystem watcher -> WebSocket -> existing renderer, with no test event injection.
   await fs.writeFile(path.join(vault, '.shale/callouts.jsonc'), configuration('Demonstration'));
   await expect(main.locator('.cm-callout-type')).toHaveText('Demonstration 2-1', { timeout: 20000 });

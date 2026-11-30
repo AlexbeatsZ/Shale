@@ -1081,6 +1081,23 @@ export const calloutFoldDeco = StateField.define<DecorationSet>({
 type TableBlock = TableModel;
 
 const tableMounts = new WeakMap<HTMLElement, RenderLifetime>();
+const tableCaptionMeasureKey = {};
+function scheduleTableCaptionMeasure(view: EditorView) {
+  view.requestMeasure({ key: tableCaptionMeasureKey, read: () => {
+    const scroll = view.scrollDOM, content = view.contentDOM;
+    const padding = parseFloat(getComputedStyle(content).paddingRight) || 0;
+    const right = Math.min(scroll.getBoundingClientRect().left + scroll.clientWidth,
+      content.getBoundingClientRect().right + scroll.scrollLeft - padding);
+    return [...view.contentDOM.querySelectorAll<HTMLElement>('caption.cm-table-caption')]
+      .filter(caption => caption.closest('.cm-content') === view.contentDOM)
+      .map(caption => ({ caption, width: Math.max(1, Math.floor(right - caption.getBoundingClientRect().left - scroll.scrollLeft)) }));
+  }, write: captions => {
+    for (const { caption, width } of captions) if (caption.isConnected) {
+      const value = `${width}px`;
+      if (caption.style.maxWidth !== value) caption.style.maxWidth = value;
+    }
+  } });
+}
 class TableWidget extends WidgetType {
   constructor(readonly block: TableBlock, readonly ro: boolean, readonly mathDependencies: string) { super(); }
   eq(o: TableWidget) { return o.block.key === this.block.key && o.block.from === this.block.from && o.ro === this.ro && o.mathDependencies === this.mathDependencies; }
@@ -2167,7 +2184,7 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
       this.decorations = view.state.field(livePreviewState) ? buildDecorations(view) : Decoration.none;
     }
     update(u: ViewUpdate) {
-      if (u.geometryChanged) scheduleMathMeasure(u.view);
+      if (u.geometryChanged) { scheduleMathMeasure(u.view); scheduleTableCaptionMeasure(u.view); }
       if (!u.state.field(livePreviewState)) {
         this.decorations = Decoration.none;
         return;
@@ -2178,7 +2195,7 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
         this.decorations = buildDecorations(u.view);
       }
     }
-    docViewUpdate(view: EditorView) { scheduleMathMeasure(view); }
+    docViewUpdate(view: EditorView) { scheduleMathMeasure(view); scheduleTableCaptionMeasure(view); }
   },
   { decorations: (v) => v.decorations },
 );

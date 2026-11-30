@@ -210,3 +210,7 @@ callout-ID改为rawtype-ID名称；唯一有效结构身份的路径#^引用改�
 真正eq-ID的公式。已有末尾公式的Callout改型因此仍能发现并同步。
 2026-11-29真实STEM dry-run：235篇Markdown，29个文件、324个Callout重命名、8处锚点归位，
 issues=0，尚未写入真实库。隔离夹具apply/restore与后来编辑保护通过。
+
+## 原生表格标题宽度（2026-11-29）
+
+实包截图复核发现单列短单元格会把caption压成一字多行。caption按固有文字宽度起排，最大宽度由当前源正文右边界和滚动视口共同约束；复用CodeMirror requestMeasure读写阶段，在挂载及几何变化时测量，不在输入事务里读布局，不新建每表观察器。引用/Callout缩进与长标题换行、窗口收窄重测均覆盖；不写Markdown或改变宽表允许横向溢出的规则。外部项目复用前仍须重新审查本项目docs/design。
