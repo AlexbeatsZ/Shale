@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import os from 'node:os';
 import { _electron as electron, expect } from '@playwright/test';
+import { analyzeMarkdown, imageEmbeds } from '@shale/markdown-core';
 import { makePdfFixture } from './browser/fixtures/pdf.ts';
 
 const require = createRequire(import.meta.url);
@@ -29,26 +30,32 @@ const copySource = async relative => {
 await Promise.all(['Theme', 'Hider'].map(name => copySource(path.join('.shale', 'snippets', `${name}.css`))));
 await fs.writeFile(path.join(vault, '.shale', 'appearance.json'), JSON.stringify({ enabledCssSnippets: ['Theme', 'Hider'] }, null, 2));
 const blockFiles = ['blocks.jsonc', 'merged-table.js', 'list-table.js', 'tables.css'];
-await Promise.all(blockFiles.map(filename => copySource(path.join('.shale', 'shale', 'blocks', filename))));
+await Promise.all(blockFiles.map(filename => copySource(path.join('.shale', 'blocks', filename))));
 
-const sourceNote = path.join(sourceVault, '02笔记', '化学', '物理化学', '物理化学 07固态.md');
+const sourceNote = path.join(sourceVault, '02笔记', '化学', '物理化学', '物理化学 07 固态.md');
 const sourceNoteBytes = await fs.readFile(sourceNote); originals.set(sourceNote, sourceNoteBytes);
 const sourceLines = sourceNoteBytes.toString('utf8').split(/\r?\n/);
-const latticeRows = sourceLines.slice(162, 169);
-assert.equal(latticeRows.length, 7);
-assert(latticeRows.every(row => row.startsWith('|')), 'Source lines 163–169 must remain the seven lattice rows');
-const latticeImages = [...latticeRows.join('\n').matchAll(/!\[\[([^|\\\]]+)\\?\|(\d+)\]\]/g)]
-  .map(match => ({ filename: match[1], width: Number(match[2]) }));
+const header = sourceLines.findIndex(line => line.startsWith('|') && line.includes('Bravais'));
+assert(header >= 2, 'The source must contain the Bravais table');
+let tableEnd = header;
+while (tableEnd < sourceLines.length && sourceLines[tableEnd].startsWith('|')) tableEnd++;
+let directive = header - 1;
+while (directive >= 0 && !sourceLines[directive].trim()) directive--;
+assert(/^\[exTable(?:\||\])/.test(sourceLines[directive]), 'The Bravais table must retain its effect directive');
+const latticeName = 'Native Bravais lattice.md';
+const latticeNote = '# Bravais lattice fixtures\n\n' + sourceLines.slice(directive, tableEnd).join('\n') + '\n\nend';
+const latticeImages = imageEmbeds(analyzeMarkdown(latticeNote)).map(image => ({
+  filename: image.target, width: image.parameters.width,
+}));
+assert.equal(tableEnd - header - 3, 7, 'The table must contain seven lattice rows after its two headers');
 assert.equal(latticeImages.length, 14, 'The source lattice table must contain fourteen image embeds');
 assert.equal(new Set(latticeImages.map(image => image.filename)).size, 14);
 for (const image of latticeImages) {
   assert.equal(path.basename(image.filename), image.filename);
-  const bytes = await copySource(path.join('08附件', 'SVG-Wiki', image.filename));
+  assert(Number.isSafeInteger(image.width) && image.width > 0, 'Each image must declare its current width attribute');
+  const bytes = await copySource(path.join('05附件', 'SVG-Wiki', image.filename));
   assert(bytes.toString('utf8').includes('shale-wiki-palette-v1'), `${image.filename} must contain the converted source palette`);
 }
-const latticeName = 'Native Bravais lattice.md';
-// Keep the original table directive and header alongside the seven requested body rows.
-const latticeNote = '# Bravais lattice fixtures\n\n' + sourceLines.slice(157, 169).join('\n') + '\n\nend';
 await fs.writeFile(path.join(vault, latticeName), latticeNote);
 
 const raster = new PNG({ width: 240, height: 160 });
@@ -61,13 +68,12 @@ const imageBytes = PNG.sync.write(raster);
 for (const filename of ['figure.png', 'my-dark-Wiki.png']) await fs.writeFile(path.join(vault, filename), imageBytes);
 const noteName = 'Native image properties.md';
 const initialNote = '# Figure section\n\n'
-  + '![[figure.png|Native alias#width=180#dark]]\n\n'
-  + '[[figure.png]] [[figure.png|]] [[figure.png|Explicit alias]]\n\n'
+  + '![[figure.png|Native alias#width=180#dark]] ^fig-native-figure\n\n'
+  + '[[figure.png]] [[figure.png|]] [[figure.png|~]] [[figure.png|Explicit alias]]\n\n'
   + '![[my-dark-Wiki.png|Original pixels#width=120]]\n\n'
   + 'Native body text for wheel zoom.\n\nend';
 await fs.writeFile(path.join(vault, noteName), initialNote);
-await fs.mkdir(path.join(vault, '.shale', 'shale'), { recursive: true });
-await fs.writeFile(path.join(vault, '.shale', 'shale', 'embeds.css'),
+await fs.writeFile(path.join(vault, '.shale', 'embeds.css'),
   '.embed-property-framed > img { outline: 3px solid rgb(120, 80, 210); }\n');
 const pdf = makePdfFixture({ pages: 8 });
 await fs.writeFile(path.join(vault, 'Native standalone.pdf'), pdf);
@@ -83,6 +89,7 @@ const executablePath = process.argv[2] ? path.resolve(process.argv[2])
 const args = process.argv[2] ? [] : [path.join(project, 'desktop/dist/main.js')];
 const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
 let application;
+const primary = process.platform === 'darwin' ? 'Meta' : 'Control';
 const rendererErrors = [], diagnostics = [];
 const virtualGeometry = [];
 try {
@@ -97,13 +104,13 @@ try {
     if (await button.getAttribute('aria-expanded') === 'true') await button.click();
   }
   const open = async name => {
-    await page.keyboard.press('Control+o');
+    await page.keyboard.press(`${primary}+o`);
     await page.locator('.palette-input').fill(name); await page.keyboard.press('Enter');
     await expect(page.locator('.palette-backdrop')).toHaveCount(0);
     await page.mouse.move(5, 5);
   };
   const command = async name => {
-    await page.keyboard.press('Control+p');
+    await page.keyboard.press(`${primary}+p`);
     await page.locator('.palette-input').fill(name); await page.keyboard.press('Enter');
     await expect(page.locator('.palette-backdrop')).toHaveCount(0);
   };
@@ -144,8 +151,8 @@ try {
   await setTheme('shale-light');
   const main = page.locator('.main-pane'), first = main.locator('[data-image-number="1-1"]');
   await expect(first.locator('img')).toBeVisible();
-  await expect(main.locator('.cm-image-caption')).toHaveText(['图1-1 Native alias', '图1-2 Original pixels']);
-  await expect(main.locator('[data-image-reference]')).toHaveText(['图1-1', 'figure.png', 'Explicit alias']);
+  await expect(main.locator('.cm-image-caption')).toHaveText(['Fig. 1-1 Native alias', 'Fig. 1-2 Original pixels']);
+  await expect(main.locator('[data-image-reference]')).toHaveText(['Fig. 1-1', 'native-figure', 'native-figure', 'Explicit alias']);
   await expect(first.locator('img')).toHaveAttribute('width', '180');
   await expect(first.locator('img')).toHaveCSS('filter', 'none');
   await appearance();
@@ -218,7 +225,7 @@ try {
     await image.scrollIntoViewIfNeeded();
     await expect.poll(() => image.evaluate(element => element.complete && element.naturalWidth > 0)).toBe(true);
   }
-  await expect(latticeTable.locator('.cm-image-caption')).toHaveText(latticeImages.map((image, index) => `图1-${index + 1} ${image.filename}`));
+  await expect(latticeTable.locator('.cm-image-caption')).toHaveText(latticeImages.map((image, index) => `Fig. 1-${index + 1}`));
   const latticeColumns = await latticeTable.locator('tbody tr').evaluateAll(rows => rows
     .filter(row => row.querySelector('.cm-image-wrap > img'))
     .map(row => [...row.querySelectorAll('.cm-image-wrap > img')].map(image => image.closest('td').cellIndex)));
@@ -276,6 +283,9 @@ try {
   const standaloneWidth = (await pdfPage.boundingBox()).width;
   await wheel(pdfPage, -180);
   await expect.poll(async () => (await pdfPage.boundingBox()).width).toBeGreaterThan(standaloneWidth);
+  await expect(pdfPage.locator('.pdf-page-surface')).toHaveAttribute('data-pdf-dark', 'true');
+  await command('切换 PDF / PPT 反色');
+  await expect(pdfPage.locator('.pdf-page-surface')).toHaveAttribute('data-pdf-dark', 'false');
   await command('切换 PDF / PPT 反色');
   await expect(pdfPage.locator('.pdf-page-surface')).toHaveAttribute('data-pdf-dark', 'true');
   await expect(pdfPage.locator('canvas')).toHaveCSS('filter', /invert/);
@@ -343,6 +353,9 @@ try {
   await recordVirtualGeometry('after-wheel');
   assert(await continuous.evaluate(element => element.scrollWidth > element.clientWidth), 'Enlarged virtual pages must remain horizontally reachable');
   await recordVirtualGeometry('before-dark-command');
+  await expect(virtualPage.locator('.pdf-page-surface')).toHaveAttribute('data-pdf-dark', 'true');
+  await command('切换 PDF / PPT 反色');
+  await expect(virtualPage.locator('.pdf-page-surface')).toHaveAttribute('data-pdf-dark', 'false');
   await command('切换 PDF / PPT 反色');
   await expect(virtualPage.locator('.pdf-page-surface')).toHaveAttribute('data-pdf-dark', 'true');
   await expect(virtualPage.locator('canvas')).toHaveCSS('filter', /invert/);
@@ -380,7 +393,7 @@ try {
   const version = await application.evaluate(({ app }) => app.getVersion());
   const result = { version, executablePath, numberedCaptions: true, referenceAliasRules: true,
     currentVaultSnippets: ['Theme', 'Hider'], initialFilterTheme: 'shale-light', cleanedCssPreservesPdfToolbar: true,
-    sourceLatticeTable: { sourceNote, lines: [163, 169], blockFiles, nativeBlockEffect: true,
+    sourceLatticeTable: { sourceNote, lines: [header + 4, tableEnd], blockFiles, nativeBlockEffect: true,
       images: 14, columns: latticeColumns, mergedHeaders: latticeHeaders, geometry: latticeGeometry },
     sourceVaultUnchanged: true,
     nativeAttributeMenu: true, customCssProperty: true, whiteMappedToPaper: { actual: white, paper: paperRgb }, redRetained: red,

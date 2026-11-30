@@ -669,6 +669,9 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
 /* Math (MathJax SVG; one spacing owner for display formulas) */
 /* CM sees one inline widget rectangle even when MathJax wraps its SVG output. */
 .cm-math-rendered.math-inline { display: inline-block; max-width: 100%; }
+/* Keep the copy affordance outside short inline formulas so clicking their
+   visible glyphs still enters source rather than hitting an overlaid button. */
+.cm-math-rendered.math-inline > .cm-block-controls { top: auto; bottom: 100%; right: 0; }
 /* The host keeps the text line box; scaled MathJax output contributes only its
    SVG ascent/descent, without another inherited text strut. */
 .cm-math-rendered.math-inline > .cm-math-body > mjx-container[jax="SVG"] { line-height: 0; }

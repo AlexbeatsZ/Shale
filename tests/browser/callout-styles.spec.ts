@@ -21,7 +21,7 @@ test('built-in CSS-declared callouts resolve color and Lucide icon', async ({ pa
   ]) {
     await expect(title(page, type).locator(`svg[data-lucide="${icon}"]`)).toHaveCount(1);
     await expect(title(page, type)).toHaveCSS('color', color);
-    await expect(title(page, type).locator('.cm-callout-title')).toHaveText(type.charAt(0).toUpperCase() + type.slice(1));
+    await expect(title(page, type).locator('.cm-callout-title')).toHaveText(type.charAt(0).toUpperCase() + type.slice(1) + ' 0-1');
   }
 });
 

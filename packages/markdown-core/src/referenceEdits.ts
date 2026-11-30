@@ -41,7 +41,7 @@ export function rewriteContentLinks(model: MarkdownModel, sourcePath: string, fi
 
 /** A last marker bound to a Callout, never an equation's ID or a nested child's ID. */
 export function calloutAnchors(model: MarkdownModel){
-  const blocks=blockContainers(model), math=new Set(equations(model).flatMap(e=>e.anchor?[e.anchor.from]:[]));
+  const blocks=blockContainers(model), math=new Set(equations(model).flatMap(e=>e.id?.startsWith('eq-')&&e.anchor?[e.anchor.from]:[]));
   const lineStart=(at:number)=>model.text.lastIndexOf('\n',at-1)+1;
   const lineEnd=(at:number)=>{const end=model.text.indexOf('\n',at);return end<0?model.text.length:end;};
   return extractMetadata(model).blockIds.flatMap(anchor=>{

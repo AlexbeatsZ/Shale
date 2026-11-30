@@ -21,7 +21,7 @@ test('external configuration notifications update existing editors and preserve 
   }, documentSource);
   await expect.poll(() => page.evaluate(() => window.renderHarness.view(0)?.state.doc.toString())).toBe(documentSource);
   await page.evaluate(length => window.renderHarness.cursor(0, length), documentSource.length);
-  await expect(page.locator(types())).toHaveText(['Proof', 'Tip', 'Note', 'Proof', 'My result']);
+  await expect(page.locator(types())).toHaveText(['Proof 0-1', 'Tip 0-1', 'Note 0-1', 'Proof 0-2', 'My result 0-1']);
   await page.addStyleTag({ content: '.callout[data-callout="tip"] { --callout-color: 1, 2, 3; --callout-icon: lucide-anchor; }' });
   content = '// no rebuild\n' + JSON.stringify({ types: {
     proof: { label: 'Proof · 证明', color: '#8040c0', icon: 'lucide-book-open' }, note: { label: 'Observation' },
@@ -30,7 +30,7 @@ test('external configuration notifications update existing editors and preserve 
   const notify = () => page.evaluate(() => window.dispatchEvent(new CustomEvent('vault-configuration-changed', { detail: { path: '.shale/callouts.jsonc', event: 'change' } })));
   await notify();
   for (const slot of [0, 1]) {
-    await expect(page.locator(types(slot))).toHaveText(['Proof · 证明', 'Tip', 'Observation', 'Proof · 证明', 'Result']);
+    await expect(page.locator(types(slot))).toHaveText(['Proof · 证明 0-1', 'Tip 0-1', 'Observation 0-1', 'Proof · 证明 0-2', 'Result 0-1']);
     await expect(page.locator(`[data-slot="${slot}"] .md-callout[data-callout="proof"] > .md-callout-title`).first()).toHaveCSS('color', 'rgb(128, 64, 192)');
     await expect(page.locator(`[data-slot="${slot}"] .md-callout[data-callout="tip"] > .md-callout-title`)).toHaveCSS('color', 'rgb(1, 2, 3)');
     await expect(page.locator(`[data-slot="${slot}"] .md-callout[data-callout="proof"] > .md-callout-title svg[data-lucide="book-open"]`)).toHaveCount(2);
@@ -42,17 +42,17 @@ test('external configuration notifications update existing editors and preserve 
   }
   bad = true; await notify();
   await expect.poll(() => page.evaluate(async () => (await import('/src/lib/calloutConfiguration.ts')).calloutConfigurationSnapshot().error)).toContain('测试格式错误');
-  await expect(page.locator(types()).first()).toHaveText('Proof · 证明');
+  await expect(page.locator(types()).first()).toHaveText('Proof · 证明 0-1');
   bad = false; content = '{"types":{}}'; await notify();
-  await expect(page.locator(types()).first()).toHaveText('Proof');
+  await expect(page.locator(types()).first()).toHaveText('Proof 0-1');
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(documentSource);
   await page.evaluate(() => window.renderHarness.save(0));
   // Presentation updates never dirty the note or create a save payload.
   expect(await page.evaluate(() => window.renderHarness.writes)).toEqual([]);
   content = '{"types":{"proof":{"label":"Another label"}}}'; await notify();
-  await expect(page.locator(types()).first()).toHaveText('Another label');
+  await expect(page.locator(types()).first()).toHaveText('Another label 0-1');
   await page.evaluate(() => window.dispatchEvent(new Event('vault-changed')));
-  await expect(page.locator(types()).first()).toHaveText('Proof');
+  await expect(page.locator(types()).first()).toHaveText('Proof 0-1');
   await page.evaluate(() => (window as unknown as { stopCalloutConfig: () => void }).stopCalloutConfig());
 });
 });
@@ -69,7 +69,7 @@ test('real callout layout preview in light and dark themes', async ({ page }, in
   for (const theme of ['light', 'dark']) {
     await page.evaluate(theme => { document.querySelector('.theme-light, .theme-dark')!.className = 'theme-' + theme; }, theme);
     await expect(page.locator('[data-slot="0"] mjx-container[jax="SVG"]')).toHaveCount(2);
-    await expect(page.locator(types())).toHaveText(['Proof', 'Tip', 'Note', 'Proof']);
+    await expect(page.locator(types())).toHaveText(['Proof 0-1', 'Tip 0-1', 'Note 0-1', 'Proof 0-2']);
     await expect(page.locator('[data-slot="0"] .cm-line').filter({ hasText: /^End$/ })).toBeInViewport();
     await page.locator('[data-slot="0"]').screenshot({ path: info.outputPath('callout-preview-' + theme + '.png') });
   }

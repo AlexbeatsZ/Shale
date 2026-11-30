@@ -71,7 +71,7 @@ describe('source session embed projection', () => {
   it.each([
     ['$$\nx^2\n$$ ^eq-formula', '^eq-formula', 'x^2', 'y^2'],
     ['```js\nconst value = 1;\n```\n^code-example', '^code-example', 'value', 'other'],
-    ['> [!note] Title\n> body ^callout-example', '^callout-example', 'body', 'changed'],
+    ['> [!note] Title\n> body ^note-example', '^note-example', 'body', 'changed'],
   ])('edits typed content while protecting its anchor: %s', (raw, fragment, before, after) => {
     const { projection, session } = fixture(raw, fragment);
     expect(projection.range).not.toBeNull();

@@ -47,7 +47,7 @@ for (const [kind, host] of [
   await link.click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { copied: string[] }).copied.length)).toBe(1);
   const [first] = await page.evaluate(() => (window as unknown as { copied: string[] }).copied);
-  expect(first).toMatch(new RegExp(`^\\[\\[\\^${kind}-[a-f\\d]+\\]\\]$`));
+  expect(first).toMatch(new RegExp(`^\\[\\[\\^${kind === 'callout' ? 'note' : kind}-[a-f\\d]+\\]\\]$`));
   const id = first.slice(3, -2);
   const raw = await page.evaluate(() => window.renderHarness.source(0));
   expect(raw.split(id)).toHaveLength(2);

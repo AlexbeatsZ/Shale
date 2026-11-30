@@ -361,7 +361,7 @@ test('same-position replacement aborts obsolete renders and updates ranges, anch
   const numbered = await page.locator('[data-slot="1"] [data-equation-id="eq-third"] .cm-math-body > mjx-container').elementHandle();
   const beforeCount = await page.evaluate(() => (window as any).transitionGate.conversions);
   await page.evaluate(() => window.renderHarness.edit(0, [{ from: 0, to: 'Padding12345'.length, insert: '$$w=0$$     ' }]));
-  await expect(page.locator('[data-slot="1"] [data-equation-id="eq-third"] .cm-equation-number')).toHaveText('(1-2)');
+  await expect(page.locator('[data-slot="1"] [data-equation-id="eq-third"] .cm-equation-number')).toHaveText('(0-2)');
   await expect(page.locator('[data-render-pending]')).toHaveCount(0);
   expect(await numbered!.evaluate(node => node.isConnected)).toBe(true);
   expect(await page.evaluate(() => (window as any).transitionGate.conversions) - beforeCount).toBe(1);

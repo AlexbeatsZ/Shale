@@ -83,6 +83,7 @@ for (const [path, count, title] of [['slides.PPTX', 7, '预设形状库'], ['leg
 test('one persisted dark command applies to PPT and PDF while panes retain independent navigation', async ({ page }) => {
   await page.evaluate(() => (window as any).presentationFixture.useStore.getState().openFile('slides.PPTX'));
   await expect(page.locator('.main-pane .pdf-page-surface.is-ready').first()).toBeVisible();
+  await expect(page.locator('.main-pane [data-pdf-page="1"]')).not.toHaveAttribute('data-pdf-dark');
   expect(await page.evaluate(() => (window as any).presentationFixture.commands.canExecute('pdf:toggle-dark'))).toBe(true);
   await page.evaluate(() => (window as any).presentationFixture.commands.executeCommandById('pdf:toggle-dark'));
   await expect(page.locator('.main-pane [data-pdf-page="1"]')).toHaveAttribute('data-pdf-dark', 'true');

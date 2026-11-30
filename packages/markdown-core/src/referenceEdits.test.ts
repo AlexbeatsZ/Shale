@@ -24,6 +24,12 @@ it('binds adjacent historical Callout markers without capturing a nested equatio
  const model=analyzeMarkdown('> [!proof] Title\n> body\n^callout-energy\n\n> [!tip] Nested\n> $$x$$ ^eq-x');
  expect(calloutAnchors(model).map(item=>[item.anchor.id,item.block.type])).toEqual([['callout-energy','proof']]);
 });
+it('keeps a Callout ID after its final formula owned by the Callout',()=>{
+ const before=analyzeMarkdown('> [!proof] Title\n> $$x$$ ^proof-energy');
+ const after=analyzeMarkdown(before.text.replace('[!proof]','[!tip]'));
+ expect(calloutAnchors(before).map(item=>item.anchor.id)).toEqual(['proof-energy']);
+ expect(retypedCalloutIds(before,after,'source.md')).toEqual([{from:'proof-energy',to:'tip-energy',path:'source.md'}]);
+});
 it('rewrites semantic wiki/embeds/Markdown URLs and preserves aliases, literals and unrelated file scopes',()=>{
  const text='[[^proof-energy|Alias]] ![[^proof-energy]] [[source.md#^proof-energy|~]] [x](source.md#^proof-energy) [encoded](source.md%23%5Eproof-energy) [[other.md#^proof-energy]]\n\n`[[^proof-energy]]`\n\n%% [[^proof-energy]] %%';
  const model=analyzeMarkdown(text),changes=rewriteContentLinks(model,'references.md',['source.md','other.md','references.md'],[{from:'proof-energy',to:'tip-energy',path:'source.md'}]);

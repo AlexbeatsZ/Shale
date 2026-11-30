@@ -22,9 +22,9 @@ test('custom titles always retain the exact semantic type in live and reading vi
   const source = '> [!proof]+ 关于等式的证明\n> body\n\n> [!my-result] 自定义标题\n> body\n\nend';
   await reset(page, source);
   for (const slot of [0, 1]) {
-    await expect(head(page, 'proof', slot).locator('.cm-callout-type')).toHaveText('Proof');
+    await expect(head(page, 'proof', slot).locator('.cm-callout-type')).toHaveText('Proof 0-1');
     await expect(head(page, 'proof', slot).locator('.cm-callout-title').last()).toHaveText('关于等式的证明');
-    await expect(head(page, 'my-result', slot).locator('.cm-callout-type')).toHaveText('My result');
+    await expect(head(page, 'my-result', slot).locator('.cm-callout-type')).toHaveText('My result 0-1');
   }
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
 });

@@ -297,10 +297,12 @@ it('never resolves global typed references through file-only resolvers', () => {
     expect(index.resolve(raw, 'source.md')).toEqual(expected);
     expect(index.dependencies(raw, 'source.md')).toEqual([]);
   }
-  for (const raw of ['#Title', '#^heading-one', '#^legacy']) {
+  for (const raw of ['#Title', '#^legacy']) {
     expect(resolveTarget(raw, 'source.md', files)).toMatchObject({ path: 'source.md', status: 'resolved' });
     expect(index.resolve(raw, 'source.md')).toMatchObject({ path: 'source.md', status: 'resolved' });
   }
+  expect(resolveTarget('#^heading-one', 'source.md', files).status).toBe('denied');
+  expect(index.resolve('#^heading-one', 'source.md').status).toBe('denied');
 });
 
 it('never interprets global wiki links or embeds as footnotes while preserving true footnotes', () => {
