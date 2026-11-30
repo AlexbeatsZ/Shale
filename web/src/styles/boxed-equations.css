@@ -1,0 +1,16 @@
+.boxed-equations-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.boxed-equation-scope { color: var(--text-muted); min-width: 0; overflow-wrap: anywhere; font-size: var(--font-ui-small); }
+.boxed-equation-list { min-height: 0; }
+.boxed-equation-source-title { font-size: var(--font-ui-small); color: var(--text-muted); font-weight: 500; margin: 14px 6px 6px; overflow-wrap: anywhere; }
+.boxed-equation-entry { padding: 10px 6px; border-bottom: 1px solid var(--background-modifier-border); }
+.boxed-equation-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: var(--font-ui-small); }
+.boxed-equation-heading span { min-width: 0; color: var(--text-muted); overflow-wrap: anywhere; }
+.boxed-equation-preview { min-height: 44px; padding-block: 4px; overflow-x: auto; }
+.boxed-equation-preview mjx-container { margin: .5em 0 !important; }
+.boxed-equation-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.boxed-equation-actions button { font: inherit; font-size: var(--font-ui-small); min-height: 32px; padding: 4px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-secondary); color: var(--text-normal); cursor: pointer; }
+.boxed-equation-actions button:hover { background: var(--background-modifier-hover); }
+.boxed-equation-actions button:disabled { opacity: .55; cursor: default; }
+.boxed-equation-actions button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+.boxed-equation-status { margin: 6px 0 0; font-size: var(--font-ui-small); color: var(--text-muted); overflow-wrap: anywhere; }
+@media (pointer: coarse) { .boxed-equation-actions button { min-height: 44px; } }

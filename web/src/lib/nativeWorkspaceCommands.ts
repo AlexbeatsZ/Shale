@@ -60,6 +60,7 @@ export const nativeWorkspaceCommands: NativeCommand[] = [
   { id: 'file-explorer', title: '打开文件列表', run: () => useStore.getState().setLeftPanel('files') },
   { id: 'tags', title: '打开标签面板', run: () => useStore.getState().setRightPanel('tags') },
   { id: 'outline', title: '打开大纲', run: () => useStore.getState().setRightPanel('outline') },
+  { id: 'variables', title: '打开变量表', run: () => useStore.getState().setRightPanel('variables') },
   { id: 'backlinks', title: '打开反向链接', run: () => useStore.getState().setRightPanel('backlinks') },
   { id: 'outgoing', title: '打开出链面板', run: () => useStore.getState().setRightPanel('outgoing') },
   { id: 'mcp:open-panel', title: '打开 MCP 面板', run: () => useStore.getState().setRightPanel('mcp') },

@@ -4,7 +4,7 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-11-29 (图片fill跟进完成、Callout样式已批准，编号UI继续，PRD 1.85)
+Cập nhật lần cuối: 2026-11-29 (boxed侧栏专项完成，AnyBlock逗号语法已获答，引用C继续，PRD 1.85)
 
 ### 编号、引用与可编辑类型（PRD 1.85，用户已确认）
 
@@ -13,9 +13,9 @@ Cập nhật lần cuối: 2026-11-29 (图片fill跟进完成、Callout样式已
 - [~] 实际 H1 章序/无 H1 为 0-x，公式/图片/表格/每种 Callout 分别计数；统一英文标签与 caption/alias 规则（不显示图片文件名，~ 取 ID 名称；表格 [|] 为空、[|~] 显示名称）。
 - [~] 全库 `[[^`、指定文件 `[[xxx.md^`、本文档 `[[~^` 搜索；具体类型 ID 与全链路解析/索引/引用/嵌入。
 - [~] 任意选中文字自动建立 range 引用，快捷键命令与右键菜单共用原会话事务。
-- [~] 右侧 boxed 公式栏，跳转和显式/隐式引用；行内公式与连续分组范围待补充确认。
+- [x] 右侧 boxed 展示公式栏：全文/当前连续分组全部Markdown，跳转和显式/隐式引用；22相关单元、11浏览器及Web类型通过，实包统一验收。
 - [x] 图片缩放源码/专项：默认等比、无显式fit时Shift非等比拉伸回写fill、超正文#full；尺寸/历史/重新打开与真实像素验证，正式包统一验收。
-- [ ] 旧 ID/引用与显示语法迁移 dry-run、全链路验证及已有数据等价迁移；固定结构前缀、表标题源码和 Callout 改型策略待补充确认。
+- [ ] Callout改型自动同步ID及所有引用；旧ID/引用与AnyBlock管道组合迁移dry-run、全链路验证及已有数据等价迁移。用户已确认固定前缀、[指令一,指令二|标题]和自动改型。
 - [ ] Callout 图已批准；统一整合测试、正式包验收、发布与全部已有设备更新。
 
 ### 编辑器可靠性与学术写作（PRD 1.84）
@@ -1883,3 +1883,5 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
   icon globe màu accent cạnh tên. Icon `globe` thêm vào bộ Lucide. Verify headless Chrome qua CDP
   (MCP bị phiên khác giữ): badge hiện đúng note share + màu accent, menu có "Share…", dialog mở đủ
   controls (URL đúng token, toggle on, Set password…, Delete). Typecheck + build sạch.
+
+- 2026-11-29: boxed变量表22相关单元、11浏览器和Web类型通过，源Session/离屏来源/实际剪贴板/稳定公式身份已验收；AnyBlock多指令逗号分隔获答，引用C继续，未发版安装。

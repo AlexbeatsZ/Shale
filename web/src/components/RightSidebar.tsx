@@ -23,6 +23,7 @@ import VirtualThumbnailsPanel from './VirtualThumbnailsPanel';
 import { useVirtualReading } from '../lib/virtualReading';
 import PdfThumbnailsPanel from './PdfThumbnailsPanel';
 import McpLauncher from './McpLauncher';
+import BoxedEquationsPanel from './BoxedEquationsPanel';
 import {
   addCurrentMcpContext,
   mcpContextSnapshot,
@@ -46,6 +47,7 @@ const TABS = [
   { id: 'tags', icon: 'hash', title: '标签' },
   { id: 'outline', icon: 'list', title: '大纲' },
   { id: 'minimap', icon: 'image', title: '缩略图' },
+  { id: 'variables', icon: 'code', title: '变量表' },
   { id: 'mcp', icon: 'cpu', title: 'MCP' },
 ] as const;
 
@@ -221,6 +223,7 @@ export default function RightSidebar({ open }: { open: boolean; onTheme?: () => 
       {presented && !activeId && rightPanel === 'minimap' && (virtual ? <VirtualThumbnailsPanel reader={virtual} /> : pdf ? <PdfThumbnailsPanel session={pdf} />
         : path && MD_RE.test(path) ? <MarkdownMinimap key={viewId + ':' + path} path={path} viewId={viewId} />
         : <div className="panel-empty">打开 Markdown、PDF 或 PPT 查看缩略图</div>)}
+      {presented && !activeId && rightPanel === 'variables' && <BoxedEquationsPanel path={path} viewId={viewId} reader={virtual} />}
       {presented && !activeId && rightPanel === 'mcp' && <McpPanel />}
       <SidebarTabPanels side="right" open={presented} />
     </div>}

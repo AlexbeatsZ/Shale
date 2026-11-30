@@ -115,6 +115,10 @@ whole parser is deliberately avoided.
 rules, so cursor previews do not commit definitions, options, labels or counters.
 MathJax tags remain `none`; native equation numbering/reference semantics belong
 to the document/source module, independently of the SVG cache.
+The boxed sidebar is a persistent projection of the source equation index and uses
+the normal output cache, source definitions and the same configuration revision.
+Its row identity follows exact Session edits; unrelated prose and creating IDs
+do not discard already rendered SVG or copy-action state.
 
 The source-order effects scanner recognizes native definitions and package
 `stateCommands`; it is conservative and is not a TeX expansion parser. Definitions

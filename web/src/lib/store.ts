@@ -209,8 +209,8 @@ interface AppState {
 
   leftPanel: 'files' | 'search';
   setLeftPanel: (p: 'files' | 'search') => void;
-  rightPanel: 'properties' | 'backlinks' | 'outgoing' | 'tags' | 'outline' | 'minimap' | 'mcp';
-  setRightPanel: (p: 'properties' | 'backlinks' | 'outgoing' | 'tags' | 'outline' | 'minimap' | 'mcp') => void;
+  rightPanel: 'properties' | 'backlinks' | 'outgoing' | 'tags' | 'outline' | 'minimap' | 'variables' | 'mcp';
+  setRightPanel: (p: 'properties' | 'backlinks' | 'outgoing' | 'tags' | 'outline' | 'minimap' | 'variables' | 'mcp') => void;
   rightTabs: SidebarTab[];
   rightActiveId: string | null;
   leftActiveId: string | null;
@@ -411,7 +411,7 @@ function applyPersisted(s: any, set: (p: any) => void): void {
     recent: Array.isArray(s.recent) ? s.recent : [],
     bookmarks: Array.isArray(s.bookmarks) ? s.bookmarks : [],
     leftPanel: s.leftPanel === 'search' ? 'search' : 'files',
-    rightPanel: ['properties', 'backlinks', 'outgoing', 'tags', 'outline', 'minimap', 'mcp'].includes(s.rightPanel) ? s.rightPanel : 'backlinks',
+    rightPanel: ['properties', 'backlinks', 'outgoing', 'tags', 'outline', 'minimap', 'variables', 'mcp'].includes(s.rightPanel) ? s.rightPanel : 'backlinks',
     rightTabs,
     leftActiveId: rightTabs.some(tab => tab.side === 'left' && tab.id === s.leftActiveId) ? s.leftActiveId : null,
     rightActiveId: rightTabs.some(tab => tab.side !== 'left' && tab.id === s.rightActiveId) ? s.rightActiveId : null,

@@ -51,7 +51,8 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
-- 2026-11-29 引用B2源码/专项完成：英文caption与类型编号、三入口/别名、任意文字range、MCP与copySourceContentReference共享API（未挂载来源Session可用）。自动改型/离线迁移仍待C；AnyBlock带标题多指令分界待答，原组合指令保留。不改真实Vault、不发布。
+- 2026-11-29 boxed变量表源码/专项完成：全文/当前连续分组全部Markdown、跳转/两种引用、共享Session/MathJax缓存和精确行身份；22相关单元、11浏览器/Web类型通过，实包/设备统一验收。AnyBlock用户最新确认多指令用逗号：`[one,two|标题]`；C需接入并迁移旧管道组合，已无该待答问题。
+- 2026-11-29 引用B2源码/专项完成：英文caption与类型编号、三入口/别名、任意文字range、MCP与copySourceContentReference共享API（未挂载来源Session可用）。自动改型/离线迁移及AnyBlock逗号多指令仍待C；B2保留的原组合待迁移。不改真实Vault、不发布。
 - 2026-11-29 PRD1.85引用核心第一批：实际H1/0-x、各类型计数、fig/实际Callout ID、[|标题]表格语法和统一标签纯函数已实现；8核心专项/前后端类型通过。UI/任意文字range/改型事务/MCP/迁移仍待本方向后续批次，未发布，不改真实Vault。
 - 2026-11-29 引用可靠性批次完成：createContentTarget 先确定内层结构再复用 ID，稳定引用补全包含公式正文 detail；40 单元/11 浏览器/Web 类型通过，PRD1.85 核心规则仍待后续批次。
 - 2026-11-29 H7/大纲源码及专项完成：含行内公式/代码的标题不再丢索引，catalog schema8重建旧缓存；连续大纲用精确标题+同名序号并复用折叠展开导航。20单元、27不同浏览器与web/server类型通过；H7仍排除H1–H6调整，无新编号语义；正式包/设备由总协调整合。报告 `tests/reports/outline-reliability-20261129.md`。
