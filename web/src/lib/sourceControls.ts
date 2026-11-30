@@ -3,6 +3,8 @@ import { EditorView, keymap } from '@codemirror/view';
 import type { SourceSpan } from '@shale/markdown-core';
 import { compositionSelection } from './editorSelection';
 import { recordDebug } from './debug';
+import { blockModel } from './syntaxModel';
+import { livePreviewState, livePreviewReadonly } from './renderState';
 
 /** Every source entry is temporary; only source coordinates belong in this state. */
 export const toggleSourceRegion = StateEffect.define<SourceSpan | null>();
@@ -74,15 +76,31 @@ export function sourceButton(view: EditorView, range: SourceSpan | (() => Source
   return button;
 }
 
+/** The last empty Callout title has no outside caret position to restore its label. */
+function restoreSource(view: EditorView): boolean {
+  if (view.state.field(sourceRegion)) {
+    view.dispatch({ effects: toggleSourceRegion.of(null) });
+    return true;
+  }
+  const state = view.state, selection = state.field(compositionSelection);
+  if (!state.field(livePreviewState, false) || state.field(livePreviewReadonly, false) ||
+      state.readOnly || view.composing || selection.active || selection.selection.ranges.length !== 1 ||
+      !selection.selection.main.empty) return false;
+  const caret = selection.selection.main.head;
+  const block = state.field(blockModel, false)?.containers.find(block => block.kind === 'callout' &&
+    caret >= block.markerFrom && caret <= block.titleFrom);
+  if (!block) return false;
+  const marker = { from: block.markerFrom, to: block.titleFrom };
+  if (forceRendered(state, marker)) return false;
+  view.dispatch({ effects: renderSourceRegion.of(marker) });
+  return true;
+}
+
 export const sourceControls = [compositionSelection, sourceRegion, forcedRenderedRegion,
   EditorView.domEventHandlers({ blur(event, view) {
     if (event.relatedTarget instanceof Node && view.dom.contains(event.relatedTarget)) return false;
     queueMicrotask(() => {
-      if (view.dom.isConnected && !view.hasFocus && view.state.field(sourceRegion))
-        view.dispatch({ effects: toggleSourceRegion.of(null) });
+      if (view.dom.isConnected && !view.hasFocus) restoreSource(view);
     });
     return false;
-  } }), Prec.highest(keymap.of([{ key: 'Escape', run(view) {
-  if (!view.state.field(sourceRegion)) return false;
-  view.dispatch({ effects: toggleSourceRegion.of(null) }); return true;
-} }]))];
+  } }), Prec.highest(keymap.of([{ key: 'Escape', run: restoreSource }]))];

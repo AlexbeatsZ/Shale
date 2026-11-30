@@ -63,3 +63,26 @@ marker-source restoration; it does not establish the cause of every historical
 “stuck source” operation without an event trace. Formal Electron package, Windows,
 Android, physical IME and cross-direction controls/number collision acceptance
 remain with the coordinating thread. No individual release or device install.
+
+## Continued feedback: empty final title source recovery
+
+After desktop 0.1.115 delivery, a concrete remaining source-exit failure was reproduced:
+select and Backspace the final title in `> [!tip] Title`, then Escape. The caret is at
+`titleFrom`, so implicit marker reveal stays active. The old sourceControls only closes
+explicit `sourceRegion`; the new test failed with `.cm-callout-source` still present.
+
+The existing exit handler now reads the Callout marker from blockModel and sends the
+existing renderSourceRegion effect for implicit reveal. Escape and an actual focus change
+restore the label without changing source or selection. Ordinary source mode and IME
+composition are excluded; later text/selection edits clear temporary forced rendering.
+
+40 related browser cases passed across callout reliability/styles, source syntax,
+math transitions and native Vim. The three added recovery cases cover deletion,
+root/nested final headers, Escape, leaving the editor, editing again, native two-step
+Undo, whole-block deletion/Undo, composition and explicit source-mode boundaries.
+A separate native Vim case confirms Escape still leaves Insert mode.
+
+Before-fix trace: Mac `/tmp/.agents/shale-editor-20261129/callouts/final-title-before/`.
+Final browser evidence: `callouts/source-recovery-final/` under that same task directory.
+The packaged editor acceptance script now includes real title deletion, Escape and
+exact disk source verification; its final delivery result will be recorded below.

@@ -125,3 +125,66 @@ test('marker deletion, partial body edits and undo redo restore nested math rend
   await expect(head(page, 'proof').locator('.cm-callout-head')).toBeVisible();
   await expect(page.locator('[data-slot="0"] .md-callout[data-callout="proof"] mjx-container[display="true"]')).toHaveCount(1);
 });
+
+test('Escape restores an empty final callout title after deletion without adding a body line', async ({ page }) => {
+  for (const prefix of ['> [!tip] ', '> [!note] Outer\n> > [!tip] ']) {
+    const source = prefix + 'Title';
+    await reset(page, source);
+    await select(page, prefix.length, source.length);
+    await page.keyboard.press('Backspace');
+    await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(prefix);
+    await expect(head(page, 'tip').locator('.cm-callout-source')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(head(page, 'tip').locator('.cm-callout-source')).toHaveCount(0);
+    await expect(head(page, 'tip').locator('.cm-callout-type')).toHaveText('Tip 0-1');
+    expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(prefix);
+    await page.keyboard.insertText('New title');
+    await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(prefix + 'New title');
+    await expect(head(page, 'tip').locator('.cm-callout-title').last()).toHaveText('New title');
+    await page.keyboard.press(undoKey);
+    await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(prefix);
+    await page.keyboard.press(undoKey);
+    await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+    await expect(head(page, 'tip').locator('.cm-callout-title').last()).toHaveText('Title');
+  }
+});
+
+test('leaving a revealed callout marker restores rendering and returning to edit reveals it again', async ({ page }) => {
+  const source = '> [!proof]';
+  await reset(page, source);
+  await select(page, source.length);
+  await expect(head(page, 'proof').locator('.cm-callout-source')).toHaveCount(1);
+  await page.locator('[data-slot="1"] .cm-content').click();
+  await expect(head(page, 'proof').locator('.cm-callout-source')).toHaveCount(0);
+  await expect(head(page, 'proof').locator('.cm-callout-type')).toHaveText('Proof 0-1');
+  await select(page, source.length - 1);
+  await expect(head(page, 'proof').locator('.cm-callout-source')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(head(page, 'proof').locator('.cm-callout-type')).toHaveText('Proof 0-1');
+  await select(page, 0, source.length);
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe('');
+  await expect(page.locator('[data-slot="0"] .md-callout')).toHaveCount(0);
+  await page.keyboard.press(undoKey);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  await select(page, 0);
+  await expect(head(page, 'proof').locator('.cm-callout-type')).toHaveText('Proof 0-1');
+});
+
+test('source recovery yields to composition and leaves explicit source mode unchanged', async ({ page }) => {
+  const source = '> [!proof]';
+  await reset(page, source);
+  await select(page, source.length);
+  const content = page.locator('[data-slot="0"] .cm-content');
+  await content.dispatchEvent('compositionstart', { data: '' });
+  await page.keyboard.press('Escape');
+  await expect(head(page, 'proof').locator('.cm-callout-source')).toHaveCount(1);
+  await content.dispatchEvent('compositionend', { data: '' });
+  await page.keyboard.press('Escape');
+  await expect(head(page, 'proof').locator('.cm-callout-type')).toHaveText('Proof 0-1');
+  await page.evaluate(() => window.renderHarness.mode(0, 'source'));
+  await page.keyboard.press('Escape');
+  await expect(content).toHaveText(source);
+  await expect(content.locator('.cm-callout-head')).toHaveCount(0);
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+});

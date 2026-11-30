@@ -39,6 +39,13 @@ PRD 1.84（2026-11-29）：独立 `.cm-callout-type` 标签与图标共用现有
 与保存重开已专项验证。本批复现到的“内容消失”根因是失效折叠 override，不代表已复现或修复所有
 历史“卡在源码”的操作；显式 sourceRegion、公式前缀问题继续由原模块及公式方向负责。
 
+2026-11-29 后续复现：删除文末 Callout 最后一个标题字后，光标落在 `markerFrom..titleFrom`
+的闭区间末端，且文档没有可移出的后续位置。原 Escape/blur 仅退出显式 `sourceRegion`，
+此处由光标隐式展开，因而无法结束。统一的 sourceControls 退出入口应从已有 blockModel
+取得该标题标记，发送现有 `renderSourceRegion`，不修改源码、不移动光标、不追加空行。
+只在实时预览、单一空选区且输入法未组合时处理；下一次文档/选区变化按原规则重新展开。
+源码模式、阅读模式与普通正文不因此拦截 Escape，不添加第二份解析或持久状态。
+
 ## 验证
 
 `tests/browser/source-syntax.spec.ts` 按表逐项把光标放进语法，比较灰色与 `.cm-blockid`

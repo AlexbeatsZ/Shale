@@ -53,6 +53,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-11-29 继续原始反馈：已复现并修复文末Callout标题删空后无法通过Escape/blur结束隐式源码；40相关浏览器通过。准备0.1.116/code116正式包验收与原位更新，115仍为当前交付版。其余六方向源码均已交付，Android设备仍待连接。
 - 2026-11-29 六方向及追加的\(…\)增量渲染/标题复制修复已随0.1.114交付。正式规则在 `docs/design/editor-reliability.md`，完成项与边界在整合报告；不再唤醒已完成的六个对话。需确认的问题只在总协调01a22848-b26d-7372-b55a-d6a9ed946b74询问；后续实施续办必须显式传订阅model `cp-pool-Z3B0LTYuMS1zb2w`，禁止省略或换成账号/API同名模型。
 - 剩余交付：K70尾网100.67.191.49在线但ADB拒绝、Mac/OMEN无USB/mDNS设备；小米平板离线。已集中请求连接，APK已发布；连接后先核对本地格式/草稿，再原位安装 `adb install -r --user current`，保留首次安装时间并回读版本/健康。不能说已更新Android。
 - Mac实际脚本为Copy Fix3.4.12-local、Renderer0.3.4 ChatGPT窄资产，经正式更新器抓取；ID/GM/开关/原matches/grants/connect保持。Renderer复制按钮仅展示公式，权限拒绝回退在Mac/Windows原生guest验收通过；不内置进MD，不批准旧多站candidate。

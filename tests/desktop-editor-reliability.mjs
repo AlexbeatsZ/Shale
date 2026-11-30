@@ -14,6 +14,7 @@ const note = '# Empty\n\n# Chapter\n\n> [!proof] Energy balance\n> A native proo
 await fs.writeFile(path.join(vault, 'Note.md'), note);
 await fs.writeFile(path.join(vault, 'Refs.md'), '[[^proof-energy-balance]] [[^proof-energy-balance|~]] [[^table-energy-balance]]\n\nEnd');
 await fs.writeFile(path.join(vault, 'Range.md'), 'Before exactword');
+await fs.writeFile(path.join(vault, 'EmptyCallout.md'), '> [!tip] Title');
 await fs.writeFile(path.join(vault, '.shale/callouts.jsonc'), configuration('Proof'));
 await fs.writeFile(path.join(vault, '.shale/writing.jsonc'), JSON.stringify({ version: 1, latex: {}, linter: { lintOnSave: false }, hotkeys: {} }));
 await fs.writeFile(path.join(profile, 'desktop-config.json'), JSON.stringify({ vaultPath: vault, trustedPlugins: false }));
@@ -40,6 +41,17 @@ try {
     await page.keyboard.press(`${primary}+p`); await page.locator('.palette-input').fill(title); await page.keyboard.press('Enter');
     await expect(page.locator('.palette-backdrop')).toHaveCount(0);
   };
+  await open('EmptyCallout');
+  const calloutContent = page.locator('.workspace .main-pane .cm-content').first();
+  await calloutContent.focus();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+  for (let index = 0; index < 'Title'.length; index++) await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Backspace');
+  await expect(calloutContent.locator('.cm-callout-source')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(calloutContent.locator('.cm-callout-type')).toHaveText('Tip 0-1');
+  await page.keyboard.press(`${primary}+s`);
+  await expect.poll(() => fs.readFile(path.join(vault, 'EmptyCallout.md'), 'utf8')).toBe('> [!tip] ');
   await open('Note');
   const main = page.locator('.workspace .main-pane');
   await expect(main.locator('.cm-callout-type')).toHaveText('Proof 2-1');
@@ -96,7 +108,7 @@ try {
   await expect(page.getByRole('region', { name: '变量表', exact: true }).locator('mjx-container')).toHaveCount(1);
   await expect(page.locator('.workspace .main-pane .cm-callout-type')).toHaveText('Proof 2-1');
   assert.equal((await fs.readFile(path.join(vault, 'Note.md'), 'utf8')).match(/\^eq-/g).length, 1);
-  console.log('PASS packaged editor: natural callout config hot reload, approved numbering, table captions, catalog references, boxed clipboard/ID/save, inline footnote, exact range and workspace restart (' + process.platform + ')');
+  console.log('PASS packaged editor: empty callout source recovery, natural callout config hot reload, approved numbering, table captions, catalog references, boxed clipboard/ID/save, inline footnote, exact range and workspace restart (' + process.platform + ')');
 } finally {
   if (app) {
     await app.evaluate(({ clipboard }) => { if (globalThis.__editorClipboard) { clipboard.clear(); for (const [type, data] of globalThis.__editorClipboard) clipboard.writeBuffer(type, data); } }).catch(() => {});

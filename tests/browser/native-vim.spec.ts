@@ -19,6 +19,20 @@ async function editor(page: Page, enabled = true) {
 }
 const source = (page: Page) => page.evaluate(() => window.renderHarness.source(0));
 
+test('Escape on a revealed callout type still leaves Vim Insert mode', async ({ page }) => {
+  const view = await editor(page);
+  await page.evaluate(() => {
+    window.renderHarness.reset('> [!proof]');
+  });
+  await expect(view).toHaveAttribute('data-vim-mode', 'normal');
+  await page.evaluate(() => { window.renderHarness.cursor(0, 8); window.renderHarness.focus(0); });
+  await page.keyboard.press('i');
+  await expect(view).toHaveAttribute('data-vim-mode', 'insert');
+  await page.keyboard.press('Escape');
+  await expect(view).toHaveAttribute('data-vim-mode', 'normal');
+  expect(await source(page)).toBe('> [!proof]');
+});
+
 test('Insert undo stops at a pause, caret movement and a separate insertion', async ({ page }) => {
   await editor(page);
   await page.keyboard.press('i'); await page.keyboard.type('first');
