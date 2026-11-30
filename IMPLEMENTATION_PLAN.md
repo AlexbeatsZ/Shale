@@ -4,7 +4,7 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-11-29 (0.1.114正式发布并更新三桌面，Android待连接；PRD 1.85)
+Cập nhật lần cuối: 2026-11-29 (0.1.115及独立脚本034已发布并更新三桌面，Android待连接；PRD 1.86)
 
 - [x] 0.1.115最终交付：窄表标题＋撤回误加的MD公式复制/选择UI＋中文真实ex字号修复。4字号/两视图实际绘制几何已通过，Mac/OMEN/ROG已安装；固定签名、healthz/工作区及Windows原生编辑器/独立脚本复制通过；桌面latest/Android预发布已公开，Android安装待连接。
 - [x] 独立Renderer0.3.4：网页剪贴板拒绝回退＋仅展示公式创建按钮，262单元/20扩展/10油猴CI及原生guest通过，Mac原更新器抓取并保留GM/授权。

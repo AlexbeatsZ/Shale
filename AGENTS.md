@@ -53,10 +53,9 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
-- 2026-11-29 最终截图又发现窄单列表格caption竖排，补修源码与4几何回归完成，115/code115正式包重建/交付中；114保持已发布/三桌面安装事实，115尚未发布安装，不混淆。
 - 2026-11-29 六方向及追加的\(…\)增量渲染/标题复制修复已随0.1.114交付。正式规则在 `docs/design/editor-reliability.md`，完成项与边界在整合报告；不再唤醒已完成的六个对话。需确认的问题只在总协调01a22848-b26d-7372-b55a-d6a9ed946b74询问；后续实施续办必须显式传订阅model `cp-pool-Z3B0LTYuMS1zb2w`，禁止省略或换成账号/API同名模型。
 - 剩余交付：K70尾网100.67.191.49在线但ADB拒绝、Mac/OMEN无USB/mDNS设备；小米平板离线。已集中请求连接，APK已发布；连接后先核对本地格式/草稿，再原位安装 `adb install -r --user current`，保留首次安装时间并回读版本/健康。不能说已更新Android。
-- Mac实际脚本已通过正式设置更新：Copy Fix3.4.12-local、Renderer0.3.2 ChatGPT窄资产，ID/GM/启用/自动更新/原matches/grants/connect均保持，无待审；真实ChatGPT已显示新按钮。Renderer0.3.1发布CI拦截题目点击遮挡，0.3.2修复后258单元/20扩展/9油猴通过并发布；不得批准旧多站candidate。
+- Mac实际脚本为Copy Fix3.4.12-local、Renderer0.3.4 ChatGPT窄资产，经正式更新器抓取；ID/GM/开关/原matches/grants/connect保持。Renderer复制按钮仅展示公式，权限拒绝回退在Mac/Windows原生guest验收通过；不内置进MD，不批准旧多站candidate。
 - 真实迁移计划与journal留在各设备系统Temp/.agents/shale-editor-*（Mac integration/vault-dry-run-delivery）；拒绝覆盖后来编辑，不把完整用户笔记备份提交GitHub。跨文档改型是统一内存提交+逐文件CAS及草稿备份，不宣称磁盘跨文件原子；断电/崩溃注入未做原生验收，源码/浏览器失败保护已通过。
 - 本轮共享主检出仍遵守 `/tmp/.agents/shale-editor-20261129/repo-write-lock` 原子目录锁；任何修改/构建/测试/提交须先持锁，不删除他人活锁。最多三个获恢复方向，当前只有总协调；统一发版/设备更新，不分方向发布。
 - 0.1.100 的 Mac/OMEN 旧 math、虚拟文档与图片格式迁移已执行。K70 两份生产配置已进入待接收队列，真实路径仍为旧格式；平板未做实库前台检查。新版严格拒绝旧 math `migration` 字段，其他旧数据的适用边界见正式包与部署报告。
