@@ -209,11 +209,11 @@ test('table source entry reveals and closes without rewriting source', async ({ 
 
 // Prepared regression only: execution remains subject to the static-only boundary.
 test('table fragments survive unrelated input and refresh changed equation labels', async ({ page }) => {
-  const raw = '| Reference |\n| --- |\n| [[#^eq-a]] |\n\n$$x$$ ^eq-a\n\nplain';
+  const raw = '| Reference |\n| --- |\n| [[^eq-a]] |\n\n$$x$$ ^eq-a\n\nplain';
   await page.evaluate(source => { window.renderHarness.reset(source); }, raw);
   const table = page.locator('[data-slot="0"] .cm-table');
   await expect(table).toHaveCount(1);
-  await expect(table.locator('.cm-wikilink')).toHaveText('(1-1)');
+  await expect(table.locator('.cm-wikilink')).toHaveText('Eq. (0-1)');
   const original = await table.elementHandle();
   expect(original).not.toBeNull();
   await page.evaluate(() => {
@@ -226,7 +226,7 @@ test('table fragments survive unrelated input and refresh changed equation label
     const h = window.renderHarness, from = h.source(0).indexOf('$$x$$');
     h.edit(0, [{ from, to: from, insert: '$$y$$\n\n' }]);
   });
-  await expect(table.locator('.cm-wikilink')).toHaveText('(1-2)');
+  await expect(table.locator('.cm-wikilink')).toHaveText('Eq. (0-2)');
   expect(await original!.evaluate(node => node.isConnected)).toBe(false);
   await original!.dispose();
 });

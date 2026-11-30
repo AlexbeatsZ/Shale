@@ -14,18 +14,18 @@ PRD1.85实现阶段进度与验收见 editor-reliability.md，核心通过不代
 
 Formula references use the `eq-` block-ID namespace and ordinary wiki links:
 
-Vault-global stable references additionally accept `[[^eq-ID]]` and `![[^eq-ID]]`.
-They reuse the same formula anchor/type rules and full source-document numbering;
-global duplicate IDs are unresolved, not silently selected. Existing `[[#^eq-ID]]`
-and `[[file#^eq-ID]]` remain document scoped. See `content-references.md` for
-catalog lookup, copying/moving identities, and source-session embedded editing.
+Formula identities use `[[^eq-ID]]` and `![[^eq-ID]]` only. They share full
+source-document numbering; global duplicates remain unresolved. Scoped typed
+spellings such as `[[#^eq-ID]]` and `[[file#^eq-ID]]` are rejected at runtime and
+must be converted by the offline migration tool. See `content-references.md` for
+catalog lookup, migration, copying/moving identities and Session ownership.
 
 ```markdown
 $$
 E = mc^2
 $$ ^eq-mass-energy
 
-由 [[#^eq-mass-energy]] 可得……
+由 [[^eq-mass-energy]] 可得……
 ```
 
 The source name on the equation and in the link must visibly match. The three
@@ -33,9 +33,9 @@ display forms are distinct:
 
 | Source | Display |
 | --- | --- |
-| `[[#^eq-migrated17]]` | Current equation number, e.g. `(1-17)` |
-| `[[#^eq-migrated17\|]]` | `migrated17`, the text after `eq-` |
-| `[[#^eq-migrated17\|energy]]` | `energy`, the explicit alias |
+| `[[^eq-migrated17]]` | Current equation label, e.g. `Eq. (1-17)` |
+| `[[^eq-migrated17\|]]` | `migrated17`, the text after `eq-` |
+| `[[^eq-migrated17\|energy]]` | `energy`, the explicit alias |
 
 Whitespace-only aliases count as empty. `equationReferenceName` owns the allowed
 namespace, `equationReferenceLabel` owns this display rule, and `equationTarget`
@@ -44,14 +44,14 @@ checked against **all** block IDs in the target document.
 The name is assigned once; changing the formula never regenerates a content hash.
 Duplicate IDs are ambiguous, including duplicates on ordinary blocks.
 
-Typing `[[#^eq` or `[[note#^eq` in the existing link suggester lists referenceable
+Typing `[[~^eq` or `[[note.md^eq` in the existing link suggester lists referenceable
 display formulas, whether or not they have IDs. Search includes number, name,
 TeX and H1 context. The selected candidate alone uses the shared MathJax preview;
 the list does not convert every formula. Results use the existing 20-item limit;
 searching narrows the complete candidate set. Formula-mode completion contains
 only referenceable formulas with a canonical ID or no ID yet; it never mixes in
 ordinary blocks. Selecting a formula reuses its canonical name or adds an ID at
-its closing delimiter. Browsing never modifies source. Generic `#^` completion
+its closing delimiter and writes a global reference. Browsing never modifies source. Generic `#^` completion
 continues to serve ordinary block links. A noncanonical formula ID must be
 normalized explicitly; the application does not rename IDs or revive old formats.
 
@@ -70,9 +70,8 @@ numbers from the shared `mathRegions`, metadata and table analysis. Closed dolla
 display formulas participate; inline math and ordinary code are not numbered.
 Table formulas and formulas ending in the legacy `{{}}` exemption, or containing
 `\notag` / `\nonumber`, have no automatic number. Explicit `\tag` values retain
-their own presentation and remain readable. Formula-free H1 sections do not
-consume a chapter number, following the existing numbering template. Notes with
-no H1 use chapter 1. H2–H6 and body-local titles do not reset the count.
+their own presentation and remain readable. All actual H1 headings consume a chapter number, even without formulas. Before
+the first H1, or with no H1, the chapter is 0. H2–H7 do not reset the count.
 
 Counters walk ordered formulas/headings/tables once. The result is cached by
 immutable MarkdownModel; caret/viewport changes do not recalculate it. Numeric

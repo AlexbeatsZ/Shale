@@ -8,7 +8,7 @@ import { sourceRegion, toggleSourceRegion } from '../sourceControls';
 import { activeBlockReplacements, blockEffectOwns, boundBlocks, setBlockDefinitions } from './model';
 
 afterEach(() => setBlockDefinitions([]));
-const source = '[merge|nowrap]\n\n| A | B |\n| --- | --- |\n| 1 | 2 |';
+const source = '[merge,nowrap]\n\n| A | B |\n| --- | --- |\n| 1 | 2 |';
 function state(execute = true) {
   return EditorState.create({ doc: source, extensions: [syntaxModel, livePreviewState, sourceRegion,
     renderContext.of({ sourcePath: 'A.md', allowBlockEffects: true, allowScriptExecution: execute } as RenderContext)] });

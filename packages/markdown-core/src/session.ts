@@ -15,6 +15,13 @@ export interface DocumentSnapshot {
 }
 export type DocumentWriter = (id: string, raw: string, baseRevision?: string) => Promise<{ revision?: string }>;
 export interface EditHistoryState { owner: string; before: unknown; after: unknown }
+export interface SessionEdit {
+  session: DocumentSession;
+  version: number;
+  changes: readonly SourceChange[];
+  origin: string;
+  joinPrevious?: boolean;
+}
 type UndoGroup = { edits: SourceChange[][]; origin: string; at: number; state?: EditHistoryState };
 
 /** One session per document. Views own selections; only this object owns saves. */
@@ -36,6 +43,7 @@ export class DocumentSession {
   private historyState: DocumentSnapshot['historyState'];
   private userEdits = 0;
   private editLocks = 0;
+  private deferredEmits?: (readonly SourceChange[])[];
   get userEditVersion(): number { return this.userEdits; }
 
   constructor(private documentId: string, raw: string, revision: string | undefined, private writer: DocumentWriter) {
@@ -47,6 +55,24 @@ export class DocumentSession {
 
   get snapshot(): DocumentSnapshot { return this.current; }
   get id(): string { return this.documentId; }
+  /** Validate the entire in-memory batch before publishing any session notifications. */
+  static editTogether(edits: readonly SessionEdit[]): void {
+    if (new Set(edits.map(edit => edit.session)).size !== edits.length) throw new Error('A session may occur only once in an edit batch');
+    for (const edit of edits) {
+      if (edit.session.editLocks || edit.session.deferredEmits || edit.session.version !== edit.version)
+        throw new Error('Document changed or is locked before the edit batch');
+      // SourceDocument owns range/overlap validation and raw-byte preservation.
+      new SourceDocument(edit.session.source.raw).apply(edit.changes);
+    }
+    for (const edit of edits) edit.session.deferredEmits = [];
+    try {
+      for (const edit of edits) edit.session.edit(edit.version, edit.changes, edit.origin, undefined, edit.joinPrevious);
+    } finally {
+      const notifications = edits.map(edit => ({ session: edit.session, batches: edit.session.deferredEmits! }));
+      for (const item of notifications) item.session.deferredEmits = undefined;
+      for (const item of notifications) item.session.emit(item.batches);
+    }
+  }
   /** Explicit file operations freeze edits while saving and changing identity. */
   holdEdits(): () => void {
     this.editLocks++;
@@ -90,7 +116,7 @@ export class DocumentSession {
     return () => { this.changeListeners.delete(listener); };
   };
 
-  edit(baseVersion: number, changes: readonly SourceChange[], origin = 'edit', state?: EditHistoryState): void {
+  edit(baseVersion: number, changes: readonly SourceChange[], origin = 'edit', state?: EditHistoryState, joinPrevious = false): void {
     if (this.editLocks) throw new Error('Document path is changing; editing is temporarily paused');
     if (baseVersion !== this.version) throw new Error('Document changed before edit could be applied');
     if (!changes.length) return;
@@ -101,7 +127,7 @@ export class DocumentSession {
     if (origin !== 'format') this.userEdits++;
     const now = Date.now();
     const previous = this.undoStack.at(-1);
-    if (previous?.origin === origin && (origin.startsWith('input.type:') && now - previous.at < 500 || origin.startsWith('snippet:') || origin.startsWith('vim:'))) {
+    if (previous && (joinPrevious || previous.origin === origin && (origin.startsWith('input.type:') && now - previous.at < 500 || origin.startsWith('snippet:') || origin.startsWith('vim:')))) {
       previous.edits.push(inverse);
       previous.at = now;
       if (previous.state && state?.owner === previous.state.owner) previous.state.after = state.after;
@@ -245,6 +271,7 @@ export class DocumentSession {
   }
   private emit(batches: readonly (readonly SourceChange[])[] = []): void {
     this.current = this.createSnapshot();
+    if (this.deferredEmits) { this.deferredEmits.push(...batches); return; }
     if (this.changeListeners.size) for (const changes of batches) if (changes.length) {
       const normalized = changes.map(change => ({ ...change, insert: change.insert.replace(/\r\n|\r/g, '\n') }));
       for (const listener of this.changeListeners) listener(normalized);

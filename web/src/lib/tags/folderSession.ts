@@ -1,3 +1,4 @@
+import { synchronizeCalloutReferences, trackCalloutReferences } from '../calloutReferenceTransactions';
 import { DocumentSession } from '@shale/markdown-core';
 import { haveNativeFeaturePreferences, readNativeFeatures, tagPreferences } from '../nativeFeaturePreferences';
 import { planFolderTags } from '@shale/markdown-core';
@@ -5,8 +6,10 @@ import { planFolderTags } from '@shale/markdown-core';
 /** The existing session remains the sole text/history/save owner. */
 export class WorkspaceDocumentSession extends DocumentSession {
   private rejectedVersion = -1;
+  constructor(...args: ConstructorParameters<typeof DocumentSession>) { super(...args); trackCalloutReferences(this); }
   override async save(expectedRaw?: string): Promise<void> {
     if (!/\.(md|markdown)$/i.test(this.id)) return super.save(expectedRaw);
+    await synchronizeCalloutReferences(this);
     // A session registry must be constructible before the workspace store.
     const { assertTagVaultCurrent } = await import('./api');
     const { useStore } = await import('../store');

@@ -34,3 +34,5 @@ export * from './tags/values.js';
 export * from './numbering.js';
 export * from './academicBlocks.js';
 export * from './tableCaptionSyntax.js';
+
+export * from './referenceEdits.js';

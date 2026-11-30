@@ -285,7 +285,7 @@ test('personal exTable source spans give identical image cells independent numbe
     { names: ['exTable'], classes: [], script: 'merged-table.js', code: mergedTable },
   ] } }));
   const image = '![[/image-properties/figure.png\\|Same#width=90#dark#mystery=a\\#b]]';
-  const source = '# Chapter\n\n[exTable]\n\n| Images | < |\n| --- | --- |\n| ' + image + ' | ' + image + ' |\n\nend';
+  const source = '# Chapter\n\n[exTable|Merged measurements]\n\n| Images | < |\n| --- | --- |\n| ' + image + ' | ' + image + ' |\n\nend';
   await reset(page, source, true);
   await page.evaluate(async () => {
     const load = (name: string) => import(name);
@@ -295,6 +295,7 @@ test('personal exTable source spans give identical image cells independent numbe
     (window as any).imagePropertiesFixture.stopBlocks = effects.installBlockEffects(runtime.sharedApp);
   });
   for (const index of [0, 1]) {
+    await expect(slot(page,index).locator('.native-block-effect .cm-table-caption')).toHaveText('Table 1-1 Merged measurements');
     const table = slot(page, index).locator('.native-block-effect table');
     await expect(table).toHaveCount(1);
     await expect(table.locator('th')).toHaveAttribute('colspan', '2');

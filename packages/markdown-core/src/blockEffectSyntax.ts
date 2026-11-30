@@ -5,7 +5,8 @@ const marker = /^\[([^\[\]\n]+)\][ \t]*$/;
 export function blockEffectNames(value: string): string[] | null {
   const match = marker.exec(value);
   if (!match || /^[!^]/.test(match[1])) return null;
-  const names = match[1].split('|').map(name => name.trim());
+  const commands = match[1].split('|', 1)[0];
+  const names = commands.split(',').map(name => name.trim());
   return names.every(Boolean) ? names : null;
 }
 

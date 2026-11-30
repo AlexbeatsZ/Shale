@@ -27,6 +27,15 @@ export function isGlobalContentTarget(raw: string): boolean {
   return destination.startsWith('^');
 }
 
+/** Typed identities have one global reference spelling; #^ remains for ordinary blocks. */
+export function isScopedContentTarget(raw: string): boolean {
+  const target = parseLinkTarget(raw);
+  if (/^[a-z][a-z\d+.-]*:/i.test(target.path)) return false;
+  let fragment = target.fragment;
+  try { fragment = decodeURIComponent(fragment); } catch { /* literal percent */ }
+  return !isGlobalContentTarget(raw) && fragment.startsWith('^') && contentTargetPrefix.test(fragment.slice(1));
+}
+
 /** Normalized link destination without alias, as stored in metadata link occurrences. */
 export function wikiDestination(raw: string, tableCell = false): string {
   const target = parseLinkTarget(raw, tableCell);
@@ -62,6 +71,7 @@ function prepareTarget(raw: string, sourcePath: string) {
   if (isGlobalContentTarget(raw)) return { terminal: result('missing') };
   if (/^(?:https?|mailto):/i.test(target.path)) return { terminal: result('external') };
   if (/^[a-z][a-z\d+.-]*:/i.test(target.path) || target.path.includes('\0')) return { terminal: result('denied') };
+  if (isScopedContentTarget(raw)) return { terminal: result('denied') };
   if (!target.path) return { terminal: result('resolved', sourcePath) };
   const folder = sourcePath.split('/').slice(0, -1).join('/');
   const explicitRelative = /^\.\.?\//.test(target.path);

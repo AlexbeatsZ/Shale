@@ -4,7 +4,7 @@ import { parseConfiguration, readVaultConfiguration } from './vaultConfiguration
 const asset = (extension: string) => z.string().max(200).refine(value =>
   value.endsWith(extension) && value.split('/').every(part => /^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(part) && !part.endsWith('.')), 'Invalid block asset path');
 const definition = z.object({
-  names: z.array(z.string().min(1).max(160).regex(/^[^\[\]|\r\n]+$/)).min(1).max(32),
+  names: z.array(z.string().min(1).max(160).regex(/^[^\[\]|,\r\n]+$/)).min(1).max(32),
   classes: z.array(z.string().regex(/^-?[_a-zA-Z]+[_a-zA-Z0-9-]*$/)).max(32).default([]),
   stylesheet: asset('.css').optional(), script: asset('.js').optional(),
 }).strict();

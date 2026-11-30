@@ -1,5 +1,6 @@
+import { synchronizeCalloutReferences } from '../lib/calloutReferenceTransactions';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { DocumentSession, analyzeMarkdown, fragmentRange, parseLinkTarget, isGlobalContentTarget, contentTargets, type SourceChange } from '@shale/markdown-core';
+import { DocumentSession, analyzeMarkdown, fragmentRange, parseLinkTarget, isGlobalContentTarget, isScopedContentTarget, contentTargets, type SourceChange } from '@shale/markdown-core';
 import { EditorView } from '@codemirror/view';
 import { useStore } from '../lib/store';
 import { preparePrintDocument } from '../lib/printDocument';
@@ -52,7 +53,7 @@ function HarnessView({ session, mode, context, ready }: {
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, () => session.snapshot);
   const fullContext = useMemo(() => ({ ...context, mathSource: { model: session.analysis, from: 0 }, equations: equationContext(session.analysis, 0) }), [context, session, snapshot.version]);
-  return <MarkdownView snapshot={snapshot} mode={mode} context={fullContext} showTitle={false}
+  return <MarkdownView snapshot={snapshot} documentSession={session} mode={mode} context={fullContext} showTitle={false}
     onChange={(changes, version, origin) => { session.edit(version, changes, origin); return session.snapshot; }}
     onUndo={() => { session.undo(); return session.snapshot; }}
     onRedo={() => { session.redo(); return session.snapshot; }}
@@ -98,9 +99,11 @@ export default function RenderHarness() {
     bindEditor: registerEditor, navigationId: 'harness:' + slot, sourcePath: path, openLink: (target) => { links.current.push(slot + ':' + target); }, openMenu: menu => useStore.getState().openContextMenu(menu),
     rawUrl: (target) => target, files: () => [], tags: async () => [], properties: async () => [],
     propertyTypes: () => ({}), setPropertyType: async () => ({}), renderEmbed: async target => {
+      if (isScopedContentTarget(target)) return null;
       const parsed = parseLinkTarget(target);
       const resolve = () => {
-        const matches = isGlobalContentTarget(target) ? [...notes.current].filter(([, note]) => contentTargets(note.analysis).targets.some(candidate => '^' + candidate.id === parsed.fragment)) : [];
+        const known = new Map([...notes.current, ...sessions.map(session => [session.id, session] as const)]);
+        const matches = isGlobalContentTarget(target) ? [...known].filter(([, note]) => contentTargets(note.analysis).targets.some(candidate => '^' + candidate.id === parsed.fragment)) : [];
         if (isGlobalContentTarget(target) && matches.length !== 1) return undefined;
         const id = isGlobalContentTarget(target) ? matches[0][0] : parsed.path ? (parsed.path.endsWith('.md') ? parsed.path : parsed.path + '.md') : path;
         return notes.current.get(id) ?? sessions.find(session => session.id === id);
@@ -150,7 +153,7 @@ export default function RenderHarness() {
         })) });
         view?.dispatch({ selection: { anchor: view.state.selection.main.head } });
       },
-      save: (slot) => sessions[slot].save(),
+      save: async (slot) => { await synchronizeCalloutReferences(sessions[slot]); await sessions[slot].save(); },
       undo: (slot) => { sessions[slot].undo(); },
       mode: (slot, mode) => setModes((previous) => previous.map((value, index) => index === slot ? mode : value)),
       focus: (slot) => refs.current[slot]?.focus(), view: slot => refs.current[slot] ?? null, closeSecondary: () => setSecondary(false),

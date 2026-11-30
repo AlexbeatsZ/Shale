@@ -1,3 +1,4 @@
+import { isCalloutTypeEditing } from './calloutReferenceTransactions';
 import { DocumentSession, type DocumentSnapshot } from '@shale/markdown-core';
 import { api } from './api';
 import { WorkspaceDocumentSession } from './tags/folderSession';
@@ -306,6 +307,7 @@ export class DocumentRegistry {
     this.cancelSave(session);
     this.timers.set(session, setTimeout(() => {
       this.timers.delete(session);
+      if (isCalloutTypeEditing(session)) { this.scheduleSave(session, 900); return; }
       void session.save().then(() => {
         const streak = this.streaks.get(session);
         if (streak?.failures) {

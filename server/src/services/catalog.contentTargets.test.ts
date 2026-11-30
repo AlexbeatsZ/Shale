@@ -50,11 +50,12 @@ it('finds attachment backlinks from dependency candidates and rejects ambiguous 
   expect(backlinksFor('assets/diagram.png')).toEqual(['other.md']);
 });
 
-it('resolves typed global targets independently of source and preserves explicit local fragments', () => {
+it('resolves global identities and ordinary local fragments, rejecting scoped typed spellings', () => {
   put('folder/target.md', '# Title ^heading-title\n\ntext');
   put('source.md', 'legacy ^old\n');
   expect(catalog.resolve('^heading-title', 'source.md')).toMatchObject({ status: 'resolved', path: 'folder/target.md', fragment: '^heading-title', candidates: ['folder/target.md'], targetOccurrences: [{ path: 'folder/target.md', valid: true }] });
-  expect(catalog.resolve('#^heading-title', 'source.md')).toMatchObject({ status: 'resolved', path: 'source.md', fragment: '^heading-title' });
+  expect(catalog.resolve('#^heading-title', 'source.md')).toMatchObject({ status: 'denied' });
+  expect(catalog.resolve('folder/target.md#^heading-title', 'source.md')).toMatchObject({ status: 'denied' });
   expect(catalog.resolve('#^old', 'source.md')).toMatchObject({ status: 'resolved', path: 'source.md', fragment: '^old' });
   expect(catalog.resolve('^heading-missing', 'folder/target.md')).toMatchObject({ status: 'missing', path: '', candidates: [], targetOccurrences: [] });
   expect(catalog.resolve('^heading-title|alias')).toMatchObject({ alias: 'alias', path: 'folder/target.md' });
@@ -137,6 +138,7 @@ it.each(['heading', 'eq', 'fig', 'code', 'proof', 'range'] as const)('indexes th
 it('serves global occurrences and bounded unique suggestions using existing resolve and search routes', async () => {
   put('one.md', '# One ^heading-id\n\n# Unique ^heading-unique\n');
   put('two.md', '# Two ^heading-id\n');
+  put('refs.md', '[[^heading-unique|alias]] ![[^heading-unique]] [url](one.md%23%5Eheading-unique)\n\n`[[^heading-id]]`');
   const app = express();
   app.use('/api', searchRouter);
   const server = app.listen(0, '127.0.0.1');
@@ -150,8 +152,11 @@ it('serves global occurrences and bounded unique suggestions using existing reso
     const suggested = await fetch(`${base}/content-targets?query=heading&limit=1000`).then(response => response.json());
     expect(suggested).toEqual({ targets: [{ id: 'heading-unique', kind: 'heading', label: 'Unique', path: 'one.md' }] });
     const local = await fetch(`${base}/resolve?target=%23%5Eheading-id&sourcePath=one.md`).then(response => response.json()) as { path: string };
-    expect(local.path).toBe('one.md');
+    expect(local.path).toBeNull();
+    expect(local).toMatchObject({ status: 'denied' });
     expect(local).not.toHaveProperty('targetOccurrences');
+    const referencing = await fetch(`${base}/content-reference-files?ids=${encodeURIComponent(JSON.stringify(['heading-unique']))}`).then(response=>response.json());
+    expect(referencing).toEqual({paths:['refs.md']});
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }

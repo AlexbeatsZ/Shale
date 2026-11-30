@@ -6,11 +6,11 @@ import { DocumentSession } from './session.js';
 
 describe('native equations', () => {
   it('keeps the same block identity when a preceding formula changes the number', () => {
-    const source = '# A\n$$x$$ ^eq-energy\n由 [[#^eq-energy]] 可得';
+    const source = '# A\n$$x$$ ^eq-energy\n由 [[^eq-energy]] 可得';
     const before = analyzeMarkdown(source), after = analyzeMarkdown(source.replace('# A\n', () => '# A\n$$y$$\n'));
     expect(equationTarget(equationContext(before), '^eq-energy')?.number).toBe('1-1');
     expect(equationTarget(equationContext(after), '^eq-energy')?.number).toBe('1-2');
-    expect(after.text).toContain('[[#^eq-energy]]');
+    expect(after.text).toContain('[[^eq-energy]]');
     const formula = equationTarget(equationContext(after), '^eq-energy')!;
     expect(equationReferenceLabel(formula, null)).toBe('Eq. (1-2)');
     expect(equationReferenceLabel(formula, '')).toBe('energy');
@@ -71,8 +71,8 @@ describe('native equations', () => {
   });
   it('numbers every formula embed as its own instance and resolves references to the nearest preceding one', () => {
     const source = [
-      '# A', '[[^eq-far]] 前', '$$a$$ ^eq-a', '[[#^eq-a]] 一', '![[^eq-a]]', '[[^eq-a]] 二', '[[^eq-a|甲]]',
-      '![[其他#^eq-far]]', '`![[^eq-x]]`', '| ![[^eq-a]] |', '| --- |', '', '$$c$$ ^eq-c', '[[^eq-far]] 后',
+      '# A', '[[^eq-far]] 前', '$$a$$ ^eq-a', '[[^eq-a]] 一', '![[^eq-a]]', '[[^eq-a]] 二', '[[^eq-a|甲]]',
+      '![[^eq-far]]', '`![[^eq-x]]`', '| ![[^eq-a]] |', '| --- |', '', '$$c$$ ^eq-c', '[[^eq-far]] 后',
     ].join('\n');
     const model = analyzeMarkdown(source), context = equationContext(model);
     // Formulas and formula embeds share one counter; code and tables do not take numbers.
@@ -84,7 +84,7 @@ describe('native equations', () => {
     const at = (text: string) => source.indexOf(text);
     const ref = (text: string, alias: string | null = null, sourceName?: string) =>
       equationReferenceText(a, alias, equationOccurrenceBefore(context, 'eq-a', at(text)), sourceName);
-    expect(ref('[[#^eq-a]] 一')).toBe('Eq. (1-1)');
+    expect(ref('[[^eq-a]] 一')).toBe('Eq. (1-1)');
     expect(ref('[[^eq-a]] 二')).toBe('Eq. (1-2)');
     expect(ref('[[^eq-a|甲]]', '甲')).toBe('甲');
     expect(ref('[[^eq-a|甲]]', ' ')).toBe('a');

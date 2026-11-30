@@ -33,7 +33,17 @@ describe('block effects use the complete source grammar', () => {
 
 
 it('keeps non-table composed effects separate from the native caption syntax', () => {
-  const model=analyzeMarkdown('[one|two]\n- a\n- b');
+  const model=analyzeMarkdown('[one,two]\n- a\n- b');
   expect(blockEffectTargets(model).map(effect=>[effect.kind,effect.names])).toEqual([['BulletList',['one','two']]]);
   expect(model.nodes.some(node=>node.name==='TableCaption')).toBe(false);
+});
+
+
+it('executes comma-separated AnyBlock commands before a titled table', () => {
+  for(const [marker,names] of [['[exTable|Title]',['exTable']],['[one,two|Title]',['one','two']],['[one,two|]',['one','two']]] as const){
+    const source=marker+'\n| A | B |\n|---|---|\n| 1 | 2 |',model=analyzeMarkdown(source);
+    expect(blockEffectTargets(model).map(effect=>[effect.kind,effect.names])).toEqual([['Table',names]]);
+    expect(tableModels(model)).toHaveLength(1);
+  }
+  expect(blockEffectTargets(analyzeMarkdown('[one|two]\n- a'))[0].names).toEqual(['one']);
 });

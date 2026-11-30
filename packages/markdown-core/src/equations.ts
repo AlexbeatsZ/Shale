@@ -3,7 +3,7 @@ import type { SourceChange } from './source.js';
 import { mathRegions, type MathRegion } from './math.js';
 import { extractMetadata } from './metadata.js';
 import { tableModels } from './tables.js';
-import { parseLinkTarget } from './links.js';
+import { parseLinkTarget, isScopedContentTarget } from './links.js';
 
 export interface Equation extends MathRegion {
   id?: string;
@@ -76,7 +76,7 @@ function compute(model: MarkdownModel, embedded?: EmbeddedFormulas): Analysis {
   // Until its content resolves, a formula embed stands for one numbered formula, any other embed for none.
   const embeds: { from: number; to: number; items: readonly EmbeddedFormula[] }[] = [], embedKeys: string[] = [];
   for (const link of meta.linkOccurrences) {
-    if (link.kind !== 'wiki' || !link.embed) continue;
+    if (link.kind !== 'wiki' || !link.embed || isScopedContentTarget(link.target)) continue;
     embedKeys.push(link.target);
     const name = equationReferenceName(parseLinkTarget(link.target).fragment);
     const items = embedded?.get(link.target) ?? (name !== undefined ? [{ id: 'eq-' + name, counted: true }] : []);

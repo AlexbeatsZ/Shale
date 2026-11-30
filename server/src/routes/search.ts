@@ -1,3 +1,4 @@
+import { parseLinkTarget } from '@shale/markdown-core';
 import { readCalloutConfiguration } from '../services/calloutConfiguration.js';
 import { Router } from 'express';
 import { asyncHandler } from '../middleware/error.js';
@@ -13,6 +14,20 @@ import { catalog } from '../services/catalog.js';
 import { getSettings } from '../services/settings.js';
 
 export const searchRouter = Router();
+
+searchRouter.get('/content-reference-files', asyncHandler(async (req,res) => {
+  let raw: unknown;
+  try { raw = JSON.parse(String(req.query.ids ?? '[]')); }
+  catch { throw Object.assign(new Error('Invalid identity list'), {status:400}); }
+  if(!Array.isArray(raw)||raw.length>200||raw.some(id=>typeof id!=='string'))throw Object.assign(new Error('Invalid identity list'),{status:400});
+  const ids=new Set(raw),paths:string[]=[];
+  for(const [path,note] of catalog.notes)if(note.links.some(link=>{
+    let decoded=link;try{decoded=decodeURIComponent(link);}catch{/* literal percent */}
+    const fragment=parseLinkTarget(decoded).fragment;
+    return fragment.startsWith('^')&&ids.has(fragment.slice(1));
+  }))paths.push(path);
+  res.json({paths});
+}));
 
 searchRouter.get(
   '/content-targets',

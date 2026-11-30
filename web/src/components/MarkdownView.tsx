@@ -1,3 +1,5 @@
+import { markCalloutTypeEditing, synchronizeCalloutReferences } from '../lib/calloutReferenceTransactions';
+import { calloutReferenceEditing } from '../lib/calloutReferenceEditing';
 import { copyContentReference } from '../lib/contentReferenceCommands';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -331,6 +333,8 @@ export default function MarkdownView(props: MarkdownViewProps) {
       const next = redo ? latest.current.onRedo?.() : latest.current.onUndo?.();
       if (!next) return false;
       sync(next);
+      const sourceSession=latest.current.documentSession;
+      if(sourceSession){markCalloutTypeEditing(sourceSession,false);queueMicrotask(()=>{void synchronizeCalloutReferences(sourceSession).catch(error=>latest.current.context.reportError?.(String(error)));});}
       return true;
     };
     const state = EditorState.create({
@@ -339,6 +343,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
       extensions: [
         nativeVimExtensions({ undo: () => historyAction(false), redo: () => historyAction(true), save: () => latest.current.onSave?.() }),
         indentUnit.of('    '), EditorState.tabSize.of(4), editorPhrases, navigationExtensions, linkPreview, footnoteEditor,
+        calloutReferenceEditing(() => latest.current.documentSession, error => context.reportError?.(String(error))),
         editorSelection, editorDebugging, softKeyboardScroll, syntaxModel.init(() => p.analysis ?? analyzeMarkdown(p.snapshot.text, p.context.sourcePath, p.snapshot.version)), documentMetadata, embeddedFormulasField, blockModel,
         contextComp.of(renderContext.of(scopedContext)),
         clipboard.extension,

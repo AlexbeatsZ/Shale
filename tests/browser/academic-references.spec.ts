@@ -77,3 +77,32 @@ test('offscreen source action creates one identity, reuses it, saves through its
   expect(result.raw.match(/\^eq-/g)).toHaveLength(1);expect(result.writes).toHaveLength(1);expect(result.dirty).toBe(false);
   expect(result.stale).toContain('来源文档已变化');
 });
+
+
+test('comma effects and native table captions coexist without consuming non-table combinations',async({page})=>{
+ const source='[one,two|Measurements]\n| A |\n|---|\n| B |\n\n[one,two]\n- item\n\nend';
+ await page.evaluate(source=>window.renderHarness.reset(source),source);
+ await expect(page.locator('[data-slot="1"] caption')).toHaveText('Table 0-1 Measurements');
+ expect(await page.evaluate(()=>window.renderHarness.source(0))).toBe(source);
+});
+
+test('local caret equation completion creates a global identity and legacy typed references remain unresolved',async({page})=>{
+ const raw='$$x+13$$\n\nend\n\n';
+ await page.evaluate(raw=>window.renderHarness.reset(raw),raw);
+ await expect(page.locator('[data-slot="0"] .cm-content')).toContainText('end');
+ await page.evaluate(()=>{window.renderHarness.cursor(0,window.renderHarness.source(0).length);window.renderHarness.focus(0);});
+ await page.keyboard.type('[[~^eq');
+ await expect(page.locator('.suggestion-equation-preview mjx-container')).toHaveCount(1);
+ await page.keyboard.press('Enter');
+ const source=await page.evaluate(()=>window.renderHarness.source(0));
+ const id=/\$\$ \^(eq-[\w-]+)/.exec(source)?.[1];expect(id).toBeTruthy();expect(source).toContain(`[[^${id}]]`);
+ await page.evaluate(()=>window.renderHarness.reset('$$x$$ ^eq-old\n\n[[#^eq-old]]\n\nend'));
+ await expect(page.locator('[data-slot="1"] .cm-wikilink')).toHaveClass(/is-unresolved/);
+});
+
+test('a Callout raw type matching a structural namespace uses its concrete kind',async({page})=>{
+ await page.evaluate(()=>window.renderHarness.reset('> [!eq] Marker\n> body ^eq-callout\n\n[[^eq-callout]]\n\nend'));
+ const link=page.locator('[data-slot="1"] .cm-wikilink');
+ await expect(link).toHaveText('Eq 0-1');await expect(link).not.toHaveAttribute('data-equation-reference');
+ await expect(link).not.toHaveClass(/is-unresolved/);
+});

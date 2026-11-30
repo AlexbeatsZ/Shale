@@ -8,8 +8,8 @@
 ContentTarget新增figure/number/type/caption/captionRange，contentReferenceLabel/contentCaption为显示入口。
 旧callout-ID不是新格式兼容入口，真实Vault迁移须离线审阅计划，尚未执行。
 
-本核心提交的UI/三入口搜索/任意文字范围/改型事务/MCP与迁移工具仍在后续批次实现，
-下方为历史边界，不能据其旧前缀/整块限定推定PRD1.85已经交付。
+PRD1.85源码与专项现已包含UI/三入口搜索/任意文字范围/改型事务/MCP及离线迁移工具。
+真实Vault迁移、正式包和设备验收仍由总协调执行；下方历史规则以本节及末尾实现合同为准。
 复用其他项目代码前须重新审查 docs/design，不直接复制外部规则。
 
 # 稳定内容引用
@@ -17,7 +17,7 @@ ContentTarget新增figure/number/type/caption/captionRange，contentReferenceLab
 ## 目标与所有者
 
 引用身份与文件路径、标题文字分离。`[[^heading-ID]]` 链接和
-`![[^heading-ID]]` 嵌入指向 Vault 内唯一目标；旧文件、标题、块和脚注语法保留兼容。
+`![[^heading-ID]]` 嵌入指向 Vault 内唯一目标；普通文件、标题、非类型块和脚注仍是有效语法。
 真实 Vault 不自动迁移，不因查询缺失内容目标而创建文件。
 
 2026-10-30 清理：运行时不再将 `> **文字**` 解释为特殊小标题，也不再通过
@@ -131,10 +131,49 @@ Callout渲染遵循已批准的“类型标签 编号 真实标题”，标签�
 session.analysis、conflict/locked，然后复用或建立ID，走Session保存及剪贴板，返回引用字符串。
 适用于未挂载连续章节；不使用当前activeEditor代替传入来源。失败抛错，调用方需可见提示。
 
-用户已确认AnyBlock多指令以后用逗号分隔，正式目标为[one,two|标题]，竖线用于标题；
-单指令[exTable|标题]与无指令[|]/[|~]保持。B2暂存实现尚待C接入此语法，
-旧[one|two]多指令须由离线迁移改写，不能留作运行时兼容。
-自动Callout改型事务、旧格式离线迁移尚未落地，不能据本批推定已完成。
+AnyBlock多指令用逗号分隔：[one,two|标题]，竖线只分隔caption；单指令[exTable|标题]、
+无指令[|]/[|~]保持。带指令的marker仍归BlockEffectMark，TableCaption只识别空指令形式；
+academicBlocks同时消费两种节点，因此原生表格与脚本生成表格使用同一标题、编号、ID。
+旧[one|two]多指令由离线迁移改写，运行时不会把竖线后的标题继续当作指令。
+
+## Callout改型与离线迁移（2026-11-29）
+
+Session记录上次稳定模型。光标仍在[!type]内部时不查全库、不自动保存瞬态类型；离开标记、
+失焦或显式保存后，由synchronizeCalloutReferences处理。Undo/Redo同样走此入口，
+改配置label不改ID。类型可以含连字符或与eq/fig等结构前缀相同，识别须依据真实块，
+不能靠前缀猜种类；Undo已恢复的确切ID优先保留，不能不断把类型文字并入名称。
+
+core提供retypedCalloutIds、renameDefinition、rewriteContentLinks。只改语法拥有的定义、
+wiki/嵌入、Markdown URL和链接定义，保留别名及其他正文；注释/代码样本不参与。
+候选来源复用catalog的真实links和已打开Session，/api/content-reference-files仅返回候选路径，
+并不另建索引。所有参与者以最新analysis/version预检查，冲突/移动锁/重复或目标ID碰撞先失败。
+租约部分读取失败也须释放已成功部分。DocumentSession.editTogether预校验全部补丁，
+延迟通知直到所有内存模型完成；来源ID补丁加入原输入Undo组，后续Undo反向更新引用。
+
+各触及来源先保存完整草稿，再经各Session既有CAS写入器保存；保存期间冻结编辑，失败保留
+草稿和待重试批次并显示原因。这是统一内存提交加逐文件CAS，不宣称磁盘跨文件原子事务；
+异常中断可能留下部分已保存文件，原文草稿供恢复。不得以读取的旧整篇覆盖脏Session。
+
+类型身份只接受[[^id]]/![[^id]]。旧[[#^eq-id]]、[[file#^heading-id]]等格式在解析器中可供
+离线定位，运行时解析/导航拒绝；普通#^block、标题和脚注保留。公式无ID候选仍可用
+[[~^eq或[[file.md^eq查找，接受时创建或复用eq-ID并写全局引用，选中候选才渲染预览。
+
+离线工具为scripts/migrate-academic-references.mjs，先构建core：
+
+```sh
+npm run build:core
+node scripts/migrate-academic-references.mjs --vault /absolute/vault --out /tmp/.agents/new-preview
+node scripts/migrate-academic-references.mjs --apply-plan /tmp/.agents/new-preview/plan.json
+node scripts/migrate-academic-references.mjs --restore-plan /tmp/.agents/new-preview/plan.json
+```
+
+第一条迁移命令只读Vault并生成权限受限、含完整原文的plan.json，不自动执行后两条。
+执行前停止应用和其他写入者，审阅issues/renames/entries；任何issue阻止应用。实际绑定的
+callout-ID改为rawtype-ID名称；唯一有效结构身份的路径#^引用改为全局引用（包括range）。
+旧管道指令只在真实绑定marker、且每个token均为当前配置的已知指令时改为逗号；未知指令、
+可能的标题及未解析旧身份列为阻塞，不改字面量或[|]/[|~]。无旧格式运行时兼容读取。
+应用/恢复均先逐文件核对确切原文、再原子替换单文件并记录journal，拒绝覆盖后续编辑；
+已到目标状态的文件可跳过，BOM/换行/权限保留。真实库计划和执行交总协调，不随浏览器渲染写库。
 
 
 ## boxed 变量表（2026-11-29）

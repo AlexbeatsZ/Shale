@@ -107,46 +107,22 @@ class WikilinkWidget extends WidgetType {
     a.dataset.menuLink = this.target;
     a.textContent = this.label;
     const destination = parseLinkTarget(this.target);
-    if (equationReferenceName(destination.fragment) !== undefined) {
-      a.dataset.equationReference = '';
+    if (isGlobalContentTarget(this.target)) {
       const context = contextOf(view), controller = new AbortController();
       const mount: EquationLinkMount = { controller, read: () => undefined }; equationLinkMounts.set(a, mount);
-      const paint = () => {
-        if (controller.signal.aborted) return;
-        const preview = mount.read();
-        a.textContent = preview ? equationReferenceText(preview.equation, this.alias, this.local,
-          preview.path === contextOf(view).sourcePath ? undefined : noteName(preview.path)) : this.label;
-        a.classList.toggle('is-unresolved', !preview);
-      };
-      if (!destination.path && !isGlobalContentTarget(this.target)) {
-        mount.read = () => {
-          const context = contextOf(view), formulas = equationsOf(view.state);
-          const equation = equationTarget(formulas, destination.fragment);
-          const model = (formulas === context.equations ? context.mathSource?.model : undefined) ?? view.state.field(syntaxModel);
-          return equation ? { equation, model, path: context.sourcePath, length: this.sourceLength } : undefined;
-        };
-        paint();
-      }
-      else void context.renderEmbed(this.target, controller.signal).then(note => {
-        if (controller.signal.aborted) return;
-        if (!note) { paint(); return; }
-        mount.read = () => {
-          const data = note.read(), equation = data?.equations ? equationTarget(data.equations, destination.fragment) : undefined;
-          return equation && data?.mathSource ? { equation, model: data.mathSource.model, path: note.path, length: this.sourceLength } : undefined;
-        };
-        mount.stop = note.subscribe(paint); paint();
-      }).catch(paint);
-    }
-    if (equationReferenceName(destination.fragment) === undefined && isGlobalContentTarget(destination.fragment)) {
-      const controller = new AbortController();
-      const mount: EquationLinkMount = { controller, read: () => undefined }; equationLinkMounts.set(a, mount);
-      void contextOf(view).renderEmbed(this.target, controller.signal).then(note => {
+      void context.renderEmbed(this.target, controller.signal).then(note => {
         if (controller.signal.aborted) return;
         const paint = () => {
           if (controller.signal.aborted) return;
-          const model = note?.read()?.mathSource?.model;
+          const data = note?.read(), model = data?.mathSource?.model;
           const target = model && contentTargets(model).targets.find(candidate => '^' + candidate.id === destination.fragment);
-          a.textContent = target ? contentReferenceLabel(target, this.alias, calloutConfigurationSnapshot().configuration) : this.label;
+          // A configured Callout may use an eq/fig/etc raw type. Resolve the
+          // concrete structural kind before choosing equation presentation.
+          const equation = target?.kind === 'equation' && data?.equations ? equationTarget(data.equations, destination.fragment) : undefined;
+          mount.read = () => equation && model && note ? { equation, model, path: note.path, length: this.sourceLength } : undefined;
+          a.toggleAttribute('data-equation-reference', !!equation);
+          a.textContent = equation ? equationReferenceText(equation, this.alias, this.local)
+            : target ? contentReferenceLabel(target, this.alias, calloutConfigurationSnapshot().configuration) : this.label;
           a.title = target?.label ?? this.target;
           a.classList.toggle('is-unresolved', !target);
           view.requestMeasure();
@@ -154,7 +130,7 @@ class WikilinkWidget extends WidgetType {
         const stopNote = note?.subscribe(paint), stopConfiguration = subscribeCalloutConfiguration(paint);
         mount.stop = () => { stopNote?.(); stopConfiguration(); }; paint();
       }).catch(() => { if (!controller.signal.aborted) a.classList.add('is-unresolved'); });
-    }
+    } else if (equationReferenceName(destination.fragment) !== undefined) a.classList.add('is-unresolved');
     if (this.aria && equationReferenceName(destination.fragment) === undefined) a.setAttribute('aria-label', this.aria);
     bindRenderedLink(a, view, this.target);
     return a;
@@ -573,7 +549,6 @@ function embedNotFound(el: HTMLElement, target: string) {
 }
 
 /** Note name shown before a formula number that belongs to another note. */
-const noteName = (path: string) => path.split('/').pop()!.replace(/\.(?:md|markdown)$/i, '');
 
 const sameInstances = (a: readonly EquationOccurrence[], b: readonly EquationOccurrence[]) =>
   a.length === b.length && a.every((instance, index) => instance.number === b[index].number && instance.source === b[index].source && instance.id === b[index].id);
@@ -1899,10 +1874,9 @@ function buildDecorations(view: EditorView): DecorationSet {
           // LP shows the raw target text (`Note#Head`); the `Note > Head` display
           // form is reading-view behaviour and goes into aria-label like Shale.
           const destination = parseLinkTarget(href), referenceName = equationReferenceName(destination.fragment);
-          const equation = referenceName !== undefined && !destination.path && !isGlobalContentTarget(href) ? equationTarget(equationsOf(view.state), destination.fragment) : undefined;
           const formulas = referenceName !== undefined ? equationsOf(view.state) : undefined;
           const local = formulas && equationOccurrenceBefore(formulas, 'eq-' + referenceName, formulas.from + s);
-          const label = equation ? equationReferenceText(equation, alias, local) : alias || (alias === '' && referenceName !== undefined ? referenceName : href);
+          const label = alias || (alias === '' && referenceName !== undefined ? referenceName : href);
           const widget = !isEmbed && isImageTarget(href)
             ? new ImageReferenceWidget(href, alias, e - s, source.model, source.from + s)
             : new WikilinkWidget(href, label, isEmbed, defaultDisplay !== label ? defaultDisplay : undefined, alias, e - s, referenceName !== undefined ? contextOf(view).sourcePath : undefined, local);

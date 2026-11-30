@@ -51,14 +51,16 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-11-29 引用C源码/专项完成：Callout稳定结束/显式保存时自动改ID及语法引用，批量Session版本预检/草稿/CAS、Undo/Redo（含连字符类型）与冲突/碰撞保护；AnyBlock用逗号多指令和管道caption；离线dry-run/apply/restore工具已备，不写真实Vault、不发布。类型#^旧拼写运行时拒绝，须先由总协调迁移现存笔记。报告 `tests/reports/academic-references-20261129.md`。
+- 2026-11-29 用户明确本任务后续实施必须显式选择“订阅 · gpt-6.1-sol” `cp-pool-Z3B0LTYuMS1zb2w`，不得省略model或回到账号/API同名模型；其余完成方向不自动唤醒。
 - 2026-11-29 boxed变量表源码/专项完成：全文/当前连续分组全部Markdown、跳转/两种引用、共享Session/MathJax缓存和精确行身份；22相关单元、11浏览器/Web类型通过，实包/设备统一验收。AnyBlock用户最新确认多指令用逗号：`[one,two|标题]`；C需接入并迁移旧管道组合，已无该待答问题。
 - 2026-11-29 引用B2源码/专项完成：英文caption与类型编号、三入口/别名、任意文字range、MCP与copySourceContentReference共享API（未挂载来源Session可用）。自动改型/离线迁移及AnyBlock逗号多指令仍待C；B2保留的原组合待迁移。不改真实Vault、不发布。
-- 2026-11-29 PRD1.85引用核心第一批：实际H1/0-x、各类型计数、fig/实际Callout ID、[|标题]表格语法和统一标签纯函数已实现；8核心专项/前后端类型通过。UI/任意文字range/改型事务/MCP/迁移仍待本方向后续批次，未发布，不改真实Vault。
+- 2026-11-29 PRD1.85引用核心第一批：实际H1/0-x、各类型计数、fig/实际Callout ID、[|标题]表格语法和统一标签纯函数已实现；8核心专项/前后端类型通过。UI/任意文字range/改型事务/MCP/迁移工具已在B/C补全，真实迁移/发布待总协调，不改真实Vault。
 - 2026-11-29 引用可靠性批次完成：createContentTarget 先确定内层结构再复用 ID，稳定引用补全包含公式正文 detail；40 单元/11 浏览器/Web 类型通过，PRD1.85 核心规则仍待后续批次。
 - 2026-11-29 H7/大纲源码及专项完成：含行内公式/代码的标题不再丢索引，catalog schema8重建旧缓存；连续大纲用精确标题+同名序号并复用折叠展开导航。20单元、27不同浏览器与web/server类型通过；H7仍排除H1–H6调整，无新编号语义；正式包/设备由总协调整合。报告 `tests/reports/outline-reliability-20261129.md`。
 - 2026-11-29 图片源码/专项完成：默认等比/Shift非等比时无显式fit则直接拉伸并回写#fit=fill，保留显式contain/cover；超正文#full、多属性事务/历史、表格父来源及reference图片。第二批45相关单元/23浏览器，fill跟进9属性core/12浏览器/Web类型通过，未发版/设备。09b1fda后images旧编号/文件名3个断言已过期，交引用B/C更新。图片fill提交释放锁后交回引用阶段。
 - 2026-11-29 最新 caption/别名更正：图片标题和引用永不自动显示图片文件名；`~` 对所有对象统一取 ID 中首个连字符后的名称。表格前 `[|]` 标题为空，`[|~]` 显示 ID 名称，自动编号保留。覆盖此前图片文件名fallback；并行/暂停安排以下条最新阶段规则为准。
-- 2026-11-29 用户为节省额度分阶段推进，最新允许最多三个实施方向并行准备；写入/构建/测试仍依次持锁，Callout/H7已完成，当前图片fill跟进后交回引用B/C；其余方向不自动争锁。最后统一测试、发布和更新设备。补充已确认：固定 fig/eq/table/heading/code/html/range 前缀；表格前 `[|标题]`（竖线前留给 AnyBlock）；boxed 仅展示公式，范围为全文/连续文档当前分组全部 Markdown 来源。Callout改型已确认自动同步ID与全部引用，跨文档事务留引用阶段实现。
+- 2026-11-29 用户为节省额度分阶段推进，最新允许最多三个实施方向并行准备；写入/构建/测试仍依次持锁，Callout/H7已完成，当前引用C源码专项已收尾，交总协调整合；其余方向不自动争锁。最后统一测试、发布和更新设备。补充已确认：固定 fig/eq/table/heading/code/html/range 前缀；表格前 `[|标题]`（竖线前留给 AnyBlock）；boxed 仅展示公式，范围为全文/连续文档当前分组全部 Markdown 来源。Callout改型已确认自动同步ID与全部引用，跨文档事务源码已在C完成，真实迁移/实包待总协调。
 - 2026-11-29 PRD1.85 用户已定规则：Callout 定义可编辑且无需重编译，标题仍显示类型，必须先真实渲染图供用户审阅样式；实际 H1 章序、无 H1 为 0-x、各类型独立计数。Fig./Eq. (a-b)/Table/实际 Callout 类型英文引用；块 ID 实际类型-名称（Callout 不用 callout-），三种全库/指定文件/本文档搜索与空/~别名规则见 `docs/design/editor-reliability.md`。任意选中文字自动 range 引用；右侧栏只收 boxed 公式；图片默认等比/Shift自由宽高/超正文 #full。固定前缀、表标题源码与boxed范围见上条确认；改型后自动同步ID与全部引用已确认，后续引用阶段实现。真实 Vault 迁移留给总协调整合执行。
 - 2026-11-29 PRD1.84 公式方向源码/专项完成：quote 纳入多行公式；闭合展示公式粘贴布局保留前缀；HTML TeX 源恢复；渲染公式复制/阅读选区反馈。42 单元、28 个不同浏览器用例、Web 类型通过。外部两个油猴拥有仓库已推修复和同源码 ChatGPT 窄资产构建，日用脚本仍0.2.1/3.4.11-local；勿批准旧多站待审更新，统一升版/发布/安装交总协调。见 `tests/reports/math-paste-20261129.md`。
 - 2026-11-29 PRD1.84 脚注子批次已实现并专项验证：原位插入/编辑浮窗、`[^` 复用/新建补全、源范围/容器缩进保护与失败输入恢复；30 单元、19 浏览器及 web 类型通过。尚未构建正式包或更新设备，由总协调统一整合。报告 `tests/reports/footnote-editing-20261129.md`。

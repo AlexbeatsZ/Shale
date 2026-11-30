@@ -92,7 +92,7 @@ async function remeasure(page: Page) {
 }
 
 async function suggestions(page: Page) {
-  const raw = '$$a+11$$\n\n$$b+22$$\n\n[[#^eq';
+  const raw = '$$a+11$$\n\n$$b+22$$\n\n[[~^eq';
   await page.evaluate(raw => window.renderHarness.reset(raw), raw);
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(raw);
   await page.evaluate(() => { window.renderHarness.cursor(0, window.renderHarness.source(0).length); window.renderHarness.focus(0); });
@@ -173,7 +173,7 @@ for (const fail of [false, true]) test(`closing suggestions aborts delayed ${fai
 
 test('same suggestion recompute retains its successful SVG with pending and error state', async ({ page }) => {
   await open(page);
-  const raw = '$$a+11$$\n\n[[#^eq';
+  const raw = '$$a+11$$\n\n[[~^eq';
   await page.evaluate(raw => window.renderHarness.reset(raw), raw);
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(raw);
   await page.evaluate(() => { window.renderHarness.cursor(0, window.renderHarness.source(0).length); window.renderHarness.focus(0); });

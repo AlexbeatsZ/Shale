@@ -15,7 +15,7 @@ export function academicBlocks(model: MarkdownModel): AcademicBlock[] {
     if (!model.text.slice(start, table.from).trim()) start = model.text.lastIndexOf('\n', start - 2) + 1;
     const end = model.text.indexOf('\n', start), raw = model.text.slice(start, end < 0 ? model.text.length : end);
     const prefix = sourceLinePrefix(raw), parsed = tableCaptionParts(raw.slice(prefix.length));
-    const node = parsed && model.nodes.find(node => node.name === 'TableCaption' && node.from === start + prefix.length);
+    const node = parsed && model.nodes.find(node => ['TableCaption', 'BlockEffectMark'].includes(node.name) && node.from === start + prefix.length);
     const tablePrefix = sourceLinePrefix(model.text.slice(table.from, table.rows[0].to));
     candidates.push({ from: table.from, to: table.to, kind: 'table', type: 'table',
       ...(node && prefix === tablePrefix ? { caption: parsed![2], captionRange: { from: start, to: node.to } } : {}) });

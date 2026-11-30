@@ -1,6 +1,6 @@
 import { RangeSet, StateField, type Range, type EditorState, type Transaction } from '@codemirror/state';
 import { BlockWrapper, Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet } from '@codemirror/view';
-import { blockEffectList, imageEmbeds, tableModels, type SourceSpan, type MarkdownModel } from '@shale/markdown-core';
+import { academicBlocks, contentTargets, contentCaption, blockEffectList, imageEmbeds, tableModels, type SourceSpan, type MarkdownModel } from '@shale/markdown-core';
 import { equationsOf, sourceOf, syntaxModel } from '../syntaxModel';
 import { imageMenuItems } from '../imageMenu';
 import { bindFragmentImageResize } from '../imageResize';
@@ -92,6 +92,13 @@ class EffectWidget extends WidgetType {
         if (typeof result === 'string') await current.renderMarkdown(result);
         else if (typeof result === 'function') current.onCleanup(result as () => void);
         current.assertActive();
+        if(target.kind==='Table'){
+          const absolute=origin.from+target.target.from, academic=academicBlocks(origin.model).find(block=>block.kind==='table'&&block.from===absolute);
+          const identified=contentTargets(origin.model).targets.find(block=>block.kind==='table'&&block.focus.from===absolute);
+          if(academic){const caption=doc.createElement('div');caption.className='cm-table-caption';
+            const title=academic.caption?.trim()==='~'?'':academic.caption?.trim()??'';
+            caption.textContent=identified?contentCaption(identified):`Table ${academic.number}${title?' '+title:''}`;stage.prepend(caption);}
+        }
         complete?.unload(); complete = current;
         stage.style.visibility = ''; stage.style.height = ''; stage.style.overflow = '';
       } catch (error) {
@@ -114,7 +121,7 @@ class EffectWidget extends WidgetType {
 function build(state: EditorState, previous?: DecorationSet, tr?: Transaction): DecorationSet {
   if (!state.field(livePreviewState) || !state.facet(renderContext).allowBlockEffects) return Decoration.none;
   const model = state.field(syntaxModel), replacements = activeBlockReplacements(state);
-  const imageReferences = JSON.stringify(imageEmbeds(sourceOf(state).model).map(image => [image.target, image.number, image.alias]));
+  const imageReferences = JSON.stringify([imageEmbeds(sourceOf(state).model).map(image => [image.target, image.number, image.alias]), academicBlocks(sourceOf(state).model).filter(block=>block.kind==='table').map(block=>[block.from,block.number,block.caption]),contentTargets(sourceOf(state).model).targets.filter(target=>target.kind==='table').map(target=>target.id)]);
   const prior = new Map<string, EffectWidget>();
   previous?.between(0, tr?.startState.doc.length ?? state.doc.length, (from, to, d) => {
     if (d.spec.widget instanceof EffectWidget) prior.set(`${tr?.changes.mapPos(from, 1) ?? from}:${tr?.changes.mapPos(to, -1) ?? to}`, d.spec.widget);

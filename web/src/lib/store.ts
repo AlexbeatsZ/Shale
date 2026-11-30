@@ -1034,7 +1034,7 @@ export const useStore = create<AppState>()(
         linkGenerations.set(viewId, generation);
         try {
           const origin = sourcePath ?? get().currentPath(viewId) ?? '';
-          const resolved = target.startsWith('#') ? { path: origin } : await resolveContentLink(target, origin);
+          const resolved = await resolveContentLink(target, origin);
           if (linkGenerations.get(viewId) !== generation) return;
           const { path } = resolved;
           if (resolved.status === 'ambiguous' || resolved.status === 'denied') {

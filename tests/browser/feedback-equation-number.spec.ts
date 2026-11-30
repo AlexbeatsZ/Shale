@@ -255,7 +255,7 @@ test('shared queue deduplicates, caches and cancels without late writes or intri
 });
 
 test('inline cursor and equation-reference previews keep the existing renderer and explicit tag', async ({ page }, info) => {
-  const source = `Inline $x+1$\n\n$$${overflowingFormula}\\tag{2-3}$$ ^eq-hover\n\nReference [[#^eq-hover]]\n\nTail`;
+  const source = `Inline $x+1$\n\n$$${overflowingFormula}\\tag{2-3}$$ ^eq-hover\n\nReference [[^eq-hover]]\n\nTail`;
   await mount(page, source);
   await page.evaluate(pos => window.renderHarness.cursor(0, pos), source.indexOf('$x+1$') + 2);
   await expect(page.locator('.cm-tooltip-cursor [data-mathjax-version]')).toHaveCount(1);

@@ -1,7 +1,7 @@
 import { searchEntries, searchSettings, subscribeSearch, matchName, fileCandidates } from './search';
 import { documents } from './documents';
 import { contentReferenceSuggestions, resolveContentLink } from './contentReferences';
-import { extractMetadata, mathRegions, equations, equationAnchor, equationLabel, equationReferenceName, type MarkdownModel, type Equation } from '@shale/markdown-core';
+import { contentTargetPrefix, extractMetadata, mathRegions, equations, equationAnchor, equationLabel, equationReferenceName, type MarkdownModel, type Equation } from '@shale/markdown-core';
 import { syntaxModel, sourceOf } from './syntaxModel';
 import { footnotes, footnoteBody, markdownComments } from '@shale/markdown-core';
 import { insertFootnote, nextFootnoteId } from './footnoteEditor';
@@ -249,6 +249,10 @@ class SuggestState {
     if (!ctx) return this.hide();
     this.ctx = ctx;
     if (ctx.mode === 'link' && ctx.query.includes('^') && !/[#|]/.test(ctx.query)) {
+      const [file, query] = ctx.query.split('^');
+      if (file && (query === 'eq' || query.startsWith('eq-'))) {
+        void this.formulaItems(ctx, true); return;
+      }
       void this.contentItems(ctx); return;
     }
     if (ctx.mode === 'link' && ctx.query.includes('#^') && !ctx.query.includes('|')) {
@@ -284,16 +288,15 @@ class SuggestState {
     }
   }
 
-  private async formulaItems(ctx: Ctx) {
+  private async formulaItems(ctx: Ctx, formulaMode = false) {
     // A different target may need IO. Never accept the previous target's list
     // while its replacement is loading.
     this.hide(); this.ctx = ctx;
     const generation = this.generation, captured = this.view.state;
-    const [target, query = ''] = ctx.query.split('#^');
-    const formulaMode = query === 'eq' || query.startsWith('eq-');
+    const [target, query = ''] = ctx.query.split(formulaMode ? '^' : '#^');
     try {
       let model = captured.field(syntaxModel), path = contextOf(this.view).sourcePath;
-      if (target) {
+      if (target && target !== '~') {
         if (this.targetPath !== target || !this.targetLoad) {
           this.targetPath = target;
           this.targetLoad = api.resolve(target, path).then(result => {
@@ -316,7 +319,7 @@ class SuggestState {
         const match = matchName(search, `${label} ${value.heading} ${value.tex}`);
         return match ? [{ label, note: value.heading || path, insert: '', match: { score: match.score, matches: [] },
           equation: { value, model, path, target } }] : [];
-      }) : blocks.filter(b => counts.get(b.id) === 1)
+      }) : blocks.filter(b => counts.get(b.id) === 1 && !contentTargetPrefix.test(b.id))
         .flatMap(block => {
           const match = matchName(query, block.id);
           return match ? [{ label: block.id, insert: `${target}#^${block.id}`, match }] : [];
@@ -448,12 +451,12 @@ class SuggestState {
     }
     if (item.equation) {
       try {
-        const { value, model, path, target } = item.equation;
+        const { value, model, path } = item.equation;
         const local = path === contextOf(view).sourcePath;
         const session = local ? undefined : documents.get(path);
         if ((local ? view.state.field(syntaxModel) : session?.analysis) !== model) throw new Error('文档已改变，请重新选择公式');
         const prepared = equationAnchor(model, value.from, crypto.randomUUID());
-        const insert = `${target}#^${prepared.id}]]`;
+        const insert = `^${prepared.id}]]`;
         const extra = view.state.sliceDoc(head, head + 2) === ']]' ? 2 : 0;
         const changes = [{ from: ctx.from, to: head + extra, insert }, ...(local && prepared.change ? [prepared.change] : [])].sort((a,b) => a.from - b.from);
         const mapped = view.state.changes(changes).mapPos(head + extra, 1);

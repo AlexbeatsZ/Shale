@@ -44,8 +44,8 @@ it('parses the agreed caption block immediately before a table and preserves Any
     expect(contentCaption(target)).toBe(title);
     expect(model.text.slice(fragmentRange(model,'^table-energy-balance')!.from)).toBe(source);
   }
-  // Command-bearing table markers retain their original effect semantics until the separator rule is confirmed.
-  expect(academicBlocks(analyzeMarkdown('[sort|Title]\n| A |\n|---|\n| B |'))[0].caption).toBeUndefined();
+  // Commands are comma-separated; the pipe exclusively introduces the caption.
+  expect(academicBlocks(analyzeMarkdown('[sort|Title]\n| A |\n|---|\n| B |'))[0].caption).toBe('Title');
 });
 
 it('creates each structural ID once and keeps it stable when chapters are inserted', () => {

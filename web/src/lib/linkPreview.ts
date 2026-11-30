@@ -90,7 +90,7 @@ export function mountLinkPreview(host: HTMLElement, context: RenderContext, targ
       }));
       await acquired.resource.render(1, canvas, 420, lifetime.signal);
     }).catch(error => { if (!lifetime.signal.aborted) body.textContent = '预览失败：' + String(error); });
-  } else if (local && context.mathSource) {
+  } else if (local && resolved.status === 'resolved' && context.mathSource) {
     const model = context.mathSource.model, range = fragmentRange(model, destination.fragment);
     if (range) mount(model.text.slice(range.from, range.to), range.from, model, context);
     else body.textContent = '未找到链接目标';

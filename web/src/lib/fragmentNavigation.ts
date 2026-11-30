@@ -1,7 +1,7 @@
 import { RangeSet, StateEffect, StateField, type Extension, type EditorState } from '@codemirror/state';
 import { BlockWrapper, Decoration, EditorView, ViewPlugin } from '@codemirror/view';
 import { foldedRanges, unfoldEffect } from '@codemirror/language';
-import { fragmentRange, parseLinkTarget, type SourceSpan } from '@shale/markdown-core';
+import { fragmentRange, parseLinkTarget, isScopedContentTarget, type SourceSpan } from '@shale/markdown-core';
 import { syntaxModel, sourceOf } from './syntaxModel';
 import { contextOf } from './renderContext';
 import { renderSourceRegion } from './sourceControls';
@@ -189,6 +189,7 @@ export function bindFragmentNavigation(view: EditorView, _path: string, full: bo
 export function followRenderedLink(view: EditorView, target: string, intent: LinkIntent = {}) {
   if (/^(?:https?|mailto):/i.test(target)) { window.open(target, '_blank', 'noopener'); return; }
   if (/^[a-z][a-z\d+.-]*:/i.test(target)) { contextOf(view).reportError?.('不支持打开此链接'); return; }
+  if (isScopedContentTarget(target)) { contextOf(view).reportError?.('类型引用格式已更新，请先迁移现有笔记'); return; }
   const context = contextOf(view), fragment = parseLinkTarget(target).fragment;
   if (target.startsWith('#') && fragment && (!intent.disposition || intent.disposition === 'current')) {
     const source = sourceOf(view.state), range = fragmentRange(source.model, fragment);

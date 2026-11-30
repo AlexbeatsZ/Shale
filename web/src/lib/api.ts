@@ -221,6 +221,7 @@ export const api = {
       normalizedTarget?: string;
       targetOccurrences?: { path: string; valid: boolean }[];
     }>(`/api/resolve?target=${encodeURIComponent(target)}&sourcePath=${encodeURIComponent(sourcePath)}`),
+  contentReferenceFiles: (ids: readonly string[]) => req<{ paths: string[] }>('/api/content-reference-files?ids=' + encodeURIComponent(JSON.stringify(ids))),
   contentTargets: (query = '', path?: string) => req<{ targets: { id: string; kind: string; label: string; detail?: string; path: string }[] }>(`/api/content-targets?query=${encodeURIComponent(query)}&limit=100${path === undefined ? '' : '&path=' + encodeURIComponent(path)}`),
   graph: () =>
     req<{
