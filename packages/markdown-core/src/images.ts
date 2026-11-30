@@ -59,7 +59,7 @@ export interface ImageEmbed extends SourceSpan {
   rawTarget: string;
   rawAlias: string | null;
   tableCell: boolean;
-  /** Editable alt/alias content. Reference images are display-only for property edits. */
+  /** Editable alt/alias content, including reference-image alt text. */
   aliasRange?: SourceSpan;
 }
 
@@ -181,22 +181,31 @@ export function imageReferenceText(image: ImageEmbed | undefined, alias: string 
 
 /** Only this image's source is patched. The editor owns transaction/history and stale-state checks. */
 export function rewriteImageAttribute(model: MarkdownModel, from: number, name: string, value: string | number | boolean | undefined): SourceChange {
-  if (!validateImageAttribute(name, value)) throw new Error(`图片属性 ${name} 的值无效`);
+  return rewriteImageAttributes(model, from, { [name]: value });
+}
+
+/** Resize width/height/full together, without intermediate source states or history steps. */
+export function rewriteImageAttributes(model: MarkdownModel, from: number, values: Readonly<Record<string, string | number | boolean | undefined>>): SourceChange {
+  for (const [name, value] of Object.entries(values))
+    if (!validateImageAttribute(name, value)) throw new Error(`图片属性 ${name} 的值无效`);
   const image = imageAt(model, from);
   if (!image || !image.aliasRange) throw new Error('图片已改变，请重新打开菜单');
   const parts = aliasParts(image.rawAlias), recognized = new Set(imagePropertyDefinitions.map(item => item.name));
   const attributes = { ...image.parameters.attributes };
-  if (value === undefined || value === false) delete attributes[name];
-  else attributes[name] = value === true ? true : String(value);
-  const preserved = parts.tokens.filter(token => token.name !== name &&
+  for (const [name, value] of Object.entries(values)) {
+    if (value === undefined || value === false) delete attributes[name];
+    else attributes[name] = value === true ? true : String(value);
+  }
+  const preserved = parts.tokens.filter(token => (!token.name || !Object.hasOwn(values, token.name)) &&
     (!token.name || !recognized.has(token.name as keyof ImageAttributes) || !validateImageAttribute(token.name, token.value === true ? true : token.value))).map(token => token.raw);
   const normalized = imagePropertyDefinitions.flatMap(definition => {
     const current = attributes[definition.name];
     return current !== undefined && validateImageAttribute(definition.name, current === true ? true : current)
       ? ['#' + definition.name + (current === true ? '' : '=' + escapeValue(current))] : [];
   });
-  if (!recognized.has(name as keyof ImageAttributes) && value !== undefined && value !== false)
-    preserved.push('#' + name + (value === true ? '' : '=' + escapeValue(String(value))));
+  for (const [name, value] of Object.entries(values))
+    if (!recognized.has(name as keyof ImageAttributes) && value !== undefined && value !== false)
+      preserved.push('#' + name + (value === true ? '' : '=' + escapeValue(String(value))));
   const alias = parts.prefix + normalized.join('') + preserved.join('');
   if (image.kind === 'wiki') return { from: image.from + 3, to: image.to - 2,
     insert: image.parameters.target + (image.tableCell ? '\\|' : '|') + alias };

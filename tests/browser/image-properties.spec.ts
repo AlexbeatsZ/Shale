@@ -1,5 +1,5 @@
 import { test, expect } from './test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 
@@ -321,4 +321,219 @@ test('personal exTable source spans give identical image cells independent numbe
   await slot(page, 1).locator('.native-block-effect [data-image-number="1-2"] > img').click({ button: 'right' });
   await page.getByRole('menuitem', { name: '添加属性', exact: true }).hover();
   await expect(page.getByRole('menuitemcheckbox', { name: '深色背景适配 (dark)', exact: true })).toBeDisabled();
+});
+
+async function dragImage(page: Page, wrap: Locator, dx: number, dy = 0, shift = false, corner = true) {
+  await wrap.hover();
+  const handle = wrap.locator(corner ? '.cm-image-resize-bottom-right' : '.cm-image-resize-right');
+  await expect(handle).toBeVisible();
+  const box = await handle.boundingBox();
+  const x = box!.x + box!.width / 2, y = box!.y + box!.height / 2;
+  if (shift) await page.keyboard.down('Shift');
+  try {
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 6 }); await page.mouse.up();
+  } finally { if (shift) await page.keyboard.up('Shift'); }
+}
+const dimensions = (wrap: Locator) => wrap.locator(':scope > img').evaluate(img => ({
+  width: img.getBoundingClientRect().width, height: img.getBoundingClientRect().height,
+}));
+
+for (const syntax of ['wiki', 'markdown', 'reference']) test(`drag resize writes ${syntax} dimensions atomically and restores after undo/redo/reopen`, async ({ page }) => {
+  const image = syntax === 'wiki' ? '![[/image-properties/figure.png|Caption#width=120#height=80#scale=1.5#dark#mystery=a\\#b]]'
+    : syntax === 'markdown' ? '![Caption#width=120#height=80#scale=1.5#dark#mystery=a\\#b](/image-properties/figure.png "Title")'
+    : '![Caption#width=120#height=80#scale=1.5#dark#mystery=a\\#b][photo]';
+  const source = image + (syntax === 'reference' ? '\n\n[photo]: /image-properties/figure.png "Title"' : '') + '\n\nend';
+  await reset(page, source);
+  const wrap = slot(page).locator('.cm-image-wrap').first();
+  const before = await dimensions(wrap);
+  await dragImage(page, wrap, 60, 10);
+  const changed = source.replace('#width=120#height=80#scale=1.5#dark', '#dark#width=160#height=107#scale=1.5');
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(changed);
+  const after = await dimensions(wrap);
+  expect(after.width - before.width).toBeCloseTo(60, 0);
+  expect(after.height / after.width).toBeCloseTo(before.height / before.width, 2);
+  await page.evaluate(() => window.renderHarness.save(0));
+  expect(await page.evaluate(() => window.renderHarness.writes.at(-1))).toBe(changed);
+  await page.evaluate(() => window.renderHarness.undo(0));
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  await expect(wrap.locator('img')).toHaveAttribute('width', '120');
+  await page.evaluate(() => window.renderHarness.focus(0));
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(changed);
+  await reset(page, changed);
+  await expect(wrap.locator('img')).toHaveAttribute('height', '107');
+  await expect(wrap.locator('img')).toHaveCSS('zoom', '1.5');
+});
+
+test('Shift changes both dimensions, retains explicit fit and actual overflow is persisted as full', async ({ page }) => {
+  const source = '![[/image-properties/figure.png|Caption#width=120#height=80#fit=cover#custom]]\n\nend';
+  await reset(page, source);
+  const wrap = slot(page).locator('.cm-image-wrap');
+  await dragImage(page, wrap, 50, 60, true);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source.replace('#width=120#height=80', '#width=170#height=140'));
+  expect(await dimensions(wrap)).toEqual({ width: 170, height: 140 });
+  await expect(wrap.locator('img')).toHaveCSS('object-fit', 'cover');
+  await wrap.locator('img').screenshot({ path: test.info().outputPath('shift-cover.png') });
+  const bodyWidth = await slot(page).locator('.cm-content').evaluate(element => element.getBoundingClientRect().width);
+  await dragImage(page, wrap, bodyWidth, 0, false, false);
+  const saved = await page.evaluate(() => window.renderHarness.source(0));
+  expect(saved).toContain('#full');
+  expect((await dimensions(wrap)).width).toBeGreaterThan(bodyWidth);
+  await expect(wrap).toHaveAttribute('data-image-full');
+  await reset(page, saved);
+  expect((await dimensions(wrap)).width).toBeGreaterThan(bodyWidth);
+});
+
+test('resize supports nested callouts and parent-owned native table source without damaging cells', async ({ page }) => {
+  const image = '![[/image-properties/figure.png|Caption#width=120#height=80#mystery=a\\#b]]';
+  const source = '> [!tip] Outer\n> > [!note] Inner\n> > ' + image + '\n\n'
+    + '| Image | Other |\n| --- | --- |\n| ' + image.replace('|Caption', '\\|Caption') + ' | keep |\n\nend';
+  await reset(page, source);
+  // Remount the table after the fixture installs its context services.
+  await page.evaluate(() => { window.renderHarness.mode(0, 'source'); });
+  await expect(slot(page).locator('.cm-table')).toHaveCount(0);
+  await page.evaluate(() => { window.renderHarness.mode(0, 'live'); });
+  const wraps = slot(page).locator('.cm-image-wrap');
+  await dragImage(page, wraps.first(), 30, 10);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source.replace('#width=120#height=80', '#width=150#height=100'));
+  await dragImage(page, slot(page).locator('.cm-table .cm-image-wrap'), 60, 0);
+  const changed = await page.evaluate(() => window.renderHarness.source(0));
+  expect(changed).toContain('\\|Caption#width=180#height=120#mystery');
+  await expect(slot(page).locator('tbody td')).toHaveCount(2);
+  await expect(slot(page).locator('tbody td').last()).toContainText('keep');
+  await page.evaluate(() => window.renderHarness.undo(0));
+  await expect(slot(page).locator('.cm-table .cm-embed-image')).toHaveAttribute('width', '120');
+});
+
+test('configured table resize targets its own source cell and shares parent history', async ({ page }) => {
+  await page.route('**/api/native-features/blocks', route => route.fulfill({ json: { vault: 'browser-fixture', definitions: [
+    { names: ['exTable'], classes: [], script: 'merged-table.js', code: mergedTable },
+  ] } }));
+  const image = '![[/image-properties/figure.png\\|Same#width=90#height=60#mystery=a\\#b]]';
+  const source = '[exTable]\n\n| Images | < |\n| --- | --- |\n| ' + image + ' | ' + image + ' |\n\nend';
+  await reset(page, source, true);
+  await page.evaluate(async () => {
+    const load = (name: string) => import(name);
+    const [effects, runtime] = await Promise.all([load('/src/lib/blocks/runtime.ts'), load('/src/lib/shale/runtime.ts')]);
+    (window as any).imagePropertiesFixture.stopBlocks = effects.installBlockEffects(runtime.sharedApp);
+  });
+  const wraps = slot(page).locator('.native-block-effect .cm-image-wrap');
+  await expect(wraps).toHaveCount(2);
+  await dragImage(page, wraps.nth(1), 45, 0);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source.replace(image + ' |\n', image.replace('#width=90#height=60', '#width=135#height=90') + ' |\n'));
+  await expect(wraps.first().locator('img')).toHaveAttribute('width', '90');
+  await page.evaluate(() => window.renderHarness.undo(0));
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+});
+
+test('pointer cancellation and unrelated source edits cancel preview without stale writes', async ({ page }) => {
+  const source = '![[/image-properties/figure.png|Caption#width=120#height=80]]\n\nend';
+  await reset(page, source);
+  const wrap = slot(page).locator('.cm-image-wrap');
+  await wrap.hover();
+  const handle = await wrap.locator('.cm-image-resize-right').boundingBox();
+  await page.mouse.move(handle!.x + 3, handle!.y + 3); await page.mouse.down();
+  await page.mouse.move(handle!.x + 70, handle!.y + 3);
+  await page.keyboard.press('Escape'); await page.mouse.up();
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  expect(await dimensions(wrap)).toEqual({ width: 120, height: 80 });
+  await page.mouse.move(handle!.x + 3, handle!.y + 3); await page.mouse.down();
+  await page.mouse.move(handle!.x + 70, handle!.y + 3);
+  await page.evaluate(() => window.renderHarness.edit(0, [{ from: 0, to: 0, insert: 'prefix\n\n' }]));
+  await page.mouse.up();
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe('prefix\n\n' + source);
+});
+
+test('touch pointer drag preserves the current ratio and cancellation restores the source and display', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  const source = '![[/image-properties/figure.png|Caption#width=120#height=80]]\n\nend';
+  await reset(page, source);
+  const wrap = slot(page).locator('.cm-image-wrap');
+  const box = await wrap.locator('.cm-image-resize-bottom-right').boundingBox();
+  const x = box!.x + 5, y = box!.y + 5;
+  const client = await page.context().newCDPSession(page);
+  await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 60, y: y + 5 }] });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source.replace('#width=120#height=80', '#width=180#height=120#full'));
+  expect(await dimensions(wrap)).toEqual({ width: 180, height: 120 });
+  const next = await wrap.locator('.cm-image-resize-bottom-right').boundingBox();
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: next!.x + 5, y: next!.y + 5 }] });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: next!.x + 35, y: next!.y + 10 }] });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+  expect(await dimensions(wrap)).toEqual({ width: 180, height: 120 });
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toContain('#width=180#height=120');
+  await client.detach();
+});
+
+test('continuous Markdown resize updates only its real source and survives chapter unmount and reload', async ({ page }) => {
+  const folder = 'Image book';
+  const files = Array.from({ length: 12 }, (_, i) => ({ path: `${folder}/Chapter-${i + 1}.md`, title: `Chapter ${i + 1}`,
+    kind: 'markdown', size: 10000, headings: [{ text: `Chapter ${i + 1}`, level: 1 }] }));
+  const collection = { path: folder, title: 'Image book', revision: 'fixture', streams: [{ title: 'MD', files }] };
+  const original = '# Chapter 1\n\n![[/image-properties/figure.png|Caption#width=120#height=80]]\n\n' + 'Body text.\n\n'.repeat(100);
+  const sources = new Map(files.map((file, i) => [file.path, i === 0 ? original : `# Chapter ${i + 1}\n\n` + 'Other chapter.\n\n'.repeat(100)]));
+  const writes: string[] = [];
+  await page.route('**/api/files/content*', async route => {
+    const path = route.request().method() === 'PUT' ? route.request().postDataJSON().path
+      : new URL(route.request().url()).searchParams.get('path')!;
+    if (path?.endsWith('figure.png')) return route.fulfill({ contentType: 'image/svg+xml', body: pixels });
+    if (route.request().method() === 'PUT') { sources.set(path, route.request().postDataJSON().content); writes.push(path); }
+    return route.fulfill({ json: { path, content: sources.get(path) ?? '', revision: String(writes.length), vault: 'browser-fixture' } });
+  });
+  const mount = async () => {
+    await page.evaluate(async collection => {
+      const load = (path: string) => import(path);
+      const [React, ReactDOM, component, reading, store] = await Promise.all([
+        load('/node_modules/.vite/deps/react.js'), load('/node_modules/.vite/deps/react-dom_client.js'),
+        load('/src/components/VirtualDocumentView.tsx'), load('/src/lib/virtualReading.ts'), load('/src/lib/store.ts'),
+      ]);
+      store.useStore.setState({ defaultViewMode: 'live', filePaths: collection.streams[0].files.map((f: { path: string }) => f.path) });
+      document.getElementById('root')!.hidden = true;
+      const host = document.createElement('div'); host.id = 'image-book'; host.style.cssText = 'position:fixed;inset:0'; document.body.append(host);
+      function Probe() { (window as any).imageReader = reading.useVirtualReading(collection.path, 'main'); return null; }
+      const h = (React.default ?? React).createElement;
+      (ReactDOM.createRoot ?? ReactDOM.default.createRoot)(host).render(h('div', { className: 'theme-light', style: { height: '100%' } },
+        h(component.default, { document: collection }), h(Probe)));
+    }, collection);
+    await page.waitForFunction(() => !!(window as any).imageReader);
+    await page.evaluate(path => (window as any).imageReader.go({ path, line: 0 }), files[0].path);
+  };
+  await mount();
+  const chapter = page.locator('[data-virtual-source]').filter({ has: page.locator('.cm-image-wrap') });
+  const wrap = chapter.locator('.cm-image-wrap');
+  await expect(wrap.locator('img')).toBeVisible();
+  await wrap.locator('img').evaluate(img => (img as HTMLImageElement).decode());
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await dragImage(page, wrap, 60, 0);
+  const expected = original.replace('#width=120#height=80', '#width=180#height=120');
+  await expect.poll(() => sources.get(files[0].path)).toBe(expected);
+  expect([...new Set(writes)]).toEqual([files[0].path]);
+  await page.evaluate(path => (window as any).imageReader.go({ path, line: 0 }), files.at(-1)!.path);
+  await expect(page.locator(`[data-virtual-source="${files.at(-1)!.path}"] .cm-content`)).toBeVisible();
+  await expect(page.locator(`[data-virtual-source="${files[0].path}"]`)).toHaveAttribute('data-mounted', 'false');
+  await page.evaluate(path => (window as any).imageReader.go({ path, line: 0 }), files[0].path);
+  await expect(wrap.locator('img')).toHaveAttribute('width', '180');
+  await page.reload(); await page.waitForFunction(() => !!window.renderHarness);
+  await mount();
+  await expect(wrap.locator('img')).toHaveAttribute('height', '120');
+  expect(await dimensions(wrap)).toEqual({ width: 180, height: 120 });
+});
+
+test('resize corners stay on the image when the caption wraps and read-only images have no handles', async ({ page }) => {
+  await reset(page, '![[/image-properties/figure.png|A very long caption that wraps across several lines#width=90#height=60]]\n\nend');
+  const wrap = slot(page).locator('.cm-image-wrap');
+  await expect(slot(page, 1).locator('.cm-image-resize')).toHaveCount(0);
+  await wrap.hover();
+  await expect.poll(async () => {
+    const image = await wrap.locator('img').boundingBox(), handle = await wrap.locator('.cm-image-resize-bottom-right').boundingBox();
+    return Math.abs(image!.y + image!.height - handle!.y - handle!.height);
+  }).toBeLessThan(1);
+  const source = await page.evaluate(() => window.renderHarness.source(0));
+  await wrap.locator('.cm-image-resize-bottom-right').click();
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  await dragImage(page, wrap, 30, 0);
+  await expect(wrap.locator('img')).toHaveAttribute('height', '80');
 });

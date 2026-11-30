@@ -3,7 +3,7 @@ import { analyzeMarkdown } from './syntax.js';
 import { SourceDocument } from './source.js';
 import { extractMetadata } from './metadata.js';
 import { tableModels } from './tables.js';
-import { imageAt, imageCaption, imageEmbeds, imageReferenceText, parseImageParameters, rewriteImageAttribute, validateImageAttribute } from './images.js';
+import { imageAt, imageCaption, imageEmbeds, imageReferenceText, parseImageParameters, rewriteImageAttribute, rewriteImageAttributes, validateImageAttribute } from './images.js';
 
 it('parses English image flags and values only from the alias attributes', () => {
   expect(parseImageParameters('image.png', '示意图#dark#align=center#width=420#height=200#scale=1.5')).toMatchObject({
@@ -124,4 +124,21 @@ it('keeps escaped pipes as literal target bytes outside genuine table cells', ()
   const source = new SourceDocument(text);
   source.apply([rewriteImageAttribute(model, images[1].from, 'width', 120)]);
   expect(source.text).toContain('![[a.png|Alias\\|part#dark#width=120]]');
+});
+
+it('rewrites a resize as one patch preserving scale, explicit fit and unsupported attributes', () => {
+  const text = '![[a.png|Alias#width=120#height=80#scale=1.5#fit=cover#mystery=a\\#b]]';
+  const model = analyzeMarkdown(text), source = new SourceDocument(text);
+  source.apply([rewriteImageAttributes(model, 0, { width: 300, height: 150, full: true })]);
+  expect(source.text).toBe('![[a.png|Alias#width=300#height=150#scale=1.5#full#fit=cover#mystery=a\\#b]]');
+});
+
+it('resizes reference-image alt text without changing the shared destination or sibling instance', () => {
+  const text = '![Caption#width=120][photo]\n\n![Other][photo]\n\n[photo]: a.png "Title"';
+  const model = analyzeMarkdown(text), images = imageEmbeds(model);
+  expect(images).toHaveLength(2);
+  expect(images[0].kind).toBe('reference');
+  const source = new SourceDocument(text);
+  source.apply([rewriteImageAttributes(model, images[0].from, { width: 180, height: 100 })]);
+  expect(source.text).toBe(text.replace('Caption#width=120', 'Caption#width=180#height=100'));
 });

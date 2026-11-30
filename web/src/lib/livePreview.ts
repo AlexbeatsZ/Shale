@@ -14,7 +14,8 @@ import { calloutStyle } from './calloutStyles';
 import { iconPaths, setIcon } from './icons';
 import { diagramRenderer } from './diagrams';
 import { openLightbox } from './imageLightbox';
-import { imageMenuItems, imageSourceEdit } from './imageMenu';
+import { imageMenuItems } from './imageMenu';
+import { bindImageResize, bindFragmentImageResize } from './imageResize';
 import { bindDarkMedia } from './mediaFilter';
 import { resolveImageReference, subscribeImageReferences } from './imageReferences';
 import { imageAt, imageCaption, imageEmbeds, imageReferenceText, isImageTarget, isTableCellRange, parseImageParameters, wikiLinkParts, type ImageEmbed } from '@shale/markdown-core';
@@ -225,9 +226,6 @@ class CheckboxWidget extends WidgetType {
   }
 }
 
-const pointX = (e: MouseEvent | TouchEvent): number =>
-  'touches' in e ? (e.touches[0] ?? e.changedTouches[0]).clientX : e.clientX;
-
 const imageMounts = new WeakMap<HTMLElement, RenderLifetime>();
 class ImageWidget extends WidgetType {
   destroy(dom: HTMLElement) { const lifetime = imageMounts.get(dom); imageMounts.delete(dom); lifetime?.unload(); }
@@ -239,11 +237,9 @@ class ImageWidget extends WidgetType {
     return o.src === this.src && o.alt === this.alt && o.width === this.width && o.height === this.height && o.ro === this.ro && o.target === this.target && o.image?.number === this.image?.number && o.image?.rawAlias === this.image?.rawAlias;
   }
   toDOM(view: EditorView) {
-    const doc = view.dom.ownerDocument, win = doc.defaultView!;
+    const doc = view.dom.ownerDocument;
     const wrap = doc.createElement('span');
     const lifetime = new RenderLifetime(); imageMounts.set(wrap, lifetime);
-    let cancelResize: (() => void) | undefined;
-    lifetime.register(() => cancelResize?.());
     applyImagePresentation(wrap, this.target, this.alt, this.image);
     lifetime.register(bindDarkMedia(wrap, () => wrap.hasAttribute('data-image-dark')));
     const img = doc.createElement('img');
@@ -259,7 +255,6 @@ class ImageWidget extends WidgetType {
     }
     // Missing attachment → Shale-style "could not be found" box.
     img.addEventListener('error', () => {
-      cancelResize?.();
       img.remove();
       wrap.querySelectorAll('.cm-image-resize').forEach((h) => h.remove());
       wrap.dataset.renderError = 'image';
@@ -275,53 +270,7 @@ class ImageWidget extends WidgetType {
     }, { signal: lifetime.signal });
     wrap.prepend(img);
 
-    // Dragging changes this instance's width. An explicit height remains fixed.
-    const startResize = (e: MouseEvent | TouchEvent, side: 'left' | 'right') => {
-      if (lifetime.signal.aborted || view.state.readOnly) return;
-      cancelResize?.();
-      e.preventDefault();
-      e.stopPropagation();
-      const startX = pointX(e);
-      const zoom = Number(win.getComputedStyle(img).zoom) || 1;
-      const startW = img.getBoundingClientRect().width / zoom;
-      const maxW = Math.max(80, view.contentDOM.clientWidth / zoom);
-      let curW = Math.round(startW);
-      wrap.classList.add('is-resizing');
-      const stopResize = () => {
-        win.removeEventListener('mousemove', onMove);
-        win.removeEventListener('mouseup', onUp);
-        win.removeEventListener('touchmove', onMove);
-        win.removeEventListener('touchend', onUp);
-        wrap.classList.remove('is-resizing');
-        cancelResize = undefined;
-      };
-      const onMove = (ev: MouseEvent | TouchEvent) => {
-        if (cancelResize !== stopResize) return;
-        if ('touches' in ev) ev.preventDefault();
-        const dx = (pointX(ev) - startX) / zoom;
-        curW = Math.min(maxW, Math.max(40, Math.round(side === 'right' ? startW + dx : startW - dx)));
-        img.style.width = curW + 'px';
-        img.style.height = this.height ? this.height + 'px' : 'auto';
-        img.setAttribute('width', String(curW));
-      };
-      const onUp = () => {
-        if (cancelResize !== stopResize) return;
-        stopResize();
-        imageSourceEdit(view, wrap, 'width', curW);
-      };
-      cancelResize = stopResize;
-      win.addEventListener('mousemove', onMove);
-      win.addEventListener('mouseup', onUp);
-      win.addEventListener('touchmove', onMove, { passive: false });
-      win.addEventListener('touchend', onUp);
-    };
-    for (const side of (view.state.readOnly ? [] : ['left', 'right']) as ('left' | 'right')[]) {
-      const h = document.createElement('span');
-      h.className = `cm-image-resize cm-image-resize-${side}`;
-      h.addEventListener('mousedown', (e) => startResize(e, side), { signal: lifetime.signal });
-      h.addEventListener('touchstart', (e) => startResize(e, side), { passive: false, signal: lifetime.signal });
-      wrap.appendChild(h);
-    }
+    lifetime.register(bindImageResize(view, wrap));
     return wrap;
   }
 }
@@ -1194,6 +1143,8 @@ class TableWidget extends WidgetType {
             equations: { ...equationsOf(view.state), from: equationsOf(view.state).from + (token?.from ?? row.to) },
             mathSource: { model: source.model, from: source.from + (token?.from ?? row.to) },
             mode, autoFocus: mode === 'live',
+            onReady: () => { if (mode === 'reading' && !this.ro && token && !rendering.signal.aborted)
+              rendering.register(bindFragmentImageResize(host, view, token.from, raw)); },
             onCommit: mode === 'live' ? (value) => {
               if (lifetime.signal.aborted || rendering.signal.aborted) return;
               rendering.unload(); editing = false;
@@ -1218,7 +1169,7 @@ class TableWidget extends WidgetType {
             cell.appendChild(handle);
           }
           cell.addEventListener('click', (e) => {
-            if (editing || (e.target as HTMLElement).closest('a,button,input')) return;
+            if (editing || (e.target as HTMLElement).closest('a,button,input,.cm-image-resize')) return;
             editing = true; mount('live');
           });
           cell.addEventListener('keydown', (e) => {
@@ -1495,6 +1446,8 @@ function buildDecorations(view: EditorView): DecorationSet {
   // inside them must stay raw (e.g. `![[file]]` in backticks is not an embed).
   const model = view.state.field(syntaxModel);
   const links = view.state.field(documentMetadata).linkOccurrences;
+  const referenceImages = imageEmbeds(sourceOf(view.state).model).filter(image => image.kind === 'reference');
+  let nextReferenceImage = 0;
   const equationInfo = equationsOf(view.state);
   for (const equation of equationInfo.equations) {
     if (!equation.anchor) continue;
@@ -1976,6 +1929,21 @@ function buildDecorations(view: EditorView): DecorationSet {
         hasRenderedImage = true;
         pushReplace(s, e, Decoration.replace({ widget: new ImageWidget(src, alt, parameters.width, parameters.height, readonly, url, image) }));
       }
+
+      // Reference-style images share the same per-instance alt properties; their
+      // destination definition is never rewritten by a resize.
+      const referenceOffset = sourceOf(view.state).from;
+      while (nextReferenceImage < referenceImages.length && referenceImages[nextReferenceImage].from < referenceOffset + line.from) nextReferenceImage++;
+      for (let ri = nextReferenceImage; ri < referenceImages.length && referenceImages[ri].from < referenceOffset + line.to; ri++) {
+        const image = referenceImages[ri], from = image.from - referenceOffset, to = image.to - referenceOffset;
+        if (to > line.to || touches(from, to) || inCode(from, to)) continue;
+        const parameters = image.parameters;
+        const src = /^(https?|data|blob|file):/i.test(parameters.target) ? parameters.target : attachmentUrl(parameters.target, view);
+        hasRenderedImage = true; imageSpans.push({ from: from - line.from, to: to - line.from });
+        pushReplace(from, to, Decoration.replace({ widget: new ImageWidget(src, image.rawAlias ?? '', parameters.width,
+          parameters.height, readonly, image.target, image) }));
+      }
+      imageSpans.sort((a, b) => a.from - b.from);
 
       let withoutImages = text;
       for (let i = imageSpans.length - 1; i >= 0; i--) {

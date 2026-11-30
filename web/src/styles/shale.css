@@ -1843,17 +1843,26 @@ html[data-desktop-titlebar] .app.mobile .drawer-backdrop { top: 32px; }
 .theme-light .cm-host .chem-cell svg { filter: invert(100%) hue-rotate(180deg) contrast(1.3); }
 .cm-image-wrap.is-resizing { user-select: none; }
 .cm-image-wrap.is-resizing img.cm-embed-image { cursor: ew-resize; }
-/* Left/right edge bars — appear on hover, drag to set width (Shale-style). */
+/* Edge bars keep their original affordance; corners also allow independent height with Shift. */
 .cm-image-resize {
   position: absolute; top: 50%; transform: translateY(-50%);
   width: 7px; height: 48px; max-height: 60%;
   border-radius: 5px; background: var(--interactive-accent);
   border: 2px solid var(--background-primary);
   box-shadow: 0 1px 3px rgba(0,0,0,.35);
-  opacity: 0; cursor: ew-resize; z-index: 4; transition: opacity .12s ease;
+  opacity: 0; cursor: ew-resize; z-index: 4; transition: opacity .12s ease; touch-action: none;
 }
+.cm-image-wrap[data-image-resizable] .cm-image-resize { display: block; }
 .cm-image-resize-left { left: 5px; }
 .cm-image-resize-right { right: 5px; }
+.cm-image-resize:is(.cm-image-resize-top-left,.cm-image-resize-top-right,.cm-image-resize-bottom-left,.cm-image-resize-bottom-right) {
+  width: 12px; height: 12px; max-height: none; transform: none; border-radius: 3px;
+}
+.cm-image-resize-top-left { top: 6px; left: 0; cursor: nwse-resize; }
+.cm-image-resize-top-right { top: 6px; right: 0; cursor: nesw-resize; }
+.cm-image-resize-bottom-left { top: 0; left: 0; cursor: nesw-resize; }
+.cm-image-resize-bottom-right { top: 0; right: 0; cursor: nwse-resize; }
+@media (pointer: coarse) { .cm-image-wrap .cm-image-resize { opacity: .8; min-width: 14px; } }
 .cm-image-wrap:hover .cm-image-resize,
 .cm-image-wrap.is-resizing .cm-image-resize { opacity: .9; }
 

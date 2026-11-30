@@ -2,7 +2,7 @@
 
 ## 范围与结果
 
-当前批次完成异步附件粘贴选区修复；自由缩放尚未实施。未改变版本号、Release、安装、真实 Vault 或代理。
+第一批完成异步附件粘贴选区修复；第二批完成默认等比/Shift自由尺寸框与超正文原子回写。未显式fit时是否拉伸像素尚待集中确认。未改变版本号、Release、安装、真实 Vault 或代理。
 
 ## 根因与实现
 
@@ -21,7 +21,7 @@
 - `npm --workspace web run typecheck`：通过。
 - 初次 universal Chrome 在 harness 初始化前超时；用仓库已有经验的 arm64 包装后正常。新增测试最初误用生产 `.main-pane` 包装定位，改为 harness 的 `.workspace` 后完整通过。应用逻辑没有为两类测试初始化问题作修改。
 
-## 未完成与跨方向接口
+## 第一批完成时的边界（后续结果见第二批）
 
 - 拖动当前只有左右拉手，40px 最小值和正文宽度上限，有 `#height` 时不缩放高度。待用户确认宽高比/Shift 与自动 `#full` 后才实施相应交互。
 - 图片模型、尺寸重写、标题和编号接口本批次均未改变；编号方向可以沿用 `ImageEmbed`、`rewriteImageAttribute`。
@@ -29,3 +29,33 @@
 - 原生实包、触摸设备、真实剪贴板位图、真实服务端字节写入本批次未验收。过期的 `tests/desktop-image-properties.mjs` 由总协调接手，最终统一实包回归/发布。
 
 浏览器 trace 位于本机 `/tmp/.agents/shale-editor-20261129/images/paste-browser-arm64/`；无真实笔记副本。
+
+## 第二批：实际拖动与尺寸回写（PRD 1.85）
+
+实现移除40px及正文硬上限，保留左右拉手并加入四角。Pointer Events 默认保持拖动开始时的显示矩形比例，Shift可独立改宽高；实际scale与父缩放参与位移换算。松开以一个SourceChange/文档事务回写width/height及需要的full，scale/未知参数/显式fit保留。只预览不保存每一帧，点击不拖动不生成更改。Escape/触控cancel/窗口blur/卸载取消，旧文档快照不覆盖新源。
+
+原生GFM表格、配置生成表格都通过验证后的原文范围委托父编辑器。父/子sourcePath、sourceRange与当前字节一致才允许，真实只读父编辑器没有拉手。配置脚本的临时生成文本不获得写能力。引用式Markdown图片现在也走ImageWidget，回写仅改实例alt，不改共享链接定义或其他实例。
+
+核心增加 `rewriteImageAttributes`，单属性入口委托它；未修改caption/编号/别名决策。参考Tiptap ResizableNodeView的预览/提交和事件清理设计（MIT），没有复制代码或引入新依赖。
+
+### 本批最终验证
+
+- `npm run build:core`：通过。
+- `npx vitest run packages/markdown-core/src/images.test.ts web/src/lib/attachmentInsertion.test.ts web/src/lib/contentClipboard.test.ts`：45/45（11图片core、10附件、24剪贴板），通过。
+- `npm --workspace web run typecheck`：通过。
+- 图片属性完整浏览器 + 粘贴：23/23，通过（10既有属性、10新增缩放/历史/触控/连续文档、3粘贴）。
+- Wiki/Markdown/reference：实际mouse拖动，参数从120×80/scale1.5写160×107，物理宽增加60px；保留dark/未知属性/标题和共享destination。save→undo→真实快捷键redo→重建视图读取确认。引用式图片定义仍逐字不变。
+- Shift：实际拖动到170×140，显式cover保留且实际像素填满（截图已查看，红色区域触及图像上下边界）；后续拖过正文，断言实际显示宽度大于正文，不仅查full字符串。重开后实际宽仍大于正文。
+- 嵌套callout/原生GFM表格：各自尺寸回写，表格转义与两列正文保留，父会话undo恢复表格尺寸。
+- 配置exTable：两个相同图片单元格只修改第二个，history由父文档持有；读模式无新写入口。
+- CDP真实触控事件：小屏拖动默认等比，自动full；touchCancel恢复预览与源码。不是合成MouseEvent冒充触控，但仍不代表Android真机验收。
+- 连续文档：真实VirtualDocumentView/DocumentRegistry，只有Chapter-1.md产生保存请求；导航末章确认首章卸载，返回并重载页面后回读180×120。夹具初期误从query读取PUT路径，导致会话已更新但测试保存Map未更新；修正为真实API的JSON body后通过，应用保存逻辑未因夹具问题改动。
+- 长图注：实际角落保持位于图片边界，与图注换行高度分离；只读图片不生成缩放拉手。
+
+命令：`RENDER_TEST_SKIP_CORE_BUILD=1 RENDER_TEST_BROWSER=/tmp/.agents/shale-editor-20261129/images/chrome-arm64 RENDER_TEST_PORT=5185 RENDER_TEST_OUTPUT_DIR=/tmp/.agents/shale-editor-20261129/images/resize-final npx playwright test tests/browser/image-properties.spec.ts tests/browser/image-paste.spec.ts --project=render --max-failures=2`。
+
+### 本批验收边界与待答
+
+- 保留默认contain和显式cover/contain：Shift调整显示框时，contain按比例容纳可能留白，cover填满并裁切。本批尚未加入fit=fill，是否未显式fit时应直接拉伸像素已交总协调集中补问。不可将自由框尺寸通过宣称任意像素拉伸已经交付。
+- 没有构建实包、更新日用软件、改真实笔记或设备配置。原生生产CSP/物理键鼠/Android触控真机、跨设备同步与正式包保存重开由总协调统一整合验收。
+- 最终浏览器证据在Mac `/tmp/.agents/shale-editor-20261129/images/resize-final/`，含Shift cover实际像素截图；无真实Vault副本。

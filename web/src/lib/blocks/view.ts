@@ -3,6 +3,7 @@ import { BlockWrapper, Decoration, EditorView, ViewPlugin, WidgetType, type Deco
 import { blockEffectList, imageEmbeds, tableModels, type SourceSpan, type MarkdownModel } from '@shale/markdown-core';
 import { equationsOf, sourceOf, syntaxModel } from '../syntaxModel';
 import { imageMenuItems } from '../imageMenu';
+import { bindFragmentImageResize } from '../imageResize';
 import { contextOf, renderContext, nonExecutingContext } from '../renderContext';
 import { livePreviewState, livePreviewReadonly } from '../renderState';
 import { sourceIsOpen, sourceButton } from '../sourceControls';
@@ -81,7 +82,9 @@ class EffectWidget extends WidgetType {
             sources.set(destination, { relativeFrom: from - target.target.from, from: absoluteFrom, text: markdown });
             current.register(() => sources.delete(destination));
             return current.renderMarkdown(markdown, destination, current.context, { sourceFrom: absoluteFrom,
-              mathSource: { model: origin.model, from: absoluteFrom }, equations: { ...equations, from: absoluteFrom } });
+              mathSource: { model: origin.model, from: absoluteFrom }, equations: { ...equations, from: absoluteFrom } }).then(() => {
+                if (!view.state.readOnly) current.register(bindFragmentImageResize(destination, view, from, markdown));
+              });
           },
           renderSource: (target = output) => current.renderMarkdown(source, target, nonExecutingContext(current.context)),
         });

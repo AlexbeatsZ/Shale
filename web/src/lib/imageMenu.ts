@@ -1,4 +1,4 @@
-import { imageAt, imagePropertyDefinitions, rewriteImageAttribute, type ImageEmbed } from '@shale/markdown-core';
+import { imageAt, imagePropertyDefinitions, rewriteImageAttribute, rewriteImageAttributes } from '@shale/markdown-core';
 import type { EditorView } from '@codemirror/view';
 import { contextOf } from './renderContext';
 import { sourceOf } from './syntaxModel';
@@ -57,12 +57,28 @@ export function imageMenuItems(view: EditorView, wrap: HTMLElement, sourcePositi
     { id: 'image:copy-link', label: '复制图片引用', icon: 'link', onClick: perform(() => navigator.clipboard.writeText(`[[${image.target}]]`)) }];
 }
 
-export function imageSourceEdit(view: EditorView, wrap: HTMLElement, name: string, value: string | number | boolean | undefined): void {
-  if (view.state.readOnly) return;
-  let position: number;
-  try { position = view.posAtDOM(wrap); } catch { return; }
-  const source = sourceOf(view.state), image: ImageEmbed | undefined = imageAt(source.model, source.from + position);
-  if (!image) return;
-  const edit = rewriteImageAttribute(source.model, image.from, name, value);
-  view.dispatch({ changes: { ...edit, from: edit.from - source.from, to: edit.to - source.from }, userEvent: 'input.image-property' });
+/** Capture the exact source, allowing selection-only updates during a drag. */
+export function captureImageEdit(view: EditorView, wrap: HTMLElement, sourcePosition?: number) {
+  if (view.state.readOnly || !view.dom.isConnected) return;
+  let position = sourcePosition;
+  if (position === undefined) {
+    try { position = view.posAtDOM(wrap); } catch { return; }
+  }
+  const captured = view.state.doc, source = sourceOf(view.state), path = contextOf(view).sourcePath;
+  const image = imageAt(source.model, source.from + position);
+  if (!image?.aliasRange || image.from < source.from || image.to > source.from + captured.length) return;
+  return {
+    parameters: image.parameters,
+    commit(values: Readonly<Record<string, string | number | boolean | undefined>>) {
+      const current = sourceOf(view.state);
+      if (!view.dom.isConnected || view.state.readOnly || view.state.doc !== captured
+        || contextOf(view).sourcePath !== path || current.from !== source.from || current.model.text !== source.model.text)
+        return false;
+      const edit = rewriteImageAttributes(source.model, image.from, values);
+      if (edit.from < source.from || edit.to > source.from + captured.length) return false;
+      if (captured.sliceString(edit.from - source.from, edit.to - source.from) === edit.insert) return true;
+      view.dispatch({ changes: { ...edit, from: edit.from - source.from, to: edit.to - source.from }, userEvent: 'input.image-property' });
+      return view.state.doc !== captured;
+    },
+  };
 }
