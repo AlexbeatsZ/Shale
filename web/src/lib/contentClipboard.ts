@@ -5,6 +5,8 @@ import { EditorView, keymap } from '@codemirror/view';
 import { analyzeMarkdown, contentTargets, extractMetadata, isGlobalContentTarget, parseLinkTarget, type MarkdownModel, type SourceSpan } from '@shale/markdown-core';
 import { syntaxModel } from './syntaxModel';
 import { writingOperation } from './writing/editing';
+import { livePreviewState } from './renderState';
+import { sourceIsOpen } from './sourceControls';
 
 export const CONTENT_CLIPBOARD_MIME = 'application/x-shale-content+json';
 const browserMime = `web ${CONTENT_CLIPBOARD_MIME}`;
@@ -127,9 +129,24 @@ export function contentClipboard(options: ClipboardOptions) {
   const writable = (view: EditorView) => !view.state.readOnly && options.writable();
   const capture = (view: EditorView, cut: boolean) => {
     if (view.state.selection.ranges.length !== 1 || view.state.selection.main.empty) return undefined;
-    const { from, to } = view.state.selection.main, source = options.source();
-    return policy.capture(source.model, { from: from + source.offset, to: to + source.offset }, source.identity,
-      cut && !options.projection() ? 'cut' : 'copy', source.read);
+    const source = options.source(), original = view.state.selection.main;
+    let selection = view.state.selection;
+    const line = view.state.doc.lineAt(original.from);
+    if (view.state.field(livePreviewState, false) && original.to > line.to) {
+      const heading = extractMetadata(source.model).headings.find(heading => heading.from >= line.from + source.offset &&
+        heading.from <= original.from + source.offset && heading.to <= line.to + source.offset);
+      if (heading && /^#{1,7}[\t ]+$/.test(source.model.text.slice(heading.from, original.from + source.offset)) &&
+          !sourceIsOpen(view.state, { from: heading.from - source.offset, to: heading.to - source.offset })) {
+        const from = heading.from - source.offset;
+        // Dragging from the first painted character lands after the concealed
+        // marker. A multiline Markdown copy/cut must retain that full heading.
+        selection = EditorSelection.single(original.anchor < original.head ? from : original.anchor,
+          original.anchor < original.head ? original.head : from);
+      }
+    }
+    const { from, to } = selection.main;
+    return { selection, content: policy.capture(source.model, { from: from + source.offset, to: to + source.offset }, source.identity,
+      cut && !options.projection() ? 'cut' : 'copy', source.read) };
   };
   // Async operations stay valid while content and selection are unchanged.
   // Focus, blur and decoration transactions replace the state object only. A
@@ -179,8 +196,8 @@ export function contentClipboard(options: ClipboardOptions) {
       if (!event.clipboardData) return false;
       const content = capture(view, false);
       if (!content) return false;
-      event.clipboardData.setData('text/plain', content.text);
-      event.clipboardData.setData(CONTENT_CLIPBOARD_MIME, content.metadata!);
+      event.clipboardData.setData('text/plain', content.content.text);
+      event.clipboardData.setData(CONTENT_CLIPBOARD_MIME, content.content.metadata!);
       event.preventDefault();
       return true;
     },
@@ -189,10 +206,10 @@ export function contentClipboard(options: ClipboardOptions) {
       if (!event.clipboardData) return false;
       const content = capture(view, true);
       if (!content) return false;
-      event.clipboardData.setData('text/plain', content.text);
-      event.clipboardData.setData(CONTENT_CLIPBOARD_MIME, content.metadata!);
+      event.clipboardData.setData('text/plain', content.content.text);
+      event.clipboardData.setData(CONTENT_CLIPBOARD_MIME, content.content.metadata!);
       event.preventDefault();
-      try { remove(view); } catch (error) { options.reportError(error); }
+      try { remove(view, content.selection); } catch (error) { options.reportError(error); }
       return true;
     },
     paste(event, view) {
@@ -227,9 +244,9 @@ export function contentClipboard(options: ClipboardOptions) {
       const before = view.state, content = capture(view, cut);
       if (!content) return;
       try {
-        await write(content);
+        await write(content.content);
         if (!unchanged(view, before, menu)) return;
-        if (cut && writable(view)) remove(view, before.selection);
+        if (cut && writable(view)) remove(view, content.selection);
         if (focus) view.focus();
       } catch (error) { options.reportError(error); }
     },

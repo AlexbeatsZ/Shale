@@ -146,4 +146,21 @@ describe('TeX-style delimiters pasted from AI output', () => {
     const after = updateMarkdown(before, 'x \\(y\\) z', [{ fromA: 5, toA: 5, fromB: 5, toB: 6 }]);
     expect(mathRegions(after).map(r => r.tex)).toEqual(['y']);
   });
+
+  it('rechecks formulas when an ordinary link edit changes excluded URL scopes', () => {
+    const before = analyzeMarkdown('[a](file\\(x\\).md)');
+    expect(mathRegions(before)).toEqual([]);
+    const text = before.text.slice(1);
+    const after = updateMarkdown(before, text, [{ fromA: 0, toA: 1, fromB: 0, toB: 0 }]);
+    expect(mathRegions(after)).toEqual(mathRegions(analyzeMarkdown(text)));
+    expect(mathRegions(after).map(r => r.tex)).toEqual(['x']);
+  });
+  it('rechecks formulas when whitespace splits a Markdown comment marker', () => {
+    const before = analyzeMarkdown('%% \\(x\\) %%');
+    expect(mathRegions(before)).toEqual([]);
+    const text = '% % \\(x\\) %%';
+    const after = updateMarkdown(before, text, [{ fromA: 1, toA: 1, fromB: 1, toB: 2 }]);
+    expect(mathRegions(after)).toEqual(mathRegions(analyzeMarkdown(text)));
+    expect(mathRegions(after).map(r => r.tex)).toEqual(['x']);
+  });
 });

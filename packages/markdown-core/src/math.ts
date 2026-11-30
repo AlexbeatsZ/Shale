@@ -64,6 +64,11 @@ export function mathRegions(model: MarkdownModel, languages: readonly string[] =
       harmless &&
       same(previous.literal, model.literal) &&
       same(previous.htmlBlocks, model.htmlBlocks) &&
+      same(markdownComments(previous), markdownComments(model)) &&
+      // Ordinary Markdown edits can create/remove a link without touching a
+      // TeX delimiter. Its URL/label stops excluding an existing \( ... \).
+      same(previous.nodes.filter(node => node.name === 'URL' || node.name === 'LinkLabel'),
+        model.nodes.filter(node => node.name === 'URL' || node.name === 'LinkLabel')) &&
       ((!previous.frontmatter && !model.frontmatter) ||
         (previous.frontmatter && model.frontmatter && same([previous.frontmatter], [model.frontmatter])))
     ) {

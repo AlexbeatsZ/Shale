@@ -43,3 +43,13 @@ PRD 1.84（2026-11-29）：独立 `.cm-callout-type` 标签与图标共用现有
 
 `tests/browser/source-syntax.spec.ts` 按表逐项把光标放进语法，比较灰色与 `.cm-blockid`
 颜色;`callout-styles.spec.ts` 覆盖 callout 标题源码态。
+
+
+## 从标题可见开头复制（2026-11-29）
+
+渲染标题的隐藏标记不占可见字宽，鼠标从首个可见文字拖选到后续行时，CM选区可能从`# `
+之后开始。contentClipboard在实时/阅读渲染模式下，仅当跨行选区起点恰好位于真实标题标记后，
+按共享heading元数据补入该行标题标记（H1–H7）。不扩张标题中的部分文字或显式源码选区。
+复制和剪切使用同一个规范化范围，剪切删除范围必须与写入剪贴板相同，避免残留#。
+身份MIME仍由ContentClipboardPolicy从同一范围构造；不从DOM innerText序列化Markdown。
+验证包括真实鼠标拖选/Command+C、Command+X/Undo、阅读模式、部分标题和源码模式。

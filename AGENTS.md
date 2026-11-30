@@ -51,6 +51,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-11-29 总协调追加源码修复：公式增量缓存补URL/LinkLabel与Markdown注释范围失效，跨行从标题可见开头复制/剪切保留H1–H7标记且范围一致；43相关单元、13浏览器/Web类型通过。补闭合/空对/实际粘贴/Undo/保存重开及其他基本Markdown补全已验收；正式包与设备接统一整合。
 - 2026-11-29 引用C源码/专项完成：Callout稳定结束/显式保存时自动改ID及语法引用，批量Session版本预检/草稿/CAS、Undo/Redo（含连字符类型）与冲突/碰撞保护；AnyBlock用逗号多指令和管道caption；离线dry-run/apply/restore工具已备，不写真实Vault、不发布。类型#^旧拼写运行时拒绝，须先由总协调迁移现存笔记。报告 `tests/reports/academic-references-20261129.md`。
 - 2026-11-29 用户明确本任务后续实施必须显式选择“订阅 · gpt-6.1-sol” `cp-pool-Z3B0LTYuMS1zb2w`，不得省略model或回到账号/API同名模型；其余完成方向不自动唤醒。
 - 2026-11-29 boxed变量表源码/专项完成：全文/当前连续分组全部Markdown、跳转/两种引用、共享Session/MathJax缓存和精确行身份；22相关单元、11浏览器/Web类型通过，实包/设备统一验收。AnyBlock用户最新确认多指令用逗号：`[one,two|标题]`；C需接入并迁移旧管道组合，已无该待答问题。
