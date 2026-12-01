@@ -1,13 +1,58 @@
 import { EditorView, KeyBinding } from '@codemirror/view';
-import { EditorSelection, type ChangeSpec } from '@codemirror/state';
+import { countColumn, EditorSelection, type ChangeSpec } from '@codemirror/state';
 import { insertNewlineContinueMarkup, deleteMarkupBackward } from '@codemirror/lang-markdown';
+import { getIndentUnit, indentString, indentUnit } from '@codemirror/language';
 import { syntaxModel } from './syntaxModel';
 import { mathRegions, extractMetadata, footnotes, footnoteFragment } from '@shale/markdown-core';
 import { followRenderedLink } from './fragmentNavigation';
-import { markdownListLine } from './listLayout';
-import { indentMarkdown } from './markdownTab';
+import { markdownListFold, markdownListLine } from './listLayout';
 
-export { indentMarkdown } from './markdownTab';
+/** Source indentation for list items and plain continuation lines, never bullets. */
+export function indentMarkdown(view: EditorView, outdent: boolean): boolean {
+  const { state } = view;
+  if (state.readOnly || view.composing) return false;
+  const model = state.field(syntaxModel);
+  const lines = new Map<number, number>();
+  for (const range of state.selection.ranges) {
+    const first = state.doc.lineAt(range.from).number;
+    const last = state.doc.lineAt(range.to > range.from ? range.to - 1 : range.to).number;
+    for (let number = first; number <= last; number++) {
+      const line = state.doc.line(number);
+      if (model.frontmatter && line.from < model.frontmatter.to) return false;
+      const position = number === first ? range.from : line.to;
+      for (let node = model.tree.resolveInner(position, position === line.from ? 1 : -1); node; node = node.parent!) {
+        if (['FencedCode', 'CodeBlock', 'InlineCode'].includes(node.name)) return false;
+        if (['Paragraph', 'ListItem'].includes(node.name)) break;
+      }
+      const context = markdownListLine(state, line);
+      const quoteDepth = context?.quoteDepth ?? line.text.match(/^(?: {0,3}>[ \t]?)+/)?.[0].match(/>/g)?.length ?? 0;
+      const descendants = context?.header ? markdownListFold(state, line) : null;
+      const end = descendants ? state.doc.lineAt(descendants.to).number : number;
+      for (let child = number; child <= end; child++) lines.set(child, Math.min(lines.get(child) ?? quoteDepth, quoteDepth));
+    }
+  }
+  const changes: ChangeSpec[] = [];
+  for (const [number, quoteDepth] of [...lines].sort(([a], [b]) => a - b)) {
+    const line = state.doc.line(number);
+    // Quote prefixes stay in place; only the list's own indentation changes.
+    let quote = 0;
+    for (let depth = 0; depth < quoteDepth; depth++) quote += line.text.slice(quote).match(/^ {0,3}>[ \t]?/)?.[0].length ?? 0;
+    const start = line.from + quote;
+    if (!outdent) changes.push({ from: start, insert: state.facet(indentUnit) });
+    else {
+      const whitespace = line.text.slice(quote).match(/^[ \t]*/)?.[0] ?? '';
+      const indent = indentString(state, Math.max(0, countColumn(whitespace, state.tabSize) - getIndentUnit(state)));
+      let keep = 0;
+      while (keep < whitespace.length && keep < indent.length && whitespace[keep] === indent[keep]) keep++;
+      if (keep < whitespace.length || keep < indent.length) changes.push({ from: start + keep, to: start + whitespace.length, insert: indent.slice(keep) });
+    }
+  }
+  if (changes.length) {
+    const changeSet = state.changes(changes);
+    view.dispatch({ changes: changeSet, selection: state.selection.map(changeSet, 1), scrollIntoView: true, userEvent: 'input.indent' });
+  }
+  return lines.size > 0;
+}
 
 /** Native marker continuation remains authoritative; plain list text keeps its own indent. */
 function continueMarkdown(view: EditorView): boolean {
