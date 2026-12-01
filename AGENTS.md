@@ -12,7 +12,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
-- 2026-12-01 PRD1.93 / 0.1.122：共享 Markdown 按当前完整源码判定语法与公式边界，TeX 源码装饰按当前公式上下文计算。修复在相邻反斜杠之间输入命令后公式仍显示为普通文本。
+- 2026-12-01 PRD1.93 / 0.1.122：每次正文改动按当前完整源码重算共享 Markdown 结构、公式范围和 TeX 装饰。840 单元、133 Chromium 用例以及 Mac/Windows 正式包编辑器与 WebViewer 通过，4 个 Callout/表格用例在 0.1.121 同样失败。桌面 latest 七资产与 Android 签名 APK 已发布。Mac/OMEN/ROG/平板已原位更新，平板锁屏健康超时，K70 无 ADB。见 `tests/reports/current-source-render-20261201.md`。
 - 2026-11-30 PRD1.92 / 0.1.121：内置 `\dd`、`\sech`、`\csch`、`\arccot`、`\transitionstatesymbol`；TeX Live 尺寸及 Chromium 排版已对照。桌面正式版与 Android 签名 APK 已发布，Mac/OMEN/ROG/平板已原位更新。Mac/OMEN 的 STEM 配置已移除四个等价旧宏。平板锁屏服务健康超时、K70 无 ADB。独立 MathJax 扩展另维护于 `AlexbeatsZ/mathjax-tex-extensions`。见 `tests/reports/tex-operators-20261130.md`。
 - 2026-11-30 PRD1.91 / 0.1.120：修复表格续写、显式源码退出、新访客挂载与重试、迟到 Vim 英文切换。839 单元、57 Chromium、Mac WebViewer/生命周期/编辑器、OMEN 前台 WebViewer/编辑器通过。桌面及 Android 已发布，Mac/OMEN/ROG/平板已原位更新。Mac 健康，平板锁屏服务未验收，K70 无 ADB。报告 tests/reports/bug-followup-20261130.md。
 - 2026-11-30 PRD1.90 / 0.1.119：四个闭合积分和斜省略号命令使用内置 New Computer Modern TeX 字形。837 单元、37 浏览器、Mac 和 Windows 正式包字形与宏热加载通过。桌面 v0.1.119/latest 七资产和 Android 预发布一 APK 已发布；Mac/OMEN/ROG 原位更新，Mac 健康通过，Windows 保持关闭。Mac 与 OMEN 的 STEM 配置各移除三条精确匹配的旧宏。Android 两台本轮无 ADB，未更新。报告 tests/reports/tex-glyphs-20261130.md。
