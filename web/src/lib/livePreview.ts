@@ -1140,11 +1140,18 @@ function scheduleTableCaptionMeasure(view: EditorView) {
       content.getBoundingClientRect().right + scroll.scrollLeft - padding);
     return [...view.contentDOM.querySelectorAll<HTMLElement>('caption.cm-table-caption')]
       .filter(caption => caption.closest('.cm-content') === view.contentDOM)
-      .map(caption => ({ caption, width: Math.max(1, Math.floor(right - caption.getBoundingClientRect().left - scroll.scrollLeft)) }));
+      .map(caption => ({ caption, height: caption.offsetHeight,
+        width: Math.max(1, Math.floor(right - caption.getBoundingClientRect().left - scroll.scrollLeft)) }));
   }, write: captions => {
-    for (const { caption, width } of captions) if (caption.isConnected) {
+    for (const { caption, width, height } of captions) if (caption.isConnected) {
       const value = `${width}px`;
       if (caption.style.maxWidth !== value) caption.style.maxWidth = value;
+      // The table's containing frame includes its caption; column controls only
+      // span the grid below it. Geometry changes also remeasure wrapped titles.
+      const frame = caption.closest<HTMLElement>('.cm-table-frame');
+      const offset = `${height}px`;
+      if (frame && frame.style.getPropertyValue('--cm-table-caption-height') !== offset)
+        frame.style.setProperty('--cm-table-caption-height', offset);
     }
   } });
 }
@@ -2364,7 +2371,7 @@ export const livePreviewTheme = EditorView.baseTheme({
     userSelect: 'none',
     transition: 'opacity 0.1s',
   },
-  '.cm-table-addcol': { top: '0', right: '-16px', width: '14px', height: '100%' },
+  '.cm-table-addcol': { top: 'var(--cm-table-caption-height, 0px)', bottom: '0', right: '-16px', width: '14px' },
   '.cm-table-addrow': { left: '0', bottom: '-16px', height: '14px', width: '100%' },
   '.cm-table-after': { right: '0', bottom: '-16px', height: '14px', width: '22px', padding: '0' },
   '.cm-table-frame:has(> .cm-table-after) > .cm-table-addrow': { width: 'calc(100% - 24px)' },

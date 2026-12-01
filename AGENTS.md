@@ -60,6 +60,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-12-01 表格右侧「+」排除 caption 高度，随标题换行/字号/窗宽重新对齐。独立分支 `codex/fix-table-column-control`（基于0.1.122源码），19项表格浏览器/Web类型/生产构建通过，Mac固定签名/原生编辑器通过；主检出0.1.122统一发版持锁，待合入与统一交付。报告 `tests/reports/table-controls-layout-20261201.md`。
 - 2026-11-30 STEM《有机化学 03 有机反应基础》唯一 `\TS` 已提交 Shale 本地审阅，待确认保存后清理旧配置定义。候选 `0350f09d-7415-4079-a8e9-16cc4fa2503e`。OMEN 真实同步保持暂停。
 - 2026-11-30 网页输入法：0.1.120 拦下了正式包可复现的迟到 Vim 英文切换。实体 Fn 提示和实际中文组合仍待验收。隔离实包在无 DevTools 下收到合成系统按键，但 Squirrel 源选中后未生成组合事件。用户确认过真实故障状态下在 Markdown 切一次能恢复。
 - 2026-11-30 Android 0.1.120 签名非调试 APK 已发布。平板从 0.1.117 原位更新，保留配置/工作区与首次安装时间，锁屏健康超时。K70 无 ADB，设备可达后按 `adb install -r --user current` 原位更新并回读。

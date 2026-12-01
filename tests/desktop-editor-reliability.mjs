@@ -77,6 +77,11 @@ try {
   await expect(main.locator('.cm-callout-title')).toHaveText('Energy balance');
   await expect(main.locator('caption')).toHaveText('Table 2-1 energy-balance');
   await expect.poll(() => main.locator('caption').evaluate(e => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))).toBeLessThanOrEqual(2);
+  await expect.poll(() => main.locator('.cm-table-frame').evaluate(frame => {
+    const table = frame.querySelector('table'), control = frame.querySelector('.cm-table-addcol').getBoundingClientRect();
+    return Math.max(Math.abs(control.top - table.rows[0].getBoundingClientRect().top),
+      Math.abs(control.bottom - table.rows[table.rows.length - 1].getBoundingClientRect().bottom));
+  })).toBeLessThanOrEqual(1);
   // Natural filesystem watcher -> WebSocket -> existing renderer, with no test event injection.
   await fs.writeFile(path.join(vault, '.shale/callouts.jsonc'), configuration('Demonstration'));
   await expect(main.locator('.cm-callout-type')).toHaveText('Demonstration 2-1', { timeout: 20000 });
