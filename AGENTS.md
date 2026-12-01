@@ -12,6 +12,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-11-30 PRD1.92 / 0.1.121：内置 `\dd`、`\sech`、`\csch`、`\arccot`、`\transitionstatesymbol`；TeX Live 尺寸及 Chromium 排版已对照。桌面正式版与 Android 签名 APK 已发布，Mac/OMEN/ROG/平板已原位更新。Mac/OMEN 的 STEM 配置已移除四个等价旧宏。平板锁屏服务健康超时、K70 无 ADB。独立 MathJax 扩展另维护于 `AlexbeatsZ/mathjax-tex-extensions`。见 `tests/reports/tex-operators-20261130.md`。
 - 2026-11-30 PRD1.91 / 0.1.120：修复表格续写、显式源码退出、新访客挂载与重试、迟到 Vim 英文切换。839 单元、57 Chromium、Mac WebViewer/生命周期/编辑器、OMEN 前台 WebViewer/编辑器通过。桌面及 Android 已发布，Mac/OMEN/ROG/平板已原位更新。Mac 健康，平板锁屏服务未验收，K70 无 ADB。报告 tests/reports/bug-followup-20261130.md。
 - 2026-11-30 PRD1.90 / 0.1.119：四个闭合积分和斜省略号命令使用内置 New Computer Modern TeX 字形。837 单元、37 浏览器、Mac 和 Windows 正式包字形与宏热加载通过。桌面 v0.1.119/latest 七资产和 Android 预发布一 APK 已发布；Mac/OMEN/ROG 原位更新，Mac 健康通过，Windows 保持关闭。Mac 与 OMEN 的 STEM 配置各移除三条精确匹配的旧宏。Android 两台本轮无 ADB，未更新。报告 tests/reports/tex-glyphs-20261130.md。
 - 2026-11-30 PRD1.89 / 桌面0.1.118：Electron 33.4.11→45.5.0（Chromium 156），网页访客 UA 去 Shale/Electron 标记，菜单编辑作用于聚焦访客。真实 ChatGPT 对话的 DIL 交互图恢复（30 张 SVG、轨道切换正常）。v0.1.118/latest 七资产已发布（Release ID464154047，运行源码9128b8d）；Mac 日用、OMEN、ROG 已原位更新（Windows 两台保持关闭状态），Windows 包未做原生回归；Android 不受影响仍 117。报告 tests/reports/electron45-upgrade-20261130.md。
@@ -58,6 +59,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-11-30 STEM《有机化学 03 有机反应基础》唯一 `\TS` 已提交 Shale 本地审阅，待确认保存后清理旧配置定义。候选 `0350f09d-7415-4079-a8e9-16cc4fa2503e`。OMEN 真实同步保持暂停。
 - 2026-11-30 网页输入法：0.1.120 拦下了正式包可复现的迟到 Vim 英文切换。实体 Fn 提示和实际中文组合仍待验收。隔离实包在无 DevTools 下收到合成系统按键，但 Squirrel 源选中后未生成组合事件。用户确认过真实故障状态下在 Markdown 切一次能恢复。
 - 2026-11-30 Android 0.1.120 签名非调试 APK 已发布。平板从 0.1.117 原位更新，保留配置/工作区与首次安装时间，锁屏健康超时。K70 无 ADB，设备可达后按 `adb install -r --user current` 原位更新并回读。
 - 2026-11-30 PRD1.88 Tab 上下文缩进（含实时预览表格跳格）与 `.shale/markdown.jsonc` 缩进代码块开关已快进合并到 main（7b41a6f）并推送；单元/类型/构建/相关浏览器通过。尚未发版，正式包实际按键与设置页切换重载未验收，随下次统一发版一起验收。
