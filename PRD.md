@@ -1,7 +1,8 @@
 # PRD — Shale
 
 > Product Requirements Document
-> Phiên bản: 1.87 · Cập nhật: 2026-11-30 · Trạng thái: Draft
+> Phiên bản: 1.88 · Cập nhật: 2026-11-30 · Trạng thái: Draft
+> Changelog 1.88（Tab 按上下文缩进与 Markdown 语法开关）审查发现 Tab 在任何非代码位置都把整行缩进 4 格：普通段落/标题变成缩进代码块，列表首项被缩成代码块，表格源码行被拆断。改为按光标位置决定：列表项（含其续行）只有存在前一同级项时才连同子项缩进，Shift+Tab 只提升嵌套项；表格源码中 Tab/Shift+Tab 在单元格间移动并选中内容，最后一格 Tab 新增一行；普通段落仅在光标前已有文字时于光标处插入缩进，行首、标题和其他位置不改动；代码块与 YAML 头保留原缩进。Tab 在这些位置一律被编辑器吞掉，不把焦点移出编辑器；JSON 配置文件不套用 Markdown 规则。新增 Vault 级 `.shale/markdown.jsonc` 语法开关，首项为缩进代码块（默认开启，符合 CommonMark）；关闭后缩进文字按普通段落解析。服务端索引/附件引用与界面编辑/阅读共用同一份设置，切换后服务端重建索引、窗口保存工作区后重新加载；其他设备同步来的更改提示重新加载。Setext 标题保持永久关闭。设计见 docs/design/editor-tab-and-syntax.md。
 > Changelog 1.87（Bug.md 新增反馈）修复网页焦点下显式工作区快捷键与网页原生编辑动作争用，并在配置刷新后同步有效按键；内置网页提供原生上下文菜单，复制/编辑操作归当前访客。顶部新建按钮与标签共享上边距，修正实际垂直偏移。输入导致页面持续下移及 ChatGPT 图形组件显示差异仍待定位；未复现或未验收的项目保持待办，不以更改浏览器权限或内置油猴替代修复。图形源码复制在独立 Copy Fix 仓库交付，明确复制当前 SVG，不冒充外层交互 JS。
 > Changelog 1.86（纠正公式功能作用范围与中文字号）浏览器公式选择反馈和复制按钮属于独立油猴/扩展仓库，经metadata更新URL交付；不内置到Shale，也不加入Markdown公式。撤销PRD1.84实施时误加的原生复制/选择UI，保留原公式编号、引用与源码入口。修正Markdown实际字体ex换算，使公式内中文与正文同字号；用相同文字的实际绘制尺寸验收，不能只比较容器CSS字号。
 > Changelog 1.85（用户确认的编号、引用与可编辑 Callout 规则，进行中）Callout 类型定义独立于编译源码且修改后无需重新构建；有标题仍显示类型，具体排版经真实渲染图审阅，用户已批准“Proof 1-1 标题”，真正编号 UI 由引用阶段接入。所有对象按实际 H1 顺序编号，各类型独立计数，第一条 H1 前为 0-x；图片下方 Fig.、表格上方 Table，公式引用 Eq. (a-b)，Callout 引用为类型与编号。图片标题与引用永不自动显示图片文件名；~ 统一显示块 ID 的名称，表格前 [|] 为空标题、[|~] 显示名称，自动编号保留；AnyBlock 多指令用逗号分隔，形式为 [指令一,指令二|标题]。区分缺省、显式空和 ~ 别名，块 ID 用“实际类型-名称”（名称可含连字符），Callout 使用 proof-/tip- 等实际类型。新增全库/指定文件/本文档块 ID 搜索语法、任意选中文字的 range 创建命令和菜单。右侧变量表暂只自动收录 boxed 公式并提供定位/显式嵌入/隐式引用。图片默认等比、Shift 自由宽高、可越过正文并回写 #full；无显式 fit 时 Shift 非等比拖动直接拉伸像素并回写 #fit=fill，显式 contain/cover 保留；H7 排除 H1–H6 自动层级调整。精确规则、待确认边界及迁移/验收要求见 docs/design/editor-reliability.md。
@@ -378,6 +379,8 @@ shale/
 ### FR-2 · Editor & rendering
 - CodeMirror 6: syntax highlight Markdown, keybindings cơ bản.
 - 光标在空的 `{}`、`()`、`[]` 正中时，按 Backspace 或 Delete 一次删除整对。括号边界及选区沿用普通删除。
+- Tab/Shift+Tab 按光标上下文处理（1.88）：列表项需有前一同级项才缩进，嵌套项才可提升；表格源码中在单元格间移动，最后一格 Tab 新增一行；普通段落仅在行中光标处插入缩进；行首、标题与其他 Markdown 位置不改动但吞掉按键；代码块与 YAML 头保留原缩进行为。详见 docs/design/editor-tab-and-syntax.md。
+- Markdown 语法开关（1.88）：Vault 级 `.shale/markdown.jsonc`，目前提供 `indentedCode`（缩进代码块，默认 true）。编辑、阅读、服务端索引和附件引用使用同一解析配置；更改后服务端重建索引，界面重新加载生效。Setext 标题始终关闭。
 - Live preview / Reading view chuyển đổi.
 - Wikilinks `[[note]]`, embeds `![[file]]`, tags `#tag`, callouts, tasks `- [ ]`.
 - **Callout 自定义**:新类型只需一条 CSS 规则 `.callout[data-callout="x"] { --callout-color: r, g, b; --callout-icon: lucide-name; }`,

@@ -1,6 +1,6 @@
 import { synchronizeCalloutReferences } from '../lib/calloutReferenceTransactions';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { DocumentSession, analyzeMarkdown, fragmentRange, parseLinkTarget, isGlobalContentTarget, isScopedContentTarget, contentTargets, type SourceChange } from '@shale/markdown-core';
+import { DocumentSession, analyzeMarkdown, configureMarkdownSyntax, type MarkdownSyntaxOptions, fragmentRange, parseLinkTarget, isGlobalContentTarget, isScopedContentTarget, contentTargets, type SourceChange } from '@shale/markdown-core';
 import { EditorView } from '@codemirror/view';
 import { useStore } from '../lib/store';
 import { preparePrintDocument } from '../lib/printDocument';
@@ -19,6 +19,8 @@ import RightSidebar from '../components/RightSidebar';
 
 export interface RenderHarnessApi {
   reset: (source: string, shared?: boolean) => void;
+  /** Process grammar for views created by the next reset (the app adopts it before rendering). */
+  markdownSyntax: (options: MarkdownSyntaxOptions) => boolean;
   cursor: (slot: number, from: number, to?: number) => void;
   edit: (slot: number, changes: SourceChange[]) => void;
   source: (slot: number) => string;
@@ -138,6 +140,7 @@ export default function RenderHarness() {
       noteUndo: (path, redo = false) => { if (redo) notes.current.get(path)?.redo(); else notes.current.get(path)?.undo(); },
       editEmbed: (slot, changes) => embedView(slot)?.dispatch({ changes }),
       embedText: slot => embedView(slot)?.state.doc.toString(),
+      markdownSyntax: options => configureMarkdownSyntax(options),
       reset: (source, shared = true) => {
         links.current.length = 0; writes.current.length = 0;
         setModes(['live', 'reading']); setSecondary(true);

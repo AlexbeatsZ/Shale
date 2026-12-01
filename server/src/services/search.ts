@@ -15,7 +15,7 @@ import {
   type SearchOptions,
 } from '@shale/search-core';
 import { parseNote, type ParsedNote } from './markdown.js';
-import { SourceDocument } from '@shale/markdown-core';
+import { SourceDocument, markdownSyntaxSignature } from '@shale/markdown-core';
 import type { SearchHit, MatchContext, NoteMatches } from '../contracts.js';
 import type { SearchCache } from './vaultindex.js';
 export type { SearchHit, MatchContext, NoteMatches } from '../contracts.js';
@@ -57,6 +57,8 @@ export class QmdEngine {
   private loading: Promise<void> | undefined;
   private loadFailed = false;
   private readonly pending = new Map<string, QmdDoc | null>();
+  /** Grammar the parsed notes in this engine were built with; a saved cache is valid only for it. */
+  readonly syntax = markdownSyntaxSignature();
   constructor(readonly catalog: VaultCatalog = activeCatalog) {
     this.mini = this.newIndex();
   }
@@ -428,6 +430,7 @@ export class QmdEngine {
       const payload = {
         version: SEARCH_VERSION,
         catalogSchema: CATALOG_SCHEMA_VERSION,
+        syntax: this.syntax,
         root,
         mini: this.mini.toJSON(),
         catalog: this.catalog.serialize(),

@@ -241,6 +241,9 @@ export const api = {
 
   // settings
   getSettings: () => req<any>('/api/settings/'),
+  getMarkdownSyntax: () => req<import('./markdownSyntax').MarkdownSyntaxState>('/api/settings/markdown-syntax'),
+  putMarkdownSyntax: (source: VaultConfigurationSource, configuration: import('@shale/markdown-core').MarkdownSyntaxOptions) =>
+    req<import('./markdownSyntax').MarkdownSyntaxState>('/api/settings/markdown-syntax', { method: 'PUT', body: JSON.stringify({ source, configuration }) }),
   appendDebug: (events: unknown[]) => req<{ ok: true }>('/api/settings/debug', { method: 'POST', body: JSON.stringify(events) }),
   readDebug: () => req<{ text: string }>('/api/settings/debug'),
   clearDebug: () => req<{ ok: true }>('/api/settings/debug', { method: 'DELETE' }),

@@ -8,6 +8,7 @@ import { clearSyncConflicts, refreshSyncConflicts, syncProblem } from './lib/syn
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { api, invalidateVaultRequests } from './lib/api';
 import { useStore, flushWorkspaceState, saveWorkspaceBeforeExit, workspaceHasUnsavedChanges } from './lib/store';
+import { markdownSyntaxChanged, MARKDOWN_SYNTAX_PATH } from './lib/markdownSyntax';
 import Ribbon from './components/Ribbon';
 import Sidebar from './components/Sidebar';
 import RightSidebar from './components/RightSidebar';
@@ -164,6 +165,7 @@ export default function App() {
           void sharedApp.automation.reload().catch(error => useStore.getState().notify(String(error)));
         } else if (msg.type === 'vault-configuration-changed') {
           if (msg.path === '.shale/hotkeys.jsonc') void refreshHotkeys();
+          if (msg.path === MARKDOWN_SYNTAX_PATH) void markdownSyntaxChanged(useStore.getState().notify);
           writingFileChanged(msg.path);
           if (msg.path === '.shale/automation.jsonc')
             void sharedApp.automation.reload().catch(error => useStore.getState().notify(String(error)));

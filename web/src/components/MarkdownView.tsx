@@ -35,7 +35,7 @@ import { search, searchKeymap } from '@codemirror/search';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { json } from '@codemirror/lang-json';
 import { indentUnit, syntaxHighlighting } from '@codemirror/language';
-import { analyzeMarkdown, nativeMarkdownSyntax, changesBetween, type DocumentSession, type DocumentSnapshot, type SourceChange, type MarkdownModel, type EditHistoryState } from '@shale/markdown-core';
+import { analyzeMarkdown, nativeMarkdownExtensions, changesBetween, type DocumentSession, type DocumentSnapshot, type SourceChange, type MarkdownModel, type EditHistoryState } from '@shale/markdown-core';
 import { codeLanguage, shaleHighlightStyle } from '../lib/highlight';
 import { shaleKeymap, markdownListKeymap, toggleInline, toggleLineStyle, toggleChecklist, surroundSelection } from '../lib/editorCommands';
 import { suggesterPlugin } from '../lib/suggest';
@@ -367,7 +367,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
         ])),
         search({ top: true }),
         keymap.of([...physicalKeymap([...defaultKeymap, ...searchKeymap]), ...defaultKeymap, ...searchKeymap, ...markdownListKeymap, indentWithTab]),
-        /\.jsonc?$/i.test(p.snapshot.id) ? json() : markdown({ base: markdownLanguage, codeLanguages: codeLanguage, extensions: nativeMarkdownSyntax }),
+        /\.jsonc?$/i.test(p.snapshot.id) ? json() : markdown({ base: markdownLanguage, codeLanguages: codeLanguage, extensions: nativeMarkdownExtensions() }),
         suggesterPlugin,
         mathEditingExtensions,
         ...(p.context.allowPlugins ? [nativeWritingExtensions()] : []),

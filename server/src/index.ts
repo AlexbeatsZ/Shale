@@ -39,6 +39,7 @@ import { initSearch, qmd } from './services/search.js';
 import { loadSearchCache, flushSearchCache } from './services/vaultindex.js';
 import { setBroadcaster, broadcast } from './services/realtime.js';
 import { isVaultConfigurationPath } from './services/vaultConfiguration.js';
+import { configureMarkdownSyntaxReindex, markdownSyntaxFileChanged, reloadMarkdownSyntax, MARKDOWN_SYNTAX_PATH } from './services/markdownSyntax.js';
 import { ensureVault } from './services/vault.js';
 import { getVaultRoot, clearVaultStats } from './services/vaultFile.js';
 import { vaultConfigurationIdentity } from './services/vaultConfiguration.js';
@@ -121,6 +122,8 @@ async function main() {
   }
   await ensureVault();
   await recoverFileSync();
+  // Every parse below (indexes, saved-cache validity) must use this Vault's grammar.
+  await reloadMarkdownSyntax();
 
   const app = express();
   app.use(requireLocal);
@@ -247,6 +250,7 @@ async function main() {
     await commit();
     await ensureVault();
     await recoverFileSync();
+    await reloadMarkdownSyntax();
     clearVaultStats();
     await rebuildFileIndexes(async () => {
       await setupWatcher();
@@ -254,6 +258,7 @@ async function main() {
     });
     await drainFileUpdates();
   });
+  configureMarkdownSyntaxReindex(() => rebuildFileIndexes(async () => { await initSearch(); }).then(drainFileUpdates));
   startAutoSync();
   startFileSync();
 
@@ -391,6 +396,7 @@ function startWatcher(root: string, usePolling: boolean): Promise<void> {
     if (isVaultConfigurationPath(rel)) {
       noteFileSyncChange(rel);
       noteVaultMutation();
+      if (rel === MARKDOWN_SYNTAX_PATH) await markdownSyntaxFileChanged();
       broadcast({ type: 'vault-configuration-changed', path: rel, event: type });
       return;
     }

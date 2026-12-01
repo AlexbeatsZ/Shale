@@ -5,8 +5,32 @@ import { blockEffectSyntax } from './blockEffectSyntax.js';
 import { tableCaptionSyntax } from './tableCaptionSyntax.js';
 import { footnoteSyntax } from './footnoteSyntax.js';
 
-export const nativeMarkdownSyntax = [{ remove: ['SetextHeading'] }, bodyHeadingSyntax, blockEffectSyntax, tableCaptionSyntax, footnoteSyntax];
-export const markdownParser = parser.configure([GFM, nativeMarkdownSyntax]);
+/**
+ * Vault-level Markdown syntax switches (`.shale/markdown.jsonc`, PRD 1.88).
+ * Views, metadata, server indexes and attachment references must all parse
+ * with the same switches, so they live here as one process-wide setting.
+ * Setext headings stay permanently disabled and are not a switch.
+ */
+export interface MarkdownSyntaxOptions { indentedCode: boolean }
+export const defaultMarkdownSyntax: Readonly<MarkdownSyntaxOptions> = Object.freeze({ indentedCode: true });
+let syntaxOptions: Readonly<MarkdownSyntaxOptions> = defaultMarkdownSyntax;
+export const markdownSyntaxOptions = (): Readonly<MarkdownSyntaxOptions> => syntaxOptions;
+/** Stable identity of the parse rules, for caches built from parsed notes. */
+export const markdownSyntaxSignature = (options: MarkdownSyntaxOptions = syntaxOptions) => `indentedCode=${options.indentedCode ? 1 : 0}`;
+/** Grammar extensions for the current switches; CodeMirror and the shared parser use the same list. */
+export function nativeMarkdownExtensions(options: MarkdownSyntaxOptions = syntaxOptions) {
+  return [{ remove: ['SetextHeading', ...(options.indentedCode ? [] : ['IndentedCode'])] },
+    bodyHeadingSyntax, blockEffectSyntax, tableCaptionSyntax, footnoteSyntax];
+}
+let markdownParser = parser.configure([GFM, nativeMarkdownExtensions()]);
+/** Returns whether the parse rules changed. Existing models keep their tree; reparse them to adopt the change. */
+export function configureMarkdownSyntax(options: MarkdownSyntaxOptions): boolean {
+  if (markdownSyntaxSignature(options) === markdownSyntaxSignature()) return false;
+  syntaxOptions = Object.freeze({ indentedCode: options.indentedCode });
+  markdownParser = parser.configure([GFM, nativeMarkdownExtensions()]);
+  return true;
+}
+const modelParsers = new WeakMap<object, typeof markdownParser>();
 export interface SourceSpan { from: number; to: number }
 export interface SyntaxRange extends SourceSpan { name: string; parent: number | null }
 export interface HtmlToken extends SourceSpan { raw: string; tag: string; closing: boolean }
@@ -35,13 +59,16 @@ export function markdownComments(model: MarkdownModel): SourceSpan[] {
 
 /** One full-source grammar for views, fragments and metadata; never serializes Markdown. */
 export function analyzeMarkdown(text: string, id = '', version = 0): MarkdownModel {
-  return modelFromTree(text, id, version, markdownParser.parse(text));
+  const model = modelFromTree(text, id, version, markdownParser.parse(text));
+  modelParsers.set(model, markdownParser); return model;
 }
 
 /** Reuse unchanged grammar fragments; derived ranges still cover the full source. */
 export function updateMarkdown(previous: MarkdownModel, text: string, changes: readonly ChangedRange[], version = previous.version + 1): MarkdownModel {
-  const fragments = TreeFragment.applyChanges(TreeFragment.addTree(previous.tree), changes);
+  // Fragments from another grammar would keep the old structure.
+  const fragments = modelParsers.get(previous) === markdownParser ? TreeFragment.applyChanges(TreeFragment.addTree(previous.tree), changes) : undefined;
   const next=modelFromTree(text, previous.id, version, markdownParser.parse(text, fragments));
+  modelParsers.set(next, markdownParser);
   predecessors.set(next,{previous:new WeakRef(previous),changes});return next;
 }
 

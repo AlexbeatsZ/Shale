@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { readCssSnippets, readCssSnippet, setCssSnippetEnabled } from '../services/cssSnippets.js';
 import { MCP_CONFIGURATION_PATH, readMcpPreferences, saveMcpPreferences } from '../services/mcpPreferences.js';
 import { readHotkeys, patchHotkeys, HOTKEY_CONFIGURATION_PATH } from '../services/hotkeySettings.js';
+import { readMarkdownSyntax, saveMarkdownSyntax, MARKDOWN_SYNTAX_FILE, MARKDOWN_SYNTAX_PATH } from '../services/markdownSyntax.js';
 import { DebugLog } from '../services/debugLog.js';
 import { UiSettingsSchema } from '../contracts/uiSettings.js';
 import { FilePlacementSchema } from '../contracts/filePlacement.js';
@@ -54,6 +55,15 @@ settingsRouter.put('/mcp', asyncHandler(async (req, res) => {
     exists: z.boolean(), revision: z.string().optional(), vault: z.string() }).strict(), preferences: z.unknown() }).strict().parse(req.body);
   const value = await saveMcpPreferences(input.source, input.preferences);
   broadcast({ type: 'vault-configuration-changed', path: MCP_CONFIGURATION_PATH, event: 'change' });
+  res.json(value);
+}));
+
+settingsRouter.get('/markdown-syntax', asyncHandler(async (_req, res) => { res.json(await readMarkdownSyntax()); }));
+settingsRouter.put('/markdown-syntax', asyncHandler(async (req, res) => {
+  const input = z.object({ source: z.object({ path: z.literal(MARKDOWN_SYNTAX_FILE), content: z.string().max(1024 * 1024),
+    exists: z.boolean(), revision: z.string().optional(), vault: z.string() }).strict(), configuration: z.unknown() }).strict().parse(req.body);
+  const value = await saveMarkdownSyntax(input.source, input.configuration);
+  broadcast({ type: 'vault-configuration-changed', path: MARKDOWN_SYNTAX_PATH, event: 'change' });
   res.json(value);
 }));
 

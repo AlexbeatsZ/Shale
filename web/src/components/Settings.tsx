@@ -1,5 +1,5 @@
 import { useSearch, updateSearch } from '../lib/search';
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
   pluginRevision,
   subscribePlugins,
@@ -9,7 +9,7 @@ import {
   setPluginEnabled,
   sharedApp,
 } from '../lib/plugins';
-import { useStore } from '../lib/store';
+import { useStore, saveWorkspaceBeforeExit } from '../lib/store';
 import { api, request } from '../lib/api';
 import FileSyncSettings from './FileSyncSettings';
 import Icon from './Icon';
@@ -35,6 +35,8 @@ import { useDialogEscape } from '../lib/useDialogEscape';
 import { documentAppearance, typingPointerGuardDelay, UiSettingsSchema, type UiSettings } from '../../../server/src/contracts/uiSettings';
 import { FilePlacementSchema, type FilePlacement } from '../../../server/src/contracts/filePlacement';
 import { ensureLineNumbers, useLineNumbers, type LineNumberStyle } from '../lib/lineNumberSettings';
+import { saveMarkdownSyntax, MARKDOWN_SYNTAX_PATH, type MarkdownSyntaxState } from '../lib/markdownSyntax';
+import type { MarkdownSyntaxOptions } from '@shale/markdown-core';
 
 type Section =
   'search' | 'hotkeys' | 'mcp' | 'automation' | 'writing' | 'formatting' | 'userscripts' | 'menus' | 'tags' | 'vault' | 'sync' | 'git' | 'plugins' | 'appearance' | 'interface' | 'editor' | 'about' | 'debug';
@@ -790,7 +792,39 @@ function EditorSettings() {
       </select></Row>
     </SettingGroup>
     {error && <p role="alert">{error}</p>}
+    <MarkdownSyntaxSettings />
   </div>;
+}
+
+/** Vault-level grammar switches; saving reloads this window so every view reparses. */
+function MarkdownSyntaxSettings() {
+  const [state, setState] = useState<MarkdownSyntaxState | null>(null);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const load = useCallback(() => {
+    api.getMarkdownSyntax().then(value => { setState(value); setError(value.error); }, cause => setError(`读取失败：${String(cause)}`));
+  }, []);
+  useEffect(() => {
+    load();
+    const changed = (event: Event) => { if ((event as CustomEvent<{ path?: string }>).detail?.path === MARKDOWN_SYNTAX_PATH) load(); };
+    window.addEventListener('vault-configuration-changed', changed);
+    return () => window.removeEventListener('vault-configuration-changed', changed);
+  }, [load]);
+  const change = (configuration: MarkdownSyntaxOptions) => {
+    if (!state || saving) return;
+    setSaving(true); setError('');
+    saveMarkdownSyntax(state, configuration, saveWorkspaceBeforeExit).catch(cause => {
+      setSaving(false); setError(`保存失败：${String(cause)}`); load();
+    });
+  };
+  return <SettingGroup title="Markdown 语法" desc={<>保存在当前 Vault 的 <code>{MARKDOWN_SYNTAX_PATH}</code>，随同步应用到其他设备；编辑、阅读、搜索与附件引用使用同一设置。更改后保存工作区并重新加载窗口。</>}>
+    <Row name="缩进代码块" desc="开启时，行首缩进 4 个空格或 1 个 Tab 的段落按代码块显示（CommonMark 默认）。关闭后这类文字按普通段落解析；``` 围栏代码块不受影响。">
+      <input type="checkbox" aria-label="缩进代码块" disabled={!state || saving} checked={state?.configuration.indentedCode ?? true}
+        onChange={event => change({ ...state!.configuration, indentedCode: event.target.checked })} />
+    </Row>
+    {saving && <p role="status">正在保存并重新加载…</p>}
+    {error && <p role="alert">{error}</p>}
+  </SettingGroup>;
 }
 
 function About() {

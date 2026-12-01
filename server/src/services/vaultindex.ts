@@ -3,6 +3,7 @@ import path from 'node:path';
 import { getVaultRoot, readFileSnapshot } from './vaultFile.js';
 import { INDEX_FILE, runtimeCapabilities } from '../config.js';
 import { SEARCH_VERSION } from '@shale/search-core';
+import { markdownSyntaxSignature } from '@shale/markdown-core';
 import { VaultCatalog, replaceCatalog, CATALOG_SCHEMA_VERSION } from './catalog.js';
 import { QmdEngine, qmd, replaceSearch, supportsSearchCache } from './search.js';
 import { parseNote } from './markdown.js';
@@ -30,7 +31,8 @@ export async function loadSearchCache(): Promise<SearchCache | undefined> {
   try {
     const [root, raw] = await Promise.all([getVaultRoot(), fs.readFile(INDEX_FILE, 'utf8')]);
     const saved = JSON.parse(raw);
-    if (saved.version !== SEARCH_VERSION || saved.catalogSchema !== CATALOG_SCHEMA_VERSION || saved.root !== root)
+    if (saved.version !== SEARCH_VERSION || saved.catalogSchema !== CATALOG_SCHEMA_VERSION || saved.root !== root ||
+        saved.syntax !== markdownSyntaxSignature())
       return undefined;
     const engine = new QmdEngine(VaultCatalog.restore(saved.catalog));
     let startIndexLoad!: () => void;
