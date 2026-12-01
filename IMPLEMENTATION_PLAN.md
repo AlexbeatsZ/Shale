@@ -4,7 +4,13 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-01 (MCP PDF 与 Tab 回退统一交付；PRD 1.98)
+Cập nhật lần cuối: 2026-12-01 (Windows 网页拖放回归通过；PRD 1.98)
+
+### Windows 网页拖放回归
+
+- [x] Windows 0.1.128正式包复现：固定25%落点命中左侧栏调整柄，末步才进入网页，未触发dragover。
+- [x] 按两侧栏实际边界选可见网页左半区域，显式验证命中网页，保留指示器/替换笔记/清理状态断言。
+- [x] 已安装128的Windows完整前台、Mac完整后台WebViewer通过；仅修改测试/文档，无新应用版本。
 
 ### 合并 Tab 原版行为并统一部署（PRD 1.98）
 
@@ -12,7 +18,7 @@ Cập nhật lần cuối: 2026-12-01 (MCP PDF 与 Tab 回退统一交付；PRD 
 - [x] 合并后840单元/类型/生产构建、Mac/Windows Tab实际按键和PDF MCP正式包复验。
 - [x] 0.1.127多平台发布/原位更新；后续独立任务128包含本轮改动，五设备保留较新版本。
 - [x] GPT Mac既有注册刷新，Read10/Write1及四个PDF工具回读。
-- [ ] GPT Windows既有注册仍旧目录，刷新报错；Windows127 WebViewer拖放指示器回归未通过。
+- [ ] GPT Windows既有注册仍旧目录，刷新报错；Windows旧拖放坐标失败已定位并在128通过完整回归。
 
 ### MCP PDF 工具（PRD 1.97）
 

@@ -317,9 +317,18 @@ try {
   const noteTab = mainTabs.locator('[data-tab-path="Note.md"]');
   const guestBox = await main.locator('webview').boundingBox();
   const tabBox = await noteTab.boundingBox();
+  // Floating docks can cover the old 25% point (including their resize grip).
+  // Stay inside the exposed left half: the right/bottom halves create a split.
+  const leftDock = await left.boundingBox(), rightDock = await right.boundingBox();
+  const exposedLeft = Math.max(guestBox.x + 16, leftDock.x + leftDock.width + 16);
+  const exposedRight = Math.min(guestBox.x + guestBox.width / 2 - 16, rightDock.x - 16);
+  assert.ok(exposedRight > exposedLeft, 'The exposed web page has a replacement drop target');
+  const targetX = (exposedLeft + exposedRight) / 2, targetY = guestBox.y + guestBox.height * 0.25;
+  assert.equal(await main.locator('webview').evaluate((guest, point) =>
+    guest.closest('.webviewer-content').contains(document.elementFromPoint(point.x, point.y)),
+  { x: targetX, y: targetY }), true, 'The drop point must hit the web page, not a floating dock');
   await page.mouse.move(tabBox.x + tabBox.width / 2, tabBox.y + tabBox.height / 2);
   await page.mouse.down();
-  const targetX = guestBox.x + guestBox.width * 0.25, targetY = guestBox.y + guestBox.height * 0.25;
   for (const step of [0.2, 0.5, 0.8, 1]) await page.mouse.move(tabBox.x + (targetX - tabBox.x) * step, tabBox.y + (targetY - tabBox.y) * step);
   for (const offset of [2, 4, 6]) await page.mouse.move(targetX + offset, targetY + offset);
   await expect(page.locator('.pane-drop-indicator')).toBeVisible();

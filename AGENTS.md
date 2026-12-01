@@ -12,7 +12,8 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
-- 2026-12-01 PRD1.97/1.98 / 0.1.127：四个PDF MCP只读工具及 fix/revert-tab-behavior 已合并main并发布（桌面七资产、Android签名非调试APK）。840单元、26浏览器、Mac/Windows正式包PDF/Tab通过，Mac WebViewer通过；Windows127 WebViewer停在拖放指示器，原因待定位。Mac/ROG/K70/平板先更新127，后续独立TeX任务将含本轮改动的128更新五设备（OMEN直接126→128），不回退。GPT Mac目录Read10/Write1刷新通过；Windows仍旧Read5/Write1，刷新报错，尚未完成。报告 tests/reports/mcp-pdf-and-tab-20261201.md。
+- 2026-12-01 网页拖放回归已修正：Windows固定25%落点命中侧栏调整柄，属测试坐标错误。按左右侧栏边界选露出的网页左半区域并验证命中；已安装128的Windows完整前台/Mac完整后台WebViewer均通过。仅测试/文档改动，无新应用版本。见 tests/reports/webviewer-drop-20261201.md。
+- 2026-12-01 PRD1.97/1.98 / 0.1.127：四个PDF MCP只读工具及 fix/revert-tab-behavior 已合并main并发布（桌面七资产、Android签名非调试APK）。840单元、26浏览器、Mac/Windows正式包PDF/Tab通过，Mac WebViewer通过；Windows127旧拖放坐标失败，已在128通过修正后的完整回归。Mac/ROG/K70/平板先更新127，后续独立TeX任务将含本轮改动的128更新五设备（OMEN直接126→128），不回退。GPT Mac目录Read10/Write1刷新通过；Windows仍旧Read5/Write1，刷新报错，尚未完成。报告 tests/reports/mcp-pdf-and-tab-20261201.md。
 - 2026-12-01 PRD1.96 / 0.1.125：js-widget 可注册 HTML 导出提供器；宿主文件图标保存到配置附件目录后原位改成 `![[…html]]`，支持撤销、并发编辑保护及隔离 HTML 嵌入。856 单元、31 Chromium、类型/生产构建及 Mac 正式包隔离库通过。独立 Copy Fix3.5.0-local 已支持完整 DIL 程序/当前控件导出，真实登录 ChatGPT 私有源码读取尚未验收；Mac/OMEN/ROG/平板已原位读回125，配置/工作区保持，Mac健康通过，平板锁屏健康超时；K70无ADB。桌面v0.1.125/latest七资产及Android签名非调试APK已发布（运行源码3748208）；见tests/reports/interactive-html-20261201.md。
 - 2026-12-01 PRD1.95 / 0.1.124：展示公式单行格式化、粘贴和启用格式化的手动保存准确处理用户原样例；真实矩阵仍分两行。850 单元、41 Chromium、Mac/Windows 正式包写作路径通过。桌面 latest 与 Android 签名 APK 已发布，Mac/OMEN/ROG/平板原位更新。平板服务健康未回读，K70 无 ADB。报告 `tests/reports/display-math-single-line-20261201.md`。
 - 2026-12-01 PRD1.94 / 0.1.123：修复记录中的四个 Callout/表格用例。840 单元、206 Chromium 和 Mac/Windows 正式包编辑器/WebViewer 通过。桌面 latest 七资产与 Android 签名 APK 已发布；Mac/OMEN/ROG/小米平板 6 Pro 已原位更新。平板锁屏服务健康超时，K70 无 ADB。报告 `tests/reports/callout-table-regression-20261201.md`。
@@ -65,7 +66,7 @@
 
 ## Active Work
 - 2026-12-01 钥匙串重复提示：当前Mac128固定证书/identifier/certificate leaf及deep/strict通过；Shale Safe Storage的应用ACL匹配，但partition_id包含多个版本cdhash（无TeamIdentifier）。可能为升级后的hash访问检查，尚未复现证实；不可删密钥或把访问改成所有应用。
-- 2026-12-01 GPT Windows既有注册刷新仍报“无法更新应用”，目录旧Read5/Write1；本机隔离Tunnel ready不等于GPT注册已更新。Windows127 WebViewer拖放指示器回归未通过；PDF与Tab专项通过。
+- 2026-12-01 GPT Windows既有注册刷新仍报“无法更新应用”，目录旧Read5/Write1；本机隔离Tunnel ready不等于GPT注册已更新。Windows127旧拖放指示器失败已定位为测试坐标错误，128完整回归通过；PDF与Tab专项原已通过。
 - 2026-11-30 STEM《有机化学 03 有机反应基础》唯一 `\TS` 已提交 Shale 本地审阅，待确认保存后清理旧配置定义。候选 `0350f09d-7415-4079-a8e9-16cc4fa2503e`。OMEN 真实同步保持暂停。
 - 2026-11-30 网页输入法：0.1.120 拦下了正式包可复现的迟到 Vim 英文切换。实体 Fn 提示和实际中文组合仍待验收。隔离实包在无 DevTools 下收到合成系统按键，但 Squirrel 源选中后未生成组合事件。用户确认过真实故障状态下在 Markdown 切一次能恢复。
 - 2026-11-30 Android 0.1.120 签名非调试 APK 已发布。平板从 0.1.117 原位更新，保留配置/工作区与首次安装时间，锁屏健康超时。K70 无 ADB，设备可达后按 `adb install -r --user current` 原位更新并回读。
