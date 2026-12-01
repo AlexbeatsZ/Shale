@@ -29,7 +29,7 @@ PRD 1.88（2026-11-30）。用户确认了下表中的 Tab 行为，并要求增
 
 - 文件：Vault 内 `.shale/markdown.jsonc`，随文件同步到其他设备。目前只有 `indentedCode`（默认 `true`，符合 CommonMark）。缺失的键取默认值；读取不会创建文件。示例：`{ "indentedCode": false }`。
 - Setext 标题在 `nativeMarkdownExtensions` 中始终移除，不是开关。只有完全由 Lezer 语法树决定的结构才适合做开关；表格之外的 HTML 块等还有渲染器独立扫描，关闭语法树规则会造成两边不一致，暂不提供。
-- 单一事实来源：`@shale/markdown-core` 持有进程级语法设置（`configureMarkdownSyntax`）。`analyzeMarkdown`、增量 `updateMarkdown` 和编辑器的 CodeMirror Markdown 语言都通过它取规则；增量解析遇到旧语法生成的模型时整篇重解析，不复用旧语法片段。
+- 单一事实来源：`@shale/markdown-core` 持有进程级语法设置（`configureMarkdownSyntax`）。`analyzeMarkdown`、`updateMarkdown` 和编辑器的 CodeMirror Markdown 语言都通过它取规则。每次源文变化都按当前规则从完整源码建立共享语法树。
 - 服务端：启动时在建立索引、读取搜索缓存之前加载；切换 Vault 后重新加载；监听到该文件变化或经设置接口保存时先应用、再广播，语法改变时后台重建文件索引与搜索。搜索缓存写入 `syntax` 签名，不一致时整库重建。文件无效时保留当前语法并通过接口的 `error` 显示原因，不回退默认、不改写文件。
 - 界面：`main.tsx` 渲染应用前向服务端取当前生效的语法（8 秒超时后按默认语法显示并常驻提示）。设置 › 编辑器 › Markdown 语法保存时先保存工作区，再写文件并重新加载窗口。其他设备或外部编辑导致的变化只显示常驻提示，提示执行「重新加载应用」，不自动重载打断输入。
 - 已知边界：写作格式化（Linter）使用独立的 mdast 解析，关闭缩进代码块后仍把缩进 4 格的段落视为代码而跳过格式化。这只会少格式化，不改写内容。

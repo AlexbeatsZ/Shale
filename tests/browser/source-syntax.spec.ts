@@ -115,3 +115,29 @@ test('AI-style \\( \\) and \\[ \\] render as math and reveal faint delimiters', 
     for (const [text, color] of colors) expect(color, `${body}: ${text}`).toBe(blockId);
   }
 });
+
+test('typing a TeX command between backslashes restores math in both views', async ({ page }) => {
+  const prefix = 'Before ';
+  const source = prefix + String.raw`\(\\)` + ' after';
+  const completed = prefix + String.raw`\(\sin\)` + ' after';
+  await page.goto('/__render-test');
+  await page.waitForFunction(() => Boolean(window.renderHarness));
+  await page.evaluate(text => window.renderHarness.reset(text), source);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  const live = page.locator('[data-slot="0"]'), reading = page.locator('[data-slot="1"]');
+  const liveMath = live.locator('.cm-math-body mjx-container'), readingMath = reading.locator('.cm-math-body mjx-container');
+  await expect(readingMath).toHaveCount(0);
+  await page.evaluate(pos => { window.renderHarness.cursor(0, pos); window.renderHarness.focus(0); }, prefix.length + 3);
+  await page.keyboard.press('s');
+  await expect(live.locator('.cm-tex-delimiter')).toHaveText(['\\(', '\\)']);
+  await page.keyboard.press('i');
+  await page.keyboard.press('n');
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(completed);
+  await expect(readingMath).toHaveAttribute('aria-label', String.raw`\sin`);
+  await page.keyboard.press('End');
+  await expect(liveMath).toHaveAttribute('aria-label', String.raw`\sin`);
+  for (const editor of [live, reading]) await expect(editor.locator('[data-mjx-error], mjx-merror')).toHaveCount(0);
+  await page.evaluate(() => window.renderHarness.undo(0));
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  await expect(readingMath).toHaveCount(0);
+});

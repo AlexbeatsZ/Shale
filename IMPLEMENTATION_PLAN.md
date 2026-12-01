@@ -4,7 +4,12 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-11-30 (TeX 微分、数学算符与过渡态；PRD 1.92)
+Cập nhật lần cuối: 2026-12-01 (从当前源码判定渲染；PRD 1.93)
+
+### 从当前源码判定渲染（PRD 1.93）
+
+- [x] 重新解析 Markdown 结构、公式范围及编辑器 TeX 上下文，验证逐字输入、删除、撤销以及实时预览和阅读一致。
+- [ ] 发布桌面及 Android，原位更新可达设备并回读。
 
 ### TeX 微分、数学算符与过渡态（PRD 1.92）
 
@@ -983,6 +988,7 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 
 ### Nhật ký tiến độ
 
+- 2026-12-01: PRD1.93 编辑、阅读和嵌入共用当前源码的语法判定。补齐转义定界符及跨行 TeX 样式回归。
 - 2026-11-30: PRD1.90 从 New Computer Modern 移植四枚闭合积分和斜省略号字形。0.1.119 桌面及 Android 已发布。三台桌面已更新，Mac 和 OMEN 已迁移旧宏，Android 待 ADB。
 - 2026-11-30: PRD1.89 Electron 45.5.0 升级与访客 UA 清理，修复 ChatGPT 内嵌交互图降级；Mac 实包 WebViewer/生命周期/剪贴板/编辑器/演示/写作/快捷键回归通过，本机 0.1.118 已安装并在真实对话验证轨道图与切换。
 - 2026-11-30: 分支 fix/editor-tab-and-syntax-toggles 完成 PRD1.88 Tab 上下文缩进（含实时预览表格单元格跳格）与 `.shale/markdown.jsonc` 缩进代码块开关，单元/类型/Web 构建与相关浏览器通过，已快进合并 main 并推送，尚未发版。

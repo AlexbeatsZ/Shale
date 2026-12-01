@@ -52,6 +52,27 @@ async function marks(page: Page) {
   }, { colorClass, errorClass });
 }
 
+test('TeX concealment recalculates an unchanged line when its argument type changes', async ({ page }) => {
+  await page.route('**/api/writing', route => route.fulfill({ json: {
+    version: 1, linter: {}, hotkeys: {},
+    latex: { loadSnippetsFromFile: false, loadSnippetVariablesFromFile: false, snippets: '[]', snippetVariables: '{}', concealEnabled: true },
+  } }));
+  const source = '$$\n1 + 2\nx_1\n$$';
+  await reveal(page, source, '1 + 2');
+  const subscript = page.locator(`${live} .cm-content sub.cm-number`);
+  await expect(subscript).toHaveText('1');
+  const start = source.indexOf('x_1');
+  const textOpener = String.raw`\text{` + '\n';
+  await page.evaluate(({ start, textOpener }) => window.renderHarness.edit(0, [
+    { from: start, to: start, insert: textOpener },
+    { from: start + 3, to: start + 3, insert: '\n}' },
+  ]), { start, textOpener });
+  await expect(subscript).toHaveCount(0);
+  await expect(page.locator(`${live} .cm-content`)).toContainText('x_1');
+  await page.evaluate(() => window.renderHarness.undo(0));
+  await expect(subscript).toHaveText('1');
+});
+
 test('LaTeX brackets use six nested colors in light and dark themes', async ({ page }) => {
   const tex = String.raw`([{([{\langle x \rangle}])}]) + (y) + [z]`;
   const source = 'Intro $' + tex + '$ end';

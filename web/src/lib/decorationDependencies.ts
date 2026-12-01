@@ -4,7 +4,7 @@ import { livePreviewState, livePreviewReadonly } from './renderState';
 import { sourceRegion, forcedRenderedRegion } from './sourceControls';
 import { refreshBlockEffects } from './blocks/model';
 import { renderContext, type RenderContext } from './renderContext';
-import { setEmbeddedFormulas } from './syntaxModel';
+import { setEmbeddedFormulas, syntaxModel } from './syntaxModel';
 import { getLatexSuiteConfig } from './writing/latex/snippets/codemirror/config';
 
 type DecorationDependencies = {
@@ -35,6 +35,7 @@ export function decorationInputsChanged(tr: Transaction, inputs: boolean | Decor
   if (tr.effects.some(e => e.is(refreshBlockEffects) || e.is(setEmbeddedFormulas))) return true;
   if (tr.docChanged) return true;
   const before = tr.startState, after = tr.state;
+  if (before.field(syntaxModel, false) !== after.field(syntaxModel, false)) return true;
   const options = typeof inputs === 'boolean' ? undefined : inputs;
   if (contextChanged(before.facet(renderContext), after.facet(renderContext), options?.context)) return true;
   if (options?.latex !== false && getLatexSuiteConfig(before) !== getLatexSuiteConfig(after)) return true;

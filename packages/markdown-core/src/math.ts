@@ -1,5 +1,5 @@
 import type { MarkdownModel, SourceSpan } from './syntax.js';
-import { syntaxPredecessor, markdownComments } from './syntax.js';
+import { markdownComments } from './syntax.js';
 
 export interface MathRegion extends SourceSpan {
   bodyFrom: number;
@@ -33,58 +33,6 @@ export function mathRegions(model: MarkdownModel, languages: readonly string[] =
   }
   const existing = configurations.get(key);
   if (existing) return existing;
-  const predecessor = syntaxPredecessor(model),
-    previous = predecessor?.previous.deref();
-  const old = previous && cache.get(previous)?.get(key);
-  if (predecessor && previous && old && old.every((r) => r.closed)) {
-    const changes = predecessor.changes;
-    const boundary = /[$\\\r\n`~<>%#{}]/;
-    // `\(` `\[` `\)` `\]` delimiters: a bracket typed right after a backslash.
-    const bracket = /[()[\]]/;
-    const protectedRanges = [...old, ...previous.literal, ...previous.htmlBlocks, ...previous.html];
-    const harmless = changes.every(
-      (c) =>
-        !boundary.test(previous.text.slice(c.fromA, c.toA)) &&
-        !boundary.test(model.text.slice(c.fromB, c.toB)) &&
-        !((bracket.test(previous.text.slice(c.fromA, c.toA)) || bracket.test(model.text.slice(c.fromB, c.toB))) &&
-          (previous.text[c.fromA - 1] === '\\' || model.text[c.fromB - 1] === '\\')) &&
-        !protectedRanges.some((r) => c.fromA <= r.to + 1 && c.toA >= r.from - 1),
-    );
-    const map = (pos: number) => {
-      let delta = 0;
-      for (const c of changes) {
-        if (c.toA > pos) break;
-        delta += c.toB - c.fromB - (c.toA - c.fromA);
-      }
-      return pos + delta;
-    };
-    const same = (a: readonly SourceSpan[], b: readonly SourceSpan[]) =>
-      a.length === b.length && a.every((r, i) => map(r.from) === b[i].from && map(r.to) === b[i].to);
-    if (
-      harmless &&
-      same(previous.literal, model.literal) &&
-      same(previous.htmlBlocks, model.htmlBlocks) &&
-      same(markdownComments(previous), markdownComments(model)) &&
-      // Ordinary Markdown edits can create/remove a link without touching a
-      // TeX delimiter. Its URL/label stops excluding an existing \( ... \).
-      same(previous.nodes.filter(node => node.name === 'URL' || node.name === 'LinkLabel'),
-        model.nodes.filter(node => node.name === 'URL' || node.name === 'LinkLabel')) &&
-      ((!previous.frontmatter && !model.frontmatter) ||
-        (previous.frontmatter && model.frontmatter && same([previous.frontmatter], [model.frontmatter])))
-    ) {
-      const mapped = old.map((r) => ({
-        ...r,
-        from: map(r.from),
-        to: map(r.to),
-        openFrom: map(r.openFrom),
-        bodyFrom: map(r.bodyFrom),
-        bodyTo: map(r.bodyTo),
-        segments: r.segments.map((s) => ({ from: map(s.from), to: map(s.to) })),
-      }));
-      configurations.set(key, mapped);
-      return mapped;
-    }
-  }
   const { text } = model;
   const result: MathRegion[] = [];
   const excluded = [
@@ -259,8 +207,7 @@ export function mathRegions(model: MarkdownModel, languages: readonly string[] =
     const display = text[p + 1] === '$';
     const width = display ? 2 : 1;
     // A display snippet starts as $$$$: two opening and two closing dollars,
-    // with an empty body. Keep that bounded region in the incremental model so
-    // ordinary typing inside it invalidates the previous formula analysis.
+    // with an empty body. Keep it bounded so the editor can work inside it.
     const emptyDisplay = display && text[p + 2] === '$' && text[p + 3] === '$' && text[p + 4] !== '$';
     // A dollar that just closed the previous formula does not glue onto this
     // opener: `$$a$$$$b$$` is two display formulas, as in Shale.

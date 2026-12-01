@@ -82,6 +82,14 @@ It cannot preempt a synchronous long conversion.
 
 ## Formula state and previews
 
+Formula boundaries come from the current Markdown source and grammar on every
+edit. For example, typing a letter between the two adjacent backslashes in
+`\(\\)` immediately makes the closing `\)` available, even though the edit
+only inserts a letter. Inline, display, fenced and HTML math follow the same
+source model in editing, reading and fragments. Formula-local TeX trees and
+concealment use the current formula context. Repeated reads of an unchanged
+source snapshot can share its analysis.
+
 Code/fonts load once. Ordinary formulas reuse the baseline configuration context.
 The existing mathRegions model derives earlier definition formulas in source
 order. Only distinct definition prefixes need additional contexts, bounded to

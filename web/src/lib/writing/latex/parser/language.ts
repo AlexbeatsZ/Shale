@@ -6,7 +6,6 @@ import { syntaxModel } from '../../../syntaxModel';
 import { getLatexSuiteConfig } from '../snippets/codemirror/config';
 
 const rootType = NodeType.define({ id: 0, name: 'FormulaDocument', top: true });
-const cache = new Map<string, Tree>();
 const positioned = new WeakMap<MarkdownModel, Map<string, Tree>>();
 /** TeX trees are local to formulas. Markdown parsing remains owned by the host. */
 export function formulaTree(state: EditorState, from: number, to: number): Tree {
@@ -33,13 +32,7 @@ export function formulaTree(state: EditorState, from: number, to: number): Tree 
     parts.push(model.text.slice(p, to).replace(/[^\n]/g, ' '));
     source = parts.join('');
   }
-  let tree = cache.get(source);
-  if (!tree) {
-    tree = parser.parse(source);
-    cache.set(source, tree);
-    if (cache.size > 256) cache.delete(cache.keys().next().value!);
-  }
-  const wrapped = new Tree(rootType, [tree], [from], state.doc.length);
+  const wrapped = new Tree(rootType, [parser.parse(source)], [from], state.doc.length);
   trees.set(key, wrapped);
   return wrapped;
 }

@@ -50,7 +50,7 @@ export function changeFootnoteBody(model: MarkdownModel, note: Footnote, text: s
   while (right < original.length - left && right < encoded.length - left && original[original.length - 1 - right] === encoded[encoded.length - 1 - right]) right++;
   const change: SourceChange = { from: body.from + left, to: body.to - right, insert: encoded.slice(left, encoded.length - right) };
   const nextText = model.text.slice(0, change.from) + change.insert + model.text.slice(change.to);
-  const next = updateMarkdown(model, nextText, [{ fromA: change.from, toA: change.to, fromB: change.from, toB: change.from + change.insert.length }]);
+  const next = updateMarkdown(model, nextText);
   const updated = footnotes(next).notes.find(candidate => candidate.id === note.id);
   const nextBody = updated && footnoteBody(next, updated);
   if (!nextBody || updated!.status !== 'resolved' || nextBody.from !== body.from || nextBody.text !== value ||

@@ -3,7 +3,7 @@
 
 import { ViewUpdate, Decoration, type DecorationSet, WidgetType, ViewPlugin, EditorView, type PluginValue } from "@codemirror/view";
 import { EditorSelection, Range, RangeSet, RangeSetBuilder, RangeValue, Transaction } from "@codemirror/state";
-import { conceal, type ConcealCachedEquations } from "./conceal_fns";
+import { conceal } from "./conceal_fns";
 import { debounce } from "../../host";
 import { livePreviewState } from "../../../renderState";
 import { tempKeyPress } from "../snippets/snippet_management";
@@ -271,8 +271,6 @@ class Conceal implements PluginValue {
 	decorations: DecorationSet;
 	atomicRanges: RangeSet<RangeValue>;
 	delayEnabled: boolean;
-	cached_equations: ConcealCachedEquations;
-	concealSpecs: ConcealSpec[];
 	delayedReveal;
 	mousedown: boolean = false;
 
@@ -283,8 +281,6 @@ class Conceal implements PluginValue {
 		this.atomicRanges = RangeSet.empty as RangeSet<RangeValue>;
 		const revealTimeout = getLatexSuiteConfig(view).concealRevealTimeout;
 		this.delayEnabled = revealTimeout > 0;
-		this.cached_equations = {};
-		this.concealSpecs = [];
 		this.delayedReveal = debounce(
 			this.delayedRevealCallback,
 			revealTimeout,
@@ -313,7 +309,7 @@ class Conceal implements PluginValue {
 	update(update: ViewUpdate) {
     if(update.view.composing){this.decorations=this.decorations.map(update.changes);this.atomicRanges=this.atomicRanges.map(update.changes);return;}
 		if (update.transactions.some(tr => tr.reconfigured)) {
-            this.delayedReveal.cancel();this.cached_equations={};this.concealSpecs=[];
+            this.delayedReveal.cancel();
 			const revealTimeout = getLatexSuiteConfig(update.view).concealRevealTimeout;
 			this.delayEnabled = revealTimeout > 0;
 			this.delayedReveal = debounce(
@@ -333,16 +329,7 @@ class Conceal implements PluginValue {
 
 		// Cancel the delayed revealment whenever we update the concealments
 		this.delayedReveal.cancel();
-		// If document/viewport is not changed, the conceal specs stay the same
-		// and only the revealing needs to be updated.
-		if (!update.docChanged && !update.viewportChanged && !update.selectionSet && !update.transactions.some(tr=>tr.effects.length)) {
-			this.updateFromConcealSpecs(this.concealSpecs, update);
-		} else {
-			const {specs: concealSpecs, cached_equations} = conceal(update.view, this.cached_equations, mappingInfo);
-			this.cached_equations = cached_equations;
-			this.concealSpecs = concealSpecs;
-			this.updateFromConcealSpecs(concealSpecs, update);
-		}
+		this.updateFromConcealSpecs(conceal(update.view, mappingInfo), update);
 	}
 
 	private updateFromConcealSpecs(concealSpecs: ConcealSpec[], update: ViewUpdate) {

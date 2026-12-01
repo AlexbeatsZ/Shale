@@ -39,9 +39,9 @@ describe('native body-local headings', () => {
     const at = before.indexOf('######');
     const after = before.slice(0, at) + '#' + before.slice(at);
     const first = analyzeMarkdown(before);
-    const next = updateMarkdown(first, after, [{ fromA: at, toA: at, fromB: at, toB: at + 1 }]);
+    const next = updateMarkdown(first, after);
     expect(extractMetadata(next).headings[0]).toMatchObject({ level: 7, kind: 'body', text: '标题' });
-    const restored = updateMarkdown(next, before, [{ fromA: at, toA: at + 1, fromB: at, toB: at }]);
+    const restored = updateMarkdown(next, before);
     expect(extractMetadata(restored).headings[0]).toMatchObject({ level: 6, text: '标题' });
     expect(restored.nodes.some(n => n.name === 'BodyHeading')).toBe(false);
   });

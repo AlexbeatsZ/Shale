@@ -44,17 +44,15 @@ export class EmbedProjection {
     const model = session.analysis;
     const anchors = [...extractMetadata(model).blockIds, ...contentTargets(model).targets.flatMap(target => target.protectedSpans)];
     let end = range.from, delta = 0, text = '', cursor = 0;
-    const edits = mapped.map(change => {
+    for (const change of mapped) {
       if (change.from < end || anchors.some(anchor => change.from < anchor.to && change.to > anchor.from ||
         change.from === change.to && change.from > anchor.from && change.from < anchor.to)) throw new Error('不能修改嵌入标识或边界');
       text += model.text.slice(cursor, change.from) + change.insert;
       cursor = change.to; end = change.to;
-      const edit = { fromA: change.from, toA: change.to, fromB: change.from + delta, toB: change.from + delta + change.insert.length };
       delta += change.insert.length - (change.to - change.from);
-      return edit;
-    });
+    }
     text += model.text.slice(cursor);
-    const candidate = updateMarkdown(model, text, edits, version + 1);
+    const candidate = updateMarkdown(model, text, version + 1);
     const next = this.binding.resolveRange(candidate);
     if (!next || next.kind !== range.kind || next.from !== range.from || next.to !== range.to + delta)
       throw new Error('编辑会改变嵌入标识、类型或边界');

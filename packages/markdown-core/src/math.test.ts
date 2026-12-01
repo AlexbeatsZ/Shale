@@ -31,7 +31,7 @@ describe('shared formula source and history', () => {
   it('rescans formulas when a brace edit changes their closer', () => {
     const original = analyzeMarkdown('$\\ce{A <=>[$k$] B$');
     expect(mathRegions(original)[0].tex).toBe('\\ce{A <=>[');
-    const next = updateMarkdown(original, '$\\ce{A <=>[$k$] B}$', [{ fromA: 17, toA: 17, fromB: 17, toB: 18 }]);
+    const next = updateMarkdown(original, '$\\ce{A <=>[$k$] B}$');
     expect(mathRegions(next).map((r) => r.tex)).toEqual(['\\ce{A <=>[$k$] B}']);
   });
   it('retains quote source positions while presenting logical TeX', () => {
@@ -52,7 +52,7 @@ describe('shared formula source and history', () => {
   it('maps unchanged formulas through unrelated text edits', () => {
     const original = analyzeMarkdown('body $x$');
     const initial = mathRegions(original);
-    const next = updateMarkdown(original, 'new body $x$', [{ fromA: 0, toA: 0, fromB: 0, toB: 4 }]);
+    const next = updateMarkdown(original, 'new body $x$');
     const mapped = mathRegions(next);
     expect(mapped[0].from).toBe(initial[0].from + 4);
     expect(mapped[0].tex).toBe('x');
@@ -64,7 +64,7 @@ describe('shared formula source and history', () => {
     expect(empty).toHaveLength(2);
     expect(empty[0]).toMatchObject({ from: 0, to: 4, bodyFrom: 2, bodyTo: 2, tex: '', display: true, closed: true });
     expect(formulaAt(empty, 2)).toBe(empty[0]);
-    const next = updateMarkdown(original, '$$x$$\n\nFollowing text $y$', [{ fromA: 2, toA: 2, fromB: 2, toB: 3 }]);
+    const next = updateMarkdown(original, '$$x$$\n\nFollowing text $y$');
     expect(mathRegions(next)[0]).toMatchObject({ from: 0, to: 5, tex: 'x', display: true, closed: true });
     expect(mathRegions(next)[1].tex).toBe('y');
     expect(mathRegions(analyzeMarkdown('> $$$$\n> following'))[0]).toMatchObject({ from: 2, to: 6, tex: '', closed: true });
@@ -139,19 +139,37 @@ describe('TeX-style delimiters pasted from AI output', () => {
     expect(regions('open \\( never closed\nnext \\)')).toEqual([]);
     expect(regions('\\[\nx\n\nstill text \\]')).toEqual([]);
   });
-  it('coexists with dollar math and invalidates incremental reuse when a delimiter is typed', () => {
+  it('coexists with dollar math and recognizes a newly typed delimiter', () => {
     expect(regions('$a$ and \\(b\\) and $$c$$').map(r => r.open)).toEqual(['$', '\\(', '$$']);
     const before = analyzeMarkdown('x \\(y) z');
     expect(mathRegions(before)).toEqual([]);
-    const after = updateMarkdown(before, 'x \\(y\\) z', [{ fromA: 5, toA: 5, fromB: 5, toB: 6 }]);
+    const after = updateMarkdown(before, 'x \\(y\\) z');
     expect(mathRegions(after).map(r => r.tex)).toEqual(['y']);
+  });
+
+  it('finds the same formula when typing or deleting a command between adjacent backslashes', () => {
+    let model = analyzeMarkdown(String.raw`\(\\)`);
+    expect(mathRegions(model)).toEqual([]);
+    for (const [from, to, insert, tex] of [
+      [3, 3, 's', String.raw`\s`],
+      [4, 4, 'i', String.raw`\si`],
+      [5, 5, 'n', String.raw`\sin`],
+      [3, 6, '', undefined],
+      [3, 3, 'alpha', String.raw`\alpha`],
+    ] as const) {
+      const text = model.text.slice(0, from) + insert + model.text.slice(to);
+      model = updateMarkdown(model, text);
+      const actual = mathRegions(model);
+      expect(actual).toEqual(mathRegions(analyzeMarkdown(text)));
+      expect(actual.map(r => r.tex)).toEqual(tex ? [tex] : []);
+    }
   });
 
   it('rechecks formulas when an ordinary link edit changes excluded URL scopes', () => {
     const before = analyzeMarkdown('[a](file\\(x\\).md)');
     expect(mathRegions(before)).toEqual([]);
     const text = before.text.slice(1);
-    const after = updateMarkdown(before, text, [{ fromA: 0, toA: 1, fromB: 0, toB: 0 }]);
+    const after = updateMarkdown(before, text);
     expect(mathRegions(after)).toEqual(mathRegions(analyzeMarkdown(text)));
     expect(mathRegions(after).map(r => r.tex)).toEqual(['x']);
   });
@@ -159,7 +177,7 @@ describe('TeX-style delimiters pasted from AI output', () => {
     const before = analyzeMarkdown('%% \\(x\\) %%');
     expect(mathRegions(before)).toEqual([]);
     const text = '% % \\(x\\) %%';
-    const after = updateMarkdown(before, text, [{ fromA: 1, toA: 1, fromB: 1, toB: 2 }]);
+    const after = updateMarkdown(before, text);
     expect(mathRegions(after)).toEqual(mathRegions(analyzeMarkdown(text)));
     expect(mathRegions(after).map(r => r.tex)).toEqual(['x']);
   });

@@ -489,11 +489,9 @@ class MathWidget extends WidgetType {
           status.textContent = widget.display ? '正在渲染公式…' : '…';
           body.replaceChildren(status);
         }
-        const context = contextOf(view), source = context.mathSource;
-        const model = source?.model ?? view.state.field(syntaxModel);
-        const from = (widget.range?.from ?? 0) + (source?.from ?? 0);
+        const { model, from } = sourceOf(view.state);
         void renderMath(body, widget.tex, widget.display, controller.signal, { transient: widget.preview,
-          sourcePath: context.sourcePath, definitions: mathDefinitionContext(model, from), metrics })
+          sourcePath: contextOf(view).sourcePath, definitions: mathDefinitionContext(model, (widget.range?.from ?? 0) + from), metrics })
         .then(() => { if (!controller.signal.aborted) { span.classList.remove('mod-error'); span.removeAttribute('title'); } })
         .catch(error => {
           if (controller.signal.aborted) return;
@@ -838,8 +836,8 @@ function buildMathBlocks(state: EditorState): DecorationSet {
 function numberedMath(state: EditorState, tex: string, display: boolean, range: { from: number; to: number }, preview = false) {
   const context = equationsOf(state);
   const equation = display ? equationAt(context, range.from) : undefined;
-  const source = state.facet(renderContext).mathSource;
-  const definitions = mathDefinitionContext(source?.model ?? state.field(syntaxModel), range.from + (source?.from ?? 0));
+  const { model, from } = sourceOf(state);
+  const definitions = mathDefinitionContext(model, range.from + from);
   return new MathWidget(tex, display, range, equation && !equation.tag ? equationLabel(equation) ?? undefined : undefined,
     preview || equation?.ambiguous ? undefined : equation?.id, definitions, preview, state.field(blockModel).mathCallout.has(range.from));
 }

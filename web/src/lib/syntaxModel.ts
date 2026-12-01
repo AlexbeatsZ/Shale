@@ -46,15 +46,14 @@ export const syntaxModel = StateField.define<MarkdownModel>({
     const text = transaction.newDoc.toString();
     if (provided && provided.text === text && (provided.id === model.id || provided.id === transaction.state.facet(renderContext).sourcePath)) return provided;
     if (!transaction.docChanged) return model;
-    const changes: { fromA: number; toA: number; fromB: number; toB: number }[] = [];
-    transaction.changes.iterChanges((fromA, toA, fromB, toB) => changes.push({ fromA, toA, fromB, toB }));
-    return updateMarkdown(model, text, changes);
+    return updateMarkdown(model, text);
   },
 });
 
 export const documentMetadata = StateField.define<Metadata>({
   create: (state) => extractMetadata(state.field(syntaxModel)),
-  update: (value, transaction) => transaction.docChanged ? extractMetadata(transaction.state.field(syntaxModel)) : value,
+  update: (value, transaction) => transaction.startState.field(syntaxModel) !== transaction.state.field(syntaxModel)
+    ? extractMetadata(transaction.state.field(syntaxModel)) : value,
 });
 
 type Blocks = {
@@ -118,5 +117,6 @@ function blocks(model: MarkdownModel, doc: Text): Blocks {
 }
 export const blockModel = StateField.define<ReturnType<typeof blocks>>({
   create: (state) => blocks(state.field(syntaxModel), state.doc),
-  update: (value, transaction) => transaction.docChanged ? blocks(transaction.state.field(syntaxModel), transaction.newDoc) : value,
+  update: (value, transaction) => transaction.startState.field(syntaxModel) !== transaction.state.field(syntaxModel)
+    ? blocks(transaction.state.field(syntaxModel), transaction.newDoc) : value,
 });

@@ -6,20 +6,16 @@ import { EquationText } from '../utils/tokenizer';
 import { getMathBoundsPlugin } from '../editor_context/mathbounds';
 import { traverseTree, type MappingInfo } from './concealMacros';
 
-export type ConcealCachedEquations = Record<string, ConcealSpec[]>;
 export function conceal(
 	view: EditorView,
-	cached_equations: ConcealCachedEquations,
 	{
 		maps,
 		macroMap
 	}: MappingInfo
-): { specs: ConcealSpec[]; cached_equations: ConcealCachedEquations } {
+): ConcealSpec[] {
 	const boundsPlugin = getMathBoundsPlugin(view);
 	const overlays = boundsPlugin.getEquationOverlays(view.state, true);
-	// get the all the lines from each overlay and their respective bounds, so that we can cache them separately
-	// as concealments happen on a per-line basis. Technically an overlay should only span a single line or the full equation.
-	// but on errorous syntax, the parser might not do that.
+	// Concealment operates one line at a time within the current formula tree.
 	const overlays_by_line = overlays.map((eqn) => {
 		const lines = eqn.text.split("\n");
 		const lines_lengths = cumulativeSum(lines.map(l => l.length + 1))
@@ -44,45 +40,18 @@ export function conceal(
 			return arr
 		})
 	}).flat(2);
-	const new_equations: typeof cached_equations = {};
 	const specs: ConcealSpec[] = [];
-
 	for (const eqn of overlays_by_line) {
-		const cached = cached_equations[eqn.text];
-		if (cached) {
-			new_equations[eqn.text] = cached
-			specs.push(
-				...cached.map((specs) =>
-					specs.map((spec) => ({
-						...spec,
-						start: spec.start + eqn.overlay.from,
-						end: spec.end + eqn.overlay.from,
-					})),
-				),
-			);
-			continue;
-		} else if (eqn.text.trim() === "") {
-			continue;
-		}
-		const bound = eqn.bound;
-		new_equations[eqn.text] = [];
-		const localSpecs = traverseTree(
-			bound.tree,
+		if (!eqn.text.trim()) continue;
+		const lineSpecs = traverseTree(
+			eqn.bound.tree,
 			new EquationText(eqn.text, eqn.overlay.from, eqn.overlay.to),
 			{ maps, macroMap }
 		);
-		specs.push(...localSpecs);
-		// keep cached equations relative to the overlay start such that duplicates can exists and
-		// be retrieved regardless of their position in the document
-		new_equations[eqn.text] = localSpecs.map((specs) =>
-			specs.map((spec) => ({
-				...spec,
-				start: spec.start - eqn.overlay.from,
-				end: spec.end - eqn.overlay.from,
-			})),
-		);
+		// CodeMirror view plugins can replace text only within a single line.
+		specs.push(...lineSpecs.filter(spec => spec.every(({ start, end }) =>
+			start >= eqn.overlay.from && end <= eqn.overlay.to
+		)));
 	}
-	cached_equations = new_equations;
-
-	return { specs, cached_equations };
+	return specs;
 }

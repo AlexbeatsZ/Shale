@@ -20,6 +20,6 @@ it('reparses models built with the previous grammar instead of reusing their fra
   const before = analyzeMarkdown('para\n\n    indented\n');
   configureMarkdownSyntax({ indentedCode: false });
   const text = 'para\n\n    indented\nmore\n';
-  const next = updateMarkdown(before, text, [{ fromA: 18, toA: 18, fromB: 18, toB: 23 }]);
+  const next = updateMarkdown(before, text);
   expect(names(text, next)).not.toContain('CodeBlock');
 });

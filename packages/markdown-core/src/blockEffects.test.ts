@@ -25,7 +25,7 @@ describe('block effects use the complete source grammar', () => {
   });
   it('retains exact source and updates offsets after a prefix edit', () => {
     const source = '[custom]\n\n- a\n  - b\n', previous = analyzeMarkdown(source);
-    const next = updateMarkdown(previous, 'prefix\n\n' + source, [{ fromA: 0, toA: 0, fromB: 0, toB: 8 }]);
+    const next = updateMarkdown(previous, 'prefix\n\n' + source);
     expect(blockEffectTargets(next)[0].from).toBe(blockEffectTargets(previous)[0].from + 8);
     expect(next.text).toBe('prefix\n\n' + source);
   });

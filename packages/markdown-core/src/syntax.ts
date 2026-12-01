@@ -1,5 +1,5 @@
 import { parser, GFM } from '@lezer/markdown';
-import { TreeFragment, type Tree, type ChangedRange } from '@lezer/common';
+import type { Tree } from '@lezer/common';
 import { bodyHeadingSyntax } from './bodyHeadings.js';
 import { blockEffectSyntax } from './blockEffectSyntax.js';
 import { tableCaptionSyntax } from './tableCaptionSyntax.js';
@@ -30,7 +30,6 @@ export function configureMarkdownSyntax(options: MarkdownSyntaxOptions): boolean
   markdownParser = parser.configure([GFM, nativeMarkdownExtensions()]);
   return true;
 }
-const modelParsers = new WeakMap<object, typeof markdownParser>();
 export interface SourceSpan { from: number; to: number }
 export interface SyntaxRange extends SourceSpan { name: string; parent: number | null }
 export interface HtmlToken extends SourceSpan { raw: string; tag: string; closing: boolean }
@@ -40,9 +39,6 @@ export interface MarkdownModel {
   nodes: SyntaxRange[]; literal: SourceSpan[]; html: HtmlToken[]; htmlBlocks: SourceSpan[];
   entities: SourceSpan[]; frontmatter: SourceSpan | null;
 }
-const predecessors=new WeakMap<MarkdownModel,{previous:WeakRef<MarkdownModel>;changes:readonly ChangedRange[]}>();
-export const syntaxPredecessor=(model:MarkdownModel)=>predecessors.get(model);
-
 const commentCache = new WeakMap<MarkdownModel, SourceSpan[]>();
 /** Base source fact shared by metadata and formulas; neither depends on the other. */
 export function markdownComments(model: MarkdownModel): SourceSpan[] {
@@ -59,17 +55,12 @@ export function markdownComments(model: MarkdownModel): SourceSpan[] {
 
 /** One full-source grammar for views, fragments and metadata; never serializes Markdown. */
 export function analyzeMarkdown(text: string, id = '', version = 0): MarkdownModel {
-  const model = modelFromTree(text, id, version, markdownParser.parse(text));
-  modelParsers.set(model, markdownParser); return model;
+  return modelFromTree(text, id, version, markdownParser.parse(text));
 }
 
-/** Reuse unchanged grammar fragments; derived ranges still cover the full source. */
-export function updateMarkdown(previous: MarkdownModel, text: string, changes: readonly ChangedRange[], version = previous.version + 1): MarkdownModel {
-  // Fragments from another grammar would keep the old structure.
-  const fragments = modelParsers.get(previous) === markdownParser ? TreeFragment.applyChanges(TreeFragment.addTree(previous.tree), changes) : undefined;
-  const next=modelFromTree(text, previous.id, version, markdownParser.parse(text, fragments));
-  modelParsers.set(next, markdownParser);
-  predecessors.set(next,{previous:new WeakRef(previous),changes});return next;
+/** Derive grammar and source ranges from the current document. */
+export function updateMarkdown(previous: MarkdownModel, text: string, version = previous.version + 1): MarkdownModel {
+  return analyzeMarkdown(text, previous.id, version);
 }
 
 function modelFromTree(text: string, id: string, version: number, tree: Tree): MarkdownModel {
