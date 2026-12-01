@@ -12,7 +12,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
-- 2026-11-30 PRD1.89 / 桌面0.1.118：Electron 33.4.11→45.5.0（Chromium 156），网页访客 UA 去 Shale/Electron 标记，菜单编辑作用于聚焦访客。真实 ChatGPT 对话的 DIL 交互图恢复（30 张 SVG、轨道切换正常）。Mac 日用已原位安装 0.1.118；Android 不受影响仍 117。报告 tests/reports/electron45-upgrade-20261130.md。
+- 2026-11-30 PRD1.89 / 桌面0.1.118：Electron 33.4.11→45.5.0（Chromium 156），网页访客 UA 去 Shale/Electron 标记，菜单编辑作用于聚焦访客。真实 ChatGPT 对话的 DIL 交互图恢复（30 张 SVG、轨道切换正常）。v0.1.118/latest 七资产已发布（Release ID464154047，运行源码9128b8d）；Mac 日用、OMEN、ROG 已原位更新（Windows 两台保持关闭状态），Windows 包未做原生回归；Android 不受影响仍 117。报告 tests/reports/electron45-upgrade-20261130.md。
 - 2026-11-30 0.1.117已发布/latest（桌面ID463588040/七资产，Android预发布ID463588064/一APK，运行源码8b28a27）：Mac/OMEN/ROG/Pad已原位更新并保留配置/工作区/Windows关闭状态；Pad锁屏health超时，K70ADB拒绝仍116。17单元/14浏览器、两端正式包WebViewer/编辑器与独立SVG复制通过。CopyFix3.4.13-local独立发布并经Mac原更新器安装，Renderer034/身份/授权保持；输入滚动仍待定位（ChatGPT图形已由0.1.118修复）。报告tests/reports/browser-followup-20261130.md。
 - 2026-11-29 0.1.116桌面已发布/latest（ID462947160，运行源码edb8c42），Mac/OMEN/ROG/K70/平板均已原位更新；40相关浏览器、两平台正式包编辑器通过，补齐删空文末Callout标题的Escape/blur源码退出。Android迁移27/29文件且0歧义，配置/工作区/首次安装时间保持；两设备锁屏时服务health超时，完整移动验收未完成。Android预发布APK（ID462949882）已公开。实际Mac Vault已首次创建.shale/callouts.jsonc，未覆盖主题颜色/图标。
 - 2026-11-29 0.1.115已发布/latest（桌面七资产ID462918968、Android预发布一APK ID462918967，运行源码41cfbda）：Mac/OMEN/ROG均已原位安装，保留配置/工作区/Windows关闭状态。撤回误加MD公式复制/选择UI，统一TeX字形/真实ex与英文基线，并修窄表标题；64浏览器、Web生产构建、两平台原生编辑器/隔离脚本复制通过。Mac独立Renderer0.3.4经原更新器安装，仅展示公式有按钮，GM与授权保持。Android无ADB，尚未安装115。

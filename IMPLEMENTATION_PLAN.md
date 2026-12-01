@@ -10,7 +10,8 @@ Cập nhật lần cuối: 2026-11-30 (Electron 45 内核升级修复 ChatGPT �
 
 - [x] Electron 33.4.11 → 45.5.0（Chromium 156）；访客 UA 去 `Shale/`、`Electron/` 标记；菜单编辑动作作用于聚焦访客；`console-message` 事件对象；原生测试剪贴板改用异步 API。
 - [x] 真实已登录 ChatGPT「配位化学系统讲解」：`data-dil-response` 出现、30 张 SVG、0 个不可用提示，轨道卡切换 d𝓏² 后图形更新（Mac 0.1.118 日用安装）。
-- [ ] Windows 正式包回归与 OMEN/ROG 原位更新、Android 不受影响（仍 117）。
+- [x] v0.1.118/latest 七资产发布；OMEN/ROG 静默原位更新到 0.1.118 并保持关闭状态。
+- [ ] Windows 正式包 WebViewer/剪贴板原生回归（Session1 前台）未做；Android 不受影响（仍 117）。
 
 ### Tab 上下文缩进与 Markdown 语法开关（PRD 1.88）
 

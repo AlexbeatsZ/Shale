@@ -28,6 +28,10 @@ ChatGPT interactive answers (DIL graphic cards) degraded to plain Markdown in th
 
 Real page: daily Mac install 0.1.118, logged-in ChatGPT conversation 配位化学系统讲解. `data-dil-response` present (absent in 0.1.117), 30 `img[data-d-component=svg]`, no "当前所选项不可用/当前值不可用", orbital card exposes dₓ²₋ᵧ², d𝓏², dₓᵧ controls and switching changes the SVG. Screenshot `chatgpt-dil-orbital-0.1.118.png`. Read through a temporary loopback-only remote debugging port; the app was restarted normally afterwards and the port confirmed closed.
 
+## Delivery
+
+Release v0.1.118 (ID 464154047, latest, seven assets, target 9128b8d). Mac daily, OMEN and ROG updated in place; both Windows machines kept their stopped state.
+
 ## Not verified
 
-Windows package regression and OMEN/ROG installs; Android is unaffected (WebView, still 0.1.117). Whether the kernel or the UA change alone is sufficient was not isolated.
+Windows packaged native regression; Android is unaffected (WebView, still 0.1.117). Whether the kernel or the UA change alone is sufficient was not isolated.
