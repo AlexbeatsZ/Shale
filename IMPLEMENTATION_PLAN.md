@@ -9,7 +9,8 @@ Cập nhật lần cuối: 2026-12-01 (Callout 与表格回归；PRD 1.94)
 ### Callout 与表格回归（PRD 1.94）
 
 - [x] 修复换行标题对齐、验证宽内容内边距与表格源码按钮的点击目标，206 项 Chromium 与 840 项单元通过。
-- [ ] 正式包验收、发布及现有设备原位更新。
+- [x] Mac/Windows 正式包编辑器和 WebViewer 验收，桌面及 Android 发布，Mac、OMEN、ROG 与小米平板 6 Pro 原位更新。
+- [ ] 平板锁屏服务健康超时。K70 无 ADB，连接后更新。
 
 ### 从当前源码判定渲染（PRD 1.93）
 
