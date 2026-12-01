@@ -4,7 +4,13 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-01 (交互图附件转换；PRD 1.96)
+Cập nhật lần cuối: 2026-12-01 (TeX 补全撤销与候选列表；PRD 1.98)
+
+### TeX 补全撤销与候选列表（PRD 1.98）
+
+- [x] 修复完整触发词撤销、重做和 Vim Insert 分组。
+- [x] 当前 MathJax 命令/字符串片段下拉列表、键盘/鼠标确认及设置热切换。
+- [ ] 单元、浏览器和正式包验收，构建发布与现有设备原位更新。
 
 ### 交互图转 HTML 文件（PRD 1.96）
 

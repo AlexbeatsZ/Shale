@@ -19,8 +19,10 @@ import {
 import { highlight_dollar_extension } from './latex/editor_extensions/highlight_dollar';
 import { mkConcealPlugin } from './latex/editor_extensions/conceal';
 import { contextOf } from '../renderContext';
+import { texCompletionExtensions } from './texCompletion';
 
 export function nativeWritingExtensions() {
+  const completion = new Compartment();
   const config = new Compartment(),
     visuals = new Compartment();
   const display = () => {
@@ -43,6 +45,7 @@ export function nativeWritingExtensions() {
               view.dispatch({
                 effects: [
                   config.reconfigure(latexSuiteConfig.of(writingCMSettings())),
+                  completion.reconfigure(writingCMSettings().texCompletionEnabled ? texCompletionExtensions : []),
                   visuals.reconfigure(display()),
                 ],
               });
@@ -66,6 +69,7 @@ export function nativeWritingExtensions() {
     Prec.high(EditorView.inputHandler.of(onInput)),
     Prec.high(snippetStateField),
     snippetExtensions,
+    completion.of(writingCMSettings().texCompletionEnabled ? texCompletionExtensions : []),
     visuals.of(display()),
     lifecycle,
     EditorView.domEventHandlers({

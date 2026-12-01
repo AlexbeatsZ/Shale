@@ -85,6 +85,7 @@ function handleUndoKeypresses(view: EditorView, snippets: SnippetChangeSpec[]) {
 		view.dispatch({
 			changes: keyPresses,
 			annotations: [isolateHistory.of("full"), tempKeyPress.of(true)],
+            userEvent: "input.type",
 		});
 	}
 

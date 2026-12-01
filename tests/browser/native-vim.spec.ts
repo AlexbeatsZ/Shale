@@ -205,7 +205,7 @@ test('change-word and its insertion undo together; dot repeats the last Vim edit
   await expect.poll(() => source(page)).toBe('hello hello\nsecond line\n');
 });
 
-test('native snippets run in Insert and remain in the Vim insertion undo group', async ({ page }) => {
+test('native snippet undo restores its full trigger before undoing Vim input', async ({ page }) => {
   await page.route('**/api/writing', route => route.fulfill({ json: { version: 1, latex: { loadSnippetsFromFile: false, loadSnippetVariablesFromFile: false,
       snippets: '[{trigger:"mk",replacement:"\\\\($0\\\\)",options:"tA"}]', snippetVariables: '{}' }, linter: {}, hotkeys: {} } }));
   await editor(page);
@@ -219,6 +219,10 @@ test('native snippets run in Insert and remain in the Vim insertion undo group',
   await page.keyboard.type('i'); await page.keyboard.type('mk');
   await expect.poll(() => source(page)).toBe('\\(\\)alpha beta\nsecond line\n');
   await page.keyboard.press('Escape'); await page.keyboard.press('u');
+  await expect.poll(() => source(page)).toBe('mkalpha beta\nsecond line\n');
+  await page.keyboard.press('Control+r');
+  await expect.poll(() => source(page)).toBe('\\(\\)alpha beta\nsecond line\n');
+  await page.keyboard.press('u'); await page.keyboard.press('u');
   await expect.poll(() => source(page)).toBe('alpha beta\nsecond line\n');
 });
 

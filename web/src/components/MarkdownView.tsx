@@ -390,7 +390,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
           const snippet=u.transactions.map(tr=>tr.annotation(snippetGroup)).find(Boolean);
           const history={owner:instanceId,before:captureWritingState(u.startState),after:captureWritingState(u.state)};
           const next = latest.current.onChange?.(changes, version.current,
-            vimEditOrigin(u.view)??operation??snippet??(typing ? 'input.type:' + instanceId : 'edit'), u.state.field(syntaxModel),history);
+            operation??snippet??vimEditOrigin(u.view)??(typing ? 'input.type:' + instanceId : 'edit'), u.state.field(syntaxModel),history);
           if (next) version.current = next.version;
         }),
       ],
