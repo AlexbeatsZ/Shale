@@ -8,8 +8,30 @@ import { mathPackages, MATHJAX_PACKAGE_VERSION } from '../packages/markdown-core
 const require = createRequire(import.meta.url);
 const root = dirname(require.resolve('mathjax/package.json'));
 const fontRoot = dirname(require.resolve('@mathjax/mathjax-tex-font/package.json'));
+const newCmPackage = '@mathjax/mathjax-newcm-font';
 export const mathJaxVersion: string = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
 if (mathJaxVersion !== MATHJAX_PACKAGE_VERSION) throw new Error('MathJax package descriptors require a version review');
+if (require(`${newCmPackage}/package.json`).version !== mathJaxVersion) {
+  throw new Error('New Computer Modern glyph tables require a MathJax version review');
+}
+
+// Select the upstream SVG paths and metrics at build time. The main font stays mathjax-tex.
+const { normal } = require(`${newCmPackage}/cjs/svg/normal.js`);
+const { largeop } = require(`${newCmPackage}/cjs/svg/largeop.js`);
+const contourIntegrals = [0x222F, 0x2230];
+const diagonalDots = [0x22F0, 0x22F1];
+function selectGlyphs(table: Record<number, [number, number, number, { p: string }]>, codepoints: number[]) {
+  return Object.fromEntries(codepoints.map(codepoint => {
+    const glyph = table[codepoint];
+    if (!glyph?.[3]?.p) throw new Error(`Missing New Computer Modern path for U+${codepoint.toString(16)}`);
+    return [codepoint, glyph];
+  }));
+}
+const texGlyphs = {
+  normal: selectGlyphs(normal, [...contourIntegrals, ...diagonalDots]),
+  '-smallop': selectGlyphs(normal, contourIntegrals),
+  '-largeop': selectGlyphs(largeop, contourIntegrals),
+};
 
 /** Keep component-relative URLs intact for MathJax's extension/font loader. */
 export function mathJaxAssets(): Plugin {
@@ -22,6 +44,7 @@ export function mathJaxAssets(): Plugin {
     ['fonts/mathjax-tex/svg.js', join(fontRoot, 'svg.js')],
     ['ui/safe.js', join(root, 'ui/safe.js')],
     ['LICENSE', join(root, 'LICENSE')],
+    ['newcm-NOTICE', fileURLToPath(new URL('./mathjax/newcm-NOTICE', import.meta.url))],
   ]);
   for (const entry of mathPackages) {
     if (entry.component.startsWith('[shale]/')) {
@@ -44,6 +67,7 @@ export function mathJaxAssets(): Plugin {
   }
   return {
     name: 'local-mathjax-assets',
+    config: () => ({ define: { __MATHJAX_TEX_GLYPHS__: JSON.stringify(texGlyphs) } }),
     configureServer(server) {
       server.middlewares.use(`${server.config.base}${prefix}`, (req, res, next) => {
         const file = assets.get((req.url ?? '').split('?')[0].replace(/^\//, ''));

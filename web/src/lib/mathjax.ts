@@ -9,6 +9,14 @@ interface MathDocument {
   convertPromise(tex: string, options?: Record<string, unknown>): Promise<HTMLElement>;
   done(): Promise<void>;
 }
+interface MathOutput {
+  font: {
+    defineChars(variant: string, glyphs: MathJaxSvgGlyphs): void;
+    params: { x_height: number };
+  };
+  options: { scale: number };
+  styleSheet(document: MathDocument): HTMLStyleElement;
+}
 // Only this pinned-version adapter accesses MathJax's component constructors.
 interface MathJaxRuntime {
   version: string;
@@ -18,7 +26,8 @@ interface MathJaxRuntime {
     promise: Promise<void>;
     constructors: Record<string, new (options: Record<string, unknown>) => any>;
     mathjax: { document(root: Document, options: Record<string, unknown>): MathDocument };
-    getOutputJax(): any;
+    output: MathOutput;
+    getOutputJax(): MathOutput;
   };
   tex2svgPromise(tex: string, options: MathOptions): Promise<HTMLElement>;
   tex2svg?: (tex: string, options: MathOptions) => HTMLElement;
@@ -83,6 +92,10 @@ export function mathDefinitionContext(model: MarkdownModel, formulaFrom: number)
   return value.regions.filter(r => r.from < formulaFrom).map(r => r.tex);
 }
 
+function installTeXGlyphs(output: MathOutput) {
+  for (const [variant, glyphs] of Object.entries(__MATHJAX_TEX_GLYPHS__)) output.font.defineChars(variant, glyphs);
+}
+
 export function loadMathJax(): Promise<MathJaxRuntime> {
   if (runtime && (!retryAfter || Date.now() < retryAfter)) return runtime;
   retryAfter = 0;
@@ -111,6 +124,7 @@ export function loadMathJax(): Promise<MathJaxRuntime> {
       if (!loaded.startup?.promise) { reject(new Error('MathJax 初始化失败')); return; }
       void loaded.startup.promise.then(() => {
         if (loaded.version !== __MATHJAX_VERSION__) throw new Error('MathJax 版本不符');
+        installTeXGlyphs(loaded.startup.output);
         // Legacy plugins retain an isolated compatibility processor. Native
         // preambles are imported once and never depend on its mutable state.
         resolve(loaded);
@@ -150,6 +164,7 @@ async function createEngine(profile: MathProfile, definitions: readonly string[]
     },
   });
   const output = mathjax.startup.getOutputJax();
+  installTeXGlyphs(output);
   const doc = mathjax.startup.mathjax.document(document, { ...mathjax.config.options, InputJax: input, OutputJax: output });
   try {
     for (const segment of profile.segments) {

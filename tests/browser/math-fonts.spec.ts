@@ -11,6 +11,44 @@ async function mount(page: Page, source: string) {
   await page.evaluate(() => document.fonts.ready);
 }
 
+test('contour integrals and diagonal dots use native glyphs in the editor, reader and print', async ({ page }) => {
+  const inline = '\\oiint_S^T+\\oiiint_V';
+  const display = '\\oiint\\limits_S^T+\\oiiint\\nolimits_V^W';
+  const matrix = '\\begin{pmatrix}1 & \\iddots \\\\ \\ddots & 1\\end{pmatrix}';
+  const scripts = 'A_{\\ddots}^{\\iddots}';
+  const source = 'Inline $' + inline + '$, scripts $' + scripts + '$.\n\n' +
+    '$$\n' + display + '\n$$\n\n$$\n' + matrix + '\n$$\n\nTail';
+  await mount(page, source);
+
+  const verify = async (formula: (tex: string) => ReturnType<Page['locator']>) => {
+    for (const [tex, glyphs] of [[inline, ['222F', '2230']], [display, ['222F', '2230']],
+      [matrix, ['22F0', '22F1']], [scripts, ['22F0', '22F1']]] as const) {
+      const result = formula(tex);
+      await expect(result).toHaveCount(1);
+      await expect(result.locator('svg text, [data-mml-node="merror"]')).toHaveCount(0);
+      for (const glyph of glyphs) {
+        await expect(result.locator('use[data-c="' + glyph + '"]')).toHaveCount(1);
+        await expect(result.locator('path[id$="-' + glyph + '"]')).toHaveAttribute('d', /^M/);
+      }
+    }
+    for (const glyph of ['222F', '2230']) {
+      const path = 'path[id$="-' + glyph + '"]';
+      expect(await formula(inline).locator(path).getAttribute('d'))
+        .not.toEqual(await formula(display).locator(path).getAttribute('d'));
+    }
+    await expect(formula(display).locator('[data-mml-node="munderover"] use[data-c="222F"]')).toHaveCount(1);
+    await expect(formula(display).locator('[data-mml-node="msubsup"] use[data-c="2230"]')).toHaveCount(1);
+  };
+
+  const formulaSelector = (tex: string) => 'mjx-container[aria-label*=' + JSON.stringify(tex) + ']';
+  for (const slot of [0, 1]) {
+    await verify(tex => page.locator('[data-slot="' + slot + '"] ' + formulaSelector(tex)));
+  }
+  await page.evaluate(() => window.renderHarness.preparePrint());
+  const print = page.frameLocator('iframe.note-print-frame');
+  await verify(tex => print.locator(formulaSelector(tex)));
+});
+
 /** Verify the font that painted glyphs, not just a declared CSS fallback list. */
 async function paintedFonts(page: Page, slot: number) {
   const probes = await page.evaluate(slot => {

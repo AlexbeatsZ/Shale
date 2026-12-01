@@ -56,6 +56,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-11-30 PRD1.90 / 0.1.119：Shale 内置 TeX 闭合积分及斜省略号字形，支持行内、行间和上下标。837 单元、37 相关浏览器与 Web 生产构建通过。正式包验收、发布及实际 STEM 三条旧宏迁移正在进行。
 - 2026-11-30 PRD1.88 Tab 上下文缩进（含实时预览表格跳格）与 `.shale/markdown.jsonc` 缩进代码块开关已快进合并到 main（7b41a6f）并推送；单元/类型/构建/相关浏览器通过。尚未发版，正式包实际按键与设置页切换重载未验收，随下次统一发版一起验收。
 - 2026-11-30 新增反馈源码117：显式工作区网页快捷键/配置热更新、guest原生右键菜单、顶部+垂直对齐已验证（17单元、14浏览器、Mac正式dir WebViewer/真实剪贴板）；Mac/OMEN/ROG/Pad已原位117并保留配置/工作区（Pad锁屏health超时），K70ADB拒绝仍116；正式发布已完成。输入滚动在合成长笔记和真实配位化学临时副本宽窄正式包未复现，保持待办；ChatGPT图形组件差异已由0.1.118 Electron45修复。独立Copy Fix3.4.13-local已在原仓库/Release/Raw发布当前SVG源码复制，权限身份保持、无MD内置；Mac日用已由原更新器安装3.4.13-local，Renderer034与权限/ID保持；Chrome Tampermonkey安装未回读。验收见tests/reports/browser-followup-20261130.md。
 - 2026-11-30 PRD1.87在总协调单方向处理。Bug.md旧16处状态标注已由用户本地接受并保存；本轮三项修复/两项待定位的5处更新候选3b29206d-d97b-4564-b0c7-8f3c46cc7fc6仍待本地审阅，原笔记不直接覆盖。不要唤醒旧子对话。

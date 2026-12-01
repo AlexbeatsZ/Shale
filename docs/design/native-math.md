@@ -190,6 +190,29 @@ the existing MathJax profile lifecycle.
 
 ## Packages and extension work
 
+### Contour integrals and diagonal dots
+
+TeX Live's `esint.sty` declares `\oiint` as an operator backed by the ESINT
+font. The `unicode-math-table.tex` route uses U+222F and U+2230 for `\oiint`
+and `\oiiint`, and U+22F0 and U+22F1 for the ascending and descending dots
+(`\adots` and `\ddots` in Unicode TeX). Shale uses MathJax's existing control
+sequence maps, where the ascending dots are spelled `\iddots`.
+
+The main `mathjax-tex` SVG family has no paths for U+222F, U+2230, or U+22F0.
+The asset build selects the four paths and metrics from the pinned official
+`@mathjax/mathjax-newcm-font` tables generated from New Computer Modern Math.
+The two integrals carry separate text and display variants, including upstream
+italic corrections. The paired diagonal dots use the same mathematical metrics.
+The pinned runtime adapter registers the paths when creating each SVG output
+instance, including the isolated plugin output. MathJax applies the same operator spacing,
+script styles, and explicit limit placement it uses for the other integrals.
+
+These symbols need no entry in `.shale/math.jsonc`. That file configures optional
+packages, their options, and personal preambles for the current Vault. A
+deliberate personal macro can still override a built-in command. The STEM
+migration removes just the three previously imported approximations of
+`\oiint`, `\oiiint` and `\iddots` from the Vault profile at delivery.
+
 The local component set includes mhchem, mathtools, bussproofs and other selected
 MathJax extensions. Physics is opt-in and conflicts with braket and siunitx.
 Physics also defines dd; review personal macros when selecting it.
