@@ -1,7 +1,8 @@
 # PRD — Shale
 
 > Product Requirements Document
-> Phiên bản: 1.94 · Cập nhật: 2026-12-01 · Trạng thái: Draft
+> Phiên bản: 1.95 · Cập nhật: 2026-12-01 · Trạng thái: Draft
+> Changelog 1.95（展示公式压成单行）格式化当前文档、开启格式化的手动保存及粘贴时，将闭合的独立展示公式压成单行，保留数学内容、显式矩阵换行、原定界符家族、引用/列表层级和块 ID。复制时附加的独立 Markdown 换行反斜杠仅在已存在 TeX 行分隔符的确定模式中移除；需要物理换行的 TeX 注释保持原布局。显式启用「格式化 Latex 块标记」时按该规则独立放置开、闭标记。设计见 docs/design/native-writing.md。
 > Changelog 1.94（Callout 标题与表格入口）换行标题的类型标签和编号对齐首行，图标仍居中于整个标题。表格源码及引用按钮与列拖柄分别占用独立区域。宽内容验收同时覆盖适宽图片和显式 #full 图片。
 > Changelog 1.93（从当前源码判定渲染）Markdown 编辑、阅读及嵌入共用完整源码解析。源文变化时重新判定 Markdown 结构、公式范围与编辑器 TeX 语法，结果与直接打开同一份源文一致。
 > Changelog 1.92（TeX 微分、数学算符与过渡态符号）Shale 内置 TeX 的直立微分 `\dd`、AMS 算符 `\sech`、`\csch`、`\arccot` 与 chemmacros 的 `\transitionstatesymbol`。微分保持现有无参数语义，后续括号与上下标留给公式本身。显式启用 Physics 时由该扩展提供它的同名命令。现有笔记的 `\TS` 经本地审阅改为正式命令，待新渲染验收及笔记保存后清理对应旧定义。设计见 docs/design/native-math.md。

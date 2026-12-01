@@ -45,7 +45,7 @@ export function compileFormattingSettings(raw: Record<string, any>) {
   const ruleConfigs = Object.fromEntries(
     rules.map((rule) => [rule.alias, {
       ...rule.getDefaultOptions(),
-      ...(['remove-math-tags', 'remove-math-tags-on-paste'].includes(rule.alias) ? { enabled: true } : {}),
+      ...(['remove-math-tags', 'remove-math-tags-on-paste', 'collapse-display-math'].includes(rule.alias) ? { enabled: true } : {}),
       ...raw.ruleConfigs?.[rule.alias],
     }]),
   );
@@ -122,14 +122,19 @@ export function formatPaste(text: string, path: string, line: string, selected: 
   const settings = formatterSettings();
   if (ignoresFormatting(path, settings)) return text;
   const formatted = new RulesRunner().runPasteLint(line, selected, runOptions(text, path, {}, settings));
-  return normalizeMathPasteLayout(formatted, before);
+  return formatIncomingMathLayout(formatted, before, settings.ruleConfigs);
 }
 /** Internal content transfers retain identity handling and skip unrelated paste rules. */
 export function formatMathPaste(text: string, path: string, before = '') {
   const settings = formatterSettings();
   if (ignoresFormatting(path, settings)) return text;
   const formatted = settings.ruleConfigs['remove-math-tags-on-paste'].enabled ? removeMathTags(text) : text;
-  return normalizeMathPasteLayout(formatted, before);
+  return formatIncomingMathLayout(formatted, before, settings.ruleConfigs);
+}
+function formatIncomingMathLayout(text: string, before: string, rules: Record<string, { enabled: boolean }>) {
+  if (rules['move-math-block-indicators-to-their-own-line'].enabled)
+    return normalizeMathPasteLayout(text, before, 'own-line');
+  return rules['collapse-display-math'].enabled ? normalizeMathPasteLayout(text, before) : text;
 }
 async function prepareCorrections(settings: any) {
   const config = settings.ruleConfigs['auto-correct-common-misspellings'];

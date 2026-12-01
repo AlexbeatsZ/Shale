@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { analyzeMarkdown, mathRegions } from '@shale/markdown-core';
-import { normalizeMathLayout, normalizeMathPasteLayout } from './mathLayout';
+import { splitMatrix, oneLineMatrix } from '../../../../tests/fixtures/split-display-matrix.json';
+import { collapseDisplayMath, normalizeMathLayout, normalizeMathPasteLayout } from './mathLayout';
 
 const tex = String.raw`\begin{aligned}
 \Delta G=t_-\big[
@@ -39,7 +40,31 @@ it('leaves inline, prose, code, incomplete, empty and single-line paste math alo
 
 it('uses structural paste context without rewriting or slicing preceding formula/prose bytes', () => {
   const incoming = '$$a\n=b$$';
-  expect(normalizeMathPasteLayout(incoming, '> > ')).toBe('$$\n> > a\n> > =b\n> > $$');
-  expect(normalizeMathPasteLayout(incoming, 'prose ')).toBe('$$\na\n=b\n$$');
+  expect(normalizeMathPasteLayout(incoming, '> > ')).toBe('$$a =b$$');
+  expect(normalizeMathPasteLayout(incoming, 'prose ')).toBe('$$a =b$$');
   expect(normalizeMathPasteLayout('b\n=c$$', '$$a')).toBe('b\n=c$$');
+});
+
+it('compacts matrix source retaining real row breaks, block identity, containers and CRLF outside math', () => {
+  expect(collapseDisplayMath(splitMatrix)).toBe(oneLineMatrix);
+  expect(collapseDisplayMath('> > ' + splitMatrix.replaceAll('\n', '\n> > ') + ' ^eq-m')).toBe('> > ' + oneLineMatrix + ' ^eq-m');
+  expect(collapseDisplayMath('> - ' + splitMatrix.replaceAll('\n', '\n>   '))).toBe('> - ' + oneLineMatrix);
+  expect(collapseDisplayMath(splitMatrix.replaceAll('\n', '\r\n') + '\r\nafter')).toBe(oneLineMatrix + '\r\nafter');
+  const source = '\\[\n' + tex + '\n\\]';
+  expect(collapseDisplayMath(source)).toBe('\\[' + tex.replaceAll('\n', ' ') + '\\]');
+  expect(collapseDisplayMath('$$\nx\\\n$$')).toBe('$$x\\ $$');
+  expect(collapseDisplayMath('$$\nx\\%\ny\n$$')).toBe('$$x\\% y$$');
+});
+
+it.each([
+  '~~~tex\n' + splitMatrix + '\n~~~',
+  '---\nmath: |\n  ' + splitMatrix.replaceAll('\n', '\n  ') + '\n---',
+  '# Example\n\n<!--\n' + splitMatrix + '\n-->',
+  'plain ' + splitMatrix,
+  splitMatrix + ' plain suffix',
+  splitMatrix.slice(0, -2),
+  '$$\nx% comment\ny\n$$',
+  '$$\n\\verb|hello| + \nx\n$$',
+])('keeps source with significant or unspecified line breaks: %s', source => {
+  expect(collapseDisplayMath(source)).toBe(source);
 });

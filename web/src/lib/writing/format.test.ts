@@ -1,16 +1,27 @@
 import { analyzeMarkdown, contentTargets, createContentTarget } from '@shale/markdown-core';
 import { describe, it, expect } from 'vitest';
 import { compileFormattingSettings, formatText, ignoresFormatting, formatRules } from './format';
+import { splitMatrix, oneLineMatrix } from '../../../../tests/fixtures/split-display-matrix.json';
 import native from '../../../../tests/fixtures/writing-linter-settings.json';
 const now = Date.UTC(2026, 9, 22, 12, 0);
 describe('native formatting compatibility', () => {
   it('retains the installed rule inventory and ordered custom replacements', () => {
-    expect(formatRules).toHaveLength(68);
+    expect(formatRules).toHaveLength(69);
     expect(Object.values(native.ruleConfigs).filter((r) => r.enabled)).toHaveLength(29);
     const settings = compileFormattingSettings(native);
     expect(settings.customRegexes).toHaveLength(46);
     expect(ignoresFormatting('09插件/rules.md', settings)).toBe(true);
     expect(ignoresFormatting('notes/example.md', settings)).toBe(false);
+  });
+  it('compacts the reported matrix with default and installed-format settings', () => {
+    const defaults = compileFormattingSettings({});
+    expect(formatText(splitMatrix, 'x.md', {}, defaults, now)).toBe(oneLineMatrix);
+    expect(formatText(oneLineMatrix, 'x.md', {}, defaults, now)).toBe(oneLineMatrix);
+    expect(formatText('# Test\n\n' + splitMatrix, 'notes/example.md', {}, compileFormattingSettings(native), now)).toContain(oneLineMatrix);
+    const disabled = compileFormattingSettings({ ruleConfigs: { 'collapse-display-math': { enabled: false } } });
+    expect(formatText(splitMatrix, 'x.md', {}, disabled, now)).toBe(splitMatrix);
+    const frontmatter = '---\ndisabled rules: [collapse-display-math]\n---\n';
+    expect(formatText(frontmatter + splitMatrix, 'x.md', {}, defaults, now)).toBe(frontmatter + splitMatrix);
   });
   it('removes math tags by default and honors rule and per-document opt-outs', () => {
     const source = String.raw`$$x \tag{manual} \label{eq:x}$$`;
@@ -27,11 +38,11 @@ describe('native formatting compatibility', () => {
     const source = '# Example\n\n设 \\( \\alpha > 0 \\) 则\n\n\\[\nE = mc^2\n\\]\n\n引用 \\[吕九\\] 与 `\\(x\\)`\n';
     const preserved = formatText(source, 'notes/example.md', {}, settings, now);
     expect(preserved).toContain('\\( \\alpha > 0 \\)');
-    expect(preserved).toContain('\\[\nE = mc^2\n\\]');
+    expect(preserved).toContain('\\[E = mc^2\\]');
     const enabled = compileFormattingSettings({ ...native, ruleConfigs: { ...native.ruleConfigs, 'convert-tex-math-delimiters': { enabled: true } } });
     const formatted = formatText(source, 'notes/example.md', {}, enabled, now);
     expect(formatted).toContain('$\\alpha > 0$');
-    expect(formatted).toContain('$$\nE = mc^2\n$$');
+    expect(formatted).toContain('$$E = mc^2$$');
     expect(formatted).toContain('\\[吕九\\]');
     expect(formatted).toContain('`\\(x\\)`');
     expect(formatText(formatted, 'notes/example.md', {}, enabled, now)).toBe(formatted);

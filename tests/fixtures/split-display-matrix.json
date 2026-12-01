@@ -1,0 +1,4 @@
+{
+  "splitMatrix": "$$\\boxed{ \\mathbf H= \\begin{pmatrix} \\varepsilon_A&H\\_{AB}\\\n\\\n\\\\\\ H\\_{AB}^\\*&\\varepsilon_B \\end{pmatrix} }$$",
+  "oneLineMatrix": "$$\\boxed{ \\mathbf H= \\begin{pmatrix} \\varepsilon_A&H\\_{AB}\\\\\\ H\\_{AB}^\\*&\\varepsilon_B \\end{pmatrix} }$$"
+}

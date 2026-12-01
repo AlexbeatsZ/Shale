@@ -1,4 +1,5 @@
 import { expect, test } from './test';
+import { splitMatrix, oneLineMatrix } from '../fixtures/split-display-matrix.json';
 
 const tex = String.raw`\begin{aligned}
 \Delta G=t_-\big[
@@ -51,7 +52,7 @@ test('actual clipboard paste normalizes quoted aligned math, caret ends after in
     window.renderHarness.cursor(0, 4); window.renderHarness.focus(0);
   }, tex);
   await page.keyboard.press('Control+v');
-  const expected = '> > $$\n> > ' + tex.split('\n').join('\n> > ') + '\n> > $$';
+  const expected = '> > $$' + tex.replaceAll('\n', ' ') + '$$';
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(expected);
   expect(await page.evaluate(() => window.renderHarness.view(0)!.state.selection.main.head)).toBe(expected.length);
   await page.evaluate(() => window.renderHarness.save(0));
@@ -78,7 +79,7 @@ test('HTML MathML and enhanced-renderer fallback paste preserves source once; gl
     document.querySelector('[data-slot="0"] .cm-content')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
     return window.renderHarness.source(0);
   }, tex);
-  expect(source).toBe('$$\n' + tex + '\n$$');
+  expect(source).toBe('$$' + tex.replaceAll('\n', ' ') + '$$');
   await page.evaluate(() => window.renderHarness.undo(0));
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe('');
   await page.evaluate(() => {
@@ -139,4 +140,21 @@ test('actual HTML clipboard uses MathML annotation once and code paste remains l
     ];
   });
   expect(fallback).toEqual(['$$a_{1}+a_{2}$$', '$$\\ce{H+}$$', 'unchanged']);
+});
+
+test('pasting the reported matrix writes exactly one source line and renders two rows', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate(() => window.renderHarness.reset(''));
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe('');
+  await page.evaluate(async source => {
+    await navigator.clipboard.writeText(source);
+    window.renderHarness.focus(0);
+  }, splitMatrix);
+  await page.keyboard.press('Control+v');
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(oneLineMatrix);
+  await page.evaluate(() => window.renderHarness.save(0));
+  expect(await page.evaluate(() => window.renderHarness.writes.at(-1))).toBe(oneLineMatrix);
+  await expect(page.locator('[data-slot="1"] .math-block mjx-container svg [data-mml-node="mtr"]')).toHaveCount(2);
+  await page.evaluate(() => window.renderHarness.undo(0));
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe('');
 });

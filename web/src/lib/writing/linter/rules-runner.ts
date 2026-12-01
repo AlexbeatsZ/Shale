@@ -26,6 +26,7 @@ import YamlTitleAlias from './rules/yaml-title-alias';
 import BlockquoteStyle from './rules/blockquote-style';
 import {IgnoreTypes, ignoreListOfTypes} from './utils/ignore-types';
 import {protectFormulaDollars} from '../analysis';
+import CollapseDisplayMath from './rules/collapse-display-math';
 import MoveMathBlockIndicatorsToOwnLine from './rules/move-math-block-indicators-to-own-line';
 import ConvertTexMathDelimiters from './rules/convert-tex-math-delimiters';
 import { RemoveMathTagsOnPaste } from './rules/remove-math-tags';
@@ -141,9 +142,13 @@ export class RulesRunner {
     // Before block-indicator layout so converted `$$` blocks get the same treatment.
     [newText] = ConvertTexMathDelimiters.applyIfEnabled(newText, runOptions.settings, this.disabledRules);
 
-    [newText] = MoveMathBlockIndicatorsToOwnLine.applyIfEnabled(newText, runOptions.settings, this.disabledRules, {
+    let separateDelimiters;
+    [newText, separateDelimiters] = MoveMathBlockIndicatorsToOwnLine.applyIfEnabled(newText, runOptions.settings, this.disabledRules, {
       minimumNumberOfDollarSignsToBeAMathBlock: runOptions.settings.commonStyles.minimumNumberOfDollarSignsToBeAMathBlock,
     });
+
+    if (!separateDelimiters)
+      [newText] = CollapseDisplayMath.applyIfEnabled(newText, runOptions.settings, this.disabledRules);
 
     [newText] = AutoCorrectCommonMisspellings.applyIfEnabled(newText, runOptions.settings, this.disabledRules, {
       misspellingToCorrection: runOptions.defaultMisspellings,

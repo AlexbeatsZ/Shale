@@ -1,4 +1,36 @@
-import { analyzeMarkdown, mathRegions, sourceLinePrefix } from '@shale/markdown-core';
+import { analyzeMarkdown, isEscaped, mathRegions, sourceLinePrefix } from '@shale/markdown-core';
+
+const listPrefix = /^(.*?)([-+*]|\d+[.)])([ \t]+)$/;
+
+/** Format standalone display formula source while retaining TeX's explicit row breaks. */
+export function collapseDisplayMath(text: string): string {
+  let result = '', from = 0;
+  for (const region of mathRegions(analyzeMarkdown(text))) {
+    if (region.kind !== 'dollar' || !region.closed || !region.display || !region.tex.includes('\n')) continue;
+    const start = text.lastIndexOf('\n', region.openFrom - 1) + 1;
+    const prefix = text.slice(start, region.openFrom);
+    const list = listPrefix.exec(prefix);
+    if (sourceLinePrefix(prefix) !== prefix && (!list || sourceLinePrefix(list[1]) !== list[1])) continue;
+    const end = text.indexOf('\n', region.to);
+    if (!/^[ \t]*(?:\^[\p{L}\p{N}-]+[ \t]*)?\r?$/u.test(text.slice(region.to, end < 0 ? text.length : end))) continue;
+
+    // A real TeX comment ends at a physical newline. A verbatim argument can
+    // give that newline and adjacent whitespace its own meaning.
+    const tex = region.tex;
+    if ([...tex.matchAll(/%|\\[vV]erb\b/g)].some(match => !isEscaped(tex, match.index))) continue;
+
+    // A copied formula can have redundant Markdown hard-break markers before an
+    // existing TeX row separator, on the prior line and on backslash-only lines.
+    const cleaned = tex.replace(/(?<!\\)\\[ \t]*\r?\n(?:[ \t]*\\[ \t]*\r?\n)+[ \t]*(?=\\\\)/g, '');
+    const body = cleaned.split(/\r?\n/).map(line => line.replace(/^[ \t]+|[ \t]+$/g, '')).filter(Boolean).join(' ');
+    if (!body) continue;
+    // A final odd backslash needs its following space; otherwise it escapes
+    // the closing delimiter instead of representing a TeX control space.
+    result += text.slice(from, region.bodyFrom) + body + (isEscaped(body, body.length) ? ' ' : '');
+    from = region.bodyTo;
+  }
+  return result + text.slice(from);
+}
 
 /** Lay out known display delimiters without serializing or interpreting TeX. */
 export function normalizeMathLayout(text: string, multilineOnly = false): string {
@@ -9,7 +41,7 @@ export function normalizeMathLayout(text: string, multilineOnly = false): string
     const start = text.lastIndexOf('\n', region.openFrom - 1) + 1;
     const prefix = text.slice(start, region.openFrom);
     const structural = sourceLinePrefix(prefix);
-    const list = /^(.*?)([-+*]|\d+[.)])([ \t]+)$/.exec(prefix);
+    const list = listPrefix.exec(prefix);
     let continuation: string;
     if (structural === prefix) continuation = prefix;
     else if (list && sourceLinePrefix(list[1]) === list[1])
@@ -47,7 +79,9 @@ export function normalizeMathLayout(text: string, multilineOnly = false): string
 }
 
 /** Only structural text before the paste may contribute continuation prefixes. */
-export function normalizeMathPasteLayout(text: string, before = ''): string {
+export function normalizeMathPasteLayout(text: string, before = '', layout: 'single-line' | 'own-line' = 'single-line'): string {
   const prefix = sourceLinePrefix(before) === before || /^(?:[ \t]*>[ \t]?)*[ \t]*(?:[-+*]|\d+[.)])[ \t]+$/.test(before) ? before : '';
-  return normalizeMathLayout(prefix + text, true).slice(prefix.length);
+  const source = prefix + text;
+  const formatted = layout === 'single-line' ? collapseDisplayMath(source) : normalizeMathLayout(source, true);
+  return formatted.slice(prefix.length);
 }

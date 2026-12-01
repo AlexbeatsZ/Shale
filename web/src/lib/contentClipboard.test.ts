@@ -143,7 +143,7 @@ it('formats each paste range with its own structural context and HTML payload', 
     });
     target.view.dispatch({ selection: EditorSelection.create([EditorSelection.cursor(2), EditorSelection.cursor(8)]) });
     await target.controller.paste(target.view);
-    expect(target.view.state.doc.toString()).toBe('> $$\n> a\n> =b\n> $$\n\n> > $$\n> > a\n> > =b\n> > $$');
+    expect(target.view.state.doc.toString()).toBe('> $$a =b$$\n\n> > $$a =b$$');
     expect(seen).toEqual([html, html]);
   } finally { vi.unstubAllGlobals(); }
 });

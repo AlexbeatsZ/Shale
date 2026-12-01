@@ -4,6 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { _electron as electron, expect } from '@playwright/test';
 import { restoreClipboard, saveClipboard } from './support/electron-clipboard.mjs';
+import matrixFixture from './fixtures/split-display-matrix.json' with { type: 'json' };
+
+const { splitMatrix, oneLineMatrix } = matrixFixture;
 
 const base = process.platform === 'win32' ? path.join(os.tmpdir(), '.agents') : '/tmp/.agents';
 await fs.mkdir(base, { recursive: true });
@@ -12,8 +15,11 @@ const vault = path.join(fixture, 'vault'), profile = path.join(fixture, 'profile
 await fs.mkdir(path.join(vault, '.shale'), { recursive: true });
 await fs.mkdir(profile);
 const note = path.join(vault, 'Note.md');
-const original = 'Wigner 的 $2k+1$ 规则\n\n$$x \\tag{1} \\label{eq:x}$$\n\nlast line';
+const original = 'Wigner 的 $2k+1$ 规则\n\n$$x \\tag{1} \\label{eq:x}$$\n\n' + splitMatrix + '\n\nlast line';
 await fs.writeFile(note, original);
+const saveMatrixNote = path.join(vault, 'SaveMatrix.md');
+const saveMatrixSource = 'SaveMatrix fixture\n\n' + splitMatrix;
+await fs.writeFile(saveMatrixNote, saveMatrixSource);
 await fs.writeFile(path.join(vault, '.shale/writing.jsonc'), JSON.stringify({ version: 1, latex: {}, linter: { lintOnSave: false }, hotkeys: {} }));
 await fs.writeFile(path.join(vault, '.shale/hotkeys.jsonc'), JSON.stringify({ version: 1, bindings: {
   'editor:set-heading-2': [{ modifiers: ['Alt'], key: '2' }],
@@ -28,6 +34,7 @@ try {
   app = await electron.launch({ executablePath, args: [`--user-data-dir=${profile}`, '--use-mock-keychain', ...args], cwd: fixture, env, timeout: 120000 });
   await saveClipboard(app);
   const page = await app.firstWindow();
+  page.setDefaultTimeout(12000);
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 120000 });
   await expect(page.locator('.workspace-launcher')).toBeVisible({ timeout: 60000 });
   await page.bringToFront();
@@ -106,8 +113,32 @@ try {
   // Manual format cleans existing source too, separately from paste.
   await page.keyboard.press(`${primary}+p`); await page.locator('.palette-input').fill('格式化当前文档'); await page.keyboard.press('Enter');
   await save();
-  await expect.poll(() => fs.readFile(note, 'utf8')).toBe(original.replace(' \\tag{1}', ''));
-  console.log('PASS packaged Option headings with inline math, copy preservation, paste/format tag cleanup, undo, persisted absolute/relative gutters and title geometry');
+  const formatted = original.replace(' \\tag{1}', '').replace(splitMatrix, () => oneLineMatrix);
+  await expect.poll(() => fs.readFile(note, 'utf8')).toBe(formatted);
+  await content.focus();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+  await expect(view.locator('mjx-container svg [data-mml-node="mtr"]')).toHaveCount(2);
+  await content.focus();
+  await page.keyboard.press(primary + '+z'); await save();
+  await expect.poll(() => fs.readFile(note, 'utf8')).toBe(original);
+  await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), splitMatrix);
+  await page.keyboard.press(primary + '+a'); await page.keyboard.press(primary + '+v'); await save();
+  await expect.poll(() => fs.readFile(note, 'utf8')).toBe(oneLineMatrix);
+
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByRole('button', { name: '文档格式化', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: '展示公式压成单行', exact: true })).toBeChecked();
+  const lintOnSave = page.getByRole('checkbox', { name: '手动保存时格式化', exact: true });
+  await lintOnSave.click();
+  await expect(lintOnSave).toBeChecked();
+  await page.getByRole('button', { name: '关闭设置', exact: true }).click();
+  await page.keyboard.press(primary + '+o');
+  await page.locator('.palette-input').fill('SaveMatrix');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.workspace .main-pane')).toContainText('SaveMatrix fixture');
+  await content.focus(); await save();
+  await expect.poll(() => fs.readFile(saveMatrixNote, 'utf8')).toBe(saveMatrixSource.replace(splitMatrix, () => oneLineMatrix));
+  console.log('PASS packaged Option headings with inline math, copy preservation, paste/format tag cleanup and exact matrix compaction, undo, persisted absolute/relative gutters and title geometry');
 } finally {
   if (app) {
     await restoreClipboard(app).catch(() => {});
