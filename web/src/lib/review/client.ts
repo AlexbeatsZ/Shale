@@ -180,6 +180,9 @@ export function bindOperationWorkspace(socket: WebSocket): () => void {
           document: snapshot ? { path: snapshot.id, raw: snapshot.raw, revision: snapshot.revision, version: snapshot.version,
             dirty: snapshot.dirty, saving: snapshot.saving || !!snapshot.locked, conflict: snapshot.conflict } : null };
         if (snapshot && snapshot.raw.length > 1024 * 1024) throw new Error('工作区文档超过 1 Mi 字符上限');
+      } else if (msg.kind === 'pdf') {
+        const { runPdfOperation } = await import('../pdf/operations');
+        result = await runPdfOperation(msg.args?.name, msg.args?.input);
       } else if (msg.kind === 'apply') {
         const expected = msg.args?.expected, raw = msg.args?.raw;
         if (!expected || typeof raw !== 'string' || raw.length > 1024 * 1024) throw new Error('无效审阅写入');

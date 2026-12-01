@@ -3,6 +3,7 @@
 > Product Requirements Document
 > Phiên bản: 1.98 · Cập nhật: 2026-12-01 · Trạng thái: Draft
 > Changelog 1.98（TeX 补全撤销与候选列表）自动片段撤销恢复完整触发文本（`dd → \dd → dd`），重做恢复补全结果；同样适用于 Vim Insert。公式设置提供默认开启、可热切换的 TeX 下拉补全：公式内输入命令前缀或片段前缀显示候选，上下选择、Enter/Tab 确认、Escape 关闭，Ctrl+Space 手动唤起。命令来自当前 MathJax 配置，字符串片段复用原有执行与占位符；正则片段保留自动展开，不推测其所有匹配。见 docs/design/native-writing.md。
+> Changelog 1.97（MCP PDF 工具）共享操作契约新增 PDF 指定页文本、页面图片、元数据/目录及分页全文检索。仅访问可见 Vault 相对 PDF，复用原生 PDF.js 资源、文本与渲染队列，经现有工作区请求桥执行；MCP 返回原生图片内容，不要求上传原件。页码从 1 开始，限制文本/图片/扫描预算并明确续查位置。更新现有 GPT 注册的工具目录，保留 Mac/Windows 各自 Tunnel 身份。设计见 docs/design/native-mcp.md。
 > Changelog 1.96（交互图导出 HTML 文件）独立油猴脚本复制完整 DIL 交互组件到 js-widget；笔记内渲染保留控件、状态和绘图逻辑。图表可注册 HTML 导出提供器，宿主显示文件图标，由用户点击后才获取当前状态的完整 HTML 保存到现有附件目录，成功后原位替换为 `![[附件路径.html]]`，可撤销。HTML 附件引用和直接打开均在不透明隔离框中显示。保持 opaque iframe、网络/Worker/原生能力限制，不给笔记任意文件写入。设计见 docs/design/native-javascript.md。
 > Changelog 1.95（展示公式压成单行）格式化当前文档、开启格式化的手动保存及粘贴时，将闭合的独立展示公式压成单行，保留数学内容、显式矩阵换行、原定界符家族、引用/列表层级和块 ID。复制时附加的独立 Markdown 换行反斜杠仅在已存在 TeX 行分隔符的确定模式中移除；需要物理换行的 TeX 注释保持原布局。显式启用「格式化 Latex 块标记」时按该规则独立放置开、闭标记。设计见 docs/design/native-writing.md。
 > Changelog 1.94（Callout 标题与表格入口）换行标题的类型标签和编号对齐首行，图标仍居中于整个标题。表格源码及引用按钮与列拖柄分别占用独立区域。宽内容验收同时覆盖适宽图片和显式 #full 图片。

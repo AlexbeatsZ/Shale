@@ -94,5 +94,6 @@ export interface ReviewProposal {
   uncertain?: { before: string; diskBefore: string; after: string; kind: 'accept' | 'recover'; hunks: ReviewHunk[] };
 }
 export const operationNames = ['shale_get_context', 'shale_list_files', 'shale_search', 'shale_read_file',
-  'shale_find_targets', 'shale_propose_changes', 'shale_get_change_status'] as const;
+  'shale_find_targets', 'shale_propose_changes', 'shale_get_change_status',
+  'shale_read_pdf_pages', 'shale_render_pdf_pages', 'shale_get_pdf_metadata', 'shale_search_pdf_text'] as const;
 export type OperationName = typeof operationNames[number];

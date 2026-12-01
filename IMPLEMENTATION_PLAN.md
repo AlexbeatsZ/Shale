@@ -12,6 +12,12 @@ Cập nhật lần cuối: 2026-12-01 (TeX 补全撤销与候选列表；PRD 1.9
 - [x] 当前 MathJax 命令/字符串片段下拉列表、键盘/鼠标确认及设置热切换。
 - [ ] 单元、浏览器和正式包验收，构建发布与现有设备原位更新。
 
+### MCP PDF 工具（PRD 1.97）
+
+- [x] 共享契约、可见 PDF 路径校验、工作区 PDF.js 复用和原生 MCP 图片返回。
+- [x] Mac 正式包 HTTP/stdio 指定页文本/渲染、元数据/目录、分页搜索及失败边界验收。
+- [ ] 构建、发布及现有设备原位更新；GPT 现有注册刷新并回读四个新工具。
+
 ### 交互图转 HTML 文件（PRD 1.96）
 
 - [x] js-widget 注册导出提供器，宿主文件图标点击后获取当前状态、保存附件并原位替换显式引用。
@@ -1015,6 +1021,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-01: PRD1.97 四个 PDF MCP 工具在 Mac 正式包 HTTP/stdio 验收通过，继续构建多平台并刷新 GPT 注册。
 
 - 2026-12-01: PRD1.96 完成交互图 HTML 附件导出、原位引用及撤销；856 单元/31 浏览器/正式包隔离验收通过，实页源码读取保留待验收。
 

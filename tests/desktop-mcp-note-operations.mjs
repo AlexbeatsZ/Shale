@@ -35,7 +35,7 @@ try {
     new StdioClientTransport({ ...stdio, env: { ...process.env, ...stdio.env, PATH: path.join(fixture, 'no-node-on-path') }, cwd: fixture, stderr: 'pipe' })]) {
     const client = new Client({ name: 'note-package-acceptance', version: '1' });
     clients.push(client); await client.connect(transport);
-    assert.equal((await client.listTools()).tools.length, 6);
+    assert.equal((await client.listTools()).tools.length, 11);
   }
   const call = async (client, name, args) => {
     const result = await client.callTool({ name, arguments: args });

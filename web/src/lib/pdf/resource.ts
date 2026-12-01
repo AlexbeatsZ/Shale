@@ -66,7 +66,7 @@ export class PdfResource implements PagedDocumentResource {
     while (this.texts.size > 48) this.texts.delete(this.texts.keys().next().value!);
     return result;
   }
-  async render(number: number, canvas: HTMLCanvasElement, width: number, signal: AbortSignal) {
+  async render(number: number, canvas: HTMLCanvasElement, width: number, signal: AbortSignal, pixelRatio = window.devicePixelRatio || 1) {
     return pdfRenderQueue.run(async () => {
       assertLive(signal);
       return this.withPage(number, async page => {
@@ -74,7 +74,7 @@ export class PdfResource implements PagedDocumentResource {
         const base = page.getViewport({ scale: 1 });
         const scale = width / base.width;
         const viewport = page.getViewport({ scale });
-        const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(8_000_000 / (viewport.width * viewport.height)));
+        const ratio = Math.min(pixelRatio, 2, Math.sqrt(8_000_000 / (viewport.width * viewport.height)));
         canvas.width = Math.max(1, Math.floor(viewport.width * ratio));
         canvas.height = Math.max(1, Math.floor(viewport.height * ratio));
         canvas.style.width = `${viewport.width}px`; canvas.style.height = `${viewport.height}px`;

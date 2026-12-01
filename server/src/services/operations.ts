@@ -13,7 +13,7 @@ import { catalog } from './catalog.js';
 import { parseNote } from './markdown.js';
 import { qmd } from './search.js';
 import { broadcast } from './realtime.js';
-import { applyInWorkspace, applyFileInWorkspace, captureWorkspaces, type WorkspaceCapture } from './operationWorkspace.js';
+import { applyInWorkspace, applyFileInWorkspace, captureWorkspaces, readPdfInWorkspace, type WorkspaceCapture } from './operationWorkspace.js';
 import { mcpContext } from './mcpContext.js';
 import { readMcpPreferences } from './mcpPreferences.js';
 import type { McpSelection } from '../contracts.js';
@@ -389,6 +389,18 @@ export async function callOperation(name: OperationName, raw: unknown): Promise<
   const args = operationContract[name].schema.parse(raw ?? {}) as any;
   const root = await getVaultRoot(), vaultId = hash(root);
   switch (name) {
+    case 'shale_read_pdf_pages':
+    case 'shale_render_pdf_pages':
+    case 'shale_get_pdf_metadata':
+    case 'shale_search_pdf_text': {
+      const file = visible(args.path);
+      if (!/\.pdf$/i.test(file)) fail('PDF 工具仅支持 PDF 文件', 400);
+      const stat = await fs.stat(await resolveInVault(file));
+      if (!stat.isFile()) fail('目标不是 PDF 文件', 400);
+      const result = await readPdfInWorkspace(name, { ...args, path: file });
+      if (await getVaultRoot() !== root) fail('Vault 已切换，请重新读取 PDF');
+      return { ...result, vault: vaultId, path: file };
+    }
     case 'shale_list_files': {
       const prefix = visible(args.path, true);
       const files = [...catalog.entries.values()].filter(f => f.kind === 'file' && !f.path.split('/').some(p => p.startsWith('.')) && under(f.path, prefix)

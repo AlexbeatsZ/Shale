@@ -37,16 +37,22 @@ export function operationWorkspaceMessage(client: WebSocket, message: unknown): 
   if (msg.error) call.reject(failure(String(msg.error).slice(0, 1000)));
   else call.resolve(msg.result);
 }
-async function ask(clientId: string, kind: string, args: object): Promise<unknown> {
+async function ask(clientId: string, kind: string, args: object, timeout = 15000): Promise<unknown> {
   const client = clients.get(clientId);
   if (!client || client.readyState !== 1) throw failure('请在本体中打开笔记后重试');
   const id = randomUUID();
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { pending.delete(id); reject(failure('工作区未响应；未确认操作结果')); }, 15000);
+    const timer = setTimeout(() => { pending.delete(id); reject(failure('工作区未响应；未确认操作结果')); }, timeout);
     pending.set(id, { client, resolve, reject, timer });
     try { client.send(JSON.stringify({ type: 'operations-request', id, kind, args })); }
     catch (error) { pending.delete(id); clearTimeout(timer); reject(error); }
   });
+}
+/** Read-only PDF work needs one native renderer, without capturing/consuming note context. */
+export async function readPdfInWorkspace(name: string, args: object): Promise<object> {
+  const clientId = [...clients.keys()].find(id => clients.get(id)?.readyState === 1);
+  if (!clientId) throw failure('PDF 工具需要打开 Shale 工作区');
+  return z.record(z.unknown()).parse(await ask(clientId, 'pdf', { name, input: args }, 25000));
 }
 export async function captureWorkspaces(path?: string): Promise<WorkspaceCapture[]> {
   const ids = [...clients.keys()];

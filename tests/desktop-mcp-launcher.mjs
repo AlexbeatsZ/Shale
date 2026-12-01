@@ -41,7 +41,8 @@ try {
   const stdioConfig = JSON.parse(state.clientConfig).mcpServers.shale;
   assert.equal(stdioConfig.command, executable);
   assert.deepEqual(stdioConfig.args, [path.join(resources, 'server', 'dist', 'mcp.cjs')]);
-  const toolNames = ['shale_find_targets', 'shale_get_change_status', 'shale_get_context', 'shale_list_files', 'shale_propose_changes', 'shale_read_file', 'shale_search'];
+  const toolNames = ['shale_find_targets', 'shale_get_change_status', 'shale_get_context', 'shale_list_files', 'shale_propose_changes', 'shale_read_file', 'shale_search',
+    'shale_read_pdf_pages', 'shale_render_pdf_pages', 'shale_get_pdf_metadata', 'shale_search_pdf_text'].sort();
   for (const transport of [
     new StreamableHTTPClientTransport(new URL('/mcp', page.url())),
     new StdioClientTransport({ ...stdioConfig, env: { ...process.env, ...stdioConfig.env, PATH: path.join(fixture, 'no-node-on-path') },
