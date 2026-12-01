@@ -9,14 +9,17 @@ Cập nhật lần cuối: 2026-12-01 (MCP PDF 与 Tab 回退统一交付；PRD 
 ### 合并 Tab 原版行为并统一部署（PRD 1.98）
 
 - [x] 合并 fix/revert-tab-behavior；保留 PDF MCP、Markdown 语法开关与表格后继续编辑。
-- [ ] 合并后单元/类型/生产构建、Tab 原生按键和 PDF MCP 正式包复验。
-- [ ] 0.1.127 多平台发布/原位更新，GPT 两条已有 MCP 注册回读。
+- [x] 合并后840单元/类型/生产构建、Mac/Windows Tab实际按键和PDF MCP正式包复验。
+- [x] 0.1.127多平台发布/原位更新；后续独立任务128包含本轮改动，五设备保留较新版本。
+- [x] GPT Mac既有注册刷新，Read10/Write1及四个PDF工具回读。
+- [ ] GPT Windows既有注册仍旧目录，刷新报错；Windows127 WebViewer拖放指示器回归未通过。
 
 ### MCP PDF 工具（PRD 1.97）
 
 - [x] 共享契约、可见 PDF 路径校验、工作区 PDF.js 复用和原生 MCP 图片返回。
 - [x] Mac 正式包 HTTP/stdio 指定页文本/渲染、元数据/目录、分页搜索及失败边界验收。
-- [ ] 构建、发布及现有设备原位更新；GPT 现有注册刷新并回读四个新工具。
+- [x] 构建、发布及设备原位更新；GPT Mac注册四个新工具回读。
+- [ ] GPT Windows注册刷新失败，旧Read5/Write1目录保留，待后续定位。
 
 ### 交互图转 HTML 文件（PRD 1.96）
 

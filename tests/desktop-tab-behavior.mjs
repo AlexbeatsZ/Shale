@@ -34,7 +34,7 @@ try {
     if (name === 'Paragraph') for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Tab'); await page.keyboard.press(`${primary}+s`);
     await expect.poll(() => fs.readFile(path.join(vault, name + '.md'), 'utf8')).toBe(indented);
-    await content.focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press(`${primary}+s`);
+    await content.focus(); await page.keyboard.press(name === 'List' ? `${primary}+z` : 'Shift+Tab'); await page.keyboard.press(`${primary}+s`);
     await expect.poll(() => fs.readFile(path.join(vault, name + '.md'), 'utf8')).toBe(original);
   }
   const result = { passed: true, fixture, cases: cases.map(([name]) => name), actualKeyboard: true, diskReadback: true };
