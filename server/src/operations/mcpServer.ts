@@ -29,6 +29,11 @@ export function createNativeMcpServer(baseUrl?: string, instructionNotes: readon
   }, async (args: Record<string, unknown>) => {
     try {
       const data = await operationHttp('call', { name, arguments: args }, baseUrl);
+      if (name === 'shale_render_pdf_pages') {
+        const { images, ...metadata } = data as { images: { data: string; mimeType: string }[]; [key: string]: unknown };
+        return { content: [{ type: 'text' as const, text: JSON.stringify(metadata) },
+          ...images.map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType }))], structuredContent: metadata };
+      }
       return { content: [{ type: 'text' as const, text: JSON.stringify(data) }], structuredContent: data as Record<string, unknown> };
     } catch (error) {
       return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ error: (error as Error).message }) }] };

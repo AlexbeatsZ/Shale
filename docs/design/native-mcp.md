@@ -7,8 +7,8 @@ does not restore accounts, JWT, API keys, public shares, a model client, or a
 Tunnel. The reference obsidian-context-mcp checkout is read-only provenance;
 its plugin deployments and connection profiles remain independent.
 
-The native contract contains seven tools: context, saved file list, native
-search, ranged read, reference-target lookup, propose, and status. Each proposal contains exactly one
+The native contract contains eleven tools: context, saved file list, native
+search, ranged read, reference-target lookup, propose, status, and four PDF tools. Each proposal contains exactly one
 Markdown note operation: edit, create, or rename. File/folder deletion, folder
 operations and multiple-operation groups fail schema validation.
 
@@ -394,3 +394,29 @@ shale_find_targets新增figure kind，fig-ID和实际Callout类型前缀由统�
 查询按ID/标题/TeX摘要/文件和可编辑Callout label匹配，返回已确认英文编号标签。
 无别名用Fig./Eq./Table/实际类型标签与编号；空或~别名为ID首个连字符后的名称。
 AI仍先查询真实ID，不猜编号作身份；候选修改仍通过本地审阅。无额外保存或索引系统。
+
+## PDF tools (2026-12-01, PRD 1.97)
+
+Four read-only tools join the shared native contract: `shale_read_pdf_pages`,
+`shale_render_pdf_pages`, `shale_get_pdf_metadata`, `shale_search_pdf_text`.
+Paths are visible Vault-relative PDF files and pass the normal realpath guard.
+A connected native workspace is required; its existing application socket runs
+PDF work without opening tabs or moving the user's selection. The resource uses
+Vault identity on raw requests, the existing PDF.js worker/assets, resource
+lifetime and queues. No Node canvas/native dependency or second PDF parser.
+
+Pages are 1-based. Read returns requested pages with bounded text and explicit
+per-page truncation. Render returns at most three bounded JPEG images as native
+MCP image content in requested order, with page/dimension metadata in text and
+structuredContent; binary data is not duplicated into structuredContent.
+Metadata reports page count, PDF information, labels, outline and a bounded
+page-size window. Search is literal, optionally case-sensitive, with page-level
+excerpts/counts and `next_page` for a full-document scan in bounded batches.
+Image-only pages return empty extracted text; no OCR is claimed.
+
+Each request has a bounded lifetime, releases its resource and rejects if the
+Vault identity changes. Metadata/scan operations paginate; timeout errors never
+pretend the unscanned remainder has no matches. Existing Mac/Windows GPT entries
+are refreshed in place, preserving Tunnel IDs and credentials. Local tools/list,
+packaged execution, Tunnel reachability and GPT catalog refresh are validated
+separately.

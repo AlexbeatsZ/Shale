@@ -1,6 +1,8 @@
 import { z } from 'zod';
 const point = z.object({ line: z.number().int().min(1), ch: z.number().int().min(0) });
 const notePath = z.string().min(1).max(1024);
+const pdfPath = z.string().min(1).max(1024);
+const pdfPages = z.array(z.number().int().min(1)).min(1);
 const proposalOperation = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('edit'), path: notePath, base_revision: z.string().min(1),
     edits: z.array(z.object({ from: point, to: point, expected_text: z.string().max(1024 * 1024), replacement: z.string().max(1024 * 1024) })).min(1).max(200) }).strict(),
@@ -8,6 +10,14 @@ const proposalOperation = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('rename'), path: notePath, to: notePath, base_revision: z.string().min(1) }).strict(),
 ]);
 export const operationContract = {
+  shale_read_pdf_pages: { description: 'Extract text from selected 1-based PDF pages in a visible Vault-relative PDF. Requires an open Shale workspace. Returns per-page text/truncation; scanned images have no text (use shale_render_pdf_pages for vision).',
+    schema: z.object({ path: pdfPath, pages: pdfPages.max(20), max_chars_per_page: z.number().int().min(100).max(10000).default(6000) }).strict() },
+  shale_render_pdf_pages: { description: 'Render selected 1-based PDF pages as native MCP images for visual reading of formulas, chemical structures, diagrams and tables. Visible Vault-relative PDF only; requires an open workspace. Images are returned in requested order, without writing files.',
+    schema: z.object({ path: pdfPath, pages: pdfPages.max(3), width: z.number().int().min(320).max(1600).default(1200) }).strict() },
+  shale_get_pdf_metadata: { description: 'Read PDF page count, document metadata, labels, outline and a paginated window of page sizes in PDF points. Visible Vault-relative PDF only; requires an open workspace. Follow next_page for remaining sizes.',
+    schema: z.object({ path: pdfPath, start_page: z.number().int().min(1).default(1), page_count: z.number().int().min(1).max(100).default(50) }).strict() },
+  shale_search_pdf_text: { description: 'Search extracted PDF text literally and return matching page numbers, occurrence counts and excerpts. Scan batches across the whole document by following next_page until null. Images are not OCRed. Visible Vault-relative PDF only; requires an open workspace.',
+    schema: z.object({ path: pdfPath, query: z.string().trim().min(1).max(500), start_page: z.number().int().min(1).default(1), page_count: z.number().int().min(1).max(100).default(50), case_sensitive: z.boolean().default(false) }).strict() },
   shale_get_context: { description: 'Read user-queued MCP context first: explicit selections with captured source positions/revisions, or page paths without body text. Successfully delivered unpinned items are removed; pinned items remain. Otherwise read the last local note/selection. Also returns the full text of the notes the user selected as standing instructions (standing_instructions); follow them. Call at the start of each user request and for here/this requests.',
     schema: z.object({ nearby_lines: z.number().int().min(0).max(100).default(12) }) },
   shale_list_files: { description: 'List saved visible VaultCatalog file metadata, paginated; no full Vault body scan.',

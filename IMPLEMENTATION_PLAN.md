@@ -4,7 +4,13 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-01 (交互图附件转换；PRD 1.96)
+Cập nhật lần cuối: 2026-12-01 (MCP PDF 工具；PRD 1.97)
+
+### MCP PDF 工具（PRD 1.97）
+
+- [x] 共享契约、可见 PDF 路径校验、工作区 PDF.js 复用和原生 MCP 图片返回。
+- [x] Mac 正式包 HTTP/stdio 指定页文本/渲染、元数据/目录、分页搜索及失败边界验收。
+- [ ] 构建、发布及现有设备原位更新；GPT 现有注册刷新并回读四个新工具。
 
 ### 交互图转 HTML 文件（PRD 1.96）
 
@@ -1009,6 +1015,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-01: PRD1.97 四个 PDF MCP 工具在 Mac 正式包 HTTP/stdio 验收通过，继续构建多平台并刷新 GPT 注册。
 
 - 2026-12-01: PRD1.96 完成交互图 HTML 附件导出、原位引用及撤销；856 单元/31 浏览器/正式包隔离验收通过，实页源码读取保留待验收。
 
