@@ -4,7 +4,7 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-01 (交互图附件转换；PRD 1.96)
+Cập nhật lần cuối: 2026-12-01 (按用户要求回退 Tab 为原版行为；PRD 1.97)
 
 ### 交互图转 HTML 文件（PRD 1.96）
 
@@ -67,7 +67,7 @@ Cập nhật lần cuối: 2026-12-01 (交互图附件转换；PRD 1.96)
 
 ### Tab 上下文缩进与 Markdown 语法开关（PRD 1.88）
 
-- [x] Tab/Shift+Tab：列表同级规则、表格源码及实时预览单元格移动与新增行、段落行中插入、行首/标题不改动、代码块/YAML 保持、JSON 文件不套用；16单元、5浏览器通过。
+- [x] ~~Tab/Shift+Tab 上下文规则~~：2026-12-01 用户要求回退（PRD1.97），恢复原版整行缩进，删除 markdownTab 与表格单元格跳格；语法开关保留。
 - [x] `.shale/markdown.jsonc` 语法开关（首项缩进代码块）：markdown-core 共享解析配置、服务端加载/切换 Vault/监听更改与索引重建、搜索缓存按语法签名失效、设置界面与重新加载；5单元、1浏览器通过。设置页实际切换与重新加载未在正式包中验收。
 - [x] 全量单元、类型检查、Web 生产构建通过；相关浏览器 103 项通过，6 项失败在未改动基线上同样失败。
 - [x] 合并 main：main 未前进，快进合并后在主检出重建 core 并复跑新增单元。
@@ -1010,6 +1010,7 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 
 ### Nhật ký tiến độ
 
+- 2026-12-01: PRD1.97 按用户要求把 Tab/Shift+Tab 回退为 PRD1.88 之前的原版整行缩进，删除上下文 Tab 与实时预览表格单元格跳格；Web 类型、350 单元、26 相关浏览器通过（Callout Tip 编号 1 项为既有失败）。
 - 2026-12-01: PRD1.96 完成交互图 HTML 附件导出、原位引用及撤销；856 单元/31 浏览器/正式包隔离验收通过，实页源码读取保留待验收。
 
 - 2026-12-01: PRD1.95 展示公式单行格式化、粘贴和手动保存以用户原样例通过验收。

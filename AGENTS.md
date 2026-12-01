@@ -66,7 +66,7 @@
 - 2026-11-30 STEM《有机化学 03 有机反应基础》唯一 `\TS` 已提交 Shale 本地审阅，待确认保存后清理旧配置定义。候选 `0350f09d-7415-4079-a8e9-16cc4fa2503e`。OMEN 真实同步保持暂停。
 - 2026-11-30 网页输入法：0.1.120 拦下了正式包可复现的迟到 Vim 英文切换。实体 Fn 提示和实际中文组合仍待验收。隔离实包在无 DevTools 下收到合成系统按键，但 Squirrel 源选中后未生成组合事件。用户确认过真实故障状态下在 Markdown 切一次能恢复。
 - 2026-11-30 Android 0.1.120 签名非调试 APK 已发布。平板从 0.1.117 原位更新，保留配置/工作区与首次安装时间，锁屏健康超时。K70 无 ADB，设备可达后按 `adb install -r --user current` 原位更新并回读。
-- 2026-11-30 PRD1.88 Tab 上下文缩进（含实时预览表格跳格）与 `.shale/markdown.jsonc` 缩进代码块开关已快进合并到 main（7b41a6f）并推送；单元/类型/构建/相关浏览器通过。尚未发版，正式包实际按键与设置页切换重载未验收，随下次统一发版一起验收。
+- 2026-12-01 PRD1.97：用户要求回退 PRD1.88 的上下文 Tab，已恢复原版整行缩进（表格单元格不接管 Tab）；`.shale/markdown.jsonc` 语法开关保留。不要再改 Tab 语义，除非用户明确要求。
 - 2026-11-30 新增反馈源码117：显式工作区网页快捷键/配置热更新、guest原生右键菜单、顶部+垂直对齐已验证（17单元、14浏览器、Mac正式dir WebViewer/真实剪贴板）；Mac/OMEN/ROG/Pad已原位117并保留配置/工作区（Pad锁屏health超时），K70ADB拒绝仍116；正式发布已完成。输入滚动在合成长笔记和真实配位化学临时副本宽窄正式包未复现，保持待办；ChatGPT图形组件差异已由0.1.118 Electron45修复。独立Copy Fix3.4.13-local已在原仓库/Release/Raw发布当前SVG源码复制，权限身份保持、无MD内置；Mac日用已由原更新器安装3.4.13-local，Renderer034与权限/ID保持；Chrome Tampermonkey安装未回读。验收见tests/reports/browser-followup-20261130.md。
 - 2026-11-30 PRD1.87在总协调单方向处理。Bug.md旧16处状态标注已由用户本地接受并保存；本轮三项修复/两项待定位的5处更新候选3b29206d-d97b-4564-b0c7-8f3c46cc7fc6仍待本地审阅，原笔记不直接覆盖。不要唤醒旧子对话。
 - 2026-11-29 六方向及文末Callout源码退出已随116交付五设备；仅两Android锁屏下服务健康/真实触控回读待完成。不要重新唤醒已完成子对话。
@@ -135,7 +135,7 @@
 - Android 共享存储 `/storage/emulated/0` 拒绝 `link()`（EACCES）。写入 Vault 的代码不要依赖硬链接做原子不覆盖创建，用 `textFile.ts` 的 `createWithoutReplace`。
 
 ## Docs Index
-- Tab 上下文缩进、表格跳格与 Markdown 语法开关（`.shale/markdown.jsonc`）→ `docs/design/editor-tab-and-syntax.md`。
+- Tab 原版行为（PRD1.97 回退上下文 Tab）与 Markdown 语法开关（`.shale/markdown.jsonc`）→ `docs/design/editor-tab-and-syntax.md`。
 - Android 触摸编辑（长按选区、菜单焦点、软键盘滚动）→ `docs/design/android-runtime.md`。
 - 绝对/相对编辑器行号 → `docs/design/editor-line-numbers.md`；含公式标题 → `docs/design/heading-level-commands.md`。
 - 新建文件与附件默认位置 → `docs/design/file-placement.md`。
