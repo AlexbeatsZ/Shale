@@ -407,7 +407,7 @@ annotation、MathJax source script 或已知源属性，用现有 Turndown 转�
 - 复制文本中的多余 Markdown 反斜杠形态是行尾单个反斜杠，随后至少一条仅含单个反斜杠的行，之后已有 TeX 行分隔符。只删掉前两部分，保留后面的 TeX。普通换行以空格连接，避免合并 TeX 命令名。
 - 「展示公式压成单行」默认开启。显式启用「格式化 Latex 块标记」时，该设置负责独立放置定界符，对两个规则都启用的配置采用相同优先顺序。粘贴沿用实际命中的结构规则，粘贴未闭合公式或代码时保留字面文本。
 
-## TeX completion history and dropdown (PRD 1.98, 2026-12-01)
+## TeX completion history and dropdown (PRD 1.99, 2026-12-01)
 
 Automatic snippets run before the final key reaches the document. Their temporary
 keypress transaction must be recorded as typing by DocumentSession, followed by

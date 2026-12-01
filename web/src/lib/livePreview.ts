@@ -1136,21 +1136,6 @@ function enterAfterTable(view: EditorView): boolean {
   return !!table && editAfterTable(view, table);
 }
 
-/** Live table cells: Tab/Shift+Tab commit the open cell and open the neighbouring one (PRD 1.88). */
-const tableAppendRow = new WeakMap<HTMLElement, () => void>();
-function openTableCell(view: EditorView, tableFrom: number, row: number, column: number, appended = false) {
-  const wrap = view.dom.querySelector<HTMLElement>(`.cm-table-wrap[data-table-from="${tableFrom}"]`);
-  const table = wrap?.querySelector<HTMLTableElement>('table.cm-table');
-  if (!wrap || !table) return;
-  if (row >= table.rows.length) {
-    // The committed cell may have rebuilt the widget; append on the current one, once.
-    if (appended) return;
-    tableAppendRow.get(wrap)?.();
-    setTimeout(() => openTableCell(view, tableFrom, row, column, true));
-    return;
-  }
-  table.rows[row]?.cells[column]?.click();
-}
 const tableCaptionMeasureKey = {};
 function scheduleTableCaptionMeasure(view: EditorView) {
   view.requestMeasure({ key: tableCaptionMeasureKey, read: () => {
@@ -1272,15 +1257,6 @@ class TableWidget extends WidgetType {
           });
           cell.addEventListener('keydown', (e) => {
             if ((e.target as HTMLElement).closest('.cm-col-handle,.cm-row-handle')) return;
-            if (e.key === 'Tab' && editing && !e.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey) {
-              e.preventDefault(); e.stopPropagation();
-              const columns = b.align.length, index = ri * columns + col + (e.shiftKey ? -1 : 1);
-              if (index < 0) return;
-              (wrap.ownerDocument.activeElement as HTMLElement)?.blur();
-              // The commit runs in a microtask after blur and may rebuild this widget.
-              setTimeout(() => openTableCell(view, b.from, Math.floor(index / columns), index % columns));
-              return;
-            }
             if ((e.key === 'Enter' && !e.shiftKey || e.key === 'Escape') && !e.isComposing) {
               e.preventDefault(); e.stopPropagation();
               if (e.key === 'Escape') { editing = false; mount('reading'); } else (wrap.ownerDocument.activeElement as HTMLElement)?.blur();
@@ -1321,7 +1297,6 @@ class TableWidget extends WidgetType {
       }
       section.appendChild(tr); if (!section.parentNode) table.appendChild(section);
     });
-    if (!this.ro && b.editable) tableAppendRow.set(wrap, () => structural({ kind: 'insertRow', row: b.rows.length - 1 }));
     if (!this.ro && b.editable) {
       // A gesture only changes DOM feedback. The existing core operations supply
       // all source patches together on drop, preserving one shared undo step.

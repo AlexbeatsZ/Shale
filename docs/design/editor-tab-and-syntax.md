@@ -1,29 +1,19 @@
-# Tab 上下文缩进与 Markdown 语法开关
+# Tab 行为与 Markdown 语法开关
 
-PRD 1.88（2026-11-30）。用户确认了下表中的 Tab 行为，并要求增加可临时关闭的 Markdown 语法开关（首例：缩进代码块）。修改 `web/src/lib/markdownTab.ts`、表格控件的单元格按键、`packages/markdown-core/src/syntax.ts` 或 `server/src/services/markdownSyntax.ts` 之前先读本文。
+PRD 1.88（2026-11-30）增加可临时关闭的 Markdown 语法开关（首例：缩进代码块）；同时引入的上下文 Tab 已于 PRD 1.98 按用户要求回退。修改 `editorCommands.ts` 的 `indentMarkdown`、`packages/markdown-core/src/syntax.ts` 或 `server/src/services/markdownSyntax.ts` 之前先读本文。
 
-## Tab / Shift+Tab
+## Tab / Shift+Tab（PRD 1.98 回退为原版）
 
-入口为 `indentMarkdown`（`markdownTab.ts`），挂在编辑器 Tab 键位和 `editor:indent-list` / `editor:unindent-list` 命令上。自动补全弹窗打开时，Tab 仍归补全（`suggest.ts` 的最高优先级键位）。
+2026-12-01 用户使用 PRD 1.88 的上下文 Tab 后认为别扭，明确要求恢复原版行为。不要再改 Tab 语义，除非用户明确要求。
 
-| 光标位置 | Tab | Shift+Tab |
-| --- | --- | --- |
-| 列表项（含其续行） | 有前一同级项时，该项连同子项缩进一级；否则不改动 | 嵌套项连同子项提升一级；顶层项不改动 |
-| 多行选区中的列表项 | 取最外层被选项为根；任一根没有前一同级项则整体不改动 | 任一根不是嵌套项则整体不改动 |
-| 普通段落，光标前已有文字 | 在光标处插入一个缩进单位 | 不改动 |
-| 普通段落行首/空白处、标题行、非空选区 | 不改动 | 不改动 |
-| 表格源码（源码模式或展开源码时） | 跳到下一单元格并选中内容；最后一格之后新增一行（列数取表头），光标进入新行首格 | 跳到上一单元格；首格不改动 |
-| 实时预览表格的单元格编辑器 | 提交当前格并打开下一格；最后一格之后新增一行 | 提交并打开上一格；首格不改动 |
-| 围栏/缩进代码块、YAML 头 | 交给 CodeMirror `indentMore` | 交给 `indentLess` |
-| 选区混合代码/YAML 与正文 | 不改动 | 不改动 |
-| JSON/JSONC 文件 | 不套用以上规则，走 CodeMirror 默认 | 同左 |
+入口为 `editorCommands.ts` 的 `indentMarkdown`，挂在编辑器 Tab 键位和 `editor:indent-list` / `editor:unindent-list` 命令上（命令在返回 `false` 时退回 `indentMore`/`indentLess`）。自动补全弹窗打开时，Tab 仍归补全。
 
-- “不改动”时命令仍返回 `true`，吞掉 Tab，防止焦点跳出编辑器。
-- 引用（含 Callout）前缀保持原位，只改前缀后的列表缩进。引用内连续行的 `QuoteMark` 节点夹在同级 `ListItem` 之间，判断前一同级项时要跳过它们。
-- 表格单元格按未转义的 `|` 切分，外侧竖线可省略；新增行沿用最后一行的引用/列表前缀。
-- 实时预览表格是渲染控件，光标不会停在其源码里；单元格编辑器的 Tab 在 `livePreview.ts` 的单元格 `keydown`（捕获阶段）中处理。提交在失焦后的微任务里执行，可能重建控件，因此下一格在 `setTimeout` 后按 `data-table-from` 重新查找。连续按 Tab 的间隔若短于这一轮，后一次按键会落空；目前未做排队。
+- 选区覆盖的每一行（光标所在行）在行首插入一个缩进单位；Shift+Tab 去掉一个缩进单位。列表项连同其子项一起移动。
+- 引用（含 Callout）前缀保持原位，只改前缀后的缩进。
+- 围栏/缩进代码块、行内代码、YAML 头内返回 `false`，交给 CodeMirror 默认处理。
+- 实时预览表格的单元格编辑器不接管 Tab。
 
-失败方案：旧实现把所有非代码位置的行首缩进 4 格，普通段落/标题会变成缩进代码块，列表首项被缩进成代码块或并入上一段，表格行被拆断；行内代码中的 Tab 还会退回 `indentMore` 整行缩进。
+已撤销的方案（PRD 1.88）：按光标位置区分列表同级规则、段落行中插入、行首/标题不改动、表格源码与单元格编辑器跳格并在末格新增行。实现文件 `markdownTab.ts` 及其测试已删除。
 
 ## Markdown 语法开关
 
