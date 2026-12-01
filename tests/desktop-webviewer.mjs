@@ -33,6 +33,10 @@ ${extra}// ==/UserScript==
 document.body.dataset.fixtureScript = '${version}';
 `;
 const server = createServer((req, res) => {
+  if (req.url === '/after-attach') {
+    res.writeHead(302, { Location: '/ready-after-attach' }).end();
+    return;
+  }
   if (req.url === '/redirect.user.js') {
     res.writeHead(302, { Location: '/fixture.user.js' }).end();
     return;
@@ -103,6 +107,7 @@ try {
     await field.fill(url);
     await field.press('Enter');
     await expect(area.getByRole('button', { name: '刷新网页' })).toBeEnabled();
+    await expect(area.getByText('正在打开网页…', { exact: true })).toHaveCount(0);
   };
   const evaluateGuest = async (expression, area = right) => {
     const id = await area.locator('.webviewer-tab:visible webview').evaluate(element => element.getWebContentsId());
@@ -124,6 +129,47 @@ try {
   await expect(centralTab).toBeVisible();
   await expect(centralHomepages).toHaveCount(0);
   await expect(mainTabs.getByRole('tab')).toHaveCount(1);
+  const retainedGuest = await main.locator('webview').evaluate(view => view.getWebContentsId());
+  await centralNewTab.click();
+  await browserButton(page.locator('.workspace')).click();
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0].webContents.prependOnceListener('will-attach-webview', event => event.preventDefault());
+  });
+  await mainAddress.fill(origin + '/retry-attach');
+  await mainAddress.press('Enter');
+  await expect(main.getByRole('alert')).toHaveText('网页未能打开，请刷新页面');
+  await mainAddress.press('Enter');
+  await expect(mainTabs.getByRole('tab', { name: 'Fixture /retry-attach' })).toBeVisible();
+  await mainTabs.getByRole('button', { name: '关闭 Fixture /retry-attach', exact: true }).click();
+  assert.equal(await main.locator('webview').evaluate(view => view.getWebContentsId()), retainedGuest);
+
+  await centralNewTab.click();
+  await browserButton(page.locator('.workspace')).click();
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0].webContents.prependOnceListener('will-attach-webview', () => {
+      // Keep createGuest outstanding while the renderer receives a new address.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 450);
+    });
+  });
+  await mainAddress.evaluate((field, origin) => {
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    const submit = path => {
+      setValue.call(field, origin + path);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.form.requestSubmit();
+    };
+    const host = field.closest('.webviewer-tab').querySelector('.webviewer-content');
+    const next = new MutationObserver(() => {
+      next.disconnect();
+      setTimeout(() => submit('/after-attach'), 25);
+    });
+    next.observe(host, { childList: true });
+    submit('/attach-in-flight');
+  }, origin);
+  await expect(mainAddress).toHaveValue(origin + '/ready-after-attach');
+  await expect(mainTabs.getByRole('tab', { name: 'Fixture /ready-after-attach' })).toBeVisible();
+  await mainTabs.getByRole('button', { name: '关闭 Fixture /ready-after-attach', exact: true }).click();
+  assert.equal(await main.locator('webview').evaluate(view => view.getWebContentsId()), retainedGuest);
   await evaluateGuest('document.querySelector("[target]").click()', main);
   await expect(mainAddress).toHaveValue(origin + '/popup');
   await expect(mainTabs.getByRole('tab', { name: /Fixture \/popup/ })).toBeVisible();
@@ -411,6 +457,7 @@ try {
   await enable(entry.getByRole('checkbox', { name: '允许自动更新' }));
   await enable(settings.getByRole('checkbox', { name: '自动更新调度' }));
 
+  await expect(settings).toHaveAttribute('aria-busy', 'false');
   await settings.getByLabel('从文件导入用户脚本').setInputFiles({
     name: 'local.user.js', mimeType: 'text/javascript', buffer: Buffer.from(source('File fixture', '1.0.0')),
   });

@@ -3,7 +3,7 @@ import { InputMethodService, type InputMethodBackend } from './inputMethod';
 import type { InputMethodState } from './inputMethodTypes';
 
 function fixture(initial: InputMethodState = { source: 'pinyin', open: true, conversion: 1 }) {
-  let current = initial, foreground = true, fail = '';
+  let current = initial, foreground = true, editor = true, fail = '';
   const calls: InputMethodState[] = [];
   const backend: InputMethodBackend = {
     list: async () => [{ id: 'english', label: 'English', english: true }, { id: 'pinyin', label: 'Pinyin', english: false }],
@@ -13,8 +13,9 @@ function fixture(initial: InputMethodState = { source: 'pinyin', open: true, con
       current = { ...state }; calls.push(current);
     },
   };
-  return { service: new InputMethodService(backend, () => foreground), calls, current: () => current,
-    foreground: (value: boolean) => { foreground = value; }, fail: (value: string) => { fail = value; } };
+  return { service: new InputMethodService(backend, () => foreground, () => editor), calls, current: () => current,
+    foreground: (value: boolean) => { foreground = value; }, editor: (value: boolean) => { editor = value; },
+    fail: (value: string) => { fail = value; } };
 }
 describe('native Vim input-method lease', () => {
   it('restores the last input source and IME conversion/open state', async () => {
@@ -62,6 +63,24 @@ describe('native Vim input-method lease', () => {
     await expect(f.service.update({ owner: 'one', mode: 'release' })).rejects.toThrow('switch failed');
     f.fail('');
     await f.service.update({ owner: 'one', mode: 'release' });
+    expect(f.current().source).toBe('pinyin');
+  });
+  it('drops a queued English switch after the browser guest takes focus', async () => {
+    const f = fixture();
+    const switching = f.service.update({ owner: 'one', mode: 'normal' });
+    await Promise.resolve();
+    f.editor(false);
+    await switching;
+    await f.service.releaseAll(() => true);
+    expect(f.calls).toEqual([]);
+  });
+  it('restores an outstanding lease for the guest that still owns native focus', async () => {
+    const f = fixture();
+    await f.service.update({ owner: 'one', mode: 'normal' });
+    await f.service.releaseAll(() => false);
+    expect(f.current().source).toBe('english');
+    f.editor(false);
+    await f.service.releaseAll(() => true);
     expect(f.current().source).toBe('pinyin');
   });
   it('restores the input source before normal application shutdown', async () => {

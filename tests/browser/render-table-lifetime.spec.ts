@@ -5,6 +5,38 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => Boolean(window.renderHarness));
 });
 
+for (const [name, source, expected] of [
+  ['end of note', 'Intro\n\n| Head |\n| --- |\n| row |', 'Intro\n\n| Head |\n| --- |\n| row |\n\nBelow'],
+  ['one trailing newline', '| Head |\n| --- |\n| row |\n', '| Head |\n| --- |\n| row |\n\nBelow'],
+  ['caption and existing heading', '[| Caption]\n| Head |\n| --- |\n| row |\n# Tail', '[| Caption]\n| Head |\n| --- |\n| row |\n\nBelow\n# Tail'],
+  ['stable table reference', '[| Caption]\n| Head |\n| --- |\n| row |\n\n^table-stable', '[| Caption]\n| Head |\n| --- |\n| row |\n\n^table-stable\n\nBelow'],
+  ['CRLF Callout', '> [!note]\r\n>\r\n> | Head |\r\n> | --- |\r\n> | row |', '> [!note]\r\n>\r\n> | Head |\r\n> | --- |\r\n> | row |\r\n>\r\n> Below'],
+]) {
+  test(`continue after a rendered table at ${name}`, async ({ page }) => {
+    await page.evaluate(source => window.renderHarness.reset(source), source);
+    const live = page.locator('[data-slot="0"]');
+    const action = live.getByRole('button', { name: '在表格后继续编辑' });
+    if (name === 'end of note') {
+      await expect(action).toHaveCount(1);
+      await page.evaluate(() => {
+        const harness = window.renderHarness;
+        harness.cursor(0, 'Intro'.length);
+        harness.focus(0);
+      });
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+    } else {
+      await action.click();
+    }
+    await page.keyboard.type('Below');
+    await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(expected);
+    await expect(live.locator('.cm-table tbody td .cm-table-cell-content')).toHaveText(['row']);
+    await expect(live.locator('.cm-line', { hasText: 'Below' })).toBeVisible();
+    await expect(page.locator('[data-slot="1"]').getByRole('button', { name: '在表格后继续编辑' })).toHaveCount(0);
+  });
+}
+
 test('table ignores commits from reading and superseded cell mounts', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { EditorView } = await import('/node_modules/.vite/deps/@codemirror_view.js');

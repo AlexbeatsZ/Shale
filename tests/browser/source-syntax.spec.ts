@@ -47,6 +47,41 @@ test('revealed renderable syntax uses the ^id colour', async ({ page }) => {
   expect(parts.map(([t]) => t).join('')).not.toContain('**');
 });
 
+test('an explicit inline source closes at its outside edge in the same transaction', async ({ page }) => {
+  const source = 'Before $x$ after';
+  await page.goto('/__render-test');
+  await page.waitForFunction(() => Boolean(window.renderHarness));
+  await page.evaluate(source => window.renderHarness.reset(source), source);
+  const live = page.locator('[data-slot="0"]');
+  await expect(live.locator('.cm-math-body svg')).toBeVisible();
+  await page.evaluate(async source => {
+    const { toggleSourceRegion } = await import('/src/lib/sourceControls.ts');
+    const view = window.renderHarness.view(0)!;
+    const from = source.indexOf('$'), to = source.lastIndexOf('$') + 1;
+    view.dispatch({ effects: toggleSourceRegion.of({ from, to }), selection: { anchor: to - 1 } });
+    view.focus();
+  }, source);
+  await expect(live.locator('.cm-tex-delimiter')).toHaveCount(2);
+  await page.keyboard.press('ArrowRight');
+  await expect(live.locator('.cm-tex-delimiter')).toHaveCount(0);
+  await expect(live.locator('.cm-math-body svg')).toBeVisible();
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+});
+
+test('a newline begun after a source block returns to rendering', async ({ page }) => {
+  const source = '| Head |\n| --- |\n| row |';
+  await page.goto('/__render-test');
+  await page.waitForFunction(() => Boolean(window.renderHarness));
+  await page.evaluate(source => window.renderHarness.reset(source), source);
+  const live = page.locator('[data-slot="0"]');
+  await live.getByRole('button', { name: '编辑表格源码' }).click();
+  await expect(live.locator('.cm-table')).toHaveCount(0);
+  await page.evaluate(end => window.renderHarness.cursor(0, end), source.length);
+  await page.keyboard.press('Enter');
+  await expect(live.locator('.cm-table')).toHaveCount(1);
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source + '\n');
+});
+
 test('AI-style \\( \\) and \\[ \\] render as math and reveal faint delimiters', async ({ page }) => {
   await page.goto('/__render-test');
   await page.waitForFunction(() => Boolean(window.renderHarness));

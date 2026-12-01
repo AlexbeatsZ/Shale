@@ -328,6 +328,7 @@ body.wo-col-resizing { cursor: col-resize; user-select: none; }
 .workspace-launcher { margin: auto; width: min(260px, 100%); box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 8px; }
 .webviewer-toolbar { display: flex; align-items: center; gap: 2px; padding: 4px; border-bottom: 1px solid var(--bg-modifier-border); }
 .webviewer-toolbar .text-input { flex: 1; min-width: 0; width: 0; }
+.webviewer-loading { color: var(--text-muted); white-space: nowrap; font-size: var(--font-ui-small); padding-inline: 4px; }
 .webviewer-toolbar .tool-btn { flex-shrink: 0; }
 .webviewer-toolbar .tool-btn:disabled { opacity: .4; cursor: default; }
 .webviewer-content, .webviewer-content webview { display: flex; flex: 1; min-height: 0; }

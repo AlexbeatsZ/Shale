@@ -11,10 +11,11 @@ export interface InputMethodBackend {
 export class InputMethodService {
   private queue: Promise<unknown> = Promise.resolve();
   private lease?: { owner: string; previous: InputMethodState };
-  constructor(private backend: InputMethodBackend, private foreground: () => boolean) {}
+  constructor(private backend: InputMethodBackend, private foreground: () => boolean,
+    private editorOwnsFocus: () => boolean = () => true) {}
   list() { return this.backend.list(); }
-  releaseAll(): Promise<void> {
-    const pending = this.queue.catch(() => {}).then(() => this.restore());
+  releaseAll(stillApplicable: () => boolean = () => true): Promise<void> {
+    const pending = this.queue.catch(() => {}).then(() => stillApplicable() ? this.restore() : undefined);
     this.queue = pending;
     return pending;
   }
@@ -32,14 +33,20 @@ export class InputMethodService {
         if (this.lease?.owner === input.owner) await this.restore();
         return;
       }
+      const canSwitch = () => this.foreground() && this.editorOwnsFocus();
+      if (!canSwitch()) return;
       if (this.lease && this.lease.owner !== input.owner) await this.restore();
-      if (!this.foreground()) return;
+      if (!canSwitch()) return;
       const sources = await this.backend.list();
+      if (!canSwitch()) return;
       const english = input.englishSource ? sources.find(source => source.id === input.englishSource && source.english)
         : sources.find(source => source.english);
       if (!english) throw new Error('没有可用的英文输入源，请在设置 › 编辑器中选择已启用的英文布局');
-      if (!this.lease) this.lease = { owner: input.owner, previous: await this.backend.get() };
-      if (!this.foreground()) return;
+      if (!this.lease) {
+        const previous = await this.backend.get();
+        if (!canSwitch()) return;
+        this.lease = { owner: input.owner, previous };
+      }
       await this.backend.select({ source: english.id, open: false });
     };
     const pending = this.queue.catch(() => {}).then(run);

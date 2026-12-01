@@ -18,11 +18,28 @@ export const sourceRegion = StateField.define<SourceSpan | null>({
     for (const effect of transaction.effects) if (effect.is(toggleSourceRegion))
       return effect.value ? { from: effect.value.from, to: effect.value.to } : null;
     if (!value) return null;
+    const { selection, active } = transaction.state.field(compositionSelection);
+    const doc = transaction.newDoc;
     const mapped = transaction.docChanged ? {
       from: transaction.changes.mapPos(value.from, -1), to: transaction.changes.mapPos(value.to, 1) } : value;
-    if (!transaction.state.field(compositionSelection).selection.ranges.some(range =>
-      range.empty ? range.from >= mapped.from && range.from <= mapped.to : range.from < mapped.to && range.to > mapped.from)) return null;
-    return mapped;
+    let end = mapped.to;
+    if (transaction.docChanged && !active) {
+      // Space typed on the closing line stays in source; a new line begun
+      // after the closing boundary belongs to the surrounding Markdown.
+      const closingLine = doc.lineAt(transaction.changes.mapPos(value.to, -1));
+      end = Math.min(end, closingLine.to);
+    }
+    const moved = !active && !transaction.docChanged && !selection.eq(transaction.startState.selection);
+    if (!selection.ranges.some(range => {
+      if (!range.empty) return range.from < end && range.to > mapped.from;
+      const caret = range.head;
+      if (caret < mapped.from || caret > end) return false;
+      // An inline boundary has neighbouring text on the same line. A whole
+      // source line still needs an editable first and last caret position.
+      return !moved || !(caret === mapped.from && caret > doc.lineAt(caret).from ||
+        caret === end && caret < doc.lineAt(caret).to);
+    })) return null;
+    return end === mapped.to ? mapped : { from: mapped.from, to: end };
   },
 });
 
@@ -33,6 +50,13 @@ export const forcedRenderedRegion = StateField.define<SourceSpan | null>({
     for (const effect of transaction.effects) if (effect.is(renderSourceRegion)) return effect.value;
     for (const effect of transaction.effects) if (effect.is(toggleSourceRegion)) {
       return effect.value === null ? transaction.startState.field(sourceRegion) : null;
+    }
+    const previous = transaction.startState.field(sourceRegion, false);
+    if (previous && transaction.selection && !transaction.docChanged && !transaction.state.field(sourceRegion, false) &&
+        transaction.newSelection.ranges.some(range => range.empty && (range.head === previous.from || range.head === previous.to))) {
+      // Inline math and other tokens can otherwise immediately reveal the
+      // syntax again via their ordinary inclusive caret rule.
+      return previous;
     }
     return transaction.docChanged || transaction.selection || transaction.state.readOnly ? null : value;
   },

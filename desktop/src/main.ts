@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { InputMethodService, inputMethodBackend } from './inputMethod';
 import { performDesktopAction } from './nativeActions';
 import { performNativeEdit } from './editShortcuts';
-import { app, BrowserWindow, Menu, dialog, ipcMain, shell, safeStorage, clipboard, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, Menu, dialog, ipcMain, shell, safeStorage, clipboard, webContents, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { configureWebViewer } from './webViewer';
 import { UserscriptService } from './userscripts/service';
 import { promises as fs } from 'node:fs';
@@ -259,7 +259,13 @@ function createWindow(starting = false): void {
     },
   });
   mainWindow.webContents.setUserAgent(`${mainWindow.webContents.getUserAgent()} ShaleDesktop`);
-  configureWebViewer(mainWindow.webContents, () => serverPort, guest => userscripts?.attach(guest));
+  configureWebViewer(mainWindow.webContents, () => serverPort, guest => {
+    userscripts?.attach(guest);
+    guest.on('focus', () => {
+      void inputMethodService?.releaseAll(() => !guest.isDestroyed() && guest.isFocused())
+        .catch(error => console.warn('恢复网页输入法失败', error));
+    });
+  });
 
   // Retain menu access behind F10, without a visible menu row or native accelerators.
   if (process.platform !== 'darwin') mainWindow.setMenuBarVisibility(false);
@@ -466,7 +472,11 @@ function registerDesktopRequests(): void {
   const inputMethod = inputMethodService = new InputMethodService(inputMethodBackend(path.join(
     app.isPackaged ? path.join(process.resourcesPath, 'input-method') : path.join(__dirname, '..', '.gen', 'input-method', process.arch),
     process.platform === 'win32' ? 'im-select.exe' : 'im-select'), process.pid),
-    () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused());
+    () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused(),
+    () => {
+      const focused = webContents.getFocusedWebContents();
+      return !focused || focused === mainWindow?.webContents;
+    });
   ipcMain.handle('desktop:input-method-list', event => {
     if (!desktopWindow(event)) throw new Error('Local application frame required');
     return inputMethod.list();

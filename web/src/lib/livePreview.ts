@@ -5,11 +5,12 @@ import {
   Decoration,
   DecorationSet,
   EditorView,
+  keymap,
   ViewPlugin,
   ViewUpdate,
   WidgetType,
 } from '@codemirror/view';
-import { MapMode, StateField, StateEffect, type EditorState, type Range } from '@codemirror/state';
+import { MapMode, Prec, StateField, StateEffect, type EditorState, type Range } from '@codemirror/state';
 import { getIndentUnit, foldedRanges } from '@codemirror/language';
 import { markdownListLine } from './listLayout';
 import { calloutStyle } from './calloutStyles';
@@ -39,6 +40,7 @@ import { decorationInputsChanged } from './decorationDependencies';
 import { blockEffectOwns } from './blocks/model';
 import { sourceBlockReplacement, sourceBlockPresentation } from './blockLayout';
 import { RenderLifetime } from './shale/renderLifetime';
+import { vimAllowsInsert } from './vimState';
 import { equationLabel, equationReferenceText, equationReferenceName, equationTarget, equationAt, equationOccurrenceBefore, embeddedFormulas, embedEquationContext, wikiDestination, parseLinkTarget, isGlobalContentTarget, contentTargets, type Equation, type EquationContext, type EquationOccurrence, type MarkdownModel } from '@shale/markdown-core';
 
 /**
@@ -1077,6 +1079,45 @@ export const calloutFoldDeco = StateField.define<DecorationSet>({
 type TableBlock = TableModel;
 
 const tableMounts = new WeakMap<HTMLElement, RenderLifetime>();
+
+function editAfterTable(view: EditorView, table: TableBlock): boolean {
+  const { state } = view;
+  if (state.readOnly || view.composing || !state.field(livePreviewState) || state.field(livePreviewReadonly) ||
+      sourceIsOpen(state, table) || state.sliceDoc(table.from, table.to) !== table.key) return false;
+  const { model, from: offset } = sourceOf(state);
+  const target = contentTargets(model).targets.find(target => target.kind === 'table' && target.focus.from === table.from + offset);
+  const anchor = target ? target.to - offset : table.to;
+  // A projected note may contain the table without its external ID line.
+  const line = state.doc.lineAt(anchor <= state.doc.length ? anchor : table.to), prefix = table.rows.at(-1)!.prefix;
+  const quote = prefix.replace(/[ \t]/g, '');
+  const blank = (number: number) => {
+    if (number > state.doc.lines) return;
+    const next = state.doc.line(number);
+    if (next.text.replace(/[ \t]/g, '') === quote) return next;
+  };
+  // A single blank line is the table separator. Typing on that line
+  // would let the GFM parser consume the new text as another table row.
+  const separator = blank(line.number + 1);
+  const existing = separator && blank(line.number + 2);
+  const from = existing?.from ?? separator?.to ?? line.to;
+  const insert = existing ? prefix : (separator ? '' : state.lineBreak + prefix.trimEnd()) + state.lineBreak + prefix;
+  view.dispatch({
+    changes: existing?.text.startsWith(prefix) ? undefined : { from, to: existing?.to ?? from, insert },
+    selection: { anchor: from + state.toText(insert).length },
+    scrollIntoView: true,
+    userEvent: 'input',
+  });
+  view.focus();
+  return true;
+}
+
+function enterAfterTable(view: EditorView): boolean {
+  const { state } = view, { ranges, main } = state.selection;
+  if (!vimAllowsInsert(view) || ranges.length !== 1 || !main.empty) return false;
+  const table = state.field(blockModel).tables.find(table => table.to === main.head && !blockEffectOwns(state, table));
+  return !!table && editAfterTable(view, table);
+}
+
 /** Live table cells: Tab/Shift+Tab commit the open cell and open the neighbouring one (PRD 1.88). */
 const tableAppendRow = new WeakMap<HTMLElement, () => void>();
 function openTableCell(view: EditorView, tableFrom: number, row: number, column: number, appended = false) {
@@ -1120,6 +1161,24 @@ class TableWidget extends WidgetType {
     const frame = document.createElement('div'); frame.className = 'cm-table-frame'; wrap.appendChild(frame);
     const lifetime = new RenderLifetime(); tableMounts.set(wrap, lifetime);
     frame.appendChild(blockControls(view, { range: () => b, kind: 'table' }, this.ro ? undefined : sourceButton(view, b, '表格')));
+    if (!this.ro) {
+      const after = document.createElement('button');
+      after.type = 'button'; after.className = 'cm-table-after';
+      after.title = '在表格后继续编辑'; after.setAttribute('aria-label', after.title);
+      setIcon(after, 'chevron-down');
+      after.addEventListener('mousedown', event => { event.preventDefault(); event.stopPropagation(); });
+      after.addEventListener('click', event => {
+        event.stopPropagation();
+        const active = wrap.ownerDocument.activeElement;
+        if (active instanceof HTMLElement && wrap.contains(active) && active.isContentEditable) active.blur();
+        queueMicrotask(() => {
+          if (!view.dom.isConnected) return;
+          const table = view.state.field(blockModel).tables.find(table => table.from === b.from);
+          if (table) editAfterTable(view, table);
+        });
+      });
+      frame.appendChild(after);
+    }
     const table = document.createElement('table'); table.className = 'cm-table'; frame.appendChild(table);
     const source = sourceOf(view.state), academic = academicBlocks(source.model).find(block => block.kind === 'table' && block.from === b.from + source.from);
     const target = contentTargets(source.model).targets.find(target => target.kind === 'table' && target.focus.from === b.from + source.from);
@@ -2158,7 +2217,7 @@ export const tableField = StateField.define<DecorationSet>({
     }
     return value.map(tr.changes);
   },
-  provide: (f) => EditorView.decorations.from(f),
+  provide: (field) => [EditorView.decorations.from(field), Prec.highest(keymap.of([{ key: 'Enter', run: enterAfterTable }]))],
 });
 
 /* ---------------- raw HTML blocks (block widgets; need a StateField) ---------------- */
@@ -2291,7 +2350,7 @@ export const livePreviewTheme = EditorView.baseTheme({
   // Interactive table editor (Shale-style): click-to-edit cells + hover controls.
   '.cm-cell-edit': { outline: 'none', cursor: 'text', minWidth: '1em' },
   '.cm-cell-edit:focus-within': { boxShadow: 'inset 0 0 0 2px var(--interactive-accent)' },
-  '.cm-table-addcol, .cm-table-addrow': {
+  '.cm-table-addcol, .cm-table-addrow, .cm-table-after': {
     position: 'absolute',
     display: 'flex',
     alignItems: 'center',
@@ -2309,8 +2368,10 @@ export const livePreviewTheme = EditorView.baseTheme({
   },
   '.cm-table-addcol': { top: '0', right: '-16px', width: '14px', height: '100%' },
   '.cm-table-addrow': { left: '0', bottom: '-16px', height: '14px', width: '100%' },
-  '.cm-table-wrap:hover .cm-table-addcol, .cm-table-wrap:hover .cm-table-addrow': { opacity: '1' },
-  '.cm-table-addcol:hover, .cm-table-addrow:hover': {
+  '.cm-table-after': { right: '0', bottom: '-16px', height: '14px', width: '22px', padding: '0' },
+  '.cm-table-frame:has(> .cm-table-after) > .cm-table-addrow': { width: 'calc(100% - 24px)' },
+  '.cm-table-wrap:hover :is(.cm-table-addcol, .cm-table-addrow, .cm-table-after), .cm-table-after:focus-visible': { opacity: '1' },
+  '.cm-table-addcol:hover, .cm-table-addrow:hover, .cm-table-after:hover': {
     color: 'var(--text-accent)',
     background: 'var(--bg-modifier-hover)',
     borderColor: 'var(--interactive-accent)',

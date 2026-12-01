@@ -74,7 +74,8 @@ function fixture(platform = 'win32', switches: string[] = []) {
     loadURL(url: string) { this.url = url; this.webContents.mainFrame.url = url; return Promise.resolve(); }
   }
   const moduleExports: Record<string, any> = {};
-  const electron = { app: application, BrowserWindow: FakeWindow, ipcMain: ipc, dialog: { showErrorBox, showMessageBox }, shell: { openExternal } };
+  const electron = { app: application, BrowserWindow: FakeWindow, ipcMain: ipc, dialog: { showErrorBox, showMessageBox }, shell: { openExternal },
+    webContents: { getFocusedWebContents: () => window.webContents } };
   const actionExports: Record<string, any> = {};
   const actionSource = fileURLToPath(new URL('../../../desktop/src/nativeActions.ts', import.meta.url));
   runInNewContext(transpileModule(readFileSync(actionSource, 'utf8'), { compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 } }).outputText, {

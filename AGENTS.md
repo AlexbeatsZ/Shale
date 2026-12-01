@@ -57,6 +57,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-11-30 PRD1.91 已实现表格续写、显式源码退出、新访客导航重试和 Vim 原生访客焦点保护。839 单元、57 浏览器、类型及生产构建通过。0.1.120 正式包与发布验收进行中，实体 Fn 切换仍待验证。
 - 2026-11-30 Android 0.1.119 签名非调试 APK 已发布。K70 ADB 拒绝连接、平板尾网离线；设备可达后按 `adb install -r --user current` 原位更新并回读健康和 STEM 配置。
 - 2026-11-30 PRD1.88 Tab 上下文缩进（含实时预览表格跳格）与 `.shale/markdown.jsonc` 缩进代码块开关已快进合并到 main（7b41a6f）并推送；单元/类型/构建/相关浏览器通过。尚未发版，正式包实际按键与设置页切换重载未验收，随下次统一发版一起验收。
 - 2026-11-30 新增反馈源码117：显式工作区网页快捷键/配置热更新、guest原生右键菜单、顶部+垂直对齐已验证（17单元、14浏览器、Mac正式dir WebViewer/真实剪贴板）；Mac/OMEN/ROG/Pad已原位117并保留配置/工作区（Pad锁屏health超时），K70ADB拒绝仍116；正式发布已完成。输入滚动在合成长笔记和真实配位化学临时副本宽窄正式包未复现，保持待办；ChatGPT图形组件差异已由0.1.118 Electron45修复。独立Copy Fix3.4.13-local已在原仓库/Release/Raw发布当前SVG源码复制，权限身份保持、无MD内置；Mac日用已由原更新器安装3.4.13-local，Renderer034与权限/ID保持；Chrome Tampermonkey安装未回读。验收见tests/reports/browser-followup-20261130.md。
