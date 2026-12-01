@@ -11,6 +11,107 @@ async function mount(page: Page, source: string) {
   await page.evaluate(() => document.fonts.ready);
 }
 
+async function selectTexProfile(page: Page, preamble: string, physics = false) {
+  return page.evaluate(async ({ preamble, physics }) => {
+    const { activateMathProfile, mathConfigurationRevision } = await import('/src/lib/mathjax.ts');
+    const { prepareMathProfile } = await import('/src/lib/mathPreamble.ts');
+    const packages = physics ? ['physics', 'mhchem'] : ['braket', 'mhchem'];
+    await activateMathProfile(await prepareMathProfile({ packages, preamble }));
+    return mathConfigurationRevision();
+  }, { preamble, physics });
+}
+
+test('native differentials and operators match the STEM preamble layout', async ({ page }) => {
+  const personal = '\\newcommand{\\TS}{\\ddagger}';
+  const previous = [
+    '\\newcommand{\\dd}{\\mathop{}\\!\\mathrm{d}}', personal,
+    '\\DeclareMathOperator{\\sech}{sech}', '\\DeclareMathOperator{\\csch}{csch}',
+    '\\DeclareMathOperator{\\arccot}{arccot}'
+  ].join('\n');
+  const source = [
+    'Integral $\\int_0^1 f(x)\\dd{x}$, differential $T\\dd S=\\dd(TS)$ and transition state $\\TS$.',
+    '$$\n\\frac{\\dd[\\ce{M1}]}{\\dd[\\ce{M2}]}\n$$',
+    '$$\n\\frac{\\dd^{2}{x}}{\\dd{t}^{2}}+\\sech^{2}x-\\csch^{2}x+\\arccot x\n$$',
+    'Script $A_{\\dd x}^{\\sech x}$.'
+  ].join('\n\n') + '\n\nTail';
+  await mount(page, source);
+
+  const capture = async (preamble: string) => {
+    const revision = await selectTexProfile(page, preamble);
+    const formulae = page.locator('mjx-container[data-math-profile-revision="' + revision + '"]');
+    await expect(formulae).toHaveCount(12);
+    await expect(formulae.locator('[data-mml-node="merror"]')).toHaveCount(0);
+    await expect(formulae.locator('use[data-c="2021"]')).toHaveCount(2);
+    await expect(formulae.locator('use[data-c="64"]').first()).toBeAttached();
+    return formulae.evaluateAll(results => results.map(result => {
+      const svg = result.querySelector('svg')!;
+      return {
+        box: svg.getAttribute('viewBox'),
+        paths: [...svg.querySelectorAll('path')].map(path => path.getAttribute('d')),
+        layout: [...svg.querySelectorAll('[data-mml-node], use')].map(element =>
+          ['data-mml-node', 'data-c', 'transform'].map(attribute => element.getAttribute(attribute))),
+      };
+    }));
+  };
+  const expected = await capture(previous);
+  expect(await capture(personal)).toEqual(expected);
+  const commands = await page.evaluate(async () => (await import('/src/lib/mathjax.ts')).mathCommandNames());
+  expect(commands).toEqual(expect.arrayContaining(['\\dd', '\\sech', '\\csch', '\\arccot', '\\TS', '\\transitionstatesymbol']));
+  const chemistry = page.locator('[data-slot="1"] mjx-container[aria-label*="M1"]');
+  await expect(chemistry.locator('use[data-c="5B"]')).toHaveCount(2);
+  await expect(chemistry.locator('use[data-c="5D"]')).toHaveCount(2);
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+});
+
+test('the explicitly selected Physics package continues to own its differential', async ({ page }) => {
+  await mount(page, 'Differential $\\dd[2]{x}$.\n\nTail');
+  const reading = page.locator('[data-slot="1"] mjx-container');
+  await expect(reading.locator('use[data-c="5B"]')).toHaveCount(1);
+  await expect(reading.locator('[data-mml-node="msup"]')).toHaveCount(0);
+  const revision = await selectTexProfile(page, '', true);
+  await expect(reading).toHaveAttribute('data-math-profile-revision', String(revision));
+  await expect(reading.locator('use[data-c="5B"], [data-mml-node="merror"]')).toHaveCount(0);
+  await expect(reading.locator('[data-mml-node="msup"] use[data-c="32"]')).toHaveCount(1);
+});
+
+test('the chemmacros transition-state symbol preserves rule proportions and inherits ink', async ({ page }) => {
+  const symbol = '\\transitionstatesymbol';
+  await mount(page, 'Inline $' + symbol + '$, script $A_{' + symbol + '}$.\n\n$$\n' + symbol + '\n$$\n\nTail');
+  const revision = await selectTexProfile(page, '');
+  const reading = page.locator('[data-slot="1"] mjx-container[data-math-profile-revision="' + revision + '"]');
+  await expect(reading).toHaveCount(3);
+  await expect(reading.locator('[data-mml-node="merror"]')).toHaveCount(0);
+  const shape = async (index: number) => reading.nth(index).locator('svg').evaluate(svg => {
+    const [vertical, lower, upper] = [...svg.querySelectorAll('rect')].map(rect => {
+      const matrix = rect.getCTM()!;
+      const point = new DOMPoint(rect.x.baseVal.value, rect.y.baseVal.value).matrixTransform(matrix);
+      return { x: point.x, y: point.y, width: rect.width.baseVal.value * matrix.a,
+        height: Math.abs(rect.height.baseVal.value * matrix.d), units: rect.height.baseVal.value };
+    });
+    const ex = vertical.height / 1.3;
+    return {
+      verticalHeight: vertical.height,
+      dimensions: [vertical.width / ex, (vertical.x - lower.x) / ex, lower.width / ex, lower.height / ex,
+        (vertical.y - lower.y) / ex, (vertical.y - upper.y) / ex, upper.width / ex, upper.height / ex,
+        (svg as SVGSVGElement).viewBox.baseVal.width / vertical.units * 1.3],
+    };
+  });
+  const inline = await shape(0);
+  expect(await shape(1).then(value => value.verticalHeight)).toBeLessThan(inline.verticalHeight);
+  for (const index of [0, 2]) {
+    const measured = (await shape(index)).dimensions;
+    const expected = [.05, .6, 1.3, .05, .4, .85, 1.3, .05, 1.5];
+    measured.forEach((value, offset) => expect(value).toBeCloseTo(expected[offset], 2));
+  }
+  await page.addStyleTag({ content: '.cm-math-body { color: rgb(245, 230, 200) !important; }' });
+  await expect(reading.locator('rect')).toHaveCount(9);
+  expect(await reading.locator('rect').evaluateAll(rects => rects.map(rect => getComputedStyle(rect).fill)))
+    .toEqual(Array(9).fill('rgb(245, 230, 200)'));
+  await page.evaluate(() => window.renderHarness.preparePrint());
+  const print = page.frameLocator('iframe.note-print-frame');
+  await expect(print.locator('mjx-container rect[fill="currentColor"]')).toHaveCount(9);
+});
+
 test('contour integrals and diagonal dots use native glyphs in the editor, reader and print', async ({ page }) => {
   const inline = '\\oiint_S^T+\\oiiint_V';
   const display = '\\oiint\\limits_S^T+\\oiiint\\nolimits_V^W';

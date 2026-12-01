@@ -4,7 +4,14 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-11-30 (Bug.md 表格、源码退出、网页导航与输入法；PRD 1.91)
+Cập nhật lần cuối: 2026-11-30 (TeX 微分、数学算符与过渡态；PRD 1.92)
+
+### TeX 微分、数学算符与过渡态（PRD 1.92）
+
+- [x] 核对 TeX 和 STEM 现有用法，移植四条匹配定义并比较渲染几何。
+- [x] 移植 chemmacros 正式的 `\transitionstatesymbol`，覆盖主题及数学样式。
+- [ ] 将笔记中的 `\TS` 经审阅换成正式命令，确认已落盘后删除旧缩写。
+- [~] 正式包验收、四条等价旧宏迁移与发布。
 
 ### Bug.md 表格与内置网页反馈（PRD 1.91）
 

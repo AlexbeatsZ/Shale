@@ -213,11 +213,44 @@ deliberate personal macro can still override a built-in command. The STEM
 migration removes just the three previously imported approximations of
 `\oiint`, `\oiiint` and `\iddots` from the Vault profile at delivery.
 
+### Upright differential and named operators
+
+The default Shale TeX input predefines `\dd` as the zero-argument upright
+differential used by TeX Live's `ou-tma.sty`. Its math-mode body combines the
+empty operator, negative thin space and upright d, preserving the operator's
+left spacing and leaving the next token to the surrounding formula. For
+example, `\dd[\ce{M1}]` retains the brackets, and `\dd^{2}{x}` retains the usual
+superscript and separate operand.
+
+`\sech`, `\csch` and `\arccot` use the AMS operator implementation, matching
+the declarations in the `notrig` branch of TeX Live's `physics.sty`. MathJax's
+AMS adapter maps `\DeclareMathOperator` to the same `\operatorname` expansion.
+These definitions live in the engine defaults and the usual Vault and
+document preamble rules still allow deliberate overrides. When a Vault
+explicitly enables Physics, its extension supplies the four commands, including
+its own argument-taking differential.
+
+### Chemistry transition-state symbol
+
+The TeX Live `chemmacros` symbol module defines `\transitionstatesymbol`
+as an ordinary box with .1ex side bearings, a .05ex by 1.3ex upright rule
+offset .6ex from the left bearing, and two 1.3ex by .05ex horizontal rules
+at .4ex and .85ex above the baseline. Shale ports those measurements using
+the existing MathJax overlap, raise and MathML space primitives. The rules
+inherit the formula's ink and scale with its math style.
+
+STEM's former `\TS` is a Vault shorthand for the double-dagger glyph.
+Existing math source moves to the canonical `\transitionstatesymbol` through
+the note review workflow. Each Vault's exact old shorthand can be removed
+after the converted source is present on that device. The other four exact
+old definitions are removed after their equal-layout checks.
+
 ### Optional packages
 
 The local component set includes mhchem, mathtools, bussproofs and other selected
 MathJax extensions. Physics is opt-in and conflicts with braket and siunitx.
-Physics also defines dd; review personal macros when selecting it.
+Physics supplies a differential that reads the following optional order and
+operand when selected.
 
 The already shipped bbm/bboldx/dsfont font extensions have package-directory
 entries and are selected by default, so the explicit require allowlist retains

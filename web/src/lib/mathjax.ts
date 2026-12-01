@@ -51,6 +51,22 @@ const cache = new Map<string, HTMLElement>();
 const pending = new Map<string, { promise: Promise<HTMLElement | null>; signals: Set<AbortSignal> }>();
 const listeners = new Set<() => void>();
 const CACHE_LIMIT = 256, CONTEXT_LIMIT = 16;
+// The chemmacros transition-state box uses zero-width overlays and ex-based rules.
+// MathJax's raw rule defaults to black, so use its mspace primitive with inherited ink.
+const transitionStateRule = (width: number, height: number) =>
+  String.raw`\mmlToken{mspace}[width="${width}ex" height="${height}ex" mathbackground="currentColor"]{}`;
+const transitionStateHorizontal = transitionStateRule(1.3, .05);
+const chemistryTeXMacros = {
+  transitionstatesymbol: String.raw`\mathord{\kern.1ex\rlap{\kern.6ex${transitionStateRule(.05, 1.3)}}\rlap{\raise.4ex{${transitionStateHorizontal}}}\raise.85ex{${transitionStateHorizontal}}\kern.1ex}`,
+};
+// Match ou-tma's math-mode differential and physics[notrig]'s AMS operators.
+const standardTeXMacros = {
+  ...chemistryTeXMacros,
+  dd: String.raw`\mathop{}\!\mathrm{d}`,
+  sech: String.raw`\operatorname{sech}`,
+  csch: String.raw`\operatorname{csch}`,
+  arccot: String.raw`\operatorname{arccot}`,
+};
 const outputStyles = new WeakMap<HTMLElement, HTMLStyleElement>();
 let effectRevision = -1, effectPattern = /$^/, opaquePattern = /$^/;
 export const subscribeMathConfiguration = (listener: () => void) => {
@@ -154,6 +170,7 @@ async function createEngine(profile: MathProfile, definitions: readonly string[]
   const input = new Input({
     packages: ['base', 'ams', 'newcommand', 'textmacros', 'configmacros', 'begingroup', 'require', ...packages.map(p => p.id)],
     require: { defaultAllow: false, allow: Object.fromEntries(packages.filter(p => p.component.startsWith('[tex]/')).map(p => [p.id, true])) },
+    macros: packages.some(p => p.id === 'physics') ? chemistryTeXMacros : standardTeXMacros,
     ...profile.configuration.packageOptions, tags: 'none',
     ...(packages.some(p => p.id === 'mathtools') ? { mathtools: { ...profile.configuration.packageOptions.mathtools, 'allow-mathtoolsset': false } } : {}),
     formatError: (jax: any, error: Error) => {

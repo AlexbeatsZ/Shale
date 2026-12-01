@@ -1,7 +1,8 @@
 # PRD — Shale
 
 > Product Requirements Document
-> Phiên bản: 1.91 · Cập nhật: 2026-11-30 · Trạng thái: Draft
+> Phiên bản: 1.92 · Cập nhật: 2026-11-30 · Trạng thái: Draft
+> Changelog 1.92（TeX 微分、数学算符与过渡态符号）Shale 内置 TeX 的直立微分 `\dd`、AMS 算符 `\sech`、`\csch`、`\arccot` 与 chemmacros 的 `\transitionstatesymbol`。微分保持现有无参数语义，后续括号与上下标留给公式本身。显式启用 Physics 时由该扩展提供它的同名命令。现有笔记的 `\TS` 经本地审阅改为正式命令，待新渲染验收及笔记保存后清理对应旧定义。设计见 docs/design/native-math.md。
 > Changelog 1.91（表格后续写、源码退出和网页可靠性）实时预览可在表格后继续编辑，保留 Markdown 分隔空行、表格标识和引用容器。显式源码随光标离开或在块末另起一行恢复渲染。新网页访客在挂载后接收最新地址，超时或挂载失败可单页重试。在网页拥有原生键盘焦点时阻止旧的 Markdown Vim 输入法切换。
 > Changelog 1.90（闭合积分与斜省略号）从 TeX Live 的 New Computer Modern 数学字体体系引入 `\oiint`、`\oiiint`、`\ddots`、`\iddots` 的独立字形和排版度量。积分沿用 MathJax 原生算符及上下标逻辑，斜点在行内、矩阵和上下标按数学样式缩放。四命令随应用离线可用，现有 STEM 配置仅移除覆盖这些内置命令的旧拼接定义。设计见 docs/design/native-math.md。
 > Changelog 1.89（桌面内核升级与网页身份）ChatGPT 内嵌交互图（DIL 图形卡片）在 Electron 33 / Chromium 130 中被页面降级为纯 Markdown、选择器显示「当前所选项不可用」。桌面内核升级到 Electron 45（Chromium 156），网页访客会话 User-Agent 去掉 `Shale/` 与 `Electron/` 标记，只呈现 Chromium 身份；同一篇对话的轨道卡已生成 SVG 并可切换。适配 Electron 44 起主进程剪贴板异步化、45 起宿主编辑动作不再自动转给聚焦的网页访客（菜单编辑改为作用于聚焦访客）、`console-message` 事件对象。不改变访客隔离、权限拒绝、地址限制与用户脚本授权。macOS 最低版本随 Electron 44+ 提升到 13。设计见 docs/design/web-viewer.md。
