@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { _electron as electron, expect } from '@playwright/test';
+import { restoreClipboard, saveClipboard } from './support/electron-clipboard.mjs';
 
 // External release source is an explicit fixture input, never an app asset.
 const [executablePath, userscriptFile] = process.argv.slice(2);
@@ -46,7 +47,7 @@ try {
   await expect.poll(() => run('document.querySelectorAll("alr-math .alr-copy-button").length'), { timeout: 30000 }).toBe(1);
   assert.equal(await run('navigator.clipboard.writeText("must be denied").then(()=>"unexpected success",e=>e.name)'), 'NotAllowedError');
   assert.deepEqual(await page.evaluate(() => [document.querySelector('alr-math') === null, document.documentElement.hasAttribute('data-alr-runtime'), typeof window.GM_getValue]), [true, false, 'undefined']);
-  await app.evaluate(({ clipboard }) => { globalThis.__formulaClipboard = clipboard.availableFormats().map(type => [type, clipboard.readBuffer(type)]); });
+  await saveClipboard(app);
   const click = async (selector, modifiers = []) => {
     const point = await run(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`);
     await app.evaluate(({ webContents }, { guest, point, modifiers }) => {
@@ -66,7 +67,7 @@ try {
   console.log('PASS external userscript in packaged WebViewer: native clipboard permission denied, button and Alt-click exact TeX, Markdown host remains isolated');
 } finally {
   if (app) {
-    await app.evaluate(({ clipboard }) => { if (globalThis.__formulaClipboard) { clipboard.clear(); for (const [type, value] of globalThis.__formulaClipboard) clipboard.writeBuffer(type, value); } }).catch(() => {});
+    await restoreClipboard(app).catch(() => {});
     await app.evaluate(({ app }) => { setImmediate(() => app.quit()); }).catch(() => {});
     await app.close().catch(() => {});
   }

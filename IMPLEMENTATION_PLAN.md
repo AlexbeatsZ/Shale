@@ -4,7 +4,13 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-11-30 (Tab 按上下文缩进与 Markdown 语法开关已合并 main；PRD 1.88)
+Cập nhật lần cuối: 2026-11-30 (Electron 45 内核升级修复 ChatGPT 内嵌交互图；PRD 1.89)
+
+### 桌面内核升级与网页身份（PRD 1.89）
+
+- [x] Electron 33.4.11 → 45.5.0（Chromium 156）；访客 UA 去 `Shale/`、`Electron/` 标记；菜单编辑动作作用于聚焦访客；`console-message` 事件对象；原生测试剪贴板改用异步 API。
+- [x] 真实已登录 ChatGPT「配位化学系统讲解」：`data-dil-response` 出现、30 张 SVG、0 个不可用提示，轨道卡切换 d𝓏² 后图形更新（Mac 0.1.118 日用安装）。
+- [ ] Windows 正式包回归与 OMEN/ROG 原位更新、Android 不受影响（仍 117）。
 
 ### Tab 上下文缩进与 Markdown 语法开关（PRD 1.88）
 
@@ -951,6 +957,7 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 
 ### Nhật ký tiến độ
 
+- 2026-11-30: PRD1.89 Electron 45.5.0 升级与访客 UA 清理，修复 ChatGPT 内嵌交互图降级；Mac 实包 WebViewer/生命周期/剪贴板/编辑器/演示/写作/快捷键回归通过，本机 0.1.118 已安装并在真实对话验证轨道图与切换。
 - 2026-11-30: 分支 fix/editor-tab-and-syntax-toggles 完成 PRD1.88 Tab 上下文缩进（含实时预览表格单元格跳格）与 `.shale/markdown.jsonc` 缩进代码块开关，单元/类型/Web 构建与相关浏览器通过，已快进合并 main 并推送，尚未发版。
 - 2026-11-29: 0.1.114正式包通过编辑器/WebViewer/图片/PDF验收，发布桌面latest及Android；三桌面迁移/原位更新保持工作区，两个实际公式脚本发布安装，Android设备待连接。
 

@@ -1,7 +1,8 @@
 # PRD — Shale
 
 > Product Requirements Document
-> Phiên bản: 1.88 · Cập nhật: 2026-11-30 · Trạng thái: Draft
+> Phiên bản: 1.89 · Cập nhật: 2026-11-30 · Trạng thái: Draft
+> Changelog 1.89（桌面内核升级与网页身份）ChatGPT 内嵌交互图（DIL 图形卡片）在 Electron 33 / Chromium 130 中被页面降级为纯 Markdown、选择器显示「当前所选项不可用」。桌面内核升级到 Electron 45（Chromium 156），网页访客会话 User-Agent 去掉 `Shale/` 与 `Electron/` 标记，只呈现 Chromium 身份；同一篇对话的轨道卡已生成 SVG 并可切换。适配 Electron 44 起主进程剪贴板异步化、45 起宿主编辑动作不再自动转给聚焦的网页访客（菜单编辑改为作用于聚焦访客）、`console-message` 事件对象。不改变访客隔离、权限拒绝、地址限制与用户脚本授权。macOS 最低版本随 Electron 44+ 提升到 13。设计见 docs/design/web-viewer.md。
 > Changelog 1.88（Tab 按上下文缩进与 Markdown 语法开关）审查发现 Tab 在任何非代码位置都把整行缩进 4 格：普通段落/标题变成缩进代码块，列表首项被缩成代码块，表格源码行被拆断。改为按光标位置决定：列表项（含其续行）只有存在前一同级项时才连同子项缩进，Shift+Tab 只提升嵌套项；表格源码中 Tab/Shift+Tab 在单元格间移动并选中内容，最后一格 Tab 新增一行；普通段落仅在光标前已有文字时于光标处插入缩进，行首、标题和其他位置不改动；代码块与 YAML 头保留原缩进。Tab 在这些位置一律被编辑器吞掉，不把焦点移出编辑器；JSON 配置文件不套用 Markdown 规则。新增 Vault 级 `.shale/markdown.jsonc` 语法开关，首项为缩进代码块（默认开启，符合 CommonMark）；关闭后缩进文字按普通段落解析。服务端索引/附件引用与界面编辑/阅读共用同一份设置，切换后服务端重建索引、窗口保存工作区后重新加载；其他设备同步来的更改提示重新加载。Setext 标题保持永久关闭。设计见 docs/design/editor-tab-and-syntax.md。
 > Changelog 1.87（Bug.md 新增反馈）修复网页焦点下显式工作区快捷键与网页原生编辑动作争用，并在配置刷新后同步有效按键；内置网页提供原生上下文菜单，复制/编辑操作归当前访客。顶部新建按钮与标签共享上边距，修正实际垂直偏移。输入导致页面持续下移及 ChatGPT 图形组件显示差异仍待定位；未复现或未验收的项目保持待办，不以更改浏览器权限或内置油猴替代修复。图形源码复制在独立 Copy Fix 仓库交付，明确复制当前 SVG，不冒充外层交互 JS。
 > Changelog 1.86（纠正公式功能作用范围与中文字号）浏览器公式选择反馈和复制按钮属于独立油猴/扩展仓库，经metadata更新URL交付；不内置到Shale，也不加入Markdown公式。撤销PRD1.84实施时误加的原生复制/选择UI，保留原公式编号、引用与源码入口。修正Markdown实际字体ex换算，使公式内中文与正文同字号；用相同文字的实际绘制尺寸验收，不能只比较容器CSS字号。

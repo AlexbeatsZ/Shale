@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { _electron as electron, expect } from '@playwright/test';
+import { restoreClipboard, saveClipboard } from './support/electron-clipboard.mjs';
 
 const base = path.join(os.tmpdir(), '.agents');
 await fs.mkdir(base, { recursive: true });
@@ -30,7 +31,7 @@ try {
   let page = await app.firstWindow();
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 120000 });
   await expect(page.locator('.workspace-launcher')).toBeVisible({ timeout: 60000 });
-  await app.evaluate(({ clipboard }) => { globalThis.__editorClipboard = clipboard.availableFormats().map(type => [type, clipboard.readBuffer(type)]); });
+  await saveClipboard(app);
   const open = async name => {
     await page.keyboard.press(`${primary}+o`); await page.locator('.palette-input').fill(name);
     await expect(page.getByRole('option', { name: `${name} ${name}.md`, exact: true })).toBeVisible();
@@ -102,7 +103,7 @@ try {
   await open('Note');
   await expect(panel.locator('mjx-container')).toHaveCount(1);
   if (process.env.EDITOR_RELIABILITY_SCREENSHOT) await page.screenshot({ path: process.env.EDITOR_RELIABILITY_SCREENSHOT });
-  await app.evaluate(({ clipboard }) => { clipboard.clear(); for (const [type, data] of globalThis.__editorClipboard) clipboard.writeBuffer(type, data); });
+  await restoreClipboard(app);
   await quit(); app = await launch(); page = await app.firstWindow();
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 120000 });
   await expect(page.getByRole('region', { name: '变量表', exact: true }).locator('mjx-container')).toHaveCount(1);
@@ -111,7 +112,7 @@ try {
   console.log('PASS packaged editor: empty callout source recovery, natural callout config hot reload, approved numbering, table captions, catalog references, boxed clipboard/ID/save, inline footnote, exact range and workspace restart (' + process.platform + ')');
 } finally {
   if (app) {
-    await app.evaluate(({ clipboard }) => { if (globalThis.__editorClipboard) { clipboard.clear(); for (const [type, data] of globalThis.__editorClipboard) clipboard.writeBuffer(type, data); } }).catch(() => {});
+    await restoreClipboard(app).catch(() => {});
     await app.evaluate(({ app }) => { setImmediate(() => app.quit()); }).catch(() => {});
     await app.close().catch(() => {});
   }

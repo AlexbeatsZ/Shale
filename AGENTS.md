@@ -12,7 +12,8 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
-- 2026-11-30 0.1.117已发布/latest（桌面ID463588040/七资产，Android预发布ID463588064/一APK，运行源码8b28a27）：Mac/OMEN/ROG/Pad已原位更新并保留配置/工作区/Windows关闭状态；Pad锁屏health超时，K70ADB拒绝仍116。17单元/14浏览器、两端正式包WebViewer/编辑器与独立SVG复制通过。CopyFix3.4.13-local独立发布并经Mac原更新器安装，Renderer034/身份/授权保持；输入滚动及ChatGPT图形显示差异仍待定位。报告tests/reports/browser-followup-20261130.md。
+- 2026-11-30 PRD1.89 / 桌面0.1.118：Electron 33.4.11→45.5.0（Chromium 156），网页访客 UA 去 Shale/Electron 标记，菜单编辑作用于聚焦访客。真实 ChatGPT 对话的 DIL 交互图恢复（30 张 SVG、轨道切换正常）。Mac 日用已原位安装 0.1.118；Android 不受影响仍 117。报告 tests/reports/electron45-upgrade-20261130.md。
+- 2026-11-30 0.1.117已发布/latest（桌面ID463588040/七资产，Android预发布ID463588064/一APK，运行源码8b28a27）：Mac/OMEN/ROG/Pad已原位更新并保留配置/工作区/Windows关闭状态；Pad锁屏health超时，K70ADB拒绝仍116。17单元/14浏览器、两端正式包WebViewer/编辑器与独立SVG复制通过。CopyFix3.4.13-local独立发布并经Mac原更新器安装，Renderer034/身份/授权保持；输入滚动仍待定位（ChatGPT图形已由0.1.118修复）。报告tests/reports/browser-followup-20261130.md。
 - 2026-11-29 0.1.116桌面已发布/latest（ID462947160，运行源码edb8c42），Mac/OMEN/ROG/K70/平板均已原位更新；40相关浏览器、两平台正式包编辑器通过，补齐删空文末Callout标题的Escape/blur源码退出。Android迁移27/29文件且0歧义，配置/工作区/首次安装时间保持；两设备锁屏时服务health超时，完整移动验收未完成。Android预发布APK（ID462949882）已公开。实际Mac Vault已首次创建.shale/callouts.jsonc，未覆盖主题颜色/图标。
 - 2026-11-29 0.1.115已发布/latest（桌面七资产ID462918968、Android预发布一APK ID462918967，运行源码41cfbda）：Mac/OMEN/ROG均已原位安装，保留配置/工作区/Windows关闭状态。撤回误加MD公式复制/选择UI，统一TeX字形/真实ex与英文基线，并修窄表标题；64浏览器、Web生产构建、两平台原生编辑器/隔离脚本复制通过。Mac独立Renderer0.3.4经原更新器安装，仅展示公式有按钮，GM与授权保持。Android无ADB，尚未安装115。
 - 2026-11-29 0.1.114/code114已发布：桌面v0.1.114/latest七资产，Android预发布一APK，运行源码43a4e03。Mac/OMEN/ROG已原位更新，保留Vault/工作区/Windows关闭状态；三端实际笔记引用迁移完成（29/27/27文件），OMEN同步恢复仍暂停。813单元/151不同浏览器、Mac和Windows正式包编辑器/WebViewer通过；Android未连接，尚未安装114。报告 `tests/reports/editor-integration-20261129.md`。
@@ -56,7 +57,7 @@
 
 ## Active Work
 - 2026-11-30 PRD1.88 Tab 上下文缩进（含实时预览表格跳格）与 `.shale/markdown.jsonc` 缩进代码块开关已快进合并到 main（7b41a6f）并推送；单元/类型/构建/相关浏览器通过。尚未发版，正式包实际按键与设置页切换重载未验收，随下次统一发版一起验收。
-- 2026-11-30 新增反馈源码117：显式工作区网页快捷键/配置热更新、guest原生右键菜单、顶部+垂直对齐已验证（17单元、14浏览器、Mac正式dir WebViewer/真实剪贴板）；Mac/OMEN/ROG/Pad已原位117并保留配置/工作区（Pad锁屏health超时），K70ADB拒绝仍116；正式发布已完成。输入滚动在合成长笔记和真实配位化学临时副本宽窄正式包未复现，ChatGPT图形组件差异未定位，均保持待办。独立Copy Fix3.4.13-local已在原仓库/Release/Raw发布当前SVG源码复制，权限身份保持、无MD内置；Mac日用已由原更新器安装3.4.13-local，Renderer034与权限/ID保持；Chrome Tampermonkey安装未回读。验收见tests/reports/browser-followup-20261130.md。
+- 2026-11-30 新增反馈源码117：显式工作区网页快捷键/配置热更新、guest原生右键菜单、顶部+垂直对齐已验证（17单元、14浏览器、Mac正式dir WebViewer/真实剪贴板）；Mac/OMEN/ROG/Pad已原位117并保留配置/工作区（Pad锁屏health超时），K70ADB拒绝仍116；正式发布已完成。输入滚动在合成长笔记和真实配位化学临时副本宽窄正式包未复现，保持待办；ChatGPT图形组件差异已由0.1.118 Electron45修复。独立Copy Fix3.4.13-local已在原仓库/Release/Raw发布当前SVG源码复制，权限身份保持、无MD内置；Mac日用已由原更新器安装3.4.13-local，Renderer034与权限/ID保持；Chrome Tampermonkey安装未回读。验收见tests/reports/browser-followup-20261130.md。
 - 2026-11-30 PRD1.87在总协调单方向处理。Bug.md旧16处状态标注已由用户本地接受并保存；本轮三项修复/两项待定位的5处更新候选3b29206d-d97b-4564-b0c7-8f3c46cc7fc6仍待本地审阅，原笔记不直接覆盖。不要唤醒旧子对话。
 - 2026-11-29 六方向及文末Callout源码退出已随116交付五设备；仅两Android锁屏下服务健康/真实触控回读待完成。不要重新唤醒已完成子对话。
 - 2026-11-29 六方向及追加的\(…\)增量渲染/标题复制修复已随0.1.114交付。正式规则在 `docs/design/editor-reliability.md`，完成项与边界在整合报告；不再唤醒已完成的六个对话。需确认的问题只在总协调01a22848-b26d-7372-b55a-d6a9ed946b74询问；后续实施续办必须显式传订阅model `cp-pool-Z3B0LTYuMS1zb2w`，禁止省略或换成账号/API同名模型。
@@ -88,11 +89,12 @@
 - Windows 安装在 Session1 进行(一次性 Interactive 计划任务):先 `CloseMainWindow` 正常关闭，再 `Shale-<ver>-win-x64-setup.exe /S`。Android 从 OMEN `git archive` 隔离目录构建时需把 Mac 已解压的 `android/.runtime`(nodejs-mobile)放入，并临时复制 `Shale/android/.signing`,构建后删除。
 
 ## Durable Lessons
-- 浏览器回归在 macOS 上用 Command 做多选/主快捷键（Control+点击会弹右键菜单挡住后续点击）。`appearance` 窄窗口、`async-media-transition` 窄嵌入、`elements` 宽图 Callout 共 4 项在 11-05 代码上同样失败，疑为系统 Chrome 与 Electron 33 Chromium 版本差异，改相关布局前先在打包应用里验证，不要凭这 4 项判断回归。
+- Electron 44+ 主进程 `clipboard` 为 W3C 异步模型（read/write/readText/writeText 返回 Promise，availableFormats/readBuffer/writeBuffer/readImage 已移除）；原生测试统一用 `tests/support/electron-clipboard.mjs`。Electron 45 对宿主调用 paste 等编辑动作不再转给聚焦的 `<webview>`，必须对访客 WebContents 本身执行。外部网站降级显示时先查内核版本与 UA 标记，旧 Chromium 缺新 API 会让页面静默走回退路径。
+- 浏览器回归在 macOS 上用 Command 做多选/主快捷键（Control+点击会弹右键菜单挡住后续点击）。`appearance` 窄窗口、`async-media-transition` 窄嵌入、`elements` 宽图 Callout 共 4 项在 11-05 代码上同样失败，疑为系统 Chrome 与当时 Electron 33 Chromium 版本差异（0.1.118 起为 Electron 45/Chromium 156，需重新评估），改相关布局前先在打包应用里验证，不要凭这 4 项判断回归。
 - 编辑器保存基线用内容哈希，不要用 mtime/inode（HyperOS 的 FUSE 会让被 rename 覆盖的文件 mtime 过几分钟回跳）；所有 409 必须带原因，保存路径不得把瞬时失败当作永久冲突；不一致一律进 diff 审阅并先备份，不拒绝、不静默覆盖。
 - 任何界面元素不得在某种布局里永久 `display:none`（用户 2026-11-27：要永久隐藏就不如不加入）；同步/后台错误必须有常驻可见文字并带出文件路径，不能只放 hover `title`（触屏没有悬停）。
 - 同步/后台任务不能依赖渲染器 WebSocket 存活：Android WebView 和睡眠桌面会静默断开。任何“需要窗口确认”的闸门必须有零窗口策略，客户端套接字必须重连并在重连后重读错过的事件；一个文件的冲突或闸门拒绝不得中止整轮同步(查平板状态：`adb forward tcp:<端口> tcp:<端口>` 后 `GET /api/file-sync`，端口从 `/proc/net/tcp` 的 127.0.0.1 LISTEN 找)。
-- Electron33 的 role 菜单在 accelerator 为 null/undefined 时仍补默认键，须显式空字符串；Mac role 原生 selector 还可能先于 click 执行，同目录动作必须移除 role 再转发。reload 须复用 saveWorkspaceBeforeExit 保存布局与文档，仅保存文档会被 beforeunload 的布局脏状态阻止。
+- Electron33 起（45 仍需保持）role 菜单在 accelerator 为 null/undefined 时仍补默认键，须显式空字符串；Mac role 原生 selector 还可能先于 click 执行，同目录动作必须移除 role 再转发。reload 须复用 saveWorkspaceBeforeExit 保存布局与文档，仅保存文档会被 beforeunload 的布局脏状态阻止。
 - 仅副作用导入的上游 Worker 包装可能被 package sideEffects 树摇删除，须使用真实打包入口。Electron33 Worker 请求不继承页面 User-Agent 标记，课件本地 blob 内联也受 connect-src 限制，原生包必须覆盖实际 Worker 与图片页。
 - 代码块不声明root时会命中浏览器的同名应用根节点；隔离来源请求运行时会带Origin:null。复用localAccess，仅为固定只读runtime资产放行，API/WS继续拒绝，原生验收必须覆盖生产CSP；生成的native Markdown还需paint containment避免固定定位类覆盖应用。
 - 章节高度不能按宽泛`[role=status]`判未就绪（公式也有该角色）；只用整章`data-virtual-loading`。缓存会话重挂载时还要等CodeMirror `onReady`，否则空宿主会把长章缓存成81px，引起滚动跳动。加载标记移除后重测，原生验收必须做章节开头反向滚动。

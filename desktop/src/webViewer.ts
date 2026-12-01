@@ -1,6 +1,6 @@
 import { app, BrowserWindow, session, type Session, type WebContents } from 'electron';
 import path from 'node:path';
-import { parseWebViewerUrl, webViewerPartition } from './webViewerAddress';
+import { browserUserAgent, parseWebViewerUrl, webViewerPartition } from './webViewerAddress';
 import { eventHotkey, hotkeySignature } from '../../packages/search-core/src/hotkeys';
 import type { WebViewerHotkey } from './bridge';
 import { nativeEditShortcut, performNativeEdit } from './editShortcuts';
@@ -17,6 +17,7 @@ export function configureWebViewer(host: WebContents, runtimePort: () => number,
 
   const browsing = session.fromPartition(webViewerPartition);
   if (!configuredSessions.has(browsing)) {
+    browsing.setUserAgent(browserUserAgent(browsing.getUserAgent(), app.getName()));
     browsing.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
     browsing.setPermissionCheckHandler(() => false);
     // Reject access to the app port through redirects, subresources and WebSockets.

@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { chromium, _electron as electron, expect } from '@playwright/test';
+import { restoreClipboard as restoreSavedClipboard, saveClipboard } from './support/electron-clipboard.mjs';
 
 // The independent published userscript is an explicit test input, not an app asset.
 const [mode, executablePath, userscriptFile] = process.argv.slice(2);
@@ -15,12 +16,8 @@ const next = svg.replace('d xy', 'd z²');
 const uri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 const html = `<!DOCTYPE html><meta charset="utf-8"><title>Diagram source fixture</title><style>body{font:16px system-ui;margin:24px;background:#f5f7fa;color:#172330}img,svg{display:block;width:340px;height:280px}[data-math-source] svg{width:16px;height:16px}#stream svg{width:80px;height:80px}.card{display:inline-flex;flex-direction:column;gap:8px;padding:16px;border:1px solid #aaa}button{font:inherit;padding:6px}</style><div data-turn-key="test"><div data-markdown-text-style="assistant-message"><p id="selected">Existing reply selection.</p><div class="card" data-d-component="card"><h3>轨道源码验收</h3><button id="option">切换轨道</button><img id="drawing" data-d-component="svg" src="${uri}"></div><span data-math-source="x"><svg data-d-component="svg"><text>x</text></svg></span><input id="draft" value="Draft stays here"></div></div><div id="stream"></div><script>document.querySelector('#option').onclick=()=>document.querySelector('#drawing').src=${JSON.stringify('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(next))};</script>`;
 const fixture = await fs.mkdtemp(path.join(os.tmpdir(), '.agents/shale-diagram-source-'));
-let app, browser, run, click, readClipboard, savedClipboard, page;
-const restoreClipboard = async () => {
-  if (app && savedClipboard) await app.evaluate(({ clipboard }, formats) => {
-    clipboard.clear(); for (const [type, bytes] of formats) clipboard.writeBuffer(type, Buffer.from(bytes));
-  }, savedClipboard);
-};
+let app, browser, run, click, readClipboard, page;
+const restoreClipboard = () => restoreSavedClipboard(app);
 try {
   if (mode === '--desktop') {
     const profile = path.join(fixture, 'profile'), vault = path.join(fixture, 'vault');
@@ -28,7 +25,7 @@ try {
     await fs.writeFile(path.join(profile, 'desktop-config.json'), JSON.stringify({ vaultPath: vault, trustedPlugins: false }));
     const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
     app = await electron.launch({ executablePath, args: [`--user-data-dir=${profile}`, '--use-mock-keychain', '--shale-test-background'], cwd: fixture, env, timeout: 120000 });
-    savedClipboard = await app.evaluate(({ clipboard }) => clipboard.availableFormats().map(type => [type, Array.from(clipboard.readBuffer(type))]));
+    await saveClipboard(app);
     await app.evaluate(({ session }, html) => session.fromPartition('persist:shale-webviewer').protocol.handle('https', () => new Response(html, { headers: { 'Content-Type': 'text/html' } })), html);
     page = await app.firstWindow(); await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 120000 });
     await expect(page.locator('.workspace-launcher')).toBeVisible({ timeout: 60000 });

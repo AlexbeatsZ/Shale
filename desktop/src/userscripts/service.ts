@@ -71,8 +71,8 @@ export class UserscriptService {
     contents.on('did-start-navigation', (_event, _url, same, main) => { if (main && !same) this.resetGuest(g); });
     contents.on('did-navigate-in-page', (_event, _url, main) => { if (main && !contents.isDestroyed()) contents.send('userscripts:page'); });
     contents.on('render-process-gone', () => this.resetGuest(g));
-    contents.on('console-message', (_event, level, message) => {
-      if (level >= 3) this.addStatus(g, undefined, 'page-error', message.slice(0, 12000));
+    contents.on('console-message', ({ level, message }) => {
+      if (level === 'error') this.addStatus(g, undefined, 'page-error', message.slice(0, 12000));
     });
     contents.once('destroyed', () => { this.resetGuest(g); this.guests.delete(contents.id); this.changed(); });
   }

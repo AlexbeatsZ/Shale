@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import os from 'node:os';
 import { _electron as electron, expect } from '@playwright/test';
+import { clipboardImageSize, restoreClipboard as restoreSavedClipboard, saveClipboard } from './support/electron-clipboard.mjs';
 
 const base = path.join(os.tmpdir(), '.agents');
 await fs.mkdir(base, { recursive: true });
@@ -55,15 +56,8 @@ const [executablePath, ...launchArgs] = process.argv.slice(2);
 const background = process.env.SHALE_TEST_BACKGROUND !== '0' && (process.platform === 'darwin' || process.env.SHALE_TEST_BACKGROUND === '1');
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
-let app, savedClipboard;
-const restoreClipboard = async () => {
-  if (!app || !savedClipboard) return;
-  await app.evaluate(({ clipboard }, formats) => {
-    clipboard.clear();
-    for (const [type, data] of formats) clipboard.writeBuffer(type, Buffer.from(data));
-  }, savedClipboard);
-  savedClipboard = undefined;
-};
+let app;
+const restoreClipboard = () => restoreSavedClipboard(app);
 const launch = () => electron.launch({
   executablePath, args: [`--user-data-dir=${profile}`, '--use-mock-keychain', ...(background ? ['--shale-test-background'] : []), ...launchArgs], cwd: fixture, env, timeout: 120000,
 });
@@ -76,7 +70,7 @@ const quit = async () => {
 };
 try {
   app = await launch();
-  savedClipboard = await app.evaluate(({ clipboard }) => clipboard.availableFormats().map(type => [type, Array.from(clipboard.readBuffer(type))]));
+  await saveClipboard(app);
   const page = await app.firstWindow();
   const assertBackground = async () => {
     if (background) assert.deepEqual(await app.evaluate(({ BrowserWindow }) => {
@@ -245,7 +239,7 @@ try {
   await showGuestMenu('#edit'); await chooseGuestMenu('重做');
   await expect.poll(() => evaluateGuest(`document.querySelector('#edit').value`, main)).toBe('pasted through native guest menu');
   await showGuestMenu('#picture'); await chooseGuestMenu('复制图片');
-  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readImage().getSize())).toEqual({ width: 40, height: 24 });
+  await expect.poll(() => clipboardImageSize(app)).toEqual({ width: 40, height: 24 });
   await showGuestMenu('a[href="/second"]'); await chooseGuestMenu('复制链接地址');
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(origin + '/second');
   // Removing an override updates an already mounted guest, without a reload.
@@ -429,6 +423,8 @@ try {
   const storeFile = (await request('paths')).store;
   const removed = JSON.parse(await fs.readFile(storeFile, 'utf8'));
   assert.equal(Object.hasOwn(removed.values, fileId), false);
+  // The list can update before the uninstall action settles; imports are ignored while busy.
+  await expect(settings).toHaveAttribute('aria-busy', 'false');
   await settings.getByLabel('从文件导入用户脚本').setInputFiles({
     name: 'local.user.js', mimeType: 'text/javascript', buffer: Buffer.from(source('File fixture', '1.0.0')),
   });

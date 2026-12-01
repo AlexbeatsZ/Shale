@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { _electron as electron, expect } from '@playwright/test';
+import { restoreClipboard, saveClipboard } from './support/electron-clipboard.mjs';
 
 const base = process.platform === 'win32' ? path.join(os.tmpdir(), '.agents') : '/tmp/.agents';
 await fs.mkdir(base, { recursive: true });
@@ -25,7 +26,7 @@ const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
 let app;
 try {
   app = await electron.launch({ executablePath, args: [`--user-data-dir=${profile}`, '--use-mock-keychain', ...args], cwd: fixture, env, timeout: 120000 });
-  await app.evaluate(({ clipboard }) => { globalThis.__writingClipboard = clipboard.availableFormats().map(type => [type, clipboard.readBuffer(type)]); });
+  await saveClipboard(app);
   const page = await app.firstWindow();
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 120000 });
   await expect(page.locator('.workspace-launcher')).toBeVisible({ timeout: 60000 });
@@ -109,10 +110,8 @@ try {
   console.log('PASS packaged Option headings with inline math, copy preservation, paste/format tag cleanup, undo, persisted absolute/relative gutters and title geometry');
 } finally {
   if (app) {
-    await app.evaluate(({ clipboard, app }) => {
-      if (globalThis.__writingClipboard) { clipboard.clear(); for (const [type, buffer] of globalThis.__writingClipboard) clipboard.writeBuffer(type, buffer); }
-      setImmediate(() => app.quit());
-    }).catch(() => {});
+    await restoreClipboard(app).catch(() => {});
+    await app.evaluate(({ app }) => { setImmediate(() => app.quit()); }).catch(() => {});
     await app.close().catch(() => {});
   }
   if (path.dirname(fixture) === base) await fs.rm(fixture, { recursive: true, force: true });

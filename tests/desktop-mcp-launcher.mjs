@@ -76,12 +76,12 @@ try {
   const restored = await application.evaluate(({ safeStorage }, serialized) =>
     safeStorage.decryptString(Buffer.from(JSON.parse(serialized).encryptedKey, 'base64')), stored);
   assert.equal(restored, 'fixture-not-a-real-key');
-  await application.evaluate(({ clipboard }) => { globalThis.mcpAcceptanceClipboard = clipboard.readText(); });
+  await application.evaluate(async ({ clipboard }) => { globalThis.mcpAcceptanceClipboard = await clipboard.readText(); });
   try {
     await panel.getByRole('button', { name: '复制配置', exact: true }).click();
     assert.equal(await application.evaluate(({ clipboard }) => clipboard.readText()), state.clientConfig);
   } finally {
-    await application.evaluate(({ clipboard }) => { clipboard.writeText(globalThis.mcpAcceptanceClipboard); delete globalThis.mcpAcceptanceClipboard; });
+    await application.evaluate(async ({ clipboard }) => { await clipboard.writeText(globalThis.mcpAcceptanceClipboard); delete globalThis.mcpAcceptanceClipboard; });
   }
   assert.equal(await fs.readFile(path.join(vault, 'fixture.md'), 'utf8'), original);
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(profile, 'desktop-config.json'), 'utf8')), config);

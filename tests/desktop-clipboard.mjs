@@ -6,6 +6,7 @@ import os from 'node:os';
 import { execFile as execFileCallback } from 'node:child_process';
 import { promisify } from 'node:util';
 import { _electron as electron, expect } from '@playwright/test';
+import { restoreClipboard, saveClipboard } from './support/electron-clipboard.mjs';
 
 const base = process.platform === 'win32' ? path.join(os.tmpdir(), '.agents') : '/tmp/.agents';
 await fs.mkdir(base, { recursive: true });
@@ -29,9 +30,7 @@ const failures = [];
 try {
   app = await electron.launch({ executablePath, args: [`--user-data-dir=${profile}`, '--use-mock-keychain', ...args], cwd: fixture, env, timeout: 120000 });
   // Preserve every clipboard format without reading the user's data into test output.
-  await app.evaluate(({ clipboard }) => {
-    globalThis.__savedClipboard = clipboard.availableFormats().map(format => [format, clipboard.readBuffer(format)]);
-  });
+  await saveClipboard(app);
   const page = await app.firstWindow();
   page.setDefaultTimeout(10000);
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 120000 });
@@ -152,7 +151,11 @@ for down in (True, False):
   const note = main.locator('.cm-content'), editor = main.locator('.cm-editor');
   await expect(editor).toHaveAttribute('data-vim-mode', 'normal');
   await note.click(); await page.keyboard.press('i'); await expect(editor).toHaveAttribute('data-vim-mode', 'insert');
-  await page.keyboard.press(`${primary}+a`); await writeClipboard('Vim Insert clipboard');
+  await page.keyboard.press(`${primary}+a`);
+  // Select-all runs through the async native edit bridge; paste only after CodeMirror applied it.
+  await expect.poll(() => page.evaluate(() => getSelection().toString())).toContain('original note');
+  await page.waitForTimeout(300); // CodeMirror adopts the DOM selection on its next selectionchange.
+  await writeClipboard('Vim Insert clipboard');
   await hostKey('V'); await expect(note).toHaveText('Vim Insert clipboard');
   await page.keyboard.press(`${primary}+z`); await expect(note).toContainText('original note');
   await page.keyboard.press('Escape'); await page.keyboard.press('Control+v');
@@ -175,12 +178,7 @@ for down in (True, False):
   console.log('PASS: native host and WebViewer clipboard with Vim off/on');
 } finally {
   if (app) {
-    await app.evaluate(({ clipboard }) => {
-      if (!globalThis.__savedClipboard) return;
-      clipboard.clear();
-      for (const [format, buffer] of globalThis.__savedClipboard) clipboard.writeBuffer(format, buffer);
-      delete globalThis.__savedClipboard;
-    }).catch(() => {});
+    await restoreClipboard(app).catch(() => {});
     await app.close().catch(() => {});
   }
   server.close();

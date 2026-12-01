@@ -1,6 +1,6 @@
 {
   "name": "@shale/desktop",
-  "version": "0.1.117",
+  "version": "0.1.118",
   "private": true,
   "description": "Shale native desktop application",
   "author": "xnohat <xnohat@gmail.com>",
@@ -22,7 +22,7 @@
     "dist:publish": "node scripts/build.mjs && electron-builder --publish always"
   },
   "devDependencies": {
-    "electron": "33.4.11",
+    "electron": "45.5.0",
     "electron-builder": "^25.1.8",
     "esbuild": "^0.24.0",
     "extract-zip": "^2.0.1"
@@ -31,7 +31,7 @@
     "appId": "io.github.alexbeatsz.shale",
     "productName": "Shale",
     "copyright": "Copyright © 2026 xnohat",
-    "electronVersion": "33.4.11",
+    "electronVersion": "45.5.0",
     "beforePack": "scripts/before-pack.cjs",
     "directories": {
       "output": "release/${version}",

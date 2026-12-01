@@ -52,7 +52,7 @@ try {
   assert.equal(await page.evaluate(() => typeof window.shaleNativeRequire), 'function');
   await page.evaluate(() => { window.widgetAcceptanceRoot = document.getElementById('root'); });
   const open = async name => {
-    await page.keyboard.press('Control+o');
+    await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+o`);
     await page.locator('.palette-input').fill(name);
     await page.keyboard.press('Enter');
   };
