@@ -17,6 +17,7 @@ await fs.writeFile(path.join(vault, 'Refs.md'), '[[^proof-energy-balance]] [[^pr
 await fs.writeFile(path.join(vault, 'Range.md'), 'Before exactword');
 await fs.writeFile(path.join(vault, 'EmptyCallout.md'), '> [!tip] Title');
 await fs.writeFile(path.join(vault, 'InlineMath.md'), String.raw`\(\\)`);
+await fs.writeFile(path.join(vault, 'QuotedTable.md'), '> [!tip]+ ' + '可编辑的换行标题'.repeat(16) + '\n>\n> | A | B |\n> | --- | --- |\n> | one | two |\n\nTail');
 await fs.writeFile(path.join(vault, '.shale/callouts.jsonc'), configuration('Proof'));
 await fs.writeFile(path.join(vault, '.shale/writing.jsonc'), JSON.stringify({ version: 1, latex: {}, linter: { lintOnSave: false }, hotkeys: {} }));
 await fs.writeFile(path.join(profile, 'desktop-config.json'), JSON.stringify({ vaultPath: vault, trustedPlugins: false }));
@@ -60,6 +61,24 @@ try {
   await expect(mathContent.locator('[data-mjx-error], mjx-merror')).toHaveCount(0);
   await page.keyboard.press(`${primary}+s`);
   await expect.poll(() => fs.readFile(path.join(vault, 'InlineMath.md'), 'utf8')).toBe(String.raw`\(\sin\)` + '\n');
+  await open('QuotedTable');
+  const quotedTable = page.locator('.workspace .main-pane [data-document-id="QuotedTable.md"]');
+  await expect(quotedTable.locator('.cm-callout-type')).toHaveText('Tip 0-1');
+  const alignment = await quotedTable.locator('.md-callout-title').evaluate(header => {
+    const type = header.querySelector('.cm-callout-type').getBoundingClientRect();
+    const title = header.querySelector('.cm-callout-title').getBoundingClientRect();
+    const icon = header.querySelector('.cm-callout-icon svg').getBoundingClientRect();
+    const rule = getComputedStyle(header, '::before');
+    const ruleRight = header.getBoundingClientRect().left + parseFloat(rule.width) + parseFloat(rule.borderRightWidth);
+    return { wraps: title.height > type.height * 1.5, label: Math.abs(type.top - title.top),
+      gaps: Math.abs((icon.left - ruleRight) - (type.left - icon.right)) };
+  });
+  assert.equal(alignment.wraps, true);
+  assert.ok(alignment.label <= .75 && alignment.gaps <= .75, JSON.stringify(alignment));
+  await quotedTable.getByRole('button', { name: '编辑表格源码' }).click();
+  await expect(quotedTable.locator('.cm-table')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(quotedTable.locator('.cm-table')).toHaveCount(1);
   await open('EmptyCallout');
   const calloutContent = page.locator('.workspace .main-pane .cm-content').first();
   await calloutContent.focus();

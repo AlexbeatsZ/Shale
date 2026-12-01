@@ -4,7 +4,12 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-01 (从当前源码判定渲染；PRD 1.93)
+Cập nhật lần cuối: 2026-12-01 (Callout 与表格回归；PRD 1.94)
+
+### Callout 与表格回归（PRD 1.94）
+
+- [x] 修复换行标题对齐、验证宽内容内边距与表格源码按钮的点击目标，206 项 Chromium 与 840 项单元通过。
+- [ ] 正式包验收、发布及现有设备原位更新。
 
 ### 从当前源码判定渲染（PRD 1.93）
 
@@ -989,6 +994,7 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 
 ### Nhật ký tiến độ
 
+- 2026-12-01: PRD1.94 四个 Callout/表格回归转绿。换行标题首行对齐类型和编号，宽图覆盖默认适宽及 #full，表格源码按钮与列拖柄使用独立区域。
 - 2026-12-01: PRD1.93 编辑、阅读和嵌入共用当前源码的语法判定。补齐转义定界符及跨行 TeX 样式回归。
 - 2026-11-30: PRD1.90 从 New Computer Modern 移植四枚闭合积分和斜省略号字形。0.1.119 桌面及 Android 已发布。三台桌面已更新，Mac 和 OMEN 已迁移旧宏，Android 待 ADB。
 - 2026-11-30: PRD1.89 Electron 45.5.0 升级与访客 UA 清理，修复 ChatGPT 内嵌交互图降级；Mac 实包 WebViewer/生命周期/剪贴板/编辑器/演示/写作/快捷键回归通过，本机 0.1.118 已安装并在真实对话验证轨道图与切换。

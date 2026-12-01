@@ -758,10 +758,10 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
 }
 .md-callout-title > .cm-line > .cm-quote-prefix { flex: none; }
 .cm-callout-head { display: inline-flex; align-items: center; min-width: 0; }
-.cm-callout-head.has-custom-title .cm-callout-type { margin-inline-end: .4em; }
-.cm-callout-heading > .cm-callout-head { flex: none; }
+.cm-callout-head.has-custom-title .cm-callout-type { align-self: flex-start; margin-inline-end: .4em; }
+.cm-callout-heading > .cm-callout-head { flex: none; align-self: stretch; }
 .cm-callout-heading > .cm-callout-title { min-width: 0; }
-/* Equal visible gaps: rule's right edge → icon and icon → title text. The rule
+/* Equal visible gaps: rule's right edge → icon and icon → type label. The rule
    paints over the start of the native separator after >, so the left padding
    returns its width; the trailing strut mirrors that separator. Both visible
    gaps are therefore separator + --callout-icon-gap. */
@@ -808,6 +808,7 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
 .cm-block-controls { position: absolute; right: 4px; top: 2px; z-index: 2; display: inline-flex; align-items: center; gap: 2px; opacity: 0;
   border-radius: 4px; background: var(--background-primary); box-shadow: 0 0 0 1px var(--background-modifier-border); }
 .cm-block-controls > .cm-source-toggle { position: static; opacity: 1; }
+.cm-table-wrap:hover > .cm-table-layout > .cm-table-toolbar > .cm-block-controls,
 .cm-table-frame:hover > .cm-block-controls, .cm-html-block:hover > .cm-block-controls, .cm-html-preview:hover > .cm-block-controls,
 .cm-math-rendered:hover > .cm-block-controls, .cm-mermaid:hover > .cm-block-controls, .md-code:hover .cm-block-controls,
 .cm-block-controls:focus-within { opacity: 1; }
@@ -1818,13 +1819,16 @@ html[data-desktop-titlebar] .app.mobile .drawer-backdrop { top: 32px; }
 .cm-image-row:has(> :is([data-image-center],[data-image-align="right"])) { display: block; width: auto; }
 .cm-image-wrap img.cm-embed-image { max-width: var(--image-max-width, 100%); height: auto; border-radius: var(--radius); cursor: zoom-in; display: block; margin: 6px 0; }
 .cm-table .cm-image-wrap:has(> img[width]) { max-width: none; --image-max-width: none; }
-.cm-table-wrap { display: block; width: fit-content; min-width: 100%; max-width: none; padding: 8px 0 18px; }
+.cm-table-wrap { --table-column-handle-offset: 19px; display: block; width: fit-content; min-width: 100%; max-width: none; padding: 8px 0 18px; }
+.cm-table-layout { width: fit-content; }
+.cm-table-toolbar { display: flex; justify-content: flex-end; padding-bottom: var(--table-column-handle-offset); }
+.cm-table-toolbar > .cm-block-controls { position: static; }
 .cm-table-frame { position: relative; width: fit-content; }
 caption.cm-table-caption { width: max-content; white-space: normal; overflow-wrap: anywhere; }
 .cm-table .cm-col-handle, .cm-table .cm-row-handle { position: absolute; z-index: 3; display: grid; place-items: center;
   padding: 0; width: 16px; height: 22px; color: var(--text-faint); background: transparent; border: 0; border-radius: 3px;
   font: 16px/1 var(--font-ui); opacity: 0; cursor: grab; touch-action: none; user-select: none; }
-.cm-table .cm-col-handle { top: -19px; left: calc(50% - 11px); width: 22px; height: 16px; }
+.cm-table .cm-col-handle { top: calc(-1 * var(--table-column-handle-offset)); left: calc(50% - 11px); width: 22px; height: 16px; }
 .cm-table .cm-row-handle { left: -18px; top: calc(50% - 11px); }
 .cm-table th:hover > .cm-col-handle, .cm-table tr:hover > td > .cm-row-handle,
 .cm-table .cm-col-handle:focus-visible, .cm-table .cm-row-handle:focus-visible,

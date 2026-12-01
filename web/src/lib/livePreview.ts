@@ -1156,9 +1156,16 @@ class TableWidget extends WidgetType {
   toDOM(view: EditorView) {
     const b = this.block, context = contextOf(view);
     const wrap = document.createElement('div'); wrap.className = 'cm-table-wrap'; wrap.dataset.tableFrom = String(b.from);
-    const frame = document.createElement('div'); frame.className = 'cm-table-frame'; wrap.appendChild(frame);
+    const controls = blockControls(view, { range: () => b, kind: 'table' }, this.ro ? undefined : sourceButton(view, b, '表格'));
+    const frame = document.createElement('div'); frame.className = 'cm-table-frame';
+    if (!this.ro && b.editable) {
+      const layout = document.createElement('div'); layout.className = 'cm-table-layout';
+      const toolbar = document.createElement('div'); toolbar.className = 'cm-table-toolbar';
+      toolbar.appendChild(controls); layout.append(toolbar, frame); wrap.appendChild(layout);
+    } else {
+      frame.appendChild(controls); wrap.appendChild(frame);
+    }
     const lifetime = new RenderLifetime(); tableMounts.set(wrap, lifetime);
-    frame.appendChild(blockControls(view, { range: () => b, kind: 'table' }, this.ro ? undefined : sourceButton(view, b, '表格')));
     if (!this.ro) {
       const after = document.createElement('button');
       after.type = 'button'; after.className = 'cm-table-after';

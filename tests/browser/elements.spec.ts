@@ -200,6 +200,7 @@ test('elements: Callout icons keep equal gaps to the rule and aligned multiline 
     const rows = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.md-callout-title')].map(title => {
       const line = title.querySelector<HTMLElement>('.cm-line')!;
       const svg = title.querySelector('.cm-callout-icon svg')!.getBoundingClientRect();
+      const type = title.querySelector('.cm-callout-type')!.getBoundingClientRect();
       const rect = line.getBoundingClientRect();
       const caption = title.querySelector('.cm-callout-title')!;
       const text: DOMRect[] = [];
@@ -219,7 +220,8 @@ test('elements: Callout icons keep equal gaps to the rule and aligned multiline 
       const ruleEdge = title.getBoundingClientRect().left + parseFloat(rule.width) + parseFloat(rule.borderRightWidth);
       return { type: title.parentElement!.dataset.callout, lines: lefts.size,
         difference: (svg.top + svg.bottom) / 2 - (rect.top + rect.bottom) / 2,
-        horizontal: (svg.left - ruleEdge) - (text[0].left - svg.right),
+        horizontal: (svg.left - ruleEdge) - (type.left - svg.right),
+        firstLine: type.top - caption.getBoundingClientRect().top,
         wrapError: Math.max(...lefts.values()) - Math.min(...lefts.values()) };
     }));
     await info.attach('icon-centers-' + size, { body: JSON.stringify(rows), contentType: 'application/json' });
@@ -227,6 +229,7 @@ test('elements: Callout icons keep equal gaps to the rule and aligned multiline 
     for (const row of rows) {
       expect(Math.abs(row.difference), row.type + ' vertical').toBeLessThanOrEqual(.75);
       expect(Math.abs(row.horizontal), row.type + ' horizontal').toBeLessThanOrEqual(.75);
+      expect(Math.abs(row.firstLine), row.type + ' type label aligns with first title line').toBeLessThanOrEqual(.75);
       expect(row.wrapError, row.type + ' wraps').toBeLessThanOrEqual(.75);
     }
     expect(rows.some(row => row.lines >= 3)).toBe(true);
@@ -270,14 +273,19 @@ test('elements: wrapped Callout titles keep native second-line click, input, rev
   for (const slot of [0, 1]) {
     const rows = await page.locator(`[data-slot="${slot}"] .md-callout-title`).evaluateAll(titles => titles.map(title => {
       const caption = title.querySelector('.cm-callout-title')!.getBoundingClientRect();
+      const type = title.querySelector('.cm-callout-type')!.getBoundingClientRect();
       const svg = title.querySelector('.cm-callout-icon svg')!.getBoundingClientRect();
       const rule = getComputedStyle(title, '::before');
-      const left = title.getBoundingClientRect().left + parseFloat(rule.width) + parseFloat(rule.borderRightWidth) / 2;
+      const left = title.getBoundingClientRect().left + parseFloat(rule.width) + parseFloat(rule.borderRightWidth);
       return { y: (svg.top + svg.bottom - caption.top - caption.bottom) / 2,
-        x: (svg.left + svg.right - left - caption.left) / 2 };
+        x: (svg.left - left) - (type.left - svg.right), firstLine: type.top - caption.top };
     }));
     await info.attach('nested-formatted-default-' + slot, { body: JSON.stringify(rows), contentType: 'application/json' });
-    for (const row of rows) { expect(Math.abs(row.x)).toBeLessThanOrEqual(.75); expect(Math.abs(row.y)).toBeLessThanOrEqual(.75); }
+    for (const row of rows) {
+      expect(Math.abs(row.x)).toBeLessThanOrEqual(.75);
+      expect(Math.abs(row.y)).toBeLessThanOrEqual(.75);
+      expect(Math.abs(row.firstLine)).toBeLessThanOrEqual(.75);
+    }
   }
   expect(await page.evaluate(() => window.renderHarness.source(1))).toBe(source);
 });
@@ -288,7 +296,7 @@ test('elements: wide table, image and unbreakable formula expand the Callout wit
   const row = (cells: string[]) => '> | ' + cells.join(' | ') + ' |';
   const table = [row(Array.from({ length: 20 }, (_, i) => '列' + i)), row(Array(20).fill('---')), row(Array(20).fill('WWWW'))].join('\n');
   for (const [name, body, selector] of [
-    ['table', table, '.cm-content .cm-table'], ['image', '> ![宽图](/wide.svg)', '.cm-content img.cm-embed-image'],
+    ['table', table, '.cm-content .cm-table'], ['image', '> ![宽图#full](/wide.svg)', '.cm-content img.cm-embed-image'],
     ['math', '> $$\\boxed{' + 'x+'.repeat(90) + 'x}$$', '.cm-content .cm-math-body svg'],
   ]) {
     const source = '> [!info]+ 宽内容\n> Anchor正文\n>\n' + body + '\n\nTail';
@@ -311,6 +319,20 @@ test('elements: wide table, image and unbreakable formula expand the Callout wit
     }
     await page.screenshot({ path: info.outputPath('wide-' + name + '.png'), fullPage: true });
     expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  }
+  await reset(page, '> [!info]+ 默认适宽\n> Anchor正文\n>\n> ![宽图](/wide.svg)\n\nTail');
+  for (const slot of [0, 1]) {
+    const body = page.locator(`[data-slot="${slot}"] .md-callout-body`);
+    const image = body.locator('img.cm-embed-image');
+    await image.evaluate((img: HTMLImageElement) => img.decode());
+    const geometry = await image.evaluate(img => {
+      const frame = img.closest('.md-callout')!.getBoundingClientRect();
+      const box = img.getBoundingClientRect();
+      return { width: box.width, intrinsic: (img as HTMLImageElement).naturalWidth, left: box.left - frame.left, right: frame.right - box.right };
+    });
+    expect(geometry.width).toBeLessThan(geometry.intrinsic);
+    expect(geometry.left).toBeGreaterThan(0);
+    expect(Math.abs(geometry.left - geometry.right)).toBeLessThanOrEqual(2);
   }
 });
 
@@ -398,7 +420,11 @@ test('elements: quoted table cell edit, reorder, source restore and undo share t
   await expect(live.locator('tbody td .cm-table-cell-content').first()).toHaveText('three');
   await page.evaluate(() => window.renderHarness.undo(0));
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
-  await live.getByRole('button', { name: '编辑表格源码' }).click();
+  const sourceButton = live.getByRole('button', { name: '编辑表格源码' });
+  const sourceBox = (await sourceButton.boundingBox())!;
+  const columns = await live.locator('.cm-col-handle').evaluateAll(handles => handles.map(handle => handle.getBoundingClientRect().top));
+  expect(sourceBox.y + sourceBox.height).toBeLessThanOrEqual(Math.min(...columns) + 0.75);
+  await sourceButton.click();
   await expect(live.locator('.cm-table')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(live.locator('.cm-table')).toHaveCount(1);

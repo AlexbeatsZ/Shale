@@ -38,8 +38,9 @@ container. Its transparent text is the exact current level's `>` and separator,
 supplied as data-callout-inset from sourceLinePrefix. Native source on the left
 retains its original origin; no extra left padding or expanded prefix is added.
 The container uses fit-content/min-width:100% and min-content-aware grid sizing
-instead of the former width:100%/max-width:100% clamp. Wide tables, images and
-unbreakable formulas expand the one frame, including its right inset. Each nested
+instead of the former width:100%/max-width:100% clamp. Wide tables, images marked `#full`, and unbreakable formulas expand the one
+frame, including its right inset. Ordinary images fit the available body width
+with the same source insets. Each nested
 Callout owns one level's right inset; ancestors continue to enclose it.
 
 The latest nested-frame correction separates paint from native source origin.
@@ -103,7 +104,9 @@ removed too. A rendered header now has one intrinsic flex pair, cm-callout-headi
 the icon keeps its natural width, while the native cm-callout-title span wraps in
 its own column. Its inclusive end also contains the existing trailing fold button.
 Thus every title row starts at the first text row's left edge, and align-items:center
-centers the icon against the complete title, including two or more text rows.
+centers the icon against the complete title, including two or more text rows. The independently visible type label and number
+precede the custom title and align with its first row. The equal icon gaps use
+the type label as the first visible text.
 The line's native quote prefix is a separate, nonshrinking flex item; rendered
 headers do not depend on the ordinary paragraph's Q/L hanging-indent measurement.
 Revealing the type removes the pair and restores native source layout. The revealed header also drops its title
