@@ -13,7 +13,12 @@
 - 856 项单元、Web 类型和运行时依赖循环检查通过。
 - 32 项首轮相关浏览器（TeX 片段/括号、Markdown Tab、写作选项）通过。
 - 44 项最终组合浏览器通过，包含真实 Vim 引擎、开关热加载、片段占位符、撤销重做、Markdown Tab 与公式括号回归。
-- Mac 正式包、Windows/Android 发布与部署尚未完成，不从浏览器结果推断日用安装已更新。
+- 合并 PDF/原版 Tab 后 840 项单元和 39 项 Chromium 通过；原 Tab 专项已由主线按用户要求移除。
+- Mac/Windows 0.1.128 正式包 TeX 专项通过：普通/Vim 输入、撤销重做、命令列表、鼠标片段确认、原占位符 Tab、设置 UI 开关与文件持久化。
+- Mac 固定 Local Development Code Signing / io.github.alexbeatsz.shale，designated requirement 包含 certificate leaf，deep/strict 通过；完整后台 WebViewer 通过。
+- Windows 完整 WebViewer 第一轮在 pane-drop-indicator 拖放断言失败并留下测试进程；正在独立复验，不把 TeX 专项通过等同完整网页验收。
+- 合并进来的 desktop-tab-behavior 列表 Shift+Tab 还原断言在 0.1.128 与日用 0.1.127 同样失败（子项仍多 4 空格），不属于本次补全变更。主线另在整理此验收。
+- Android assembleRelease/lintRelease 通过，apksigner v2 通过；package io.github.alexbeatsz.shale / code128 / arm64-v8a，无 application-debuggable。发布与设备最终回读继续执行。
 
 ## 边界
 

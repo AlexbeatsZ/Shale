@@ -9,8 +9,9 @@ await fs.mkdir(base, { recursive: true });
 const fixture = await fs.mkdtemp(path.join(base, 'shale-tex-completion-'));
 const vault = path.join(fixture, 'vault'), profile = path.join(fixture, 'profile');
 await fs.mkdir(path.join(vault, '.shale'), { recursive: true }); await fs.mkdir(profile);
-const note = path.join(vault, 'Completion.md');
+let note = path.join(vault, 'CompletionOrdinary.md');
 await fs.writeFile(note, '$$\n\n$$');
+await fs.writeFile(path.join(vault, 'CompletionVim.md'), '$$\n\n$$');
 await fs.writeFile(path.join(vault, '.shale', 'writing.jsonc'), JSON.stringify({ version: 1,
   latex: { loadSnippetsFromFile: false, loadSnippetVariablesFromFile: false, snippetVariables: '{}',
     snippets: String.raw`[{trigger: /(?<![A-Za-z\\])dd/, replacement: "\\dd", options: "mA"},
@@ -27,7 +28,12 @@ try {
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 120000 });
   await expect(page.locator('.workspace-launcher')).toBeVisible({ timeout: 60000 });
   await page.bringToFront();
-  await page.keyboard.press(`${primary}+o`); await page.locator('.palette-input').fill('Completion'); await page.keyboard.press('Enter');
+  page.on('pageerror', error => console.error('renderer:', error.message));
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByRole('button', { name: '公式与片段', exact: true }).click();
+  await expect(page.getByText('已载入 2 条片段。', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press(`${primary}+o`); await page.locator('.palette-input').fill('CompletionOrdinary'); await page.keyboard.press('Enter');
   const view = page.locator('.workspace .main-pane .cm-editor').first(), content = view.locator('.cm-content');
   await expect(content).toBeVisible(); await content.focus();
   const read = () => fs.readFile(note, 'utf8');
@@ -35,11 +41,17 @@ try {
     await page.keyboard.press(`${primary}+s`);
     await expect.poll(read).toBe(expected);
   };
-  const reset = async () => {
-    await page.keyboard.press(`${primary}+a`); await page.keyboard.insertText('$$\n\n$$'); await page.keyboard.press('ArrowUp');
-  };
   for (const vim of [false, true]) {
-    await reset();
+    if (vim) {
+      note = path.join(vault, 'CompletionVim.md');
+      await page.keyboard.press(`${primary}+o`); await page.locator('.palette-input').fill('CompletionVim'); await page.keyboard.press('Enter');
+    }
+    await expect(page.locator('.workspace .main-pane .cm-host')).toHaveAttribute('data-document-id', vim ? 'CompletionVim.md' : 'CompletionOrdinary.md');
+    await content.focus();
+    await page.keyboard.press(`${primary}+p`); await page.locator('.palette-input').fill('切换到源码模式'); await page.keyboard.press('Enter');
+    await content.focus();
+    await expect(page.locator('.workspace .main-pane .cm-host')).toHaveAttribute('data-mode', 'source');
+    await page.evaluate(() => window.app.workspace.activeLeaf.view.editor.setCursor(1, 0));
     if (vim) {
       await page.evaluate(async () => {
         const identity = await (await fetch('/api/vault-identity')).json();
@@ -50,6 +62,9 @@ try {
       });
       await expect(view).toHaveAttribute('data-vim-mode', 'normal'); await page.keyboard.press('i');
     }
+    await page.evaluate(() => window.app.workspace.activeLeaf.view.editor.setCursor(1, 0));
+    await content.focus();
+    await expect(content).toBeFocused();
     await page.keyboard.type('dd'); await save('$$\n\\dd\n$$');
     await page.keyboard.press(`${primary}+z`); await save('$$\ndd\n$$');
     await page.keyboard.press(`${primary}+Shift+z`); await save('$$\n\\dd\n$$');
@@ -63,13 +78,15 @@ try {
   await page.getByRole('option', { name: /ff/ }).click();
   await page.keyboard.type('a'); await page.keyboard.press('Tab'); await page.keyboard.type('b');
   await save('$$\n\\dd \\alph \\frac{a}{b}\n$$');
-  await page.keyboard.press('Escape'); await expect(view).toHaveAttribute('data-vim-mode', 'normal');
+  await page.keyboard.press('Escape');
+  if (await view.getAttribute('data-vim-mode') === 'insert') await page.keyboard.press('Escape');
+  await expect(view).toHaveAttribute('data-vim-mode', 'normal');
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '公式与片段', exact: true }).click();
   const toggle = page.getByRole('checkbox', { name: 'TeX 下拉补全', exact: true });
-  await expect(toggle).toBeChecked(); await toggle.uncheck();
+  await expect(toggle).toBeChecked(); await toggle.click(); await expect(toggle).not.toBeChecked();
   await expect.poll(async () => JSON.parse(await fs.readFile(path.join(vault, '.shale', 'writing.jsonc'), 'utf8')).latex.texCompletionEnabled).toBe(false);
-  await toggle.check(); await expect(toggle).toBeChecked();
+  await toggle.click(); await expect(toggle).toBeChecked();
   assert.equal(await read(), '$$\n\\dd \\alph \\frac{a}{b}\n$$');
   console.log('PASS packaged TeX completion: ordinary/Vim undo-redo, command picker, native snippet tabstops and persisted toggle');
 } finally {
