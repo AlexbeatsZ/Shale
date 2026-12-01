@@ -60,7 +60,7 @@ const [executablePath, ...launchArgs] = process.argv.slice(2);
 const background = process.env.SHALE_TEST_BACKGROUND !== '0' && (process.platform === 'darwin' || process.env.SHALE_TEST_BACKGROUND === '1');
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
-let app;
+let app, failure;
 const restoreClipboard = () => restoreSavedClipboard(app);
 const launch = () => electron.launch({
   executablePath, args: [`--user-data-dir=${profile}`, '--use-mock-keychain', ...(background ? ['--shale-test-background'] : []), ...launchArgs], cwd: fixture, env, timeout: 120000,
@@ -528,6 +528,9 @@ try {
   await assertBackground();
   await quit();
   console.log(`Desktop WebViewer: launcher, guest hotkey config refresh, native context menu and OS clipboard, ${background ? 'background coverage (physical native focus/fullscreen excluded)' : 'native focus/fullscreen'}, note drop on page, side tabs, stable sidebar expansion, guest isolation, navigation, imports, automatic update, permission review, layout persistence and normal quit passed`);
+} catch (error) {
+  failure = error;
+  throw error;
 } finally {
   if (app) await restoreClipboard().catch(() => {});
   const process = app?.process();
@@ -538,5 +541,9 @@ try {
   }
   server.closeAllConnections();
   await new Promise(resolve => server.close(resolve));
-  await fs.rm(fixture, { recursive: true, force: true });
+  try { await fs.rm(fixture, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 }); }
+  catch (error) {
+    if (!failure) throw error;
+    console.warn('Isolated WebViewer profile could not be removed:', error.message);
+  }
 }

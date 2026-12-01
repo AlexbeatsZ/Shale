@@ -12,6 +12,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-11-30 PRD1.91 / 0.1.120：修复表格续写、显式源码退出、新访客挂载与重试、迟到 Vim 英文切换。839 单元、57 Chromium、Mac WebViewer/生命周期/编辑器、OMEN 前台 WebViewer/编辑器通过。桌面及 Android 已发布，Mac/OMEN/ROG/平板已原位更新。Mac 健康，平板锁屏服务未验收，K70 无 ADB。报告 tests/reports/bug-followup-20261130.md。
 - 2026-11-30 PRD1.90 / 0.1.119：四个闭合积分和斜省略号命令使用内置 New Computer Modern TeX 字形。837 单元、37 浏览器、Mac 和 Windows 正式包字形与宏热加载通过。桌面 v0.1.119/latest 七资产和 Android 预发布一 APK 已发布；Mac/OMEN/ROG 原位更新，Mac 健康通过，Windows 保持关闭。Mac 与 OMEN 的 STEM 配置各移除三条精确匹配的旧宏。Android 两台本轮无 ADB，未更新。报告 tests/reports/tex-glyphs-20261130.md。
 - 2026-11-30 PRD1.89 / 桌面0.1.118：Electron 33.4.11→45.5.0（Chromium 156），网页访客 UA 去 Shale/Electron 标记，菜单编辑作用于聚焦访客。真实 ChatGPT 对话的 DIL 交互图恢复（30 张 SVG、轨道切换正常）。v0.1.118/latest 七资产已发布（Release ID464154047，运行源码9128b8d）；Mac 日用、OMEN、ROG 已原位更新（Windows 两台保持关闭状态），Windows 包未做原生回归；Android 不受影响仍 117。报告 tests/reports/electron45-upgrade-20261130.md。
 - 2026-11-30 0.1.117已发布/latest（桌面ID463588040/七资产，Android预发布ID463588064/一APK，运行源码8b28a27）：Mac/OMEN/ROG/Pad已原位更新并保留配置/工作区/Windows关闭状态；Pad锁屏health超时，K70ADB拒绝仍116。17单元/14浏览器、两端正式包WebViewer/编辑器与独立SVG复制通过。CopyFix3.4.13-local独立发布并经Mac原更新器安装，Renderer034/身份/授权保持；输入滚动仍待定位（ChatGPT图形已由0.1.118修复）。报告tests/reports/browser-followup-20261130.md。
@@ -57,8 +58,8 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
-- 2026-11-30 PRD1.91 已实现表格续写、显式源码退出、新访客导航重试和 Vim 原生访客焦点保护。839 单元、57 浏览器、类型及生产构建通过。0.1.120 正式包与发布验收进行中，实体 Fn 切换仍待验证。
-- 2026-11-30 Android 0.1.119 签名非调试 APK 已发布。K70 ADB 拒绝连接、平板尾网离线；设备可达后按 `adb install -r --user current` 原位更新并回读健康和 STEM 配置。
+- 2026-11-30 网页输入法：0.1.120 拦下了正式包可复现的迟到 Vim 英文切换。实体 Fn 提示和实际中文组合仍待验收。隔离实包在无 DevTools 下收到合成系统按键，但 Squirrel 源选中后未生成组合事件。用户确认过真实故障状态下在 Markdown 切一次能恢复。
+- 2026-11-30 Android 0.1.120 签名非调试 APK 已发布。平板从 0.1.117 原位更新，保留配置/工作区与首次安装时间，锁屏健康超时。K70 无 ADB，设备可达后按 `adb install -r --user current` 原位更新并回读。
 - 2026-11-30 PRD1.88 Tab 上下文缩进（含实时预览表格跳格）与 `.shale/markdown.jsonc` 缩进代码块开关已快进合并到 main（7b41a6f）并推送；单元/类型/构建/相关浏览器通过。尚未发版，正式包实际按键与设置页切换重载未验收，随下次统一发版一起验收。
 - 2026-11-30 新增反馈源码117：显式工作区网页快捷键/配置热更新、guest原生右键菜单、顶部+垂直对齐已验证（17单元、14浏览器、Mac正式dir WebViewer/真实剪贴板）；Mac/OMEN/ROG/Pad已原位117并保留配置/工作区（Pad锁屏health超时），K70ADB拒绝仍116；正式发布已完成。输入滚动在合成长笔记和真实配位化学临时副本宽窄正式包未复现，保持待办；ChatGPT图形组件差异已由0.1.118 Electron45修复。独立Copy Fix3.4.13-local已在原仓库/Release/Raw发布当前SVG源码复制，权限身份保持、无MD内置；Mac日用已由原更新器安装3.4.13-local，Renderer034与权限/ID保持；Chrome Tampermonkey安装未回读。验收见tests/reports/browser-followup-20261130.md。
 - 2026-11-30 PRD1.87在总协调单方向处理。Bug.md旧16处状态标注已由用户本地接受并保存；本轮三项修复/两项待定位的5处更新候选3b29206d-d97b-4564-b0c7-8f3c46cc7fc6仍待本地审阅，原笔记不直接覆盖。不要唤醒旧子对话。
