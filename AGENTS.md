@@ -12,7 +12,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
-- 2026-12-01 PRD1.96 / 0.1.125 源码：js-widget 可注册 HTML 导出提供器；宿主文件图标保存到配置附件目录后原位改成 `![[…html]]`，支持撤销、并发编辑保护及隔离 HTML 嵌入。856 单元、31 Chromium、类型/生产构建及 Mac 正式包隔离库通过。独立 Copy Fix3.5.0-local 已支持完整 DIL 程序/当前控件导出，真实登录 ChatGPT 私有源码读取尚未验收；发版和设备状态见本轮报告。
+- 2026-12-01 PRD1.96 / 0.1.125：js-widget 可注册 HTML 导出提供器；宿主文件图标保存到配置附件目录后原位改成 `![[…html]]`，支持撤销、并发编辑保护及隔离 HTML 嵌入。856 单元、31 Chromium、类型/生产构建及 Mac 正式包隔离库通过。独立 Copy Fix3.5.0-local 已支持完整 DIL 程序/当前控件导出，真实登录 ChatGPT 私有源码读取尚未验收；Mac/OMEN/ROG/平板已原位读回125，配置/工作区保持，Mac健康通过，平板锁屏健康超时；K70无ADB。桌面v0.1.125/latest七资产及Android签名非调试APK已发布（运行源码3748208）；见tests/reports/interactive-html-20261201.md。
 - 2026-12-01 PRD1.95 / 0.1.124：展示公式单行格式化、粘贴和启用格式化的手动保存准确处理用户原样例；真实矩阵仍分两行。850 单元、41 Chromium、Mac/Windows 正式包写作路径通过。桌面 latest 与 Android 签名 APK 已发布，Mac/OMEN/ROG/平板原位更新。平板服务健康未回读，K70 无 ADB。报告 `tests/reports/display-math-single-line-20261201.md`。
 - 2026-12-01 PRD1.94 / 0.1.123：修复记录中的四个 Callout/表格用例。840 单元、206 Chromium 和 Mac/Windows 正式包编辑器/WebViewer 通过。桌面 latest 七资产与 Android 签名 APK 已发布；Mac/OMEN/ROG/小米平板 6 Pro 已原位更新。平板锁屏服务健康超时，K70 无 ADB。报告 `tests/reports/callout-table-regression-20261201.md`。
 - 2026-12-01 PRD1.93 / 0.1.122：每次正文改动按当前完整源码重算共享 Markdown 结构、公式范围和 TeX 装饰。840 单元、133 Chromium 用例以及 Mac/Windows 正式包编辑器与 WebViewer 通过，4 个 Callout/表格用例在 0.1.121 同样失败。桌面 latest 七资产与 Android 签名 APK 已发布。Mac/OMEN/ROG/平板已原位更新，平板锁屏健康超时，K70 无 ADB。见 `tests/reports/current-source-render-20261201.md`。

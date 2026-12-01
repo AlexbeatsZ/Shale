@@ -18,3 +18,12 @@ js-widget 继续使用原有 opaque frame 和不允许网络/Worker 的 CSP。HT
 ## 尚未验证
 
 真实登录 ChatGPT 页面的 React 私有 props 程序提取尚未验收；当前测试的程序及 fiber 都是合成数据，不能宣称用户截图的原回复已经成功复制。Chrome 篡改猴安装未回读。未知 DIL 组件明确报错；动态 TeX 没有同值 MathML 快照时显示源码。设备发布/安装结果另记录，不能由源码测试推断设备已更新。
+
+## 设备与脚本交付
+
+- Copy Fix 3.5.0-local 已在独立仓库发布，Raw 与发布源码一致；Mac 原 UserscriptUpdater 安装后 ID、启用/自动更新设置、原授权与 GM 存储保持。
+- Mac、OMEN、ROG、小米平板 6 Pro 已原位读回 Shale 0.1.125。三台桌面原配置和工作区保持，Windows 两台保持关闭。Mac 启动与健康通过。平板使用 `adb install -r --user current`，首次安装时间/设置/工作区保持，锁屏健康仍超时。K70 无 ADB，未更新。
+- Windows 最终正式包完整 WebViewer（含原生焦点/全屏）及 JavaScript 图表隔离、控件、Canvas、拒绝宿主/API/网络均通过。
+- Android code125 / arm64-v8a / 非调试 APK 通过 apksigner，Gradle assembleRelease 与 lintRelease 通过。
+- 桌面 v0.1.125/latest 七个资产（Release 464824035）、Android android-v0.1.125 预发布一签名 APK（464824060）已公开；标签均指向运行源码 37482087a60ff733b72726593387555c1faebe60，资产名/数量/尺寸/上传状态与 latest 回读通过。
+- 上传曾在本机通道超时，改用仅转发 GitHub TLS 的临时 ROG SSH 通道完成，随后关闭；未修改代理配置。
