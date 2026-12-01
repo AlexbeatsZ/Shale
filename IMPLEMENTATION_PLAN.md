@@ -9,8 +9,9 @@ Cập nhật lần cuối: 2026-11-30 (闭合积分与斜省略号的 TeX 字形
 ### 闭合积分与斜省略号（PRD 1.90）
 
 - [x] 随应用装载四个 TeX 字形，保留原生算符与数学样式。837 单元、37 项浏览器（含预览、阅读、打印）和生产构建通过。
-- [~] 正式包验收与发布。
-- [ ] 迁移实际 STEM 配置中匹配旧拼接实现的三条宏，验证配置回读和原位更新。
+- [x] Mac、Windows 正式包字形与配置热加载通过，桌面七资产与 Android 签名 APK 已发布。
+- [x] Mac、OMEN、ROG 原位更新。Mac 与 OMEN 的 STEM 配置各移除三条旧宏，Mac 服务回读迁移后的导言区。
+- [ ] K70 与平板无 ADB 连接，真机更新与公式验收待设备恢复连接。
 
 ### 桌面内核升级与网页身份（PRD 1.89）
 
@@ -964,6 +965,7 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 
 ### Nhật ký tiến độ
 
+- 2026-11-30: PRD1.90 从 New Computer Modern 移植四枚闭合积分和斜省略号字形。0.1.119 桌面及 Android 已发布。三台桌面已更新，Mac 和 OMEN 已迁移旧宏，Android 待 ADB。
 - 2026-11-30: PRD1.89 Electron 45.5.0 升级与访客 UA 清理，修复 ChatGPT 内嵌交互图降级；Mac 实包 WebViewer/生命周期/剪贴板/编辑器/演示/写作/快捷键回归通过，本机 0.1.118 已安装并在真实对话验证轨道图与切换。
 - 2026-11-30: 分支 fix/editor-tab-and-syntax-toggles 完成 PRD1.88 Tab 上下文缩进（含实时预览表格单元格跳格）与 `.shale/markdown.jsonc` 缩进代码块开关，单元/类型/Web 构建与相关浏览器通过，已快进合并 main 并推送，尚未发版。
 - 2026-11-29: 0.1.114正式包通过编辑器/WebViewer/图片/PDF验收，发布桌面latest及Android；三桌面迁移/原位更新保持工作区，两个实际公式脚本发布安装，Android设备待连接。

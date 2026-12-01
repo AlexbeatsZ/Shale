@@ -204,14 +204,16 @@ The asset build selects the four paths and metrics from the pinned official
 The two integrals carry separate text and display variants, including upstream
 italic corrections. The paired diagonal dots use the same mathematical metrics.
 The pinned runtime adapter registers the paths when creating each SVG output
-instance, including the isolated plugin output. MathJax applies the same operator spacing,
-script styles, and explicit limit placement it uses for the other integrals.
+instance, including the isolated plugin output. MathJax applies the same
+operator spacing, script styles and limit placement it uses for other integrals.
 
 These symbols need no entry in `.shale/math.jsonc`. That file configures optional
 packages, their options, and personal preambles for the current Vault. A
 deliberate personal macro can still override a built-in command. The STEM
 migration removes just the three previously imported approximations of
 `\oiint`, `\oiiint` and `\iddots` from the Vault profile at delivery.
+
+### Optional packages
 
 The local component set includes mhchem, mathtools, bussproofs and other selected
 MathJax extensions. Physics is opt-in and conflicts with braket and siunitx.
