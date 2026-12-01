@@ -4,14 +4,15 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-11-30 (Tab 按上下文缩进与 Markdown 语法开关，分支 fix/editor-tab-and-syntax-toggles；PRD 1.88)
+Cập nhật lần cuối: 2026-11-30 (Tab 按上下文缩进与 Markdown 语法开关已合并 main；PRD 1.88)
 
-### Tab 上下文缩进与 Markdown 语法开关（PRD 1.88，分支 fix/editor-tab-and-syntax-toggles）
+### Tab 上下文缩进与 Markdown 语法开关（PRD 1.88）
 
 - [x] Tab/Shift+Tab：列表同级规则、表格源码及实时预览单元格移动与新增行、段落行中插入、行首/标题不改动、代码块/YAML 保持、JSON 文件不套用；16单元、5浏览器通过。
 - [x] `.shale/markdown.jsonc` 语法开关（首项缩进代码块）：markdown-core 共享解析配置、服务端加载/切换 Vault/监听更改与索引重建、搜索缓存按语法签名失效、设置界面与重新加载；5单元、1浏览器通过。设置页实际切换与重新加载未在正式包中验收。
 - [x] 全量单元、类型检查、Web 生产构建通过；相关浏览器 103 项通过，6 项失败在未改动基线上同样失败。
-- [ ] 合并 main 前与另一会话的改动核对；正式包实际按键与设置页切换验收。
+- [x] 合并 main：main 未前进，快进合并后在主检出重建 core 并复跑新增单元。
+- [ ] 正式包实际按键与设置页切换重载验收（随下次统一发版）。
 
 ### Bug.md 新增反馈（PRD 1.87）
 
@@ -950,7 +951,7 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 
 ### Nhật ký tiến độ
 
-- 2026-11-30: 分支 fix/editor-tab-and-syntax-toggles 完成 PRD1.88 Tab 上下文缩进（含实时预览表格单元格跳格）与 `.shale/markdown.jsonc` 缩进代码块开关，单元/类型/Web 构建与相关浏览器通过，尚未合并 main。
+- 2026-11-30: 分支 fix/editor-tab-and-syntax-toggles 完成 PRD1.88 Tab 上下文缩进（含实时预览表格单元格跳格）与 `.shale/markdown.jsonc` 缩进代码块开关，单元/类型/Web 构建与相关浏览器通过，已快进合并 main 并推送，尚未发版。
 - 2026-11-29: 0.1.114正式包通过编辑器/WebViewer/图片/PDF验收，发布桌面latest及Android；三桌面迁移/原位更新保持工作区，两个实际公式脚本发布安装，Android设备待连接。
 
 - 2026-11-29: 引用C完成稳定Callout改型/批量Session/Undo与冲突保护、AnyBlock逗号和离线迁移工具；71单元、34不同浏览器/两端类型通过，真实迁移和实包发布交总协调。
