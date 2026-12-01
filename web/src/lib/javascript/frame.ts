@@ -5,7 +5,8 @@ import { createUI } from './ui';
 import { compileJavascript } from './execute';
 
 type Reply = { type: 'reply'; id: number; error?: string };
-type HostMessage = Reply | { type: 'theme'; theme: 'light' | 'dark' } | { type: 'dispose' };
+type HtmlExport = { html: string; filename: string };
+type HostMessage = { type: 'export-html'; id: number } | Reply | { type: 'theme'; theme: 'light' | 'dark' } | { type: 'dispose' };
 
 /** This module is built into a standalone script with no host imports. */
 function connect(event: MessageEvent) {
@@ -17,6 +18,11 @@ function connect(event: MessageEvent) {
   const controller = new AbortController();
   const cleanups: (() => void)[] = [];
   const pending = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();
+  let exportProvider: (() => HtmlExport | Promise<HtmlExport>) | undefined;
+  const setHtmlExport = (provider: () => HtmlExport | Promise<HtmlExport>) => {
+    if (typeof provider !== 'function') throw new Error('需要 HTML 导出函数');
+    exportProvider = provider; port.postMessage({ type: 'html-export-ready' });
+  };
   let sequence = 0;
   let measuring = false;
   const container = document.getElementById('widget-container')!;
@@ -74,7 +80,14 @@ function connect(event: MessageEvent) {
   onCleanup(() => observer.disconnect());
   port.onmessage = (message: MessageEvent<HostMessage>) => {
     const value = message.data;
-    if (value.type === 'dispose') dispose();
+    if (value.type === 'export-html') {
+      void Promise.resolve().then(() => {
+        if (!exportProvider || controller.signal.aborted) throw new Error('交互图已关闭');
+        return exportProvider();
+      }).then(result => port.postMessage({ type: 'html-export', id: value.id, ...result }),
+        error => port.postMessage({ type: 'html-export', id: value.id, error: String(error instanceof Error ? error.message : error) }));
+    }
+    else if (value.type === 'dispose') dispose();
     else if (value.type === 'theme') { theme(value.theme); measure(); }
     else if (value.type === 'reply') {
       const waiting = pending.get(value.id);
@@ -96,13 +109,13 @@ function connect(event: MessageEvent) {
     .map(name => [name, (...args: unknown[]) => request('widgets.' + name, args)]));
   try {
     const execute = compileJavascript(source,
-      ['container', 'sourcePath', 'component', 'echarts', 'chart', 'ui', 'widgets', 'watch', 'onCleanup', 'renderMarkdown', 'signal'],
+      ['container', 'sourcePath', 'component', 'echarts', 'chart', 'ui', 'widgets', 'watch', 'onCleanup', 'renderMarkdown', 'signal', 'setHtmlExport'],
       'shale-chart/' + encodeURIComponent(sourcePath));
     void execute(container, sourcePath, component, echarts,
       (option: EChartsOption, options?: ChartOptions) => chart(container, onCleanup, option, options),
       createUI(container, onCleanup, controller.signal, measure), widgets,
       (path: string) => request('watch', [path]), onCleanup,
-      (markdown: string) => request('renderMarkdown', [markdown]), controller.signal)
+      (markdown: string) => request('renderMarkdown', [markdown]), controller.signal, setHtmlExport)
       .then(() => { measure(); port.postMessage({ type: 'complete' }); })
       .catch(error => port.postMessage({ type: 'error', error: String(error instanceof Error ? error.stack ?? error.message : error) }));
   } catch (error) { port.postMessage({ type: 'error', error: String(error) }); }

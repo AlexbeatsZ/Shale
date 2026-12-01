@@ -233,3 +233,19 @@ it('serves scoped PDF bytes and ranges while rejecting missing and stale identit
   }
   expect((await vaultConfigurationIdentity()).vault).toBe(vault);
 });
+
+it('allows only same-app HTML preview navigations with an offline opaque response', async () => {
+  await fs.writeFile(path.join(state.root, 'graph.html'), '<!doctype html><body><script>window.test=1</script></body>');
+  const query = '/api/files/content?path=graph.html&htmlPreview=1&resizeToken=00000000-0000-0000-0000-000000000000&vault=' + (await vaultConfigurationIdentity()).vault;
+  for (const referer of [undefined, 'https://example.com/', url.replace('127.0.0.1', 'localhost') + '/']) {
+    const res = await fetch(url + query, { headers: { 'Sec-Fetch-Dest': 'iframe', ...(referer ? { Referer: referer } : {}) } });
+    expect(res.status).toBe(403);
+  }
+  const response = await fetch(url + query, { headers: { 'Sec-Fetch-Dest': 'iframe', Referer: url + '/' } });
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-security-policy')).toContain('sandbox allow-scripts');
+  expect(response.headers.get('content-security-policy')).toContain("connect-src 'none'");
+  expect(await response.text()).toContain('shale-html-height');
+  const opaque = await fetch(url + query, { headers: { 'Sec-Fetch-Dest': 'iframe', Referer: url + '/', Origin: 'null' } });
+  expect(opaque.status).toBe(403);
+});

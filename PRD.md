@@ -1,7 +1,8 @@
 # PRD — Shale
 
 > Product Requirements Document
-> Phiên bản: 1.95 · Cập nhật: 2026-12-01 · Trạng thái: Draft
+> Phiên bản: 1.96 · Cập nhật: 2026-12-01 · Trạng thái: Draft
+> Changelog 1.96（交互图导出 HTML 文件）独立油猴脚本复制完整 DIL 交互组件到 js-widget；笔记内渲染保留控件、状态和绘图逻辑。图表可注册 HTML 导出提供器，宿主显示文件图标，由用户点击后才获取当前状态的完整 HTML 保存到现有附件目录，成功后原位替换为 `![[附件路径.html]]`，可撤销。HTML 附件引用和直接打开均在不透明隔离框中显示。保持 opaque iframe、网络/Worker/原生能力限制，不给笔记任意文件写入。设计见 docs/design/native-javascript.md。
 > Changelog 1.95（展示公式压成单行）格式化当前文档、开启格式化的手动保存及粘贴时，将闭合的独立展示公式压成单行，保留数学内容、显式矩阵换行、原定界符家族、引用/列表层级和块 ID。复制时附加的独立 Markdown 换行反斜杠仅在已存在 TeX 行分隔符的确定模式中移除；需要物理换行的 TeX 注释保持原布局。显式启用「格式化 Latex 块标记」时按该规则独立放置开、闭标记。设计见 docs/design/native-writing.md。
 > Changelog 1.94（Callout 标题与表格入口）换行标题的类型标签和编号对齐首行，图标仍居中于整个标题。表格源码及引用按钮与列拖柄分别占用独立区域。宽内容验收同时覆盖适宽图片和显式 #full 图片。
 > Changelog 1.93（从当前源码判定渲染）Markdown 编辑、阅读及嵌入共用完整源码解析。源文变化时重新判定 Markdown 结构、公式范围与编辑器 TeX 语法，结果与直接打开同一份源文一致。

@@ -1,3 +1,4 @@
+import { convertCodeToHtml } from '../codeHtmlAttachment';
 import {
   EditorState,
   StateEffect,
@@ -42,6 +43,7 @@ export interface CodeBlockContext {
   renderContext: RenderContext;
   signal: AbortSignal;
   requestMeasure: () => void;
+  convertToHtml?: (html: string, filename: string) => Promise<string>;
   addChild: <T extends Component>(child: T) => T;
   getSectionInfo: (el?: HTMLElement) => { lineStart: number; lineEnd: number; text: string };
 }
@@ -110,6 +112,7 @@ class CodeWidget extends WidgetType {
     const ctx = {
       ...markdownContext(this.sourcePath, child),
       source: this.source,
+      convertToHtml: (html: string, filename: string) => convertCodeToHtml(view, this.identity.range, html, filename),
       get renderContext() { return contextOf(view); },
       signal: child.signal,
       requestMeasure: () => { if (!child.signal.aborted) view.requestMeasure(); },

@@ -6,10 +6,10 @@ function loopback(host: string): boolean {
 }
 
 /** One access rule for this personal, local-only application and its WebSocket. */
-export function isLocalRequest(req: IncomingMessage, allowOpaqueOrigin = false): boolean {
+export function isLocalRequest(req: IncomingMessage, allowOpaqueOrigin = false, allowHtmlFrame = false): boolean {
   const peer = req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? '';
   if (!loopback(peer)) return false;
-  if (req.headers['sec-fetch-dest'] === 'iframe') return false;
+  if (req.headers['sec-fetch-dest'] === 'iframe' && !allowHtmlFrame) return false;
   try {
     if (!loopback(new URL(`http://${req.headers.host ?? ''}`).hostname)) return false;
     const origin = req.headers.origin;
@@ -23,6 +23,12 @@ export function requireLocal(req: Request, res: Response, next: NextFunction): v
   // This fixed public script is the only HTTP resource needed by opaque chart
   // frames. API and WebSocket callers retain the original origin requirement.
   const chartRuntime = (req.method === 'GET' || req.method === 'HEAD') && req.path === '/javascript-widget-runtime.js';
-  if (isLocalRequest(req, chartRuntime)) next();
+  let htmlPreview = false;
+  try {
+    htmlPreview = req.method === 'GET' && req.path === '/api/files/content' && req.query.htmlPreview === '1'
+      && /\.html?$/i.test(String(req.query.path || '')) && req.headers['sec-fetch-dest'] === 'iframe'
+      && new URL(req.headers.referer || '').origin === `${req.protocol}://${req.headers.host}`;
+  } catch { /* Missing or foreign referrer must not open the frame exception. */ }
+  if (isLocalRequest(req, chartRuntime, htmlPreview)) next();
   else res.status(403).json({ error: '仅允许本机访问' });
 }

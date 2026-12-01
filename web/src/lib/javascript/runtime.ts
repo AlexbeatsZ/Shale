@@ -45,7 +45,7 @@ class JavascriptBlock extends Component {
     this.host.dataset.renderPending = 'true'; this.host.setAttribute('aria-busy', 'true');
     try {
       const sandbox = await loadSandbox(); run.assertActive();
-      await sandbox.renderJavascriptFrame(this.source, output, run, this.ctx.requestMeasure);
+      await sandbox.renderJavascriptFrame(this.source, output, run, this.ctx.requestMeasure, this.ctx.convertToHtml);
       run.assertActive();
       if (this.complete) this.removeChild(this.complete);
       this.complete = run;

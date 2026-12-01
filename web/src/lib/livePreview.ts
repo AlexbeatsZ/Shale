@@ -1,3 +1,4 @@
+import { mountHtmlAttachment } from './htmlAttachment';
 import { academicBlocks, contentReferenceLabel, contentCaption } from '@shale/markdown-core';
 import { calloutConfigurationSnapshot, subscribeCalloutConfiguration } from './calloutConfiguration';
 import { createPropertyEditor, disposePropertyEditor } from './propertyEditor';
@@ -139,6 +140,25 @@ class WikilinkWidget extends WidgetType {
   ignoreEvent() {
     return false;
   }
+}
+
+const htmlAttachmentMounts = new WeakMap<HTMLElement, () => void>();
+class HtmlAttachmentWidget extends WidgetType {
+  constructor(readonly target: string, readonly length: number) { super(); }
+  eq(other: HtmlAttachmentWidget) { return other.target === this.target && other.length === this.length; }
+  ignoreEvent() { return true; }
+  toDOM(view: EditorView) {
+    const context = contextOf(view), doc = view.dom.ownerDocument, wrap = doc.createElement('div');
+    wrap.className = 'cm-html-attachment';
+    const content = doc.createElement('div');
+    const controls = blockControls(view, undefined, sourceButton(view, () => {
+      const from = view.posAtDOM(wrap); return { from, to: from + this.length };
+    }, 'HTML 附件引用'));
+    wrap.append(controls, content);
+    htmlAttachmentMounts.set(wrap, mountHtmlAttachment(content, context.rawUrl(this.target), this.target, () => view.requestMeasure()));
+    return wrap;
+  }
+  destroy(dom: HTMLElement) { htmlAttachmentMounts.get(dom)?.(); htmlAttachmentMounts.delete(dom); }
 }
 
 const imageReferenceMounts = new WeakMap<HTMLElement, RenderLifetime>();
@@ -1967,6 +1987,8 @@ function buildDecorations(view: EditorView): DecorationSet {
             if (sm) w = Number(sm[1]);
           }
           pushReplace(s, e, Decoration.replace({ widget: new MediaWidget(attachmentUrl(href, view), href, kind, w) }));
+        } else if (isEmbed && /\.html?$/i.test(href.split('#')[0]) && contextOf(view).allowHtmlExecution) {
+          pushReplace(s, e, Decoration.replace({ widget: new HtmlAttachmentWidget(href, e - s) }));
         } else if (isEmbed && (/\.(?:md|markdown)$/i.test(href.split('#')[0]) || !/\.[a-z0-9]{1,5}$/i.test(href.split('#')[0]))) {
           // `![[note]]` (no binary extension) → real transclusion like Shale.
           const formulas = equationsOf(view.state);

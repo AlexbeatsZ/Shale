@@ -1,3 +1,4 @@
+import { promises as fs } from 'node:fs';
 import { Router } from 'express';
 import multer from 'multer';
 import path from 'node:path';
@@ -63,7 +64,20 @@ filesRouter.get(
       const resolved = resolveFile(rel, String(req.query.sourcePath ?? ''));
       if (resolved) rel = resolved;
     }
-    if (isTextFile(rel) && req.query.raw !== '1') {
+    if (req.query.htmlPreview === '1') {
+      if (!/\.html?$/i.test(rel)) throw Object.assign(new Error('需要 HTML 附件'), { status: 400 });
+      const abs = await resolveInVault(rel), stat = await fs.stat(abs);
+      if (stat.size > 8 * 1024 * 1024) throw Object.assign(new Error('HTML 附件超过 8 MiB'), { status: 413 });
+      const html = await fs.readFile(abs, 'utf8');
+      const token = String(req.query.resizeToken || '');
+      if (!/^[a-f0-9-]{36}$/i.test(token)) throw Object.assign(new Error('无效的 HTML 预览请求'), { status: 400 });
+      // A separate navigation response avoids inheriting the app's inline-script
+      // policy. Its own opaque sandbox and offline CSP are strictly scoped here.
+      res.setHeader('Content-Security-Policy', "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
+      res.setHeader('X-Frame-Options', 'SAMEORIGIN'); res.setHeader('Cache-Control', 'no-store');
+      const sizing = '<script>new ResizeObserver(()=>parent.postMessage({type:"shale-html-height",token:' + JSON.stringify(token) + ',height:Math.ceil(document.documentElement.scrollHeight)},"*")).observe(document.body);</script>';
+      res.type('html').send(/<\/body\s*>/i.test(html) ? html.replace(/<\/body\s*>/i, () => sizing + '</body>') : html + sizing);
+    } else if (isTextFile(rel) && req.query.raw !== '1') {
       res.json({ path: rel, ...(await readFileSnapshot(rel)), encoding: 'utf8', vault: (await vaultConfigurationIdentity()).vault });
     } else {
       // Stream with Range support so embedded <video>/<audio> can seek.

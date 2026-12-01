@@ -4,7 +4,14 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-01 (展示公式压成单行；PRD 1.95)
+Cập nhật lần cuối: 2026-12-01 (交互图附件转换；PRD 1.96)
+
+### 交互图转 HTML 文件（PRD 1.96）
+
+- [x] js-widget 注册导出提供器，宿主文件图标点击后获取当前状态、保存附件并原位替换显式引用。
+- [x] 独立 Copy Fix 完整组件复制、正式包图表联动和导出文件重开验收（合成程序/隔离库）。
+- [ ] 真实登录 ChatGPT 页面的私有源码提取及 Chrome 安装回读。
+- [ ] 构建发布及已有设备原位更新。
 
 ### 展示公式压成单行（PRD 1.95）
 
@@ -1000,6 +1007,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-01: PRD1.96 完成交互图 HTML 附件导出、原位引用及撤销；856 单元/31 浏览器/正式包隔离验收通过，实页源码读取保留待验收。
 
 - 2026-12-01: PRD1.95 展示公式单行格式化、粘贴和手动保存以用户原样例通过验收。
 

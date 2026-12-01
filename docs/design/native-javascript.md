@@ -1,5 +1,28 @@
 # Native JavaScript blocks
 
+## Explicit HTML file export (2026-12-01, PRD 1.96)
+
+User-requested interactive diagrams call `setHtmlExport(provider)` inside the
+existing opaque chart frame. The provider returns `{ html, filename }` and runs
+only after the user clicks the host-owned file icon. Registration never writes.
+The private MessageChannel obtains one snapshot for that click; the host uploads
+the bounded HTML through the existing attachment API, which owns the configured
+folder and filename collision handling. Only after success does the original
+code block become `![[attachment/path.html]]` in one undoable document edit.
+Mapping follows edits outside the block; edits within it cancel replacement and
+retain both the original and the already-saved attachment with an explicit error.
+Printing/public/restricted contexts have no provider or HTML execution capability.
+
+HTML attachment references and directly-opened HTML files render in opaque
+`sandbox="allow-scripts"` frames. They cannot access the app or native bridge.
+The dedicated HTML preview response applies its own offline CSP and sandbox; the app CSP is unchanged. A source-checked resize message adjusts the embed. The portable file itself has
+an offline CSP and no network dependencies. Note chart CSP/Worker restrictions
+are unchanged; its runtime remains within the chart frame.
+
+Copy Fix provides the original DIL program, constants and current state. It stays
+in its independent repository, outside Shale. When reusing code from another
+project, re-review its docs/design instead of copying capabilities or assumptions.
+
 ## Isolated charts and OpenAI controls (2026-11-14)
 
 The owner now limits note JavaScript to embedded visualizations. This supersedes

@@ -1,8 +1,9 @@
+import { setIcon } from '../icons';
 import { css, scriptPath } from 'virtual:javascript-frame';
 import type { JavascriptRun } from './lifetime';
 import { createWidgets, type WidgetLibrary, type OutlineOptions, type UptimerOptions, type FolderTagOverviewOptions, type CalloutOptions } from './widgets';
 
-type FrameMessage = { type: string; height?: number; error?: string; id?: number; method?: string; args?: unknown[] };
+type FrameMessage = { type: string; height?: number; error?: string; id?: number; method?: string; args?: unknown[]; html?: string; filename?: string };
 
 /** Only explicit read/render capabilities cross this channel. No host objects do. */
 async function request(run: JavascriptRun, native: HTMLElement, widgets: WidgetLibrary, method: string, args: unknown[]) {
@@ -27,7 +28,7 @@ async function request(run: JavascriptRun, native: HTMLElement, widgets: WidgetL
 }
 
 export function renderJavascriptFrame(source: string, output: HTMLElement, run: JavascriptRun,
-  measure: () => void): Promise<void> {
+  measure: () => void, convertToHtml?: (html: string, filename: string) => Promise<string>): Promise<void> {
   const doc = output.ownerDocument;
   const frame = doc.createElement('iframe');
   frame.className = 'interactive-js-frame';
@@ -51,6 +52,22 @@ export function renderJavascriptFrame(source: string, output: HTMLElement, run: 
     targetContext: run.targetContext.bind(run),
   });
   const channel = new MessageChannel();
+  const exportButton = doc.createElement('button'); exportButton.type = 'button';
+  exportButton.className = 'interactive-js-export';
+  exportButton.title = '转为 HTML 附件并保留显式引用'; exportButton.setAttribute('aria-label', exportButton.title);
+  setIcon(exportButton, 'file-code');
+  const exportError = doc.createElement('div'); exportError.className = 'interactive-js-error'; exportError.setAttribute('role', 'status');
+  let exportId = 0, pendingExport: number | undefined, exportTimeout: number | undefined;
+  const finishExport = (error?: string) => {
+    window.clearTimeout(exportTimeout); pendingExport = undefined; exportButton.disabled = false;
+    exportError.textContent = error || ''; if (error && !exportError.isConnected) output.append(exportError); measure();
+  };
+  exportButton.addEventListener('click', () => {
+    if (pendingExport !== undefined || run.signal.aborted) return;
+    exportButton.disabled = true; exportError.textContent = ''; pendingExport = ++exportId;
+    exportTimeout = window.setTimeout(() => finishExport('获取交互图 HTML 超时，请重试'), 15000);
+    channel.port1.postMessage({ type: 'export-html', id: pendingExport });
+  });
   const theme = () => output.closest('.theme-dark, .theme-light')?.classList.contains('theme-dark') ? 'dark' : 'light';
   const observer = new MutationObserver(() => channel.port1.postMessage({ type: 'theme', theme: theme() }));
   for (let ancestor = output.parentElement; ancestor; ancestor = ancestor.parentElement)
@@ -66,7 +83,7 @@ export function renderJavascriptFrame(source: string, output: HTMLElement, run: 
     };
     const timeout = window.setTimeout(() => finish(new Error('图表初始化超时')), 30000);
     run.onCleanup(() => {
-      observer.disconnect();
+      observer.disconnect(); window.clearTimeout(exportTimeout); exportButton.remove(); exportError.remove();
       channel.port1.postMessage({ type: 'dispose' });
       channel.port1.close(); channel.port2.close();
       frame.remove(); native.remove();
@@ -75,7 +92,15 @@ export function renderJavascriptFrame(source: string, output: HTMLElement, run: 
     channel.port1.onmessage = (event: MessageEvent<FrameMessage>) => {
       if (run.signal.aborted || !event.data || typeof event.data !== 'object') return;
       const value = event.data;
-      if (value.type === 'complete') finish();
+      if (value.type === 'html-export-ready') {
+        if (convertToHtml && !exportButton.isConnected) output.prepend(exportButton);
+      } else if (value.type === 'html-export' && value.id === pendingExport && pendingExport !== undefined) {
+        window.clearTimeout(exportTimeout);
+        if (value.error) { finishExport(value.error); return; }
+        if (!convertToHtml || typeof value.html !== 'string' || typeof value.filename !== 'string') { finishExport('无效的 HTML 文件'); return; }
+        pendingExport = undefined;
+        void convertToHtml(value.html, value.filename).then(() => finishExport(), error => finishExport(String(error instanceof Error ? error.message : error)));
+      } else if (value.type === 'complete') finish();
       else if (value.type === 'error') finish(new Error(String(value.error)));
       else if (value.type === 'height' && Number.isFinite(value.height)) {
         frame.style.height = Math.max(1, Math.min(30000, value.height!)) + 'px'; measure();
