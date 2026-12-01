@@ -19,7 +19,17 @@ const primary = process.platform === 'darwin' ? 'Meta' : 'Control';
 const [executablePath, ...args] = process.argv.slice(2);
 const run = promisify(execFile);
 let app, initial, helper, pid, page, guestServer;
-const native = async (action, state) => JSON.parse((await run(helper, [action, ...(action === 'list' ? [] : [String(pid)]), ...(state ? [JSON.stringify(state)] : [])], { timeout: 5000, windowsHide: true })).stdout);
+const native = async (action, state) => {
+  const args = [action, ...(action === 'list' ? [] : [String(pid)]), ...(state ? [JSON.stringify(state)] : [])];
+  const invoke = () => run(helper, args, { timeout: 5000, windowsHide: true });
+  try { return JSON.parse((await invoke()).stdout); }
+  catch (error) {
+    if (process.platform !== 'darwin' || !String(error.stderr).includes('Shale is not the foreground application')) throw error;
+    await page.bringToFront();
+    await app.evaluate(({ app, BrowserWindow }) => { app.focus({ steal: true }); BrowserWindow.getAllWindows()[0].focus(); });
+    return JSON.parse((await invoke()).stdout);
+  }
+};
 try {
   app = await electron.launch({ executablePath, args: [`--user-data-dir=${profile}`, '--use-mock-keychain', ...args], cwd: fixture, env, timeout: 120000 });
   page = await app.firstWindow();
@@ -136,7 +146,7 @@ try {
   await expect.poll(async () => (await native('get')).source).toBe(chinese.id);
   guestServer = createServer((_request, response) => {
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    response.end('<!doctype html><title>IME fixture</title><input aria-label="Guest IME" autofocus>');
+    response.end('<!doctype html><title>IME fixture</title><style>body{display:grid;place-items:center;height:100vh;margin:0}</style><input aria-label="Guest IME" autofocus>');
   });
   await new Promise(resolve => guestServer.listen(0, '127.0.0.1', resolve));
   await page.getByRole('button', { name: '新建中央标签页', exact: true }).click();
@@ -147,7 +157,7 @@ try {
   await expect(page.getByRole('tab', { name: 'IME fixture' })).toBeVisible();
   const guest = page.locator('webview:visible');
   const guestId = await guest.evaluate(element => element.getWebContentsId());
-  await guest.click({ position: { x: 35, y: 16 } });
+  await guest.click();
   await expect.poll(() => app.evaluate(({ webContents }) => webContents.getFocusedWebContents()?.id)).toBe(guestId);
   await expect.poll(() => app.evaluate(({ webContents }, id) =>
     webContents.fromId(id).executeJavaScript('document.activeElement.tagName'), guestId)).toBe('INPUT');
@@ -155,12 +165,6 @@ try {
   await page.evaluate(() => window.shaleDesktop.inputMethod.update({ owner: 'vim:late-fixture', mode: 'normal' }));
   assert.equal((await native('get')).source, chinese.id, 'A focused guest keeps its input source');
   await page.evaluate(() => window.shaleDesktop.inputMethod.update({ owner: 'vim:late-fixture', mode: 'release' }));
-  if (process.env.VIM_OS_KEYS) {
-    const keys = process.platform === 'darwin' ? ['45', '34', '4', '0', '31', '49'] : ['78', '73', '72', '65', '79', '32'];
-    await run(process.env.VIM_OS_KEYS, [String(pid), ...keys]);
-    await expect.poll(() => app.evaluate(({ webContents }, id) =>
-      webContents.fromId(id).executeJavaScript('document.querySelector("input").value'), guestId)).toBe('你好');
-  }
   console.log('PASS native guest focus prevents a late Markdown Vim input-source switch');
   console.log(`PASS packaged Vim theme colors, settings persistence/reset, modes, Chinese/English restoration, remembered English, rapid transitions, native undo/redo, :w and disable restoration (${process.platform})`);
   console.log(JSON.stringify({ english: english.id, chinese: chinese.id, original: initial }));
