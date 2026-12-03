@@ -68,7 +68,7 @@
 - 2026-12-01 钥匙串重复提示：当前Mac128固定证书/identifier/certificate leaf及deep/strict通过；Shale Safe Storage的应用ACL匹配，但partition_id包含多个版本cdhash（无TeamIdentifier）。可能为升级后的hash访问检查，尚未复现证实；不可删密钥或把访问改成所有应用。
 - 2026-12-01 GPT Windows既有注册刷新仍报“无法更新应用”，目录旧Read5/Write1；本机隔离Tunnel ready不等于GPT注册已更新。Windows127旧拖放指示器失败已定位为测试坐标错误，128完整回归通过；PDF与Tab专项原已通过。
 - 2026-11-30 STEM《有机化学 03 有机反应基础》唯一 `\TS` 已提交 Shale 本地审阅，待确认保存后清理旧配置定义。候选 `0350f09d-7415-4079-a8e9-16cc4fa2503e`。OMEN 真实同步保持暂停。
-- 2026-11-30 网页输入法：0.1.120 拦下了正式包可复现的迟到 Vim 英文切换。实体 Fn 提示和实际中文组合仍待验收。隔离实包在无 DevTools 下收到合成系统按键，但 Squirrel 源选中后未生成组合事件。用户确认过真实故障状态下在 Markdown 切一次能恢复。
+- 2026-12-02 Mac网页输入法仍未解决：用户确认Chrome的ChatGPT也曾类似。0.1.120只修复迟到Vim请求；Apple/Chromium反馈已核查。隔离诊断观察到guest DOM焦点与原生空inputContext不一致，普通独立窗口可实际输入“你好”；但不是实体Fn故障已复现。包含相关上游修复的Electron46alpha/Chromium160也未消除该构造状态，未升级日用128。待确认故障是数秒卡顿还是持续失效，并抓真实Fn/组合事件现场。证据与排除项见tests/reports/macos-web-ime-20261202.md；勿宣称直接升45.6或46alpha可修复。
 - 2026-11-30 Android 0.1.120 签名非调试 APK 已发布。平板从 0.1.117 原位更新，保留配置/工作区与首次安装时间，锁屏健康超时。K70 无 ADB，设备可达后按 `adb install -r --user current` 原位更新并回读。
 - 2026-12-01 PRD1.98：用户要求回退 PRD1.88 的上下文 Tab，已恢复原版整行缩进（表格单元格不接管 Tab）；`.shale/markdown.jsonc` 语法开关保留。不要再改 Tab 语义，除非用户明确要求。
 - 2026-11-30 新增反馈源码117：显式工作区网页快捷键/配置热更新、guest原生右键菜单、顶部+垂直对齐已验证（17单元、14浏览器、Mac正式dir WebViewer/真实剪贴板）；Mac/OMEN/ROG/Pad已原位117并保留配置/工作区（Pad锁屏health超时），K70ADB拒绝仍116；正式发布已完成。输入滚动在合成长笔记和真实配位化学临时副本宽窄正式包未复现，保持待办；ChatGPT图形组件差异已由0.1.118 Electron45修复。独立Copy Fix3.4.13-local已在原仓库/Release/Raw发布当前SVG源码复制，权限身份保持、无MD内置；Mac日用已由原更新器安装3.4.13-local，Renderer034与权限/ID保持；Chrome Tampermonkey安装未回读。验收见tests/reports/browser-followup-20261130.md。

@@ -4,7 +4,14 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-01 (Windows 网页拖放回归通过；PRD 1.98)
+Cập nhật lần cuối: 2026-12-02 (Mac 网页输入法上游核查与隔离诊断；PRD 1.98)
+
+### Mac 网页输入法持续失效
+
+- [x] 查回 0.1.120 边界，核查 Apple Community / Developer Forums 和 Chromium 对应反馈；记录 Chrome 也出现类似症状。
+- [x] 隔离主进程 inputContext / 访客焦点诊断，独立窗口实际中文组合正对照，包含上游修复的 Chromium160 负对照；未替换日用安装。
+- [~] 区分自动化构造状态与真实实体 Fn 故障，继续捕获实际失效和恢复时序；尚未定位确切根因。
+- [ ] 完成可验证修复与真实网页中文组合验收后发版。报告 tests/reports/macos-web-ime-20261202.md。
 
 ### Windows 网页拖放回归
 
