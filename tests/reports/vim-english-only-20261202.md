@@ -18,8 +18,16 @@
 - Mac0.1.130正式dir包Vim通过：鼠须管手动中文→Esc英文→i保持英文、快速切换、Vim命令行英文、设置/禁用不恢复、访客获得焦点后阻止迟到普通模式请求，以及undo/redo、:w、光标颜色/设置持久化。
 - Mac最终签名固定Local Development Code Signing，identifier `io.github.alexbeatsz.shale`，certificate leaf与deep/strict通过。原生助手仍沿用原固定身份。
 - 原生测试只用隔离Vault/profile、mock keychain并标记已迁移；finally恢复测试前的OS输入源。不把CDP键入及源ID回读冒充实体键盘/CJK候选组合验收。
-- Windows正式包、两端完整WebViewer、发版及三桌面原位更新待本轮后续记录。
+- Windows0.1.130正式包Vim验收通过，英文布局4090409/中文8040804，原始中文开关及转换状态在测试finally恢复。Windows完整前台WebViewer通过；Mac完整后台WebViewer通过，后台路径不代表物理焦点/全屏验收。
+
+## 发布与日用更新
+
+- 运行源码5352ed1a342282377999be61e78722ebabf2157a，桌面v0.1.130已公开为latest（Release467346423）。七资产名称/大小/uploaded、版本tag完整SHA和latest入口均已核验。未发Android包。
+- Mac129→130：固定签名/identifier/certificate leaf/deep/strict、启动health通过，Vault、设置与工作区关键字段保持，已删除临时回滚App。
+- OMEN/ROG129→130：安装器退出0，安装文件版本130，配置/工作区保持，两台均保留原关闭状态；未恢复OMEN暂停的同步现场。
+- 大文件直连上传遇到408/SSL断开，失败资产未留uploaded占位；仅重传请求使用既有代理，未修改代理配置。ROG慢速Mac传输停止后改OMEN直接传输，完整安装与版本回读通过。
+- 真实实体键盘经过CJK候选/组合的最终手感仍需用户试用；自动化已确认服务与两端正式包没有中文恢复调用。
 
 ## 证据
 
-Mac `/tmp/.agents/shale-vim-english-only-20261202`：unit.log、browser-passed、build.log、mac-package.log、mac-vim.log。不提交完整临时配置、用户笔记或构建缓存。
+Mac `/tmp/.agents/shale-vim-english-only-20261202`：unit.log、browser-passed、build.log、mac-package.log、mac-vim.log、mac-webviewer.log、windows-native.log、mac/omen/rog-deployment.json、release-verified.json。不提交完整临时配置、用户笔记或构建缓存。

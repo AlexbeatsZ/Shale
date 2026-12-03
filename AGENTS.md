@@ -12,7 +12,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
-- 2026-12-02 PRD1.102/桌面0.1.130源码：Vim 普通/可视/命令行单向切英文，插入/失焦/设置/关闭不恢复旧输入法；取消未执行的过期普通模式请求。845单元、12Vim浏览器、三端类型/生产构建及Mac正式dir包Vim输入源/命令行/共享历史通过，固定证书/identifier/certificate leaf已核验。Windows构建、正式包完整WebViewer、发布及三桌面原位更新进行中；Android无原生IME自动切换，本批不发Android。设计 docs/design/vim-input-method.md，报告tests/reports/vim-english-only-20261202.md。
+- 2026-12-02 PRD1.102/桌面0.1.130已发布/latest七资产（Release467346423，运行源码5352ed1）：Vim普通/可视/命令行单向切英文，插入/失焦/设置/关闭不恢复旧输入法；取消未执行的过期普通模式请求。845单元、12Vim浏览器、三端类型/生产构建及Mac/Windows正式包Vim/完整WebViewer通过。Mac固定证书/identifier/certificate leaf/deep/strict及日用health通过；Mac/OMEN/ROG已原位130，设置/工作区与Windows两台关闭状态保持。Android无该原生IME自动化，本批不发Android。设计docs/design/vim-input-method.md，报告tests/reports/vim-english-only-20261202.md；实体CJK组合未代验。
 - 2026-12-02 PRD1.101/0.1.129：手写脚注实时预览点击编辑、缺少定义同ID补建；正文/TeX共用英文与中文括号配对。842单元/100浏览器/三端类型与生产构建，Mac/Windows正式包脚注/括号/完整WebViewer通过；Mac最终图表/全选通过。Mac/OMEN/ROG/平板已原位129并保留设置/工作区（Mac/平板health通过），K70未连接仍128。桌面v0.1.129/latest七资产及Android签名非调试APK已公开，源码61fe592；见tests/reports/footnote-brackets-20261202.md。
 - 2026-12-01 网页拖放回归已修正：Windows固定25%落点命中侧栏调整柄，属测试坐标错误。按左右侧栏边界选露出的网页左半区域并验证命中；已安装128的Windows完整前台/Mac完整后台WebViewer均通过。仅测试/文档改动，无新应用版本。见 tests/reports/webviewer-drop-20261201.md。
 - 2026-12-01 PRD1.97/1.98 / 0.1.127：四个PDF MCP只读工具及 fix/revert-tab-behavior 已合并main并发布（桌面七资产、Android签名非调试APK）。840单元、26浏览器、Mac/Windows正式包PDF/Tab通过，Mac WebViewer通过；Windows127旧拖放坐标失败，已在128通过修正后的完整回归。Mac/ROG/K70/平板先更新127，后续独立TeX任务将含本轮改动的128更新五设备（OMEN直接126→128），不回退。GPT Mac目录Read10/Write1刷新通过；Windows仍旧Read5/Write1，刷新报错，尚未完成。报告 tests/reports/mcp-pdf-and-tab-20261201.md。

@@ -10,8 +10,8 @@ Cập nhật lần cuối: 2026-12-02（Vim 单向切英文；PRD 1.102）
 
 - [x] 确认 Shale 内置服务在插入/失焦/设置/关闭时恢复旧输入法，终端配置与 Shale 相互独立。
 - [x] 取消输入法快照和恢复，普通/可视/命令行单向切英文，插入/释放取消未执行请求；同步设置说明。
-- [~] 845单元、12Vim浏览器、三端类型/生产构建及Mac正式Vim通过；继续Mac/Windows完整WebViewer与Windows正式Vim验收。
-- [ ] 提交推送、桌面发版并原位更新 Mac/OMEN/ROG，保留设置与工作区。
+- [x] 845单元、12Vim浏览器、三端类型/生产构建及Mac/Windows正式Vim、完整WebViewer通过；保留实体CJK输入未代验边界。
+- [x] 提交推送、桌面130/latest七资产发布；Mac/OMEN/ROG已原位130，设置/工作区和Windows原关闭状态保持，Mac签名/启动/health通过。Android无此原生自动化不发新包。
 
 ### 手写脚注编辑与正文括号（PRD 1.101）
 
