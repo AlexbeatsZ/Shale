@@ -205,6 +205,30 @@ test('change-word and its insertion undo together; dot repeats the last Vim edit
   await expect.poll(() => source(page)).toBe('hello hello\nsecond line\n');
 });
 
+test('Vim command and search panels request English and leave Insert switching to the native policy', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).vimRequests = [];
+    (window as any).shaleDesktop = { inputMethod: { supported: true,
+      update: async (request: unknown) => { (window as any).vimRequests.push(request); }, list: async () => [] } };
+  });
+  const view = await editor(page);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('settings-changed', { detail: { ui: { vimEnabled: true, vimInputMethod: true } } })));
+  for (const command of [':', '/', '?']) {
+    await page.evaluate(() => { (window as any).vimRequests = []; });
+    await page.keyboard.press(command);
+    await expect(view.locator('.cm-vim-panel input')).toBeFocused();
+    await expect.poll(() => page.evaluate(() => (window as any).vimRequests.at(-1)?.mode)).toBe('normal');
+    await page.keyboard.press('Escape');
+    await expect(view.locator('.cm-content')).toBeFocused();
+  }
+  await page.keyboard.press('i');
+  await expect(view).toHaveAttribute('data-vim-mode', 'insert');
+  await expect.poll(() => page.evaluate(() => (window as any).vimRequests.at(-1)?.mode)).toBe('insert');
+  await page.evaluate(() => { (window as any).vimRequests = []; });
+  await page.keyboard.type('hello');
+  expect(await page.evaluate(() => (window as any).vimRequests)).toEqual([]);
+});
+
 test('native snippet undo restores its full trigger before undoing Vim input', async ({ page }) => {
   await page.route('**/api/writing', route => route.fulfill({ json: { version: 1, latex: { loadSnippetsFromFile: false, loadSnippetVariablesFromFile: false,
       snippets: '[{trigger:"mk",replacement:"\\\\($0\\\\)",options:"tA"}]', snippetVariables: '{}' }, linter: {}, hotkeys: {} } }));

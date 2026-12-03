@@ -12,7 +12,7 @@ CodeMirror.commands.undo = cm => { const action = actions.get(cm); if (action) a
 CodeMirror.commands.redo = cm => { const action = actions.get(cm); if (action) action.redo(); else originalRedo(cm); };
 Vim.defineEx('write', 'w', cm => { actions.get(cm as CodeMirror)?.save(); });
 
-/** The engine and native host share only mode/focus events; source history stays native. */
+/** Mode/focus intent goes to the native host; Insert/release never restores an IME. */
 export function nativeVimExtensions(commands: Actions): Extension {
   const engine = new Compartment();
   const extension = (view?: EditorView) => vimSettings().vimEnabled && !view?.state.readOnly ? Prec.high(vim({ status: true })) : [];

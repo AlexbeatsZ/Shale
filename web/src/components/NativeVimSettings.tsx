@@ -39,7 +39,7 @@ export default function NativeVimSettings() {
       </SettingRow>;
     })}
     <SettingRow name="自动切换输入法" desc={bridge?.supported
-      ? '普通模式使用英文，插入模式恢复上次输入法；离开编辑器恢复输入。'
+      ? '普通、可视和 Vim 命令行模式切到英文；进入插入模式或离开编辑器时保持当前输入法，需要中文时手动切换。'
       : '当前平台支持 Vim；系统输入法自动切换仅适用于 macOS 和 Windows 桌面端。'}>
       <input aria-label="自动切换输入法" type="checkbox" checked={settings.vimInputMethod} disabled={busy || !bridge?.supported}
         onChange={event => void save({ vimInputMethod: event.target.checked })} />

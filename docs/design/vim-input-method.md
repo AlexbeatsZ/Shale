@@ -1,9 +1,13 @@
 # Native Vim and input methods
 
-## Requirement (2026-11-22, PRD 1.55)
+## Requirement (2026-12-02, PRD 1.102; replaces PRD 1.55 restoration)
 
-The owner requested native Vim with a bundled im-select equivalent: Normal mode
-uses English; Insert mode restores the input method used before leaving Insert.
+The owner requested native Vim with a bundled im-select equivalent: Normal,
+Visual and Vim command-line entry use English. Insert entry leaves the current
+input method unchanged; select Chinese manually when needed. No exit path
+restores a previous input method, including blur, settings, disable and shutdown.
+This removes the old Chinese restoration that could overlap the `i` used to
+enter Insert. The independent terminal-ime program does not configure Shale.
 This supersedes the earlier exclusion of Vim/automatic input-method switching in
 native-writing.md. Vim defaults off; input-method automation defaults on when
 Vim is enabled. Settings > Editor owns both options and an optional English source.
@@ -54,15 +58,19 @@ owner explicitly requested restoring defaults on every reachable daily device.
 
 ## Input-method contract
 
-- Snapshot on leaving Insert, then force English for Normal/Visual/Replace-normal.
-  Re-entering Insert restores the snapshot including English if that was used.
-- Only a focused app editor owns the lease. Blur, unmount, disabling Vim or a
-  settings dialog restores the lease before releasing it. Focus in Normal
-  re-acquires English; background views cannot switch the active app's input.
-- Serialize capture/switch/restore in the main process. Reject stale owners and
-  invalid requests; guard the local main frame and native foreground window.
-  Do not change another app after focus moves. Keep the snapshot until restoration
-  succeeds, and report a failure instead of silently claiming a successful switch.
+- Force English on Normal/Visual/Replace-normal or Vim command-line entry.
+  Re-entering Insert leaves the input method alone. Never query/save/restore a
+  previous state; delayed requests can only select English.
+- Only a focused app editor may request switching. Blur, unmount, disabling Vim,
+  a settings dialog, a native guest focus handoff or shutdown releases ownership
+  without selecting an input source. Focus in Normal requests English again;
+  background views cannot switch the active app's input.
+- Serialize switches in the main process and track the latest focused-editor
+  intent. Insert/release invalidates pending Normal requests before native work;
+  a stale owner's release cannot cancel the current owner. Recheck ownership,
+  native foreground and native editor focus after async source discovery.
+  An already-started native switch cannot be recalled, but it only selects English.
+  Reject invalid requests and report switch failures so the next entry can retry.
 - Native source IDs stay local. An empty English source auto-detects an enabled
   English layout, including custom layouts. No keyboard/input method is installed
   or enabled, and no keyboard shortcut, registry or system configuration is changed.
@@ -82,7 +90,7 @@ Signing certificate and stable identifiers.
 
 ## Verification
 
-Cover modes, Chinese/English restoration, rapid transitions, split/focus ownership,
+Cover English-only mode transitions, manual Chinese in Insert, rapid transitions, split/focus ownership,
 blur, disable/unmount, IME composition, shared history, snippets, :w, default-off
 settings and persistence. Native acceptance uses disposable Vaults/profiles,
 restores the initial OS input source and serializes keyboard/focus tests. Preserve
@@ -94,7 +102,7 @@ and run desktop WebViewer regression after host changes.
 
 ## 网页获得原生键盘焦点（PRD 1.91）
 
-窗口获得焦点只说明 Shale 在前台。网页访客也能拥有同一窗口内的原生键盘焦点，因此原生输入法服务在执行已排队的 Markdown Normal 切换前复核实际焦点。焦点交给访客时可恢复尚未释放的 Markdown 输入源，执行前复核访客仍持有焦点。Shale 网页采用宿主的正常输入法通道，系统 Fn 选源继续由 macOS 处理。
+窗口获得焦点只说明 Shale 在前台。网页访客也能拥有同一窗口内的原生键盘焦点，因此原生输入法服务在执行已排队的 Markdown Normal 切换前复核实际焦点。PRD1.102 起焦点交给访客时仅释放 Markdown 输入法所有权，不恢复旧输入源；执行前复核访客仍持有焦点。Shale 网页采用宿主的正常输入法通道，系统 Fn 选源继续由 macOS 处理。
 
 ## Snippet undo and completion picker (PRD 1.99, 2026-12-01)
 

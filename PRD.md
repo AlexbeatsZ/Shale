@@ -1,7 +1,8 @@
 # PRD — Shale
 
 > Product Requirements Document
-> Phiên bản: 1.101 · Cập nhật: 2026-12-02 · Trạng thái: Draft
+> Phiên bản: 1.102 · Cập nhật: 2026-12-02 · Trạng thái: Draft
+> Changelog 1.102（Vim 单向切英文）普通/可视模式与 Vim 命令行使用已启用的英文输入源；进入插入模式、退出命令行、失焦、关闭 Vim 或退出应用时不再恢复先前输入法。需要中文时在插入模式手动切换。取消输入法快照及恢复队列，新的插入/释放意图使尚未执行的英文切换失效；保留前台、网页访客与编辑器焦点保护。此规则取代 PRD1.55 的返回插入及离开编辑器恢复行为，设计见 docs/design/vim-input-method.md。
 > Changelog 1.101（手写脚注编辑与正文括号）实时预览普通点击脚注上标直接打开原位编辑浮窗；手写 `[^id]` 缺少定义时按原 ID 补建。正文和 TeX 共用英文及常用中文括号配对、选区包裹、越过自动插入的右括号与空配对删除，保留 TeX 片段优先级和共享历史。设计见 docs/design/editor-reliability.md、native-writing.md。
 > Changelog 1.100（图表源码保护与正文全选）粘贴和格式化的正文替换规则保护代码块、行内代码与 HTML 源码，禁止将 JavaScript 展开运算符或嵌入运行时改成排版字符。Markdown 的 Command/Ctrl+A、编辑菜单与右键全选统一选择 YAML 属性区之后的正文，重复全选仍保留属性；普通输入框保持字段全选。常用编辑键与共享历史、Vim、网页访客和图表焦点协作，Mac 图表内 Command+O/P 使用已有窄选择器桥。设计见 docs/design/native-javascript.md、hotkeys.md。
 > Changelog 1.99（TeX 补全撤销与候选列表）自动片段撤销恢复完整触发文本（`dd → \dd → dd`），重做恢复补全结果；同样适用于 Vim Insert。公式设置提供默认开启、可热切换的 TeX 下拉补全：公式内输入命令前缀或片段前缀显示候选，上下选择、Enter/Tab 确认、Escape 关闭，Ctrl+Space 手动唤起。命令来自当前 MathJax 配置，字符串片段复用原有执行与占位符；正则片段保留自动展开，不推测其所有匹配。见 docs/design/native-writing.md。

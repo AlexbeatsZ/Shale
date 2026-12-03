@@ -36,7 +36,7 @@ function fixture(platform = 'win32', switches: string[] = []) {
   const ipc = Object.assign(new EventEmitter(), { handle: vi.fn() });
   const launcher = { stop: vi.fn().mockResolvedValue(undefined) };
   const inputBackend = { list: vi.fn().mockResolvedValue([{ id: 'english', label: 'English', english: true }]),
-    get: vi.fn().mockResolvedValue({ source: 'pinyin', open: true }), select: vi.fn().mockResolvedValue(undefined) };
+    select: vi.fn().mockResolvedValue(undefined) };
   const server = { stop: vi.fn().mockResolvedValue(undefined) };
   const showErrorBox = vi.fn();
   const showMessageBox = vi.fn().mockResolvedValue({ response: 0 });
@@ -136,7 +136,7 @@ describe('desktop close coordinator against the production main implementation',
     expect(host.window.webContents.reload).not.toHaveBeenCalled();
   });
 
-  it('restricts input-method IPC to the local main frame and restores the foreground lease', async () => {
+  it('restricts input-method IPC to the local main frame and only selects English', async () => {
     const host = fixture('darwin'), frame = host.window.webContents.mainFrame;
     for (const event of [{ sender: {}, senderFrame: frame }, { sender: host.window.webContents, senderFrame: { url: frame.url } }])
       for (const channel of ['desktop:input-method-list', 'desktop:input-method-update'])
@@ -145,7 +145,8 @@ describe('desktop close coordinator against the production main implementation',
     await host.invoke('desktop:input-method-update', current, { owner: 'one', mode: 'normal' });
     expect(host.inputBackend.select).toHaveBeenLastCalledWith({ source: 'english', open: false });
     await host.invoke('desktop:input-method-update', current, { owner: 'one', mode: 'insert' });
-    expect(host.inputBackend.select).toHaveBeenLastCalledWith({ source: 'pinyin', open: true });
+    await host.invoke('desktop:input-method-update', current, { owner: 'one', mode: 'release' });
+    expect(host.inputBackend.select).toHaveBeenCalledExactlyOnceWith({ source: 'english', open: false });
   });
 
   it('still waits for the application to save after a guest frame starts loading', async () => {

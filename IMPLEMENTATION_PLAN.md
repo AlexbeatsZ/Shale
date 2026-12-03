@@ -4,7 +4,14 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-02（手写脚注编辑与正文括号；PRD 1.101）
+Cập nhật lần cuối: 2026-12-02（Vim 单向切英文；PRD 1.102）
+
+### Vim 单向切英文（PRD 1.102）
+
+- [x] 确认 Shale 内置服务在插入/失焦/设置/关闭时恢复旧输入法，终端配置与 Shale 相互独立。
+- [x] 取消输入法快照和恢复，普通/可视/命令行单向切英文，插入/释放取消未执行请求；同步设置说明。
+- [~] 845单元、12Vim浏览器、三端类型/生产构建及Mac正式Vim通过；继续Mac/Windows完整WebViewer与Windows正式Vim验收。
+- [ ] 提交推送、桌面发版并原位更新 Mac/OMEN/ROG，保留设置与工作区。
 
 ### 手写脚注编辑与正文括号（PRD 1.101）
 

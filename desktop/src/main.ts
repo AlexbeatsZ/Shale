@@ -263,7 +263,7 @@ function createWindow(starting = false): void {
     userscripts?.attach(guest);
     guest.on('focus', () => {
       void inputMethodService?.releaseAll(() => !guest.isDestroyed() && guest.isFocused())
-        .catch(error => console.warn('恢复网页输入法失败', error));
+        .catch(error => console.warn('释放 Vim 输入法请求失败', error));
     });
   });
 

@@ -12,6 +12,7 @@ await fs.mkdir(base, { recursive: true });
 const fixture = await fs.mkdtemp(path.join(base, 'shale-vim-'));
 const vault = path.join(fixture, 'vault'), profile = path.join(fixture, 'profile');
 await fs.mkdir(path.join(vault, '.shale'), { recursive: true }); await fs.mkdir(profile);
+await fs.writeFile(path.join(profile, 'keychain-migrated-v1'), 'done\n');
 await fs.writeFile(path.join(vault, 'Note.md'), 'alpha beta\nsecond line\n');
 await fs.writeFile(path.join(profile, 'desktop-config.json'), JSON.stringify({ vaultPath: vault, trustedPlugins: false }));
 const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
@@ -114,7 +115,9 @@ try {
   await expect(view).toHaveAttribute('data-vim-mode', 'normal'); await settled();
   await expect.poll(async () => (await native('get')).source).toBe(englishID);
   await page.keyboard.press('i'); await expect(view).toHaveAttribute('data-vim-mode', 'insert'); await settled();
-  await expect.poll(async () => (await native('get')).source).toBe(chinese.id);
+  await expect.poll(async () => (await native('get')).source).toBe(englishID);
+  // Chinese is explicitly selected in Insert; returning with i does not restore it.
+  await native('select', chineseState);
   if (process.platform === 'win32') assert.equal((await native('get')).open, true);
   if (process.env.VIM_OS_KEYS) {
     // Optional OS-level composition acceptance. CGEvent goes through the actual
@@ -135,15 +138,35 @@ try {
   await page.keyboard.press('Escape'); await page.keyboard.press('a'); await settled();
   await expect.poll(async () => (await native('get')).source).toBe(englishID);
   await native('select', chineseState);
-  await page.keyboard.press('Escape'); await page.keyboard.press('i'); await page.keyboard.press('Escape'); await page.keyboard.press('a'); await settled();
-  await expect.poll(async () => (await native('get')).source).toBe(chinese.id);
+  await page.keyboard.press('Escape'); await settled();
+  await expect.poll(async () => (await native('get')).source).toBe(englishID);
+  await page.keyboard.press('i'); await page.keyboard.press('Escape'); await page.keyboard.press('a'); await settled();
+  await expect.poll(async () => (await native('get')).source).toBe(englishID);
   await page.keyboard.press('Escape'); await settled();
   await page.keyboard.type(':w'); await page.keyboard.press('Enter');
   await expect.poll(() => fs.readFile(path.join(vault, 'Note.md'), 'utf8')).toContain('中文测试');
+  // Opening Vim's own command panel requests English even if the user manually
+  // selected Chinese while Normal was already active.
+  await native('select', chineseState);
+  await page.keyboard.press(':');
+  await expect(view.locator('.cm-vim-panel input')).toBeFocused(); await settled();
+  await expect.poll(async () => (await native('get')).source).toBe(englishID);
+  await page.keyboard.press('Escape'); await settled();
+  await page.keyboard.press('i'); await settled();
+  await expect.poll(async () => (await native('get')).source).toBe(englishID);
   await settings({ vimEnabled: false }); await expect(view).not.toHaveAttribute('data-vim-mode'); await settled();
   await expect(view.locator('.cm-selectionLayer')).toHaveCount(0);
   await expect(content).toHaveCSS('caret-color', defaultColor);
+  await expect.poll(async () => (await native('get')).source).toBe(englishID);
+  // A manually selected Chinese source remains selected on blur/settings/disable.
+  await settings({ vimEnabled: true }); await content.focus(); await settled();
+  await page.keyboard.press('i'); await settled();
+  await native('select', chineseState);
+  await page.getByRole('button', { name: '设置', exact: true }).click();
   await expect.poll(async () => (await native('get')).source).toBe(chinese.id);
+  await settings({ vimEnabled: false }); await settled();
+  await expect.poll(async () => (await native('get')).source).toBe(chinese.id);
+  await page.keyboard.press('Escape');
   guestServer = createServer((_request, response) => {
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     response.end('<!doctype html><title>IME fixture</title><style>body{display:grid;place-items:center;height:100vh;margin:0}</style><input aria-label="Guest IME" autofocus>');
@@ -166,7 +189,7 @@ try {
   assert.equal((await native('get')).source, chinese.id, 'A focused guest keeps its input source');
   await page.evaluate(() => window.shaleDesktop.inputMethod.update({ owner: 'vim:late-fixture', mode: 'release' }));
   console.log('PASS native guest focus prevents a late Markdown Vim input-source switch');
-  console.log(`PASS packaged Vim theme colors, settings persistence/reset, modes, Chinese/English restoration, remembered English, rapid transitions, native undo/redo, :w and disable restoration (${process.platform})`);
+  console.log(`PASS packaged Vim colors/settings, English-only Normal/command-line, manual Chinese Insert, rapid transitions, undo/redo, :w and no restore on settings/disable (${process.platform})`);
   console.log(JSON.stringify({ english: english.id, chinese: chinese.id, original: initial }));
 } finally {
   if (app) {
