@@ -21,7 +21,7 @@
 - 完整Mac实包Vim通过；VIM_OS_KEYS开启，真实OS输入法通道在中文Insert键入 nihao+Space 得到“你好”，其余模式/命令行/共享历史/颜色/设置与访客迟到请求检查通过。测试恢复初始输入源并删除隔离Vault/profile。CGEvent不经过Karabiner，用户实体按键最终验收尚未代替。
 - Mac131→132原位，固定 Local Development Code Signing / identifier io.github.alexbeatsz.shale，certificate leaf及deep/strict通过；启动health、Vault/设置/工作区保持。Windows仍130，不做与当前急用无关的升级。
 - 完整前台WebViewer通过（导航/分栏/原生菜单与快捷键/全屏/用户脚本/更新/工作区恢复）。首次后台运行在右侧栏展开后地址栏焦点断言失败；本轮未改网页renderer或焦点逻辑，前台重跑通过，保留后台失败证据，不掩盖为全部运行通过。
-- 源码提交与Mac紧急ZIP预发布结果待补。
+- 运行源码9290e9ebcbc61b710dbd8fc62f98db4c180ca1c5已推送main。v0.1.132 Mac ZIP预发布已公开（Release467440874，非draft/prerelease）；资产826264835名称、uploaded及184462758字节与本地一致。稳定latest130保持；临时App/asar/旧回滚包/上传ZIP已清理。
 
 ## 证据
 
