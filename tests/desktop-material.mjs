@@ -24,22 +24,29 @@ try {
   await expect(launcher).not.toContainText(/让想法|在这里生长|记下灵感|从一页新的笔记开始/);
   const launchActions = launcher.locator('.launch-actions > button');
   await expect(launchActions).toHaveCount(4);
-  for (const width of [1280, 390, 320]) {
-    await page.setViewportSize({ width, height: 844 });
-    const actions = await launchActions.evaluateAll(buttons => buttons.map(button => {
-      const { x, right, width, height } = button.getBoundingClientRect();
-      const style = getComputedStyle(button);
-      return { x, right, width, height, color: style.backgroundColor, radius: style.borderRadius };
-    }));
-    const first = actions[0];
-    assert.ok(actions.every(action => action.x >= 0 && action.right <= width && action.height >= (width < 768 ? 48 : 44)));
-    for (const action of actions) {
-      assert.equal(action.height, first.height);
-      assert.equal(action.color, first.color);
-      assert.equal(action.radius, first.radius);
-      assert.ok(Math.abs(action.width - first.width) < 1);
+  const setTheme = async theme => {
+    await page.evaluate(theme => window.dispatchEvent(new CustomEvent('settings-changed', { detail: { ui: { theme: `shale-${theme}` } } })), theme);
+    await expect(page.locator('body')).toHaveClass(new RegExp(`theme-${theme}`));
+  };
+  for (const theme of ['dark', 'light']) {
+    await setTheme(theme);
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      const actions = await launchActions.evaluateAll(buttons => buttons.map(button => {
+        const { x, right, width, height } = button.getBoundingClientRect();
+        const style = getComputedStyle(button);
+        return { x, right, width, height, color: style.backgroundColor, radius: style.borderRadius };
+      }));
+      const first = actions[0];
+      assert.ok(actions.every(action => action.x >= 0 && action.right <= width && action.height >= (width < 768 ? 48 : 44)));
+      for (const action of actions) {
+        assert.equal(action.height, first.height);
+        assert.equal(action.color, first.color);
+        assert.equal(action.radius, first.radius);
+        assert.ok(Math.abs(action.width - first.width) < 1);
+      }
+      if (output && width !== 320) await launcher.screenshot({ path: path.join(output, `native-home-${theme}-${width}.png`), animations: 'disabled' });
     }
-    if (output && width !== 320) await launcher.screenshot({ path: path.join(output, `native-home-${width}.png`), animations: 'disabled' });
   }
   await page.setViewportSize({ width: 1280, height: 860 });
   const native = await page.evaluate(() => window.shaleDesktop.themeColors());
@@ -67,10 +74,26 @@ try {
   await page.keyboard.press('Escape');
   await expect(settings.locator('.settings-nav')).toBeVisible();
   await page.keyboard.press('Escape'); await expect(settings).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const currentLauncher = page.locator('.workspace .workspace-launcher:visible');
+  const newTab = page.getByRole('button', { name: '新建中央标签页', exact: true });
+  await currentLauncher.getByRole('button', { name: '打开关系图谱', exact: true }).click();
+  await expect(page.getByRole('tab', { name: /关系图谱/ })).toHaveAttribute('aria-selected', 'true');
+  await newTab.click();
+  await currentLauncher.getByRole('button', { name: '打开网页浏览器', exact: true }).click();
+  await expect(page.locator('.workspace .main-pane').getByRole('textbox', { name: '网页地址' })).toBeVisible();
+  await newTab.click();
+  await currentLauncher.getByRole('button', { name: /打开文件/ }).click();
+  await page.locator('.palette-input').fill('研究笔记');
+  await page.getByRole('option', { name: /研究笔记/ }).click();
+  await expect(page.locator('.workspace .main-pane .cm-content')).toContainText('波函数');
+  await newTab.click();
+  await currentLauncher.getByRole('button', { name: /新建笔记/ }).click();
+  await expect.poll(() => fs.stat(path.join(vault, 'Untitled.md')).then(stat => stat.isFile(), () => false)).toBe(true);
   assert.deepEqual(await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; return { visible: window.isVisible(), focused: window.isFocused() }; }), { visible: false, focused: false });
   await Promise.all([app.waitForEvent('close', { timeout: 25000 }), app.evaluate(({ app }) => { setImmediate(() => app.quit()); })]);
   app = undefined;
-  console.log('Packaged Material: uniform launcher actions, actual system accent IPC, dynamic CSS under production CSP, custom theme, phone preference navigation, background window and normal quit passed');
+  console.log('Packaged Material: uniform launcher and all four actions, actual system accent IPC, dynamic CSS under production CSP, custom theme, phone preference navigation, background window and normal quit passed');
 } finally {
   if (app) await app.close();
   await fs.rm(directory, { recursive: true, force: true });
