@@ -1,4 +1,5 @@
 import { desktopActions, type DesktopAction } from '../../../desktop/src/bridge';
+import { selectDocumentBody } from './editorSelection';
 import type { NativeCommand } from './commands';
 import { saveWorkspaceBeforeExit } from './store';
 import { getActiveEditor } from './activeEditor';
@@ -10,7 +11,11 @@ export async function runDesktopAction(id: DesktopAction) {
   if (id === 'app:reload' || id === 'app:force-reload') {
     await saveWorkspaceBeforeExit();
   }
-  if (id.startsWith('native:') && !document.activeElement?.matches('input, textarea, webview, [contenteditable="true"]')) getActiveEditor()?.focus();
+  if (id.startsWith('native:') && !document.activeElement?.matches('input, textarea, select, iframe, webview, [contenteditable="true"]')) getActiveEditor()?.focus();
+  if (id === 'native:select-all' && document.activeElement?.classList.contains('cm-content')) {
+    const view = getActiveEditor();
+    if (view) { selectDocumentBody(view); return; }
+  }
   await bridge.runAction(id);
 }
 export const desktopActionCommands: NativeCommand[] = desktopActions.map(action => ({

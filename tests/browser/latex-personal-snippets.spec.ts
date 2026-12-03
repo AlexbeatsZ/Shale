@@ -4,6 +4,8 @@ import type { Page } from '@playwright/test';
 // Rules mirror the STEM personal snippet file: selection (visual) rules and the
 // frac auto-expansion with tabstops.
 const SNIPPETS = String.raw`[
+{trigger: /(?<![A-Za-z\\])dd/, replacement: "\\dd", options: "mA"},
+{trigger: "ff", replacement: "\\frac{$0}{$1}$2", options: "m", description: "分式"},
 {trigger: "mk", replacement: "\\($0\\)", options: "tA"},
 {trigger: /(?<![A-Za-z\\])\\?frac/, replacement: "\\frac{$0}{$1}$2", options: "mA"},
 {trigger: "(", replacement: "(\${VISUAL})", options: "mA"},
@@ -13,10 +15,10 @@ const SNIPPETS = String.raw`[
 {trigger: "t", replacement: "\\text{\${VISUAL}}", options: "mA"},
 ]`;
 
-async function editor(page: Page, source: string) {
+async function editor(page: Page, source: string, texCompletionEnabled = true) {
   await page.route('**/api/writing', route => route.fulfill({ json: {
     version: 1, latex: { loadSnippetsFromFile: false, loadSnippetVariablesFromFile: false, snippets: SNIPPETS, snippetVariables: '{}',
-      snippetsTrigger: 'Tab', taboutEnabled: true },
+      snippetsTrigger: 'Tab', taboutEnabled: true, texCompletionEnabled },
     linter: {}, hotkeys: {},
   } }));
   await page.goto('/__render-test');
@@ -75,4 +77,130 @@ test('a typed backslash does not duplicate in \\frac and words ending in frac ar
   await page.evaluate(() => window.renderHarness.cursor(0, 3));
   await page.keyboard.type('xfrac');
   await expect.poll(() => source(page)).toBe('$$\nxfrac\n$$');
+});
+
+for (const vim of [false, true]) {
+  test(`automatic snippet undo retains the complete trigger (Vim ${vim})`, async ({ page }) => {
+    await editor(page, '$$\n\n$$');
+    await page.evaluate(async enabled => {
+      window.renderHarness.cursor(0, 3);
+      if (enabled) {
+        const { getActiveEditor } = await import('/src/lib/activeEditor.ts');
+        const { nativeVimStates } = await import('/src/lib/vimState.ts');
+        nativeVimStates.set(getActiveEditor()!, { mode: 'insert', owner: 'fixture', group: 1 });
+      }
+    }, vim);
+    await page.keyboard.type('dd');
+    await expect.poll(() => source(page)).toBe('$$\n\\dd\n$$');
+    await page.keyboard.press('Control+z');
+    await expect.poll(() => source(page)).toBe('$$\ndd\n$$');
+    await page.keyboard.press('Meta+Shift+z');
+    await expect.poll(() => source(page)).toBe('$$\n\\dd\n$$');
+  });
+}
+
+
+test('command dropdown accepts by keyboard and undo restores the prefix', async ({ page }) => {
+  await editor(page, '$$\n\n$$');
+  await page.evaluate(() => window.renderHarness.cursor(0, 3));
+  await page.keyboard.type('\\alph');
+  const option = page.getByRole('option', { name: /alpha/ }).first();
+  await expect(option).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect.poll(() => source(page)).toBe('$$\n\\alpha\n$$');
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => source(page)).toBe('$$\n\\alph\n$$');
+  await page.keyboard.press('Meta+Shift+z');
+  await expect.poll(() => source(page)).toBe('$$\n\\alpha\n$$');
+});
+
+test('string snippet dropdown uses native placeholders and a single undo group', async ({ page }) => {
+  await editor(page, '$$\n\n$$');
+  await page.evaluate(() => window.renderHarness.cursor(0, 3));
+  await page.keyboard.type('f');
+  await expect(page.getByRole('option', { name: /ff/ })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => source(page)).toBe('$$\n\\frac{}{}\n$$');
+  await page.keyboard.type('a'); await page.keyboard.press('Tab'); await page.keyboard.type('b');
+  await expect.poll(() => source(page)).toBe('$$\n\\frac{a}{b}\n$$');
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => source(page)).toBe('$$\n\\frac{}{}\n$$');
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => source(page)).toBe('$$\nf\n$$');
+});
+
+test('dropdown Escape preserves input, Ctrl+Space reopens, mouse accepts', async ({ page }) => {
+  await editor(page, '$$\n\n$$');
+  await page.evaluate(() => window.renderHarness.cursor(0, 3));
+  await page.keyboard.type('\\alph');
+  await expect(page.getByRole('option', { name: /alpha/ }).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.cm-tooltip-autocomplete')).toHaveCount(0);
+  await expect.poll(() => source(page)).toBe('$$\n\\alph\n$$');
+  await page.keyboard.press('Control+Space');
+  await page.getByRole('option', { name: /alpha/ }).first().click();
+  await expect.poll(() => source(page)).toBe('$$\n\\alpha\n$$');
+});
+
+test('disabling dropdown retains automatic snippets', async ({ page }) => {
+  await editor(page, '$$\n\n$$', false);
+  await page.evaluate(() => window.renderHarness.cursor(0, 3));
+  await page.keyboard.type('\\alph'); await page.keyboard.press('Control+Space');
+  await expect(page.locator('.cm-tooltip-autocomplete')).toHaveCount(0);
+  await page.keyboard.type(' dd');
+  await expect.poll(() => source(page)).toBe('$$\n\\alph \\dd\n$$');
+});
+
+for (const text of ['plain ', '$\\text{}$', '$\\ce{}$', '`x`']) {
+  test(`dropdown stays out of non-math context: ${text}`, async ({ page }) => {
+    await editor(page, text);
+    await page.evaluate(pos => window.renderHarness.cursor(0, pos), text.includes('{}') ? text.indexOf('}') : text.length);
+    await page.keyboard.type('\\alph'); await page.keyboard.press('Control+Space');
+    await expect(page.locator('.cm-tooltip-autocomplete')).toHaveCount(0);
+  });
+}
+
+
+test('completion hot reload closes an open list and re-enables without a remount', async ({ page }) => {
+  await editor(page, '$$\n\n$$');
+  await page.evaluate(() => window.renderHarness.cursor(0, 3));
+  await page.keyboard.type('\\alph');
+  await expect(page.getByRole('option', { name: /alpha/ }).first()).toBeVisible();
+  await page.route('**/api/writing', async route => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    const patch = route.request().postDataJSON();
+    const current = await page.evaluate(async () => (await import('/src/lib/writing/config.ts')).writingSettings());
+    await route.fulfill({ json: { ...current, latex: { ...current.latex, ...patch.latex } } });
+  });
+  for (const enabled of [false, true]) {
+    await page.evaluate(async value => {
+      await (await import('/src/lib/writing/config.ts')).updateWriting({ latex: { texCompletionEnabled: value } });
+    }, enabled);
+    if (!enabled) await expect(page.locator('.cm-tooltip-autocomplete')).toHaveCount(0);
+    await page.keyboard.press('Control+Space');
+    await expect(page.locator('.cm-tooltip-autocomplete')).toHaveCount(enabled ? 1 : 0);
+  }
+  await page.keyboard.press('Enter');
+  await expect.poll(() => source(page)).toBe('$$\n\\alpha\n$$');
+});
+
+
+test('real Vim engine keeps automatic expansion separate and preserves Insert after closing the list', async ({ page }) => {
+  await page.route('**/api/settings/**', route => route.fulfill({ json: { ui: { vimEnabled: true, vimInputMethod: false } } }));
+  await editor(page, '$$\n\n$$');
+  const view = page.locator('.cm-editor').first();
+  await expect(view).toHaveAttribute('data-vim-mode', 'normal');
+  await page.evaluate(() => window.renderHarness.cursor(0, 3));
+  await page.keyboard.press('i');
+  await page.keyboard.type('dd');
+  await page.keyboard.press('Meta+z');
+  await expect.poll(() => source(page)).toBe('$$\ndd\n$$');
+  await page.keyboard.press('Meta+Shift+z');
+  await expect.poll(() => source(page)).toBe('$$\n\\dd\n$$');
+  await page.keyboard.type(' \\alph');
+  await expect(page.getByRole('option', { name: /alpha/ }).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(view).toHaveAttribute('data-vim-mode', 'insert');
+  await page.keyboard.press('Escape');
+  await expect(view).toHaveAttribute('data-vim-mode', 'normal');
 });

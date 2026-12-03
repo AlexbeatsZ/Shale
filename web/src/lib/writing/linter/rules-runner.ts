@@ -247,7 +247,7 @@ export class RulesRunner {
   }
 
   runCustomRegexReplacement(customRegexes: CustomReplace[], oldText: string): string {
-    return ignoreListOfTypes([IgnoreTypes.customIgnore], oldText, (text: string) => {
+    return ignoreListOfTypes([IgnoreTypes.customIgnore, IgnoreTypes.code, IgnoreTypes.inlineCode, IgnoreTypes.html], oldText, (text: string) => {
       logDebug(getTextInLanguage('logs.running-custom-regex'));
 
       const formulas = protectFormulaDollars(text);
@@ -284,19 +284,25 @@ export class RulesRunner {
   }
 
   runPasteLint(currentLine: string, selectedText: string, runOptions: RunLinterRulesOptions): string {
-    let newText = runOptions.oldText;
+    // Paste rules operate on prose. A payload string may itself contain JS,
+    // CSS, SVG or HTML; typography/footnote rules must never rewrite its bytes.
+    let newText = ignoreListOfTypes([IgnoreTypes.code, IgnoreTypes.inlineCode, IgnoreTypes.html, IgnoreTypes.yaml], runOptions.oldText, (text: string) => {
+      let newText = text;
 
-    [newText] = RemoveMathTagsOnPaste.applyIfEnabled(newText, runOptions.settings, []);
+      [newText] = RemoveMathTagsOnPaste.applyIfEnabled(newText, runOptions.settings, []);
 
-    [newText] = RemoveHyphensOnPaste.applyIfEnabled(newText, runOptions.settings, []);
+      [newText] = RemoveHyphensOnPaste.applyIfEnabled(newText, runOptions.settings, []);
 
-    [newText] = RemoveMultipleBlankLinesOnPaste.applyIfEnabled(newText, runOptions.settings, []);
+      [newText] = RemoveMultipleBlankLinesOnPaste.applyIfEnabled(newText, runOptions.settings, []);
 
-    [newText] = RemoveLeftoverFootnotesFromQuoteOnPaste.applyIfEnabled(newText, runOptions.settings, []);
+      [newText] = RemoveLeftoverFootnotesFromQuoteOnPaste.applyIfEnabled(newText, runOptions.settings, []);
 
-    [newText] = ProperEllipsisOnPaste.applyIfEnabled(newText, runOptions.settings, []);
+      [newText] = ProperEllipsisOnPaste.applyIfEnabled(newText, runOptions.settings, []);
 
-    [newText] = RemoveLeadingOrTrailingWhitespaceOnPaste.applyIfEnabled(newText, runOptions.settings, []);
+      [newText] = RemoveLeadingOrTrailingWhitespaceOnPaste.applyIfEnabled(newText, runOptions.settings, []);
+
+      return newText;
+    });
 
     [newText] = PreventDoubleChecklistIndicatorOnPaste.applyIfEnabled(newText, runOptions.settings, [], {lineContent: currentLine, selectedText: selectedText});
 

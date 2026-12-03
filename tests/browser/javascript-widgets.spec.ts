@@ -161,3 +161,52 @@ test.describe('network policy', () => {
     await expect(frame(page).locator('#widget-container')).toHaveText('network blocked');
   });
 });
+
+test('pasted nested JS payload retains spread and decimal resources and actually renders', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.route('**/api/plugins/adapter', route => route.fulfill({ json: { files: [], folders: [] } }));
+  const source = fence('const payload = ' + JSON.stringify({ player: 'container.textContent = JSON.stringify({...{n:.52}, ...{m:1}});' }) + ';\nnew Function("container",payload.player)(container);');
+  await page.route('**/api/writing', route => route.fulfill({ json: {
+    version: 1, latex: { snippets: '[]', snippetVariables: '{}' }, linter: { ruleConfigs: {
+      'proper-ellipsis-on-paste': { enabled: true },
+      'remove-leftover-footnotes-from-quote-on-paste': { enabled: true },
+    } }, hotkeys: {},
+  } }));
+  await mount(page, '');
+  await page.evaluate(async source => {
+    const { ensureWriting } = await import('/src/lib/writing/config.ts'); await ensureWriting();
+    window.renderHarness.reset(''); window.renderHarness.focus(0);
+    await navigator.clipboard.writeText(source);
+  }, source);
+  await page.locator('[data-slot="0"] .cm-content').focus();
+  await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+v`);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  // Execute the exact source resulting from the editor's real clipboard path.
+  const pasted = await page.evaluate(() => window.renderHarness.source(0));
+  await page.locator('#javascript-fixture').evaluate(async (host, pasted) => {
+    const { mountMarkdownFragment } = await import('/src/components/MarkdownFragment.tsx');
+    (window as any).javascriptFixture.unmount();
+    const target = document.createElement('section'); target.id = host.id; target.className = host.className;
+    target.style.width = '700px'; host.replaceWith(target);
+    mountMarkdownFragment(target, pasted, { id: 'chart.md', mode: 'reading', context: {
+      sourcePath: 'chart.md', allowScriptExecution: true, openLink() {}, openMenu() {}, rawUrl: (path: string) => path,
+      files: () => [], tags: async () => [], properties: async () => [], propertyTypes: () => ({}),
+      setPropertyType: async () => ({}), renderEmbed: async () => null, mountFragment: mountMarkdownFragment,
+    } });
+  }, pasted);
+  await expect(frame(page).locator('#widget-container')).toHaveText('{"n":0.52,"m":1}');
+});
+
+test('chart-focused primary O/P reaches only the existing file and command selectors', async ({ page }) => {
+  await mount(page, fence('const input = document.createElement("input"); container.append(input);'));
+  await page.evaluate(async () => {
+    const { sharedApp } = await import('/src/lib/shale/runtime.ts');
+    (window as any).chartCommands = [];
+    sharedApp.commands.executeCommandById = (id: string) => { (window as any).chartCommands.push(id); return true; };
+  });
+  const input = frame(page).locator('input');
+  await input.focus();
+  await input.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+o`);
+  await input.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+p`);
+  await expect.poll(() => page.evaluate(() => (window as any).chartCommands)).toEqual(['files', 'commands']);
+});

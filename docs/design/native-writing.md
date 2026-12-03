@@ -406,3 +406,26 @@ annotation、MathJax source script 或已知源属性，用现有 Turndown 转�
 - 用原生 `mathRegions` 及其源码段拼接公式正文。保留外层引用/列表前缀、定界符家族、显式的 TeX 行分隔符、块 ID 和公式外内容。包含 TeX 注释或 `\verb` 的公式保留物理行。
 - 复制文本中的多余 Markdown 反斜杠形态是行尾单个反斜杠，随后至少一条仅含单个反斜杠的行，之后已有 TeX 行分隔符。只删掉前两部分，保留后面的 TeX。普通换行以空格连接，避免合并 TeX 命令名。
 - 「展示公式压成单行」默认开启。显式启用「格式化 Latex 块标记」时，该设置负责独立放置定界符，对两个规则都启用的配置采用相同优先顺序。粘贴沿用实际命中的结构规则，粘贴未闭合公式或代码时保留字面文本。
+
+## TeX completion history and dropdown (PRD 1.99, 2026-12-01)
+
+Automatic snippets run before the final key reaches the document. Their temporary
+keypress transaction must be recorded as typing by DocumentSession, followed by
+one distinct snippet group. CodeMirror isolateHistory annotations alone cannot
+control session history. Explicit writing/snippet groups take precedence over Vim
+Insert groups. Undo restores the complete trigger and selection; redo restores the
+expansion and tabstops without running the snippet again.
+
+Use the existing @codemirror/autocomplete picker and native snippet engine.
+`latex.texCompletionEnabled` defaults true; settings hot reload removes/reinstalls
+the picker without changing automatic snippets. In math (excluding text/opaque
+arguments), backslash command prefixes offer the active MathJax command names;
+plain prefixes offer configured string snippets. Path/context/environment gates
+are shared with execution. Do not evaluate replacement functions while listing.
+Regex snippets remain automatic; arbitrary regular expressions cannot be listed
+as finite concrete triggers. No alternative snippet template parser is added.
+
+Arrow keys navigate; Enter/Tab accepts; Escape dismisses; Ctrl+Space explicitly
+opens the picker. These bindings only claim keys while applicable. IME, readonly,
+Vim Normal/Visual and multiple selections do not offer this picker. Acceptance is
+one native session history group and retains existing placeholder navigation.

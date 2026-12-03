@@ -1,5 +1,15 @@
 # 快捷键
 
+## 正文全选（2026-12-02，PRD 1.100）
+
+Markdown 的 Command/Ctrl+A、右键全选与桌面菜单全选共用
+`selectDocumentBody`，从当前完整语法模型的 frontmatter 结束位置选到文末。
+不依赖可见 DOM、图表是否已挂载或原生异步 selectionchange；重复全选不扩大到
+属性区。实时预览、源码与阅读模式一致，无 YAML 时选择完整内容，空正文保持
+空选区。属性输入框、搜索框、网页地址与网页访客继续在自身字段内全选。
+用户显式快捷键绑定仍先执行。共享撤销/重做、剪贴板内容策略与 Vim 保留原所有者；
+Mac 实体 Control 的 Vim 命令仍由 Vim 处理，Command 全选在各模式可用。
+
 PRD1.67：`workspace:swap-group-previous/next` 保留原id，默认不分配键；用户Vault的platforms.mac显式绑定PhysicalCtrl+Shift+Z/X，platforms.windows为[]，原Option左右窗格绑定保留。标题为“显示分组内上/下一个标签页”。目标直接进入当前页面，单页、当前分屏栏及左右侧栏均按固定加入顺序连续循环；见 workspace-sidebars.md。
 
 ## Portable modifiers and one synchronized file (2026-11-22, PRD 1.53)

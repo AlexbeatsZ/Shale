@@ -90,8 +90,21 @@ and run desktop WebViewer regression after host changes.
 
 ## 撤销分组（PRD 1.63）
 
-原先同一次 Insert 的修改不设时限合并，长时间写作会一次撤回过多。改为与普通键入一致的约 500ms 停顿分界，插入期间单独移动光标、失去焦点也开始新组；Esc 后的下一次编辑保持独立。Normal 编辑命令仍原子化，cw 的删除和紧接输入、原生片段展开继续在同一组，点号重复与共享 DocumentSession 历史保留。
+原先同一次 Insert 的修改不设时限合并，长时间写作会一次撤回过多。改为与普通键入一致的约 500ms 停顿分界，插入期间单独移动光标、失去焦点也开始新组；Esc 后的下一次编辑保持独立。Normal 编辑命令仍原子化，cw 的删除和紧接输入继续在同一组；原生片段按 PRD1.99 独立成组，点号重复与共享 DocumentSession 历史保留。
 
 ## 网页获得原生键盘焦点（PRD 1.91）
 
 窗口获得焦点只说明 Shale 在前台。网页访客也能拥有同一窗口内的原生键盘焦点，因此原生输入法服务在执行已排队的 Markdown Normal 切换前复核实际焦点。焦点交给访客时可恢复尚未释放的 Markdown 输入源，执行前复核访客仍持有焦点。Shale 网页采用宿主的正常输入法通道，系统 Fn 选源继续由 macOS 处理。
+
+## Snippet undo and completion picker (PRD 1.99, 2026-12-01)
+
+User-requested automatic expansion is a separate undo step even in Insert:
+`dd → \dd → undo → dd`. Explicit snippet/format operation annotations take
+precedence over the ordinary Vim insertion origin. The synthetic final character
+joins typing; a second undo can remove the typed trigger. Redo restores text and
+native tabstops. This supersedes the previous whole-insertion snippet grouping.
+
+The TeX completion picker uses a highest-precedence DOM handler for its own key
+scope, ahead of the Vim engine's DOM key handler. Escape closes an open picker
+without leaving Insert; once closed, Escape follows Vim normally. Other keys
+fall through when completion cannot handle them.

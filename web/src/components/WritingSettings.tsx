@@ -83,6 +83,7 @@ export default function WritingSettings({ formatting = false }: { formatting?: b
         {raw.loadSnippetVariablesFromFile && raw.snippetVariablesFileLocation && <ConfigurationFile name="片段变量" path={raw.snippetVariablesFileLocation} />}
       </SettingGroup>
       <SettingGroup title="公式编辑与预览">
+        {checkbox('TeX 下拉补全', raw.texCompletionEnabled, value => attempt({ latex: { texCompletionEnabled: value } }), '公式内输入命令或片段前缀；↑↓ 选择，Enter / Tab 确认，Esc 关闭，Ctrl+Space 唤起。')}
         {[
           ['自动分式', 'autofractionEnabled'], ['Tab 跳出', 'taboutEnabled'], ['自动放大括号', 'autoEnlargeBrackets'],
           ['括号着色', 'colorPairedBracketsEnabled'], ['光标括号高亮', 'highlightCursorBracketsEnabled'],

@@ -115,6 +115,16 @@ const getParsedSelection = (view: EditorView, original_range: CMBound) => {
 	return {range, sel};
 }
 
+/** Shared eligibility gate: listing never evaluates a replacement function. */
+export function snippetIsAvailable(view: EditorView, snippet: Snippet, ctx = getContextPlugin(view),
+    envNames = Array.from(ctx.getEnvNames(ctx.pos)), node = ctx.getBounds(ctx.pos)?.tree ?? view.state.field(syntaxModel).tree.resolveInner(ctx.pos, -1),
+    symbol = Symbol("snippet context update")): boolean {
+    const included = snippet.isWithinIncludedScope(envNames, ctx, view, node, symbol);
+    return included !== IncludedEnvironmentResult.NotIncluded &&
+        snippet.options.snippetShouldRunInMode(ctx.mode, included === IncludedEnvironmentResult.Included) &&
+        !snippet.isWithinExcludedScope(envNames);
+}
+
 const runSnippetCursor = (view: EditorView, ctx: Context, snippetInfo: SnippetInfo, original_range: CMBound, debug: snippetDebugLevel):{success: boolean; shouldAutoEnlargeBrackets: boolean} => {
 
 	const settings = getLatexSuiteConfig(view);
@@ -138,22 +148,10 @@ const runSnippetCursor = (view: EditorView, ctx: Context, snippetInfo: SnippetIn
 	const inputs=new Map();
     const symbol = Symbol("snippet context update")
 	for (const [i, snippet] of snippetInfo.snippets.entries()) {
-		const inIncludedScope = snippet.isWithinIncludedScope(envNames, ctx, view, node, symbol);
-		if (!snippet.options.snippetShouldRunInMode(ctx.mode, inIncludedScope === IncludedEnvironmentResult.Included)) {
-			continue;
-		}
-
-		if (inIncludedScope === IncludedEnvironmentResult.NotIncluded) {
-			continue;
-		}
+		if (!snippetIsAvailable(view, snippet, ctx, envNames, node, symbol)) continue;
 
 		const result = snippet.process({...snippetInput(view,snippet.trigger,to,key,inputs), range, sel, effectiveLineAfter, view});
 		if (result === null) continue;
-
-		// Check that this snippet is not excluded in a certain environment
-		if (snippet.isWithinExcludedScope(envNames)) {
-			continue
-		}
 
 		const triggerPos = result.triggerPos;
 		const triggerEndPos = result.triggerEndPos

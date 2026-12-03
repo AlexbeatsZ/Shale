@@ -1,5 +1,7 @@
 import { nativeEditShortcut } from '../../../desktop/src/editShortcuts';
 import { isMacOS } from './platform';
+import { EditorView } from '@codemirror/view';
+import { selectDocumentBody } from './editorSelection';
 
 /** Run only after the user's command bindings had the first opportunity. */
 export function dispatchNativeEdit(event: KeyboardEvent): boolean {
@@ -10,6 +12,10 @@ export function dispatchNativeEdit(event: KeyboardEvent): boolean {
   const action = nativeEditShortcut(event, isMacOS());
   if (!action) return false;
   const editor = target?.closest<HTMLElement>('.cm-editor');
+  if (action === 'selectAll' && editor && target?.closest('.cm-content') && !target.closest('input, textarea, select')) {
+    const view = EditorView.findFromDOM(editor);
+    if (view) return selectDocumentBody(view);
+  }
   // Shared history and Vim's Normal/Visual Control chords belong to CodeMirror.
   if (editor) {
     if (action === 'undo' || action === 'redo') return false;

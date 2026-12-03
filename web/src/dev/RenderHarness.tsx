@@ -56,7 +56,7 @@ function HarnessView({ session, mode, context, ready }: {
   const snapshot = useSyncExternalStore(session.subscribe, () => session.snapshot);
   const fullContext = useMemo(() => ({ ...context, mathSource: { model: session.analysis, from: 0 }, equations: equationContext(session.analysis, 0) }), [context, session, snapshot.version]);
   return <MarkdownView snapshot={snapshot} documentSession={session} mode={mode} context={fullContext} showTitle={false}
-    onChange={(changes, version, origin) => { session.edit(version, changes, origin); return session.snapshot; }}
+    onChange={(changes, version, origin, _analysis, history) => { session.edit(version, changes, origin, history); return session.snapshot; }}
     onUndo={() => { session.undo(); return session.snapshot; }}
     onRedo={() => { session.redo(); return session.snapshot; }}
     onReady={ready} />;

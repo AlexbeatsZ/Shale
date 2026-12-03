@@ -1,5 +1,13 @@
 import { EditorSelection, StateEffect, StateField, type EditorState } from '@codemirror/state';
 import { Decoration, EditorView, RectangleMarker, layer, type DecorationSet } from '@codemirror/view';
+import { syntaxModel } from './syntaxModel';
+
+/** Source selection, independent of viewport, rendered widgets and native DOM ranges. */
+export function selectDocumentBody(view: EditorView): boolean {
+  const from = view.state.field(syntaxModel, false)?.frontmatter?.to ?? 0;
+  view.dispatch({ selection: { anchor: from, head: view.state.doc.length }, userEvent: 'select' });
+  return true;
+}
 
 const composition = StateEffect.define<boolean>();
 /** All source reveal decisions use the same selection while IME owns the text. */

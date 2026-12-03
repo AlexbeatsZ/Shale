@@ -15,6 +15,7 @@ function connect(event: MessageEvent) {
   const port = event.ports[0];
   const source = String(event.data.source);
   const sourcePath = String(event.data.sourcePath);
+  const mac = event.data.mac === true;
   const controller = new AbortController();
   const cleanups: (() => void)[] = [];
   const pending = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();
@@ -66,7 +67,8 @@ function connect(event: MessageEvent) {
   };
   // Preserve these read-only application entry points while a chart has focus.
   window.addEventListener('keydown', event => {
-    if (!event.isTrusted || !event.ctrlKey || event.altKey || event.metaKey) return;
+    if (!event.isTrusted || event.isComposing || event.getModifierState('AltGraph') || event.altKey ||
+      (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey)) return;
     const key = event.key.toLowerCase();
     if (key !== 'p' && (key !== 'o' || event.shiftKey)) return;
     event.preventDefault();

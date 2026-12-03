@@ -9,9 +9,10 @@ import { mountMarkdownFragment } from './MarkdownFragment';
 import { Annotation, Compartment, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap, type KeyBinding } from '@codemirror/view';
 import { nativeVimExtensions } from '../lib/nativeVim';
-import { vimEditOrigin } from '../lib/vimState';
+import { vimEditOrigin, vimAllowsInsert } from '../lib/vimState';
+import { isMacOS } from '../lib/platform';
 import { resolveTarget } from '@shale/markdown-core';
-import { editorSelection } from '../lib/editorSelection';
+import { editorSelection, selectDocumentBody } from '../lib/editorSelection';
 import { editorDebugging } from '../lib/editorDebug';
 import { bindMarkdownWheelZoom } from '../lib/markdownWheelZoom';
 import { imageMenuItems } from '../lib/imageMenu';
@@ -172,7 +173,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
   };
   const selectAll = () => {
     const v = view.current;
-    if (v) v.dispatch({ selection: { anchor: 0, head: v.state.doc.length } });
+    if (v) selectDocumentBody(v);
   };
 
   const onContextMenu = (e: React.MouseEvent) => {
@@ -341,6 +342,8 @@ export default function MarkdownView(props: MarkdownViewProps) {
       doc: p.snapshot.text,
       selection: { anchor: initPos },
       extensions: [
+        Prec.highest(keymap.of([{ key: 'Mod-a', run: selectDocumentBody },
+          { key: 'Ctrl-a', run: view => isMacOS() && !vimAllowsInsert(view) ? false : selectDocumentBody(view) }])),
         nativeVimExtensions({ undo: () => historyAction(false), redo: () => historyAction(true), save: () => latest.current.onSave?.() }),
         indentUnit.of('    '), EditorState.tabSize.of(4), editorPhrases, navigationExtensions, linkPreview, footnoteEditor,
         calloutReferenceEditing(() => latest.current.documentSession, error => context.reportError?.(String(error))),
@@ -390,7 +393,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
           const snippet=u.transactions.map(tr=>tr.annotation(snippetGroup)).find(Boolean);
           const history={owner:instanceId,before:captureWritingState(u.startState),after:captureWritingState(u.state)};
           const next = latest.current.onChange?.(changes, version.current,
-            vimEditOrigin(u.view)??operation??snippet??(typing ? 'input.type:' + instanceId : 'edit'), u.state.field(syntaxModel),history);
+            operation??snippet??vimEditOrigin(u.view)??(typing ? 'input.type:' + instanceId : 'edit'), u.state.field(syntaxModel),history);
           if (next) version.current = next.version;
         }),
       ],

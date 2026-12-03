@@ -3,8 +3,39 @@ import { describe, it, expect } from 'vitest';
 import { compileFormattingSettings, formatText, ignoresFormatting, formatRules } from './format';
 import { splitMatrix, oneLineMatrix } from '../../../../tests/fixtures/split-display-matrix.json';
 import native from '../../../../tests/fixtures/writing-linter-settings.json';
+import { RulesRunner, createRunLinterRulesOptions } from './linter/rules-runner';
+import type { LinterSettings } from './linter/settings-data';
 const now = Date.UTC(2026, 9, 22, 12, 0);
 describe('native formatting compatibility', () => {
+  it('preserves executable payloads through every enabled paste prose rule', () => {
+    const settings = compileFormattingSettings({ ruleConfigs: Object.fromEntries(formatRules
+      .filter(rule => rule.type === 'Paste').map(rule => [rule.alias, { enabled: true }])) }) as LinterSettings;
+    // Use all installed paste rules even when a locale labels RuleType differently.
+    for (const key of ['proper-ellipsis-on-paste', 'remove-leftover-footnotes-from-quote-on-paste',
+      'remove-hyphens-on-paste', 'remove-multiple-blank-lines-on-paste', 'remove-leading-or-trailing-whitespace-on-paste'])
+      settings.ruleConfigs[key].enabled = true;
+    const code = 'const value = {...data, n: .52};\nconst runtime = "Math.max(0,...values,1); rgba(0,0,0,.2); M12 17h.01";\n\n\nconsole.log(value);';
+    for (const [open, close] of [['```js-widget', '```'], ['~~~~javascript-widget', '~~~~'], ['```javascript', '```']]) {
+      const block = open + '\n' + code + '\n' + close;
+      const input = 'Wait...\n\n' + block + '\n\nEnd...';
+      const output = new RulesRunner().runPasteLint('', '', createRunLinterRulesOptions(input, null, 'en', settings, new Map()));
+      expect(output).toContain(block);
+      expect(output).toContain('Wait…');
+      expect(output).toContain('End…');
+    }
+    const literals = '`Math.max(...values,1)`\n\n<script>const n=.52; const data={...value};</script>';
+    expect(new RulesRunner().runPasteLint('', '', createRunLinterRulesOptions(literals, null, 'en', settings, new Map()))).toBe(literals);
+  });
+  it('keeps custom full-note prose regexes out of executable code and HTML', () => {
+    const settings = compileFormattingSettings({ customRegexes: [
+      { enabled: true, find: '\\.\\.\\.', replace: '…', flags: 'g' },
+      { enabled: true, find: '\\.[0-9]+', replace: '', flags: 'g' },
+    ] });
+    const code = '```js-widget\nconst value={...data,n:.52};\n```';
+    const input = 'Wait...\n\n' + code + '\n\n`[...value]`\n\n<script>let n=.52;</script>';
+    const output = formatText(input, 'x.md', {}, settings, now);
+    expect(output).toBe(input.replace('Wait...', 'Wait…'));
+  });
   it('retains the installed rule inventory and ordered custom replacements', () => {
     expect(formatRules).toHaveLength(69);
     expect(Object.values(native.ruleConfigs).filter((r) => r.enabled)).toHaveLength(29);

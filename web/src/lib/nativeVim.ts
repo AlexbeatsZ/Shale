@@ -90,7 +90,7 @@ export function nativeVimExtensions(commands: Actions): Extension {
       const state = nativeVimStates.get(this.view);
       if (state && !vimAllowsInsert(this.view) && !event.isComposing && !event.repeat && !['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) {
         // A Normal command is atomic. Insert retains its starter command and
-        // snippets until a pause, caret move or focus change starts another group.
+        // typing until a pause, caret move or focus change starts another group.
         if (!this.cm?.state.vim?.inputState?.keyBuffer?.length) state.group++;
       }
     };

@@ -1,4 +1,5 @@
 import { setIcon } from '../icons';
+import { isMacOS } from '../platform';
 import { css, scriptPath } from 'virtual:javascript-frame';
 import type { JavascriptRun } from './lifetime';
 import { createWidgets, type WidgetLibrary, type OutlineOptions, type UptimerOptions, type FolderTagOverviewOptions, type CalloutOptions } from './widgets';
@@ -112,7 +113,7 @@ export function renderJavascriptFrame(source: string, output: HTMLElement, run: 
       }
     };
     frame.addEventListener('load', () => {
-      if (!run.signal.aborted) frame.contentWindow?.postMessage({ type: 'shale-widget', source, sourcePath: run.sourcePath, theme: theme() }, '*', [channel.port2]);
+      if (!run.signal.aborted) frame.contentWindow?.postMessage({ type: 'shale-widget', source, sourcePath: run.sourcePath, theme: theme(), mac: isMacOS() }, '*', [channel.port2]);
     }, { once: true });
   });
 }

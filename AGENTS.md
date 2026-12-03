@@ -65,8 +65,10 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-12-02 PRD1.100：JS 图报错已定位为粘贴省略号/脚注清理误改内嵌运行资源；代码/HTML保护、同步正文全选和Mac图表Command+O/P已修。842单元/40Chromium/类型/生产构建、Mac128验证包正文/系统剪贴板/图表及完整后台WebViewer通过。恢复候选cf7be789-5764-47a1-8823-de86ad217f30待本地审阅。已合入TeX补全128；与脚注/括号对话统一发129，不分别发布。报告tests/reports/js-body-selection-20261202.md。
 - 2026-12-01 钥匙串重复提示：当前Mac128固定证书/identifier/certificate leaf及deep/strict通过；Shale Safe Storage的应用ACL匹配，但partition_id包含多个版本cdhash（无TeamIdentifier）。可能为升级后的hash访问检查，尚未复现证实；不可删密钥或把访问改成所有应用。
 - 2026-12-01 GPT Windows既有注册刷新仍报“无法更新应用”，目录旧Read5/Write1；本机隔离Tunnel ready不等于GPT注册已更新。Windows127旧拖放指示器失败已定位为测试坐标错误，128完整回归通过；PDF与Tab专项原已通过。
+- 2026-12-01 PRD1.99：TeX 自动片段撤销恢复完整触发词，显式片段分组优先于 Vim；新增可热切换 `latex.texCompletionEnabled` 下拉列表（默认开），复用当前 MathJax 命令与字符串片段，正则保持自动。856 单元及相关浏览器通过，最终实包/发布进度见 tests/reports/tex-completion-20261201.md。
 - 2026-11-30 STEM《有机化学 03 有机反应基础》唯一 `\TS` 已提交 Shale 本地审阅，待确认保存后清理旧配置定义。候选 `0350f09d-7415-4079-a8e9-16cc4fa2503e`。OMEN 真实同步保持暂停。
 - 2026-12-02 Mac网页输入法仍未解决：用户确认Chrome的ChatGPT也曾类似。0.1.120只修复迟到Vim请求；Apple/Chromium反馈已核查。隔离诊断观察到guest DOM焦点与原生空inputContext不一致，普通独立窗口可实际输入“你好”；但不是实体Fn故障已复现。包含相关上游修复的Electron46alpha/Chromium160也未消除该构造状态，未升级日用128。待确认故障是数秒卡顿还是持续失效，并抓真实Fn/组合事件现场。证据与排除项见tests/reports/macos-web-ime-20261202.md；勿宣称直接升45.6或46alpha可修复。
 - 2026-11-30 Android 0.1.120 签名非调试 APK 已发布。平板从 0.1.117 原位更新，保留配置/工作区与首次安装时间，锁屏健康超时。K70 无 ADB，设备可达后按 `adb install -r --user current` 原位更新并回读。

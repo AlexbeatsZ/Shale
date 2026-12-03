@@ -1,5 +1,18 @@
 # Native JavaScript blocks
 
+## Source protection (2026-12-02, PRD 1.100)
+
+Paste prose rules preserve fenced/indented code, inline code, HTML and YAML.
+The reported DIL payload had JS spread `...` changed to `…` and decimal SVG
+coordinates removed by a footnote cleanup rule. Protect the entire literal span
+through the prose pass, then apply the existing list/quote insertion context.
+Custom full-note regex replacements also exclude code and HTML. Never repair
+arbitrary user JavaScript by replacing punctuation at execution time. Recover
+known damaged embedded resources only as a local review proposal.
+
+The chart's narrow file/command selector bridge uses Command on Mac and Ctrl
+elsewhere, ignoring composition/AltGraph. It retains the same two capabilities.
+
 ## Explicit HTML file export (2026-12-01, PRD 1.96)
 
 User-requested interactive diagrams call `setHtmlExport(provider)` inside the
