@@ -1,5 +1,5 @@
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view';
-import { changeFootnoteBody, footnoteBody, footnoteFragment, footnotes, parseLinkTarget, type DocumentSession, type Footnote, type SourceSpan } from '@shale/markdown-core';
+import { changeFootnoteBody, updateMarkdown, footnoteBody, footnoteFragment, footnotes, parseLinkTarget, type DocumentSession, type Footnote, type SourceSpan } from '@shale/markdown-core';
 import { sourceOf } from './syntaxModel';
 import { contextOf, renderContext } from './renderContext';
 import { livePreviewReadonly } from './renderState';
@@ -29,12 +29,13 @@ export function insertFootnote(view: EditorView, replace?: SourceSpan) {
   view.focus(); editFootnote(view, id); return true;
 }
 
-export function editFootnote(view: EditorView, id: string) { void view.plugin(footnoteEditor)?.open(id); }
+export function editFootnote(view: EditorView, id: string, anchor?: HTMLElement) { void view.plugin(footnoteEditor)?.open(id, anchor); }
 
-export function editFootnoteTarget(view: EditorView, target: string) {
+export function editFootnoteTarget(view: EditorView, target: string, anchor?: HTMLElement) {
   const fragment = parseLinkTarget(target).fragment.replace(/@\d+$/, '');
   const note = footnotes(sourceOf(view.state).model).notes.find(note => footnoteFragment(note) === fragment);
-  if (note) editFootnote(view, note.id);
+  if (!note) return false;
+  editFootnote(view, note.id, anchor); return true;
 }
 
 export function editFootnoteAtCursor(view: EditorView) {
@@ -59,7 +60,7 @@ class FootnoteEditor {
   private invalid = false;
   constructor(readonly view: EditorView) {}
 
-  async open(id: string) {
+  async open(id: string, anchor?: HTMLElement) {
     if (this.invalid || this.composing) {
       this.status!.textContent = '有尚未写入原文的输入，请先复制输入或恢复原文，再打开其他脚注。';
       this.input?.focus(); return;
@@ -91,7 +92,7 @@ class FootnoteEditor {
     const help = doc.createElement('small'); help.textContent = '直接写 Markdown；换行自动保留脚注缩进。Esc 或 ⌘/Ctrl+Enter 返回正文。';
     const status = this.status = doc.createElement('p'); status.setAttribute('role', 'status'); status.textContent = '正在打开脚注…';
     popup.append(header, input, help, status, recovery); doc.body.append(popup);
-    const coordinates = view.coordsAtPos(view.state.selection.main.head), rect = coordinates ?? view.dom.getBoundingClientRect();
+    const coordinates = anchor?.getBoundingClientRect() ?? view.coordsAtPos(view.state.selection.main.head), rect = coordinates ?? view.dom.getBoundingClientRect();
     popup.style.left = Math.max(8, Math.min(rect.left, doc.defaultView!.innerWidth - Math.min(480, doc.defaultView!.innerWidth - 24) - 8)) + 'px';
     popup.style.top = Math.max(8, Math.min(rect.bottom + 6, doc.defaultView!.innerHeight - 310)) + 'px';
     popup.addEventListener('keydown', event => {
@@ -115,11 +116,27 @@ class FootnoteEditor {
     input.oninput = () => { if (!this.composing) this.apply(); };
     doc.addEventListener('pointerdown', this.outside, true);
     try {
-      const embedded = await context.renderEmbed(target, request.signal);
+      const embedded = await context.renderEmbed('#', request.signal);
       if (request.signal.aborted || this.request !== request) return;
       const session = embedded?.edit?.session;
       if (!session || embedded?.path !== context.sourcePath) throw new Error('这个视图无法编辑脚注，请定位到原文');
-      this.session = session; this.stop = session.subscribe(() => this.refresh()); this.refresh();
+      this.session = session;
+      const current = footnotes(session.analysis).notes.find(note => note.id === id);
+      if (current?.status === 'missing' && !current.inline && current.references.length) {
+        if (context.sourceFragment) throw new Error('请在完整笔记中创建脚注定义');
+        if (session.snapshot.locked || session.snapshot.conflict) throw new Error('原笔记有待处理的版本，请先完成审阅。');
+        // Re-read after the async session lookup; append only this ID's missing
+        // definition, without replacing the user's document or writing position.
+        const source = session.analysis.text;
+        const separation = '\n'.repeat(Math.max(0, 2 - (source.match(/\n*$/)?.[0].length ?? 0)));
+        const insert = `${separation}[^${id}]: `;
+        const model = updateMarkdown(session.analysis, source + insert);
+        const created = footnotes(model).notes.find(note => note.id === id);
+        if (!created || !footnoteBody(model, created)) throw new Error('无法在文末创建脚注定义，请先检查未闭合的源码块。');
+        session.edit(session.snapshot.version, [{ from: source.length, to: source.length, insert }], 'input.footnote');
+        session.acceptAnalysis(model);
+      }
+      this.stop = session.subscribe(() => this.refresh()); this.refresh();
       if (!input.disabled) input.focus({ preventScroll: true });
     } catch (error) {
       if (!request.signal.aborted) status.textContent = String(error instanceof Error ? error.message : error);

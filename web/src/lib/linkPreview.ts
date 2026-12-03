@@ -5,7 +5,7 @@ import { followRenderedLink, linkIntent } from './fragmentNavigation';
 import { syntaxModel, sourceOf } from './syntaxModel';
 import { livePreviewReadonly } from './renderState';
 import { RenderLifetime } from './shale/renderLifetime';
-import { editFootnote } from './footnoteEditor';
+import { editFootnote, editFootnoteTarget } from './footnoteEditor';
 
 export function bindRenderedLink(anchor: HTMLAnchorElement, view: EditorView, target: string, footnote = false) {
   anchor.href = target; anchor.dataset.previewLink = target;
@@ -13,7 +13,13 @@ export function bindRenderedLink(anchor: HTMLAnchorElement, view: EditorView, ta
   anchor.addEventListener('mousedown', event => { if (event.button < 2) event.preventDefault(); });
   const open = (event: MouseEvent) => {
     if (event.button > 1) return;
-    event.preventDefault(); event.stopPropagation(); followRenderedLink(view, target, linkIntent(event));
+    event.preventDefault(); event.stopPropagation();
+    const intent = linkIntent(event);
+    if (footnote && anchor.classList.contains('cm-footnote-reference') && intent.disposition === 'current' &&
+        !view.state.field(livePreviewReadonly) && editFootnoteTarget(view, target, anchor)) {
+      view.plugin(linkPreview)?.close(); return;
+    }
+    followRenderedLink(view, target, intent);
   };
   anchor.addEventListener('click', open); anchor.addEventListener('auxclick', open);
   // Chromium on macOS emits contextmenu instead of click for Control+primary.
@@ -181,7 +187,7 @@ export const linkPreview = ViewPlugin.fromClass(class {
     if (!this.target || (!this.target.footnote && !this.modifier && !this.view.state.field(livePreviewReadonly))) return;
     const source = sourceOf(this.view.state);
     const fragment = parseLinkTarget(this.target.target).fragment;
-    const note = this.target.target.startsWith('#') ? footnotes(source.model).notes.find(note => footnoteFragment(note) === fragment && note.status === 'resolved') : undefined;
+    const note = this.target.target.startsWith('#') ? footnotes(source.model).notes.find(note => footnoteFragment(note) === fragment) : undefined;
     this.popover.schedule(this.target.element, this.target.target, { ...contextOf(this.view), mathSource: source },
       note ? () => { this.close(); editFootnote(this.view, note.id); } : undefined);
   }

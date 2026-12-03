@@ -56,6 +56,7 @@ for (const slot of [0, 1]) test(`footnote definition number returns to a highlig
   await page.evaluate(raw => window.renderHarness.reset(raw), raw);
   const editor = page.locator(`[data-slot="${slot}"]`);
   await editor.locator('.cm-footnote-reference').click();
+  if (!slot) await page.getByRole('dialog', { name: '编辑脚注' }).getByRole('button', { name: '定位定义' }).click();
   await expect(editor.locator(slot ? '.cm-footnote-entry.cm-navigation-target' : '.cm-navigation-target')).toContainText('这和前面的假设等价');
   if (slot) await expect(editor.locator('.cm-footnote-body .cm-editor')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await editor.locator(slot ? '.cm-footnote-number' : '.cm-footnote-definition').click();

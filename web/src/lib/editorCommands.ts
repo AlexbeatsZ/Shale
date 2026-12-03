@@ -6,6 +6,7 @@ import { syntaxModel } from './syntaxModel';
 import { mathRegions, extractMetadata, footnotes, footnoteFragment } from '@shale/markdown-core';
 import { followRenderedLink } from './fragmentNavigation';
 import { markdownListFold, markdownListLine } from './listLayout';
+import { autoBracketPairs } from './autoBrackets';
 
 /** Source indentation for list items and plain continuation lines, never bullets. */
 export function indentMarkdown(view: EditorView, outdent: boolean): boolean {
@@ -76,7 +77,7 @@ function continueMarkdown(view: EditorView): boolean {
   return true;
 }
 
-const emptyBracketPairs = new Set(['{}', '()', '[]']);
+const emptyBracketPairs = new Set(autoBracketPairs);
 
 function deleteEmptyBracketPairs(view: EditorView, userEvent: 'delete.backward' | 'delete.forward'): boolean {
   const { state } = view;

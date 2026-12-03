@@ -22,6 +22,7 @@ import { editorPhrases } from '../lib/editorPhrases';
 import { bindFragmentNavigation, navigationExtensions, followRenderedLink } from '../lib/fragmentNavigation';
 import { linkPreview } from '../lib/linkPreview';
 import { footnoteEditor, insertFootnote, editFootnoteTarget } from '../lib/footnoteEditor';
+import { autoBracketExtensions } from '../lib/autoBrackets';
 import { nativeWritingExtensions } from '../lib/writing/extensions';
 import { mathEditingExtensions } from '../lib/writing/latex/editor_extensions/math_tooltip';
 import { captureWritingState, restoreWritingState, snippetChangeEffects, writingOperation, snippetGroup, type WritingViewState } from '../lib/writing/editing';
@@ -345,7 +346,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
         Prec.highest(keymap.of([{ key: 'Mod-a', run: selectDocumentBody },
           { key: 'Ctrl-a', run: view => isMacOS() && !vimAllowsInsert(view) ? false : selectDocumentBody(view) }])),
         nativeVimExtensions({ undo: () => historyAction(false), redo: () => historyAction(true), save: () => latest.current.onSave?.() }),
-        indentUnit.of('    '), EditorState.tabSize.of(4), editorPhrases, navigationExtensions, linkPreview, footnoteEditor,
+        indentUnit.of('    '), EditorState.tabSize.of(4), editorPhrases, navigationExtensions, linkPreview, footnoteEditor, autoBracketExtensions,
         calloutReferenceEditing(() => latest.current.documentSession, error => context.reportError?.(String(error))),
         editorSelection, editorDebugging, softKeyboardScroll, syntaxModel.init(() => p.analysis ?? analyzeMarkdown(p.snapshot.text, p.context.sourcePath, p.snapshot.version)), documentMetadata, embeddedFormulasField, blockModel,
         contextComp.of(renderContext.of(scopedContext)),
