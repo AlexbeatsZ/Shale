@@ -12,7 +12,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
-- 2026-12-03 PRD1.105/0.1.133：实时预览表格右键可插删和清空，鼠标拖选矩形，行列控件收进表格左右边界。下拉只列 MathJax 命令，整段提交的 `@a` 可展开，多个分屏组可独立暂存与恢复。Mac 签名包表格、两组重载、并排双 PDF、TeX 与完整前台 WebViewer 通过。848 项单元通过。发布及设备状态见当月日志。
+- 2026-12-03 PRD1.105/0.1.133 已发布桌面 latest 七资产与非调试 Android APK。Mac/OMEN/ROG/K70/小米平板已原位更新，Mac 与两台 Android 健康，Windows 保持原关闭状态。实时预览表格右键、矩形拖选与侧边界、MathJax 命令下拉、整段 `@a`、多个分屏组和双 PDF 均有实包验收。合并版 ChatGPT 脚本 0.3.8 已发布，日用 Shale 等待 `unsafeWindow` 审批。见 `tests/reports/editor-table-tex-workspace-20261203.md`。
 - 2026-12-03 PRD1.104/Mac0.1.132：131实包命令跟踪复现同owner快速Esc+i取消Normal请求，只有list、完全未执行macism。现同owner Insert保留英文请求，其他owner/释放/前台/访客保护保留，并缓存源发现降低延迟；15单元/desktop类型、Mac实包完整Vim和OS中文“你好”/英文nihao通过。Mac已原位132，固定签名/certificate leaf/deep/strict、启动health和Vault/设置/工作区保持通过。完整前台WebViewer通过，后台右地址栏焦点首次失败已留证据；运行源码9290e9e已推送，v0.1.132 MacZIP预发布467440874/一资产uploaded已核验；稳定latest仍130。Windows130，实体按键待用户验收。见tests/reports/vim-fast-insert-20261203.md。
 
 - 2026-12-02 PRD1.103/Mac紧急本地0.1.131：用户确认终端macism可用，要求停止扩展调查并尽快直接更新自行验收。macOS select现在直接执行现有`~/.local/bin/macism <source-id>`，Shale原助手仅列源，不再执行select。Mac已原位131，固定签名/identifier/certificate leaf/deep/strict与启动health通过，Vault/设置/工作区保持；实际菜单英文/中文候选尚待用户验证，不能据下条130的源ID/按键测试称故障已修复。Windows仍130；131未做完整回归/多平台发版，按用户急用要求先交付本机。无系统/代理/输入法配置改动。
@@ -74,7 +74,6 @@
 - 2026-12-02 PRD1.100：JS 图报错已定位为粘贴省略号/脚注清理误改内嵌运行资源；代码/HTML保护、同步正文全选和Mac图表Command+O/P已修。842单元/40Chromium/类型/生产构建、Mac128验证包正文/系统剪贴板/图表及完整后台WebViewer通过。恢复候选cf7be789-5764-47a1-8823-de86ad217f30待本地审阅。已合入TeX补全128；与脚注/括号对话统一发129，不分别发布。报告tests/reports/js-body-selection-20261202.md。
 - 2026-12-01 钥匙串重复提示：当前Mac128固定证书/identifier/certificate leaf及deep/strict通过；Shale Safe Storage的应用ACL匹配，但partition_id包含多个版本cdhash（无TeamIdentifier）。可能为升级后的hash访问检查，尚未复现证实；不可删密钥或把访问改成所有应用。
 - 2026-12-01 GPT Windows既有注册刷新仍报“无法更新应用”，目录旧Read5/Write1；本机隔离Tunnel ready不等于GPT注册已更新。Windows127旧拖放指示器失败已定位为测试坐标错误，128完整回归通过；PDF与Tab专项原已通过。
-- 2026-12-01 PRD1.99：TeX 自动片段撤销恢复完整触发词，显式片段分组优先于 Vim；新增可热切换 `latex.texCompletionEnabled` 下拉列表（默认开），复用当前 MathJax 命令与字符串片段，正则保持自动。856 单元及相关浏览器通过，最终实包/发布进度见 tests/reports/tex-completion-20261201.md。
 - 2026-11-30 STEM《有机化学 03 有机反应基础》唯一 `\TS` 已提交 Shale 本地审阅，待确认保存后清理旧配置定义。候选 `0350f09d-7415-4079-a8e9-16cc4fa2503e`。OMEN 真实同步保持暂停。
 - 2026-12-02 Mac网页输入法仍未解决：用户确认Chrome的ChatGPT也曾类似。0.1.120只修复迟到Vim请求；Apple/Chromium反馈已核查。隔离诊断观察到guest DOM焦点与原生空inputContext不一致，普通独立窗口可实际输入“你好”；但不是实体Fn故障已复现。包含相关上游修复的Electron46alpha/Chromium160也未消除该构造状态，未升级日用128。待确认故障是数秒卡顿还是持续失效，并抓真实Fn/组合事件现场。证据与排除项见tests/reports/macos-web-ime-20261202.md；勿宣称直接升45.6或46alpha可修复。
 - 2026-11-30 Android 0.1.120 签名非调试 APK 已发布。平板从 0.1.117 原位更新，保留配置/工作区与首次安装时间，锁屏健康超时。K70 无 ADB，设备可达后按 `adb install -r --user current` 原位更新并回读。

@@ -10,6 +10,7 @@ const [executablePath, userscriptFile] = process.argv.slice(2);
 if (!executablePath || !userscriptFile) throw new Error('Usage: node tests/desktop-userscript-formula.mjs <Shale> <published.chatgpt.user.js>');
 const source = await fs.readFile(userscriptFile, 'utf8');
 const name = /^\/\/\s*@name\s+(.+)$/m.exec(source)?.[1];
+const combinedCopy = source.includes('data-cgpt-markdown-copy');
 const base = path.join(os.tmpdir(), '.agents');
 await fs.mkdir(base, { recursive: true });
 const fixture = await fs.mkdtemp(path.join(base, 'shale-userscript-formula-'));
@@ -58,13 +59,28 @@ try {
     }, { guest, point, modifiers });
   };
   await click('.alr-copy-button');
-  await expect.poll(() => run('document.querySelector(".alr-copy-button").textContent')).toBe('已复制');
-  assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), tex);
+  const expectedTex = combinedCopy ? '\\[' + tex + '\\]' : tex;
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(expectedTex);
   await app.evaluate(({ clipboard }) => clipboard.writeText('pending Alt-click'));
   await click('.alr-copy', ['alt']);
-  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(tex);
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(expectedTex);
   assert.equal(await run('document.querySelectorAll("textarea").length'), 0);
-  console.log('PASS external userscript in packaged WebViewer: native clipboard permission denied, button and Alt-click exact TeX, Markdown host remains isolated');
+  if (combinedCopy) {
+    assert.equal(await run('document.documentElement.hasAttribute("data-cgpt-markdown-copy")'), true);
+    await run(`document.body.insertAdjacentHTML('beforeend', \`
+      <article data-turn-key="mixed">
+        <div class="markdown" data-message-author-role="assistant">
+          <p>Before</p>
+          <table><tr><th>Title</th></tr><tr><td>Body</td></tr></table>
+          <p>After</p>
+        </div>
+        <div class="turn-action-controls"><button id="mixed-copy" aria-label="Copy response">Copy</button></div>
+      </article>
+    \`)`);
+    await click('#mixed-copy');
+    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Before\n\n| Title |\n| --- |\n| Body |\n\nAfter');
+  }
+  console.log(`PASS external userscript in packaged WebViewer: exact TeX with clipboard permission denied${combinedCopy ? ', mixed Markdown with table' : ''}, Markdown host remains isolated`);
 } finally {
   if (app) {
     await restoreClipboard(app).catch(() => {});
