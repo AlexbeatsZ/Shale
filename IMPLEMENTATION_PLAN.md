@@ -4,7 +4,12 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-03（Material 前端与 Vim 联合发布；PRD 1.106）
+Cập nhật lần cuối: 2026-12-03（主页入口及联合发布；PRD 1.107）
+
+### 主页入口（PRD 1.107）
+
+- [x] 删除欢迎文案并统一四个操作按钮，沿用现有入口行为。
+- [ ] 验证宽窄屏布局与原生入口后随 0.2.1 发布。
 
 ### Material 前端与 Vim 联合发布（PRD 1.106）
 

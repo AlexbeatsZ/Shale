@@ -19,7 +19,29 @@ let app;
 try {
   app = await electron.launch({ executablePath, args: [`--user-data-dir=${profile}`, '--use-mock-keychain', '--shale-test-background'], cwd: directory, env, timeout: 120000 });
   const page = await app.firstWindow();
-  await expect(page.locator('.workspace-launcher')).toBeVisible({ timeout: 60000 });
+  const launcher = page.locator('.workspace-launcher');
+  await expect(launcher).toBeVisible({ timeout: 60000 });
+  await expect(launcher).not.toContainText(/让想法|在这里生长|记下灵感|从一页新的笔记开始/);
+  const launchActions = launcher.locator('.launch-actions > button');
+  await expect(launchActions).toHaveCount(4);
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const actions = await launchActions.evaluateAll(buttons => buttons.map(button => {
+      const { x, right, width, height } = button.getBoundingClientRect();
+      const style = getComputedStyle(button);
+      return { x, right, width, height, color: style.backgroundColor, radius: style.borderRadius };
+    }));
+    const first = actions[0];
+    assert.ok(actions.every(action => action.x >= 0 && action.right <= width && action.height >= (width < 768 ? 48 : 44)));
+    for (const action of actions) {
+      assert.equal(action.height, first.height);
+      assert.equal(action.color, first.color);
+      assert.equal(action.radius, first.radius);
+      assert.ok(Math.abs(action.width - first.width) < 1);
+    }
+    if (output && width !== 320) await launcher.screenshot({ path: path.join(output, `native-home-${width}.png`), animations: 'disabled' });
+  }
+  await page.setViewportSize({ width: 1280, height: 860 });
   const native = await page.evaluate(() => window.shaleDesktop.themeColors());
   assert.match(native.seed ?? '', /^#[\da-f]{6}$/i);
   assert.equal(native.label, '系统强调色');
@@ -48,7 +70,7 @@ try {
   assert.deepEqual(await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; return { visible: window.isVisible(), focused: window.isFocused() }; }), { visible: false, focused: false });
   await Promise.all([app.waitForEvent('close', { timeout: 25000 }), app.evaluate(({ app }) => { setImmediate(() => app.quit()); })]);
   app = undefined;
-  console.log('Packaged Material: actual system accent IPC, dynamic CSS under production CSP, custom theme, phone preference navigation, background window and normal quit passed');
+  console.log('Packaged Material: uniform launcher actions, actual system accent IPC, dynamic CSS under production CSP, custom theme, phone preference navigation, background window and normal quit passed');
 } finally {
   if (app) await app.close();
   await fs.rm(directory, { recursive: true, force: true });

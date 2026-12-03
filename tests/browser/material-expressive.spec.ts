@@ -80,9 +80,9 @@ test('real launcher adapts in both themes without clipping actions or recent fil
       if (width === 1440 || width === 390) await page.screenshot({ animations: 'disabled', path: info.outputPath(`home-${dark ? 'dark' : 'light'}-${width}.png`) });
     }
   }
-  await page.locator('.launch-action.is-primary').focus();
+  await page.locator('.launch-action').filter({ hasText: '新建笔记' }).focus();
   await page.keyboard.press('Tab');
-  await expect(page.locator('.launch-action.is-tonal')).toBeFocused();
+  await expect(page.locator('.launch-action').filter({ hasText: '打开文件' })).toBeFocused();
   await page.locator('.launch-recent').getByRole('button', { name: /量子化学/ }).click();
   await expect(page.locator('.workspace .cm-content')).toContainText('波函数');
   await page.setViewportSize({ width: 1600, height: 1000 });

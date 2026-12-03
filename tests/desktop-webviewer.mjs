@@ -90,8 +90,10 @@ try {
   await assertBackground();
   const command = async name => {
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+p' : 'Control+p');
-    await page.locator('.palette-input').fill(name);
-    await page.keyboard.press('Enter');
+    const input = page.locator('.palette-input');
+    await input.fill(name);
+    await expect(page.getByRole('option', { name, exact: false }).first()).toBeVisible();
+    await input.press('Enter');
     await expect(page.locator('.palette-backdrop')).toHaveCount(0);
   };
   const main = page.locator('.workspace .main-pane');

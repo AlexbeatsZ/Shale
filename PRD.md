@@ -1,7 +1,8 @@
 # PRD — Shale
 
 > Product Requirements Document
-> Phiên bản: 1.106 · Cập nhật: 2026-12-03 · Trạng thái: Draft
+> Phiên bản: 1.107 · Cập nhật: 2026-12-03 · Trạng thái: Draft
+> Changelog 1.107（主页入口）删除主页欢迎标语及说明。四个操作使用一致的按钮外观，保留现有功能与快捷键提示。桌面两列，窄屏及侧栏单列。
 > Changelog 1.106（Material 前端与桌面 Vim）将已审阅的共享前端合入正式版。桌面保持紧凑，手机设置按分类进入独立详情，支持自定义、图片取色和系统主题色。普通等待使用无配字的几何动画。保留现行笔记宿主、多分屏、网页访客与用户脚本以及原位图片清理。Vim 桌面普通/可视命令焦点绕过系统输入法，插入恢复原编辑性；表格片段直接输入，Vim 开启时按 Esc 提交并返回正文普通模式。设计见 `docs/design/material-expressive.md` 和 `docs/design/vim-input-method.md`。
 > Changelog 1.105（表格交互、TeX 命令与多分屏组）实时预览单元格支持右键结构菜单及矩形选择，删除行列和清空选区走既有 Markdown 表格补丁和撤销；操作按钮与列边对齐。TeX 下拉仅列当前渲染器的命令，个人片段仍按配置独立展开。标签栏同时保留多个独立分屏组，任一组的两页按各自方向恢复。
 > Changelog 1.104（快速回插入仍完成切英文）参考 Obsidian Vim IM Control/Select 的模式事件执行方式，修复同一编辑器 Esc 后立即 i 使 Normal 请求在枚举输入源后被取消、根本未调用 macism 的可复现错误。同一 owner 返回 Insert 保留已请求的英文切换；切换其他 owner、失焦、访客或停用仍取消。英文源列表在进程内复用并在失败或显式列表刷新时失效，减少模式事件到命令执行的延迟。Mac 先紧急更新并以真实 OS 组合输入和快速切换验证；不恢复旧输入法。

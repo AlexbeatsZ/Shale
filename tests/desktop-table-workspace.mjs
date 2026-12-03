@@ -68,6 +68,27 @@ try {
   await page.keyboard.press(primary + '+z');
   await expect(cell.locator('.cm-table-cell-content')).toHaveText(['two', 'three', 'five', 'six']);
 
+  const vim = enabled => page.evaluate(async enabled => {
+    const identity = await (await fetch('/api/vault-identity')).json();
+    const response = await fetch('/api/settings/', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Vault-Identity': identity.vault },
+      body: JSON.stringify({ ui: { vimEnabled: enabled, vimInputMethod: false } }) });
+    if (!response.ok) throw new Error(await response.text());
+    window.dispatchEvent(new CustomEvent('settings-changed', { detail: await response.json() }));
+  }, enabled);
+  await vim(true);
+  const editor = page.locator('.main-pane .cm-editor[data-vim-mode]');
+  await expect(editor).toHaveAttribute('data-vim-mode', 'normal');
+  await cell.first().click();
+  await expect(draft).toBeFocused();
+  await expect(cell.first().locator('.cm-editor[data-vim-mode]')).toHaveCount(0);
+  await page.keyboard.press('End');
+  await page.keyboard.type('!');
+  await page.keyboard.press('Escape');
+  await expect(cell.first().locator('.cm-table-cell-content')).toHaveText('two!');
+  await expect(editor).toHaveAttribute('data-vim-mode', 'normal');
+  await expect(editor.locator(':scope > .cm-scroller > .cm-content')).toBeFocused();
+  await vim(false);
+
   await tab('Table.md').click({ button: 'right' });
   await page.getByRole('menuitem', { name: '向右分屏' }).click();
   await expect(page.locator('.split-pane .workspace-launcher')).toBeVisible();
@@ -104,7 +125,7 @@ try {
   await expect(page.locator('.split-pane [data-pdf-path="Second.pdf"] canvas').first()).toBeVisible();
   await expect(page.locator('.main-pane [data-pdf-path="First.pdf"] canvas').first()).toBeVisible();
   await expect(groups).toHaveCount(3);
-  console.log('PASS packaged table range, structural menu, draft, undo, split groups across reload and two visible PDF readers');
+  console.log('PASS packaged table range, structural menu, draft, undo, Vim cell Escape, split groups across reload and two visible PDF readers');
 } finally {
   await app?.close();
   await fs.rm(directory, { recursive: true, force: true });
