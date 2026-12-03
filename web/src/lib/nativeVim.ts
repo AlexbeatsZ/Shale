@@ -1,4 +1,4 @@
-import { Compartment, Prec, type Extension } from '@codemirror/state';
+import { Compartment, Facet, Prec, type Extension } from '@codemirror/state';
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 import { CodeMirror, Vim, getCM, vim } from '@replit/codemirror-vim';
 import { contextOf } from './renderContext';
@@ -12,11 +12,29 @@ CodeMirror.commands.undo = cm => { const action = actions.get(cm); if (action) a
 CodeMirror.commands.redo = cm => { const action = actions.get(cm); if (action) action.redo(); else originalRedo(cm); };
 Vim.defineEx('write', 'w', cm => { actions.get(cm as CodeMirror)?.save(); });
 
+/** Embedded source fragments (table cells, footnotes) edit like Insert without a second Vim engine. */
+export const nativeVimDisabled = Facet.define<boolean, boolean>({ combine: values => values.some(Boolean) });
+const vimAllowed = (view: EditorView) => vimSettings().vimEnabled && !view.state.readOnly && !view.state.facet(nativeVimDisabled);
+// Desktop IMEs only engage for editable focus. Normal/Visual keys therefore
+// bypass a Chinese IME entirely instead of racing the async English switch.
+// Touch keyboards need an editable target, so they keep the old behavior.
+const commandFocusBypassesIme = typeof navigator === 'undefined' || !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const commandAttributes = (view: EditorView) => {
+  if (!commandFocusBypassesIme || !nativeVimStates.has(view) || vimAllowsInsert(view)) return null;
+  return { contenteditable: 'false', tabindex: '-1', 'data-vim-command-focus': 'true' };
+};
+
+/** Leaves Insert/Replace in an editor that runs the native Vim engine. */
+export function enterVimNormal(view: EditorView): void {
+  const cm = getCM(view);
+  if (cm && nativeVimStates.has(view) && vimAllowsInsert(view)) Vim.exitInsertMode(cm as never);
+}
+
 /** Mode/focus intent goes to the native host; Insert/release never restores an IME. */
 export function nativeVimExtensions(commands: Actions): Extension {
   const engine = new Compartment();
-  const extension = (view?: EditorView) => vimSettings().vimEnabled && !view?.state.readOnly ? Prec.high(vim({ status: true })) : [];
-  return [engine.of([]), ViewPlugin.fromClass(class {
+  const extension = (view: EditorView) => vimAllowed(view) ? Prec.high(vim({ status: true })) : [];
+  return [engine.of([]), EditorView.contentAttributes.of(commandAttributes), ViewPlugin.fromClass(class {
     private alive = true;
     private enabled = false;
     private key = '';
@@ -38,7 +56,7 @@ export function nativeVimExtensions(commands: Actions): Extension {
     private configure() {
       queueMicrotask(() => {
         if (!this.alive) return;
-        const settings = vimSettings(), enabled = settings.vimEnabled && !this.view.state.readOnly;
+        const settings = vimSettings(), enabled = vimAllowed(this.view);
         // Appearance changes must preserve the engine, selection and IME lease.
         for (const [property, color] of [['--vim-cursor-light', settings.vimCursorLight], ['--vim-cursor-dark', settings.vimCursorDark]]) {
           if (enabled && color) this.view.dom.style.setProperty(property, color);
@@ -61,7 +79,7 @@ export function nativeVimExtensions(commands: Actions): Extension {
       nativeVimStates.set(this.view, { owner: this.owner, mode: 'normal', group: 0 });
       cm.on('vim-mode-change', this.mode);
       cm.on('vim-command-done', this.done);
-      this.renderMode('normal'); this.sync();
+      this.renderMode('normal'); this.syncEditable(); this.sync();
     }
     private detach() {
       if (this.cm) {
@@ -69,15 +87,24 @@ export function nativeVimExtensions(commands: Actions): Extension {
         actions.delete(this.cm); this.cm = null;
       }
       nativeVimStates.delete(this.view);
-      delete this.view.dom.dataset.vimMode;
+      delete this.view.dom.dataset.vimMode; this.syncEditable();
       this.send('release');
     }
     private renderMode(mode: string) { this.view.dom.dataset.vimMode = mode; }
+    /** Applied synchronously: the very next physical key must see the new editability. */
+    private syncEditable() {
+      const command = commandAttributes(this.view), content = this.view.contentDOM;
+      const editable = command ? 'false' : String(this.view.state.facet(EditorView.editable));
+      // Keep the element focusable at every step, or Chromium drops its focus.
+      if (command) { content.setAttribute('tabindex', '-1'); content.dataset.vimCommandFocus = 'true'; }
+      if (content.getAttribute('contenteditable') !== editable) content.setAttribute('contenteditable', editable);
+      if (!command) { delete content.dataset.vimCommandFocus; if (!this.view.state.readOnly) content.removeAttribute('tabindex'); }
+    }
     private mode = (event: { mode: string }) => {
       const state = nativeVimStates.get(this.view);
       if (!state) return;
       const wasInsert = vimAllowsInsert(this.view);
-      state.mode = event.mode; this.renderMode(event.mode);
+      state.mode = event.mode; this.renderMode(event.mode); this.syncEditable();
       if (wasInsert && !vimAllowsInsert(this.view)) state.group++;
       this.lastEdit = 0;
       this.sync();

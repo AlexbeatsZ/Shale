@@ -289,3 +289,48 @@ test('native caret and text ranges survive Vim toggles and opaque callouts in bo
   await expect(view.locator('.cm-selectionLayer')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('alpha');
 });
+
+test('Normal and Visual focus is not editable, so a CJK IME cannot capture command keys', async ({ page }) => {
+  const view = await editor(page);
+  const content = view.locator('.cm-content');
+  await expect(content).toHaveAttribute('contenteditable', 'false');
+  await expect(content).toBeFocused();
+  await page.keyboard.press('j');
+  await page.keyboard.press('i');
+  await expect(view).toHaveAttribute('data-vim-mode', 'insert');
+  // The attribute flips in the mode event, before the next physical key.
+  await expect(content).toHaveAttribute('contenteditable', 'true');
+  await page.keyboard.type('X');
+  await page.keyboard.press('Escape');
+  await expect(view).toHaveAttribute('data-vim-mode', 'normal');
+  await expect(content).toHaveAttribute('contenteditable', 'false');
+  await expect(content).toBeFocused();
+  await page.keyboard.press('v');
+  await expect(view).toHaveAttribute('data-vim-mode', 'visual');
+  await expect(content).toHaveAttribute('contenteditable', 'false');
+  await page.keyboard.press('Escape');
+  await content.locator('.cm-line').first().click();
+  await expect(content).toBeFocused();
+  await page.keyboard.press('A'); await page.keyboard.type('!'); await page.keyboard.press('Escape');
+  expect(await source(page)).toBe('alpha beta!\nXsecond line\n');
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('settings-changed', { detail: { ui: { vimEnabled: false } } })));
+  await expect(view).not.toHaveAttribute('data-vim-mode');
+  await expect(content).toHaveAttribute('contenteditable', 'true');
+  await expect(content).not.toHaveAttribute('tabindex');
+});
+
+test('table cells edit without their own Vim and Escape keeps the draft in Normal', async ({ page }) => {
+  const view = await editor(page);
+  await page.evaluate(() => window.renderHarness.reset('| Head |\n| --- |\n| value |\n\nTail'));
+  const cell = page.locator('[data-slot="0"] tbody td').first();
+  await cell.click();
+  const cellEditor = cell.locator('.cm-content[contenteditable="true"]');
+  await expect(cellEditor).toHaveCount(1);
+  await expect(cellEditor).toBeFocused();
+  await expect(cell.locator('.cm-editor')).not.toHaveAttribute('data-vim-mode');
+  await page.keyboard.press('End'); await page.keyboard.type('d');
+  await page.keyboard.press('Escape');
+  await expect.poll(() => source(page)).toBe('| Head |\n| --- |\n| valued |\n\nTail');
+  await expect(view).toHaveAttribute('data-vim-mode', 'normal');
+  await expect(view.locator('.cm-content').first()).toBeFocused();
+});
