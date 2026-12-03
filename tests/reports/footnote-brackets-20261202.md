@@ -19,7 +19,14 @@
 
 ## 正式包与交付
 
-进行中；正式包签名、Mac/Windows输入、WebViewer、公开发布及设备回读完成后补充。当前日用安装仍128。
+- Mac正式129固定Local Development Code Signing、identifier `io.github.alexbeatsz.shale`、certificate leaf/deep/strict通过。Mac与Windows129脚注/括号正式包实际输入及保存回读通过。
+- Mac完整后台与Windows完整前台WebViewer通过，涵盖用户脚本、网页输入/菜单、拖放、侧栏与布局恢复。后台模式不代表实体焦点/全屏验收。
+- 最终Mac129另通过desktop-body-selection和desktop-javascript-widgets：正文全选、C/X/V/Z/Shift+Z/S/F、Vim Insert、菜单、粘贴内嵌JS执行、图表O/P、控件及隔离通过。
+- Mac/OMEN/ROG已原位129。Mac服务健康、Vault/工作区保持；Windows两台installer0、配置/工作区/原停止状态保持。
+- Android129 assembleRelease/lintRelease及apksigner通过，applicationId、arm64、versionCode129和非调试标记已核验。平板128→129，首次安装时间/设置/工作区保持，启动和health通过。K70 USB连接消失，当前尚未更新129。
+- 桌面v0.1.129已公开并设为latest，七资产；android-v0.1.129已公开为预发布，一APK。资产名称/大小/uploaded、目标源码与两标签完整SHA61fe592629546f7006fc5dfec3728e875c41d0c2均核验。
+- 上传首轮通过现有转发路径的大文件请求408；停止仅本任务上传/临时转发后，以请求级直连成功，无代理配置改动。128旧草稿不作发布或删除，避免更改前序外部记录。
+- 安装完成后删除本轮Mac回滚App及Windows临时构建/安装器，保留结构化验收回执；K70后续更新可从正式Android资产获取。
 
 ## 证据
 

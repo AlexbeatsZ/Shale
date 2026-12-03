@@ -3,7 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { _electron as electron, expect } from '@playwright/test';
 
-const base = path.join(os.tmpdir(), '.agents');
+const base = process.platform === 'win32' ? path.join(os.tmpdir(), '.agents') : '/tmp/.agents';
 await fs.mkdir(base, { recursive: true });
 const fixture = await fs.mkdtemp(path.join(base, 'shale-footnote-brackets-'));
 const vault = path.join(fixture, 'vault'), profile = path.join(fixture, 'profile');
