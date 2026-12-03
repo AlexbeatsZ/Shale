@@ -6,6 +6,8 @@ import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
+import android.content.res.Resources;
 import android.util.Base64;
 import android.webkit.WebMessage;
 import android.webkit.WebMessagePort;
@@ -35,6 +37,8 @@ final class NativeBridge {
                     if (action.equals("set-chrome")) {
                         activity.setChrome(request.getJSONObject("input").getBoolean("dark"));
                         reply(source, id, true, null);
+                    } else if (action.equals("theme-colors")) {
+                        reply(source, id, systemThemeColors(), null);
                     } else if (action.equals("clipboard-read")) {
                         if (!activity.hasWindowFocus()) throw new Exception("请在应用前台执行粘贴");
                         ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -60,6 +64,28 @@ final class NativeBridge {
             }
         });
         view.postWebMessage(new WebMessage("shale-host", new WebMessagePort[] { ports[1] }), Uri.parse(origin));
+    }
+
+    /** Android 12+ publishes its wallpaper/style palettes; no wallpaper permission is needed. */
+    private JSONObject systemThemeColors() throws Exception {
+        JSONObject result = new JSONObject().put("label", "Android 系统动态配色");
+        if (Build.VERSION.SDK_INT < 31) return result.put("label", "当前 Android 版本未提供动态配色");
+        Resources resources = activity.getResources();
+        JSONObject palettes = new JSONObject();
+        String[] names = { "accent1", "accent2", "accent3", "neutral1", "neutral2" };
+        int[] stops = { 0, 10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000 };
+        for (String name : names) {
+            JSONObject tones = new JSONObject();
+            for (int stop : stops) {
+                int resource = resources.getIdentifier("system_" + name + "_" + stop, "color", "android");
+                if (resource == 0) return result.put("label", "此设备未公开完整的系统动态色板");
+                int color = resources.getColor(resource, activity.getTheme());
+                int tone = stop == 10 ? 99 : stop == 50 ? 95 : 100 - stop / 10;
+                tones.put(String.valueOf(tone), String.format(java.util.Locale.ROOT, "#%06x", color & 0xffffff));
+            }
+            palettes.put(name, tones);
+        }
+        return result.put("seed", palettes.getJSONObject("accent1").getString("50")).put("palettes", palettes);
     }
 
     void completeExport(int result, Intent data) {

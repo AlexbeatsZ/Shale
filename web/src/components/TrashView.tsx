@@ -1,3 +1,5 @@
+import LoadingIndicator from './LoadingIndicator';
+import { confirmAction } from '../lib/shale/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { useStore } from '../lib/store';
 import { api, type TrashItem } from '../lib/api';
@@ -49,7 +51,7 @@ export default function TrashView() {
 
   const remove = async (it: TrashItem) => {
     if (busy) return;
-    if (!confirm(`永久删除 "${it.name}"？此操作无法撤销。`)) return;
+    if (!await confirmAction(`永久删除 "${it.name}"？此操作无法撤销。`, { title: '永久删除', confirmText: '永久删除', warning: true })) return;
     setBusy(true);
     try {
       await api.deleteTrashItem(it.path);
@@ -64,7 +66,7 @@ export default function TrashView() {
 
   const empty = async () => {
     if (busy || items.length === 0) return;
-    if (!confirm(`清空回收站？将永久删除 ${items.length} 项。`)) return;
+    if (!await confirmAction(`清空回收站？将永久删除 ${items.length} 项。`, { title: '清空回收站', confirmText: '永久清空', warning: true })) return;
     setBusy(true);
     try {
       await api.emptyTrash();
@@ -103,7 +105,7 @@ export default function TrashView() {
           </button>
         </div>
         <div className="trash-body">
-          {loading && <div className="vh-empty" role="status">加载中…</div>}
+          {loading && <div className="vh-empty loading-state"><LoadingIndicator label="正在加载回收站" compact />加载中…</div>}
           {!loading && items.length === 0 && (
             <div className="vh-empty">回收站为空</div>
           )}

@@ -11,19 +11,20 @@ type App = any;
 const maxFileSizeLength = 10000;
 
 export abstract class RuleBuilderBase {
-  static #ruleMap = new Map<string, Rule>();
+  // Constructors, unlike names, remain distinct for RuleTemplate and minified classes.
+  static #ruleMap = new Map<Function, Rule>();
   static #ruleBuilderMap = new Map<string, RuleBuilderBase>();
   static #noSettingsControlMap = new Map<string, string[]>();
 
   static getRule<TOptions extends Options>(this: (new() => RuleBuilder<TOptions>)): Rule {
-    if (!RuleBuilderBase.#ruleMap.has(this.name)) {
+    if (!RuleBuilderBase.#ruleMap.has(this)) {
       const builder = new this();
       const rule = new Rule(builder.nameKey, builder.descriptionKey, builder.settingsKey, builder.alias, builder.type, builder.safeApply.bind(builder), builder.exampleBuilders.map((b) => b.example), builder.optionBuilders.map((b) => b.option), builder.hasSpecialExecutionOrder, builder.ignoreTypes, builder.disableConflictingOptions);
-      RuleBuilderBase.#ruleMap.set(this.name, rule);
+      RuleBuilderBase.#ruleMap.set(this, rule);
       RuleBuilderBase.#ruleBuilderMap.set(builder.alias, builder);
     }
 
-    return RuleBuilderBase.#ruleMap.get(this.name);
+    return RuleBuilderBase.#ruleMap.get(this);
   }
 
   static applyIfEnabledBase(rule: Rule, text: string, settings: LinterSettings, extraOptions: Options): [result: string, isEnabled: boolean] {

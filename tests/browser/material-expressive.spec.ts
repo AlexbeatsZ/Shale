@@ -74,7 +74,7 @@ test('real launcher adapts in both themes without clipping actions or recent fil
         const action = launcher.getByRole('button', { name: new RegExp(name) });
         await expect(action).toBeVisible();
         const box = (await action.boundingBox())!;
-        expect(box.height).toBeGreaterThanOrEqual(48);
+        expect(box.height).toBeGreaterThanOrEqual(width <= 768 ? 48 : 40);
         expect(box.x + box.width).toBeLessThanOrEqual(width);
       }
       if (width === 1440 || width === 390) await page.screenshot({ animations: 'disabled', path: info.outputPath(`home-${dark ? 'dark' : 'light'}-${width}.png`) });
@@ -86,6 +86,9 @@ test('real launcher adapts in both themes without clipping actions or recent fil
   await page.locator('.launch-recent').getByRole('button', { name: /量子化学/ }).click();
   await expect(page.locator('.workspace .cm-content')).toContainText('波函数');
   await page.setViewportSize({ width: 1600, height: 1000 });
+  await expect(page.locator('.tab-bar')).toHaveCSS('height', '32px');
+  await expect(page.locator('.ribbon-left')).toHaveCSS('width', '44px');
+  await expect(page.locator('.sidebar-dock').first()).toHaveCSS('box-shadow', 'none');
   await page.evaluate(() => { const s = (window as any).materialFixture.store.getState(); s.toggleLeft(); s.setRightPanel('outline'); });
   await expect(page.getByRole('complementary', { name: '左侧栏' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: '右侧栏' })).toBeVisible();
@@ -107,7 +110,7 @@ test('sidebar launcher shares actions and files open in place; settings fit comp
   await expect(page.getByRole('dialog', { name: '快速打开' })).toBeVisible();
   await page.keyboard.press('Escape');
   await page.evaluate(() => (window as any).materialFixture.store.getState().setSettings(true));
-  const settings = page.getByRole('dialog', { name: /设置/ });
+  const settings = page.locator('.settings-modal');
   await settings.locator('.settings-nav').getByRole('button', { name: '外观', exact: true }).click();
   await expect(settings.getByRole('heading', { name: '外观', exact: true })).toBeVisible();
   await page.screenshot({ animations: 'disabled', path: info.outputPath('settings-light-desktop.png') });

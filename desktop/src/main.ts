@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { InputMethodService, inputMethodBackend } from './inputMethod';
 import { performDesktopAction } from './nativeActions';
 import { performNativeEdit } from './editShortcuts';
-import { app, BrowserWindow, Menu, dialog, ipcMain, shell, safeStorage, clipboard, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, Menu, dialog, ipcMain, shell, safeStorage, clipboard, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { configureWebViewer } from './webViewer';
 import { UserscriptService } from './userscripts/service';
 import { promises as fs } from 'node:fs';
@@ -458,6 +458,12 @@ function registerTitleBar(): void {
 // App lifecycle
 // ---------------------------------------------------------------------------
 function registerDesktopRequests(): void {
+  ipcMain.handle('desktop:theme-colors', event => {
+    if (!desktopWindow(event)) throw new Error('Local application frame required');
+    if (process.platform !== 'darwin' && process.platform !== 'win32') return { label: '当前桌面未提供系统主题色' };
+    const accent = systemPreferences.getAccentColor();
+    return /^[0-9a-f]{8}$/i.test(accent) ? { seed: `#${accent.slice(0, 6)}`, label: '系统强调色' } : { label: '系统未提供可用强调色' };
+  });
   const inputMethod = inputMethodService = new InputMethodService(inputMethodBackend(path.join(
     app.isPackaged ? path.join(process.resourcesPath, 'input-method') : path.join(__dirname, '..', '.gen', 'input-method', process.arch),
     process.platform === 'win32' ? 'im-select.exe' : 'im-select'), process.pid),

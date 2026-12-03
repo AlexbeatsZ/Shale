@@ -1,3 +1,4 @@
+import LoadingIndicator from './LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { SettingGroup, SettingRow } from './SettingRow';
 import ConfigurationFile from './ConfigurationFile';
@@ -23,6 +24,7 @@ export default function AutomationSettings() {
   };
   return <div>
     <h2>用户指令与模板</h2>
+    {(busy || !snapshot) && <div className="loading-state"><LoadingIndicator label="正在读取用户指令与模板" compact />正在读取…</div>}
     <SettingGroup>
       <ConfigurationFile path=".shale/automation.jsonc" desc="在外部编辑指令代码、模板指令和新建文件规则。保存后自动应用。">
         <button disabled={busy} onClick={() => run(async () => { await sharedApp.automation.reload(); return readAutomation(); })}>重新加载</button>

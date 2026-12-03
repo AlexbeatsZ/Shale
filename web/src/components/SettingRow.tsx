@@ -1,16 +1,72 @@
-import { cloneElement, isValidElement, useId, type ReactNode } from 'react';
+import { Children, cloneElement, createContext, isValidElement, useContext, useId, useRef, type ReactElement, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { Modal } from '../lib/shale/ui';
+import Icon from './Icon';
 
-/** Visual structure shared by native settings; each page keeps its own state. */
+/** Settings navigation owns the breakpoint; preference rows share it without listeners. */
+export const SettingsMobileContext = createContext(false);
+const textOf = (node: ReactNode): string => Children.toArray(node).map(child =>
+  isValidElement<{ children?: ReactNode }>(child) ? textOf(child.props.children) : String(child)).join('');
+
+/** A touch preference opens a single-choice dialog; the original select owns change events. */
+function SelectPreference({ field, name, desc, id, fieldId }: {
+  field: ReactElement<SelectHTMLAttributes<HTMLSelectElement>>; name: ReactNode; desc?: ReactNode; id: string; fieldId: string;
+}) {
+  const select = useRef<HTMLSelectElement>(null);
+  const collect = (nodes: ReactNode): ReactElement[] => Children.toArray(nodes).flatMap(child =>
+    isValidElement<{ children?: ReactNode }>(child) ? child.type === 'option' ? [child] : collect(child.props.children) : []);
+  const options = collect(field.props.children);
+  const value = String(field.props.value ?? field.props.defaultValue ?? (options[0]?.props as any)?.value ?? '');
+  const current = options.find(option => String((option.props as any).value ?? textOf((option.props as any).children)) === value);
+  const choose = () => {
+    if (!select.current) return;
+    const source = select.current;
+    const modal = new Modal(undefined).setTitle(textOf(name));
+    modal.modalEl.classList.add('preference-choice');
+    const choices = document.createElement('div'); choices.className = 'preference-options'; choices.setAttribute('role', 'radiogroup'); choices.setAttribute('aria-label', textOf(name));
+    choices.onkeydown = event => {
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      const buttons = [...choices.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+      const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length;
+      event.preventDefault(); buttons[next]?.focus();
+    };
+    for (const option of Array.from(source.options)) {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'preference-option';
+      button.textContent = option.label; button.disabled = option.disabled || Boolean(option.closest('optgroup')?.disabled);
+      button.setAttribute('role', 'radio'); button.setAttribute('aria-checked', String(option.selected));
+      if (option.selected) button.dataset.initialFocus = '';
+      button.onclick = () => { source.value = option.value; source.dispatchEvent(new Event('change', { bubbles: true })); modal.close(); };
+      choices.append(button);
+    }
+    const actions = document.createElement('div'); actions.className = 'modal-actions';
+    const cancel = document.createElement('button'); cancel.className = 'btn secondary'; cancel.textContent = '取消'; cancel.onclick = () => modal.close();
+    actions.append(cancel); modal.contentEl.append(choices, actions); modal.open();
+  };
+  return <>
+    {cloneElement(field, { ref: select, hidden: true, tabIndex: -1, id: `${fieldId}-native`, 'aria-hidden': true } as SelectHTMLAttributes<HTMLSelectElement>)}
+    <button type="button" id={fieldId} className="preference-select" disabled={field.props.disabled} onClick={choose}
+      aria-labelledby={id} aria-describedby={`${id}-value`} aria-haspopup="dialog">
+      <span className="info"><span className="name" id={id}>{name}</span><span className="preference-selected" id={`${id}-value`}>{current ? textOf((current.props as any).children) : value}</span>
+        {desc && <span className="desc">{desc}</span>}</span><Icon name="chevron-right" size={20} />
+    </button>
+  </>;
+}
+
+/** Native settings share preference semantics and keep their own persistence/state. */
 export function SettingRow({ name, desc, children, className = '' }: {
   name: ReactNode; desc?: ReactNode; children: ReactNode; className?: string;
 }) {
-  const id = useId();
-  const field = isValidElement<{ id?: string }>(children) && typeof children.type === 'string'
+  const id = useId(), mobile = useContext(SettingsMobileContext);
+  const field = isValidElement<{ id?: string; type?: string }>(children) && typeof children.type === 'string'
     && ['input', 'select', 'textarea'].includes(children.type) ? children : null;
   const fieldId = field ? field.props.id ?? `${id}-control` : undefined;
-  return <div className={`setting-row ${className}`} role="group" aria-labelledby={id}>
-    <div className="info"><label className="name" id={id} htmlFor={fieldId}>{name}</label>{desc && <div className="desc">{desc}</div>}</div>
-    <div className="control">{field ? cloneElement(field, { id: fieldId }) : children}</div>
+  const choice = mobile && field?.type === 'select';
+  const toggle = field?.type === 'input' && field.props.type === 'checkbox';
+  return <div className={`setting-row ${choice ? 'is-choice' : toggle ? 'is-toggle' : ''} ${className}`} role="group" aria-labelledby={id}>
+    {choice ? <SelectPreference field={field as ReactElement<SelectHTMLAttributes<HTMLSelectElement>>} name={name} desc={desc} id={id} fieldId={fieldId!} /> : <>
+      <div className="info"><label className="name" id={id} htmlFor={fieldId}>{name}</label>{desc && <div className="desc">{desc}</div>}</div>
+      <div className="control">{field ? cloneElement(field, { id: fieldId }) : children}</div>
+    </>}
   </div>;
 }
 

@@ -13,6 +13,7 @@ const desktopApi: DesktopBridge = {
     update: request => ipcRenderer.invoke('desktop:input-method-update', request),
   },
   platform: process.platform,
+  themeColors: () => ipcRenderer.invoke('desktop:theme-colors'),
   version: process.argv.find(arg => arg.startsWith('--shale-version='))?.split('=')[1] ?? '',
   nativePlugins: !!nativeArg,
   runAction: action => ipcRenderer.invoke('desktop:action', action),

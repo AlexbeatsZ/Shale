@@ -5,6 +5,10 @@ const now = Date.UTC(2026, 9, 22, 12, 0);
 describe('native formatting compatibility', () => {
   it('retains the installed rule inventory and ordered custom replacements', () => {
     expect(formatRules).toHaveLength(68);
+    expect(new Set(formatRules.map(rule => rule.alias)).size).toBe(68);
+    for (const alias of ['dedupe-yaml-array-values', 'format-yaml-array', 'sort-yaml-array-values']) {
+      expect(formatRules.filter(rule => rule.alias === alias)).toHaveLength(1);
+    }
     expect(Object.values(native.ruleConfigs).filter((r) => r.enabled)).toHaveLength(29);
     const settings = compileFormattingSettings(native);
     expect(settings.customRegexes).toHaveLength(46);

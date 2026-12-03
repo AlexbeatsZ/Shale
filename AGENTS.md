@@ -7,12 +7,13 @@
 - 中央与两侧主页提供同样的打开和新建动作，打开内容时在各自标签栏原位替换当前 Homepage。中央使用顶部标签，两侧使用各自竖排标签，侧栏专有固定面板继续归侧栏。桌面端须保留网页浏览、用户脚本文件/URL 导入及自动检查更新。修改宿主或工作区时运行桌面网页浏览回归。删除或停用任一能力需要用户明确同意。设计见 `docs/design/workspace-sidebars.md` 和 `docs/design/web-viewer.md`。
 
 ## Repository Records
+- 用户于2026-12-02澄清：文档编辑、阅读与操作页面的明显变化先讨论并遵守既有规范；主页、设置、菜单、对话框可按Material充分重构。桌面外壳尽量紧凑；手机设置禁止桌面分类横向挤压。加载指定旋转几何形变动画；主题支持自定义/动态取色与可用的系统配色。
 - 用户于 2026-11-26 明确要求：配置/数据格式变更时不保留旧格式兼容读取，直接迁移现有文件；确需兼容必须先询问用户（首例：PRD1.70 删除 `.virtual-document.json` 的 version/id）。
 - 用户于 2026-11-25 明确授权「部署,之后更新不需要我授权」：后续 Shale 构建、发布及已有设备原位更新无需再次确认；保留现有数据和工作区，其他程序与代理配置的权限边界不变。
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
-- Material 3 Expressive 实验分支 `codex/material-3-expressive` / PRD1.77 / Mac预览0.2.0-expressive.1：采用官方MCU生成色板、Roboto/Noto与Material Symbols，重做主页/导航/标签/搜索/设置；几何加载复用M3E Web移植。22浏览器、三端类型/生产构建、Mac固定签名与完整后台WebViewer回归通过。`npm run preview:material` 使用临时示例库与profile；v0.2.0-expressive.1已独立预发布MacZIP（发行ID460125095、非latest），日用安装未切换，Windows/Android未构建。设计 `docs/design/material-expressive.md`，报告 `tests/reports/material-expressive-20261126.md`。
+- Material 3 Expressive 实验分支 `codex/material-3-expressive` / PRD1.78 / Mac预览0.2.0-expressive.2：桌面44/32/22px紧凑外壳；手机设置为分类→独立详情→选项弹窗。新增自定义种子/图片取色、Android系统色板与Mac/Windows强调色，内部等待共用几何形变加载。30浏览器、16专项单元、三端TS、Android桥SDK编译、Mac固定签名/实包主题/完整后台WebViewer通过；Pixel真机、Windows实包和物理触控未验收。`npm run preview:material` 使用临时库/profile；独立预览不切换日用。设计 `docs/design/material-expressive.md`，报告 `tests/reports/material-expressive-20261202.md`。
 - 2026-11-26 PRD1.74 / 0.1.102（运行源码0f26235）：query 支持完整 `[!question]` 等 callout 标记（含引号与标签组合），QmdEngine 用原索引候选按完整原文核验，再排序/限额；标记搜索与高亮不做模糊/前缀/拼音替换。680 单元、58 浏览器及 Mac/Windows 正式包生产资源回归通过。v0.1.102/latest 七资产与 android-v0.1.102 已发布，五设备原位更新；Mac 实库返回42篇且摘要均含完整标记。Windows 保持原停止状态、Android 首装时间保留，OMEN 真实同步恢复仍暂停。见 `tests/reports/query-callouts-20261126.md`。
 - 2026-11-26 PRD1.73 / 客户端 0.1.101（e712fa3）：先验证本机缓存，再有限并发下载，独立就绪组先应用，沿用同组原子恢复、脏文档闸门与冲突副本。已发布 v0.1.101 / android-v0.1.101 并部署 Mac、OMEN、ROG、K70、平板。K70 两份 Mac 新格式样本已经正常同步落盘，附件目录改名约 1 分钟追平到只剩 4 个下载中的 PPTX；这 4 项最终落盘与全库哈希比对待补验。真实 OMEN 同步恢复仍按原边界暂停。见 [部署报告](tests/reports/central-sync-deployment-20261126.md)。
 - 2026-11-26 PRD1.72 / 应用 0.1.100（8f1c016）与独立同步服务 0.4.0（d2b5ca2）已正式发布并部署至 Mac、OMEN、ROG、K70 和小米平板 6 Pro。Mac 真实库正常同步（28 连续文档、0 配置错误），OMEN 备份后等价迁移 73 个文件并用隔离库验收双向同步，真实同步现场保持暂停。ROG 客户端保持未选 Vault，独立服务生产快照（13,302 项）、增量、Range 和旧回执通过。K70 原生服务与真实库可打开，12,662/12,666 待接收项已就绪，两份已下载生产样本仍待应用到真实路径；平板仅启动验证。见 [部署报告](tests/reports/central-sync-deployment-20261126.md) 与 [正式包报告](tests/reports/central-sync-20261126.md)。

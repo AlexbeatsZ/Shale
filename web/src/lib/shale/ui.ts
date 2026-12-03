@@ -67,26 +67,48 @@ export class Modal {
   scope = new Scope();
   private opened = false;
   private stopBack?: () => void;
+  private previousFocus?: HTMLElement;
   constructor(public app: any) {
+    this.modalEl.setAttribute('role', 'dialog');
+    this.modalEl.setAttribute('aria-modal', 'true');
+    this.modalEl.tabIndex = -1;
     this.containerEl.addEventListener('click', (e) => {
       if (e.target === this.containerEl) this.close();
     });
     this.containerEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') this.close();
+      if (e.isComposing) return;
+      if (e.key === 'Escape') {
+        e.preventDefault(); e.stopPropagation(); this.close(); return;
+      }
+      if (e.key === 'Tab') {
+        const controls = [...this.modalEl.querySelectorAll<HTMLElement>('button, input, textarea, select, a[href], [tabindex]')]
+          .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length);
+        const first = controls[0], last = controls.at(-1);
+        if (!first) { e.preventDefault(); this.modalEl.focus(); }
+        else if (e.shiftKey && (document.activeElement === first || document.activeElement === this.modalEl)) {
+          e.preventDefault(); last!.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || document.activeElement === this.modalEl)) {
+          e.preventDefault(); first.focus();
+        }
+      }
       this.scope.handle(e);
     });
   }
   setTitle(title: string) {
     this.titleEl.textContent = title;
+    this.modalEl.setAttribute('aria-label', title);
     return this;
   }
   open() {
     if (this.opened) return;
     this.opened = true;
+    this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     this.stopBack = registerBackHandler(() => this.close());
     document.body.appendChild(this.containerEl);
     this.onOpen();
-    this.contentEl.querySelector<HTMLElement>('input,button,textarea')?.focus();
+    const controls = [...this.modalEl.querySelectorAll<HTMLElement>('input, button, textarea, select, a[href], [tabindex]')]
+      .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length);
+    (controls.find(el => el.hasAttribute('data-initial-focus')) ?? controls[0] ?? this.modalEl).focus();
   }
   close() {
     if (!this.opened) return;
@@ -96,6 +118,8 @@ export class Modal {
       this.onClose();
     } finally {
       this.containerEl.remove();
+      if (this.previousFocus?.isConnected) this.previousFocus.focus({ preventScroll: true });
+      this.previousFocus = undefined;
     }
   }
   onOpen() {}
@@ -170,14 +194,15 @@ export class SuggestModal<T = any> extends Modal {
 }
 export class ConfirmationModal extends Modal {
   private resolve?: (confirmed: boolean) => void;
-  confirmButton = new ButtonComponent(this.modalEl)
+  private actionsEl = createDiv({ cls: 'modal-actions', parent: this.modalEl });
+  cancelButton = new ButtonComponent(this.actionsEl).setButtonText('取消').onClick(() => this.close());
+  confirmButton = new ButtonComponent(this.actionsEl)
     .setButtonText('Confirm')
     .setCta()
     .onClick(() => {
       this.resolve?.(true);
       this.close();
     });
-  cancelButton = new ButtonComponent(this.modalEl).setButtonText('Cancel').onClick(() => this.close());
   setButtonText(text: string) {
     this.confirmButton.setButtonText(text);
     return this;
@@ -200,6 +225,16 @@ export class ConfirmationModal extends Modal {
     this.resolve?.(false);
     this.resolve = undefined;
   }
+}
+/** Shared themed confirmation. Escape/outside click resolve false. */
+export function confirmAction(message: string, options: { title?: string; confirmText?: string; warning?: boolean } = {}): Promise<boolean> {
+  const modal = new ConfirmationModal(undefined);
+  modal.setTitle(options.title ?? '确认操作');
+  modal.contentEl.textContent = message;
+  modal.setButtonText(options.confirmText ?? '确定');
+  if (options.warning) modal.setWarning();
+  modal.cancelButton.buttonEl.dataset.initialFocus = '';
+  return modal.openAndGetResult();
 }
 export class FuzzySuggestModal<T = any> extends SuggestModal<{
   item: T;
@@ -244,10 +279,13 @@ export function promptInput(app: unknown, message: string, initial = '', signal?
     modal.modalEl.setAttribute('aria-modal', 'true');
     modal.modalEl.setAttribute('aria-label', message);
     const input = document.createElement('input'); input.className = 'text-input'; input.value = initial;
+    input.setAttribute('aria-label', message);
     const button = document.createElement('button'); button.className = 'btn'; button.textContent = '确定';
+    const actions = createDiv({ cls: 'modal-actions' });
+    const cancel = document.createElement('button'); cancel.className = 'btn secondary'; cancel.textContent = '取消'; cancel.onclick = () => modal.close();
     const submit = () => { accepted = true; resolve(input.value); modal.close(); };
     input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); submit(); } });
-    button.onclick = submit; modal.contentEl.append(input, button);
+    button.onclick = submit; actions.append(cancel, button); modal.contentEl.append(input, actions);
     signal?.addEventListener('abort', abort, { once: true }); modal.open(); input.select();
   });
 }

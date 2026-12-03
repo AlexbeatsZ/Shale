@@ -1,3 +1,4 @@
+import { confirmAction, promptInput } from '../lib/shale/ui';
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useStore, GRAPH_PATH, isHomepagePath, isWebViewerPath, type ContextMenuItem, type Tab } from '../lib/store';
 import { api } from '../lib/api';
@@ -172,7 +173,10 @@ export default function WorkspaceTabs() {
         id: 'file:rename', label: "重命名…",
         icon: 'pencil',
         onClick: async () => {
-          const to = prompt("重命名 / 移动至（仓库相对路径）：", path);
+          const to = await promptInput(undefined, '重命名 / 移动至（仓库相对路径）', path).catch(error => {
+            if (error?.name !== 'AbortError') useStore.getState().notify(String(error));
+            return null;
+          });
           if (to && to !== path) {
             await useStore.getState().renamePath(path, to);
           }
@@ -251,7 +255,7 @@ export default function WorkspaceTabs() {
           danger: true,
           icon: 'trash',
           onClick: async () => {
-            if (confirm(`删除 "${baseName}"？`)) {
+            if (await confirmAction(`删除 "${baseName}"？`, { confirmText: '删除', warning: true })) {
               const r = await useStore.getState().removePath(path);
               notify(r.deleted ? "已永久删除" : "已移至回收站");
             }

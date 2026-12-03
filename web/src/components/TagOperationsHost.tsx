@@ -1,3 +1,4 @@
+import LoadingIndicator from './LoadingIndicator';
 import { useDialogEscape } from '../lib/useDialogEscape';
 import { useEffect, useRef, useState } from 'react';
 import { SourceDocument } from '@shale/markdown-core';
@@ -130,13 +131,14 @@ function TagOperationDialog({ request }: { request: TagOperationRequest }) {
     else setProgress('正在停止；当前已提交的文件保留，下一个文件不会开始。');
   }
   const ready = preview?.files.filter((file) => file.status === 'ready') ?? [];
-  return <div className="modal-backdrop native-tags-backdrop" onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); cancel(); } }}>
+  return <div className="modal-backdrop native-tags-backdrop" onKeyDown={(event) => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.stopPropagation(); cancel(); } }}>
     <section className="native-tags-dialog" role="dialog" aria-modal="true" aria-label={request.title ?? '批量修改标签'}>
       <h2>{request.title ?? '批量修改标签'}</h2>
+      {busy && <div className="loading-state"><LoadingIndicator label="正在处理标签" compact />正在处理标签…</div>}
       <p className="native-tags-hint">范围：{request.scope.kind === 'vault' ? '整个 Vault' : request.scope.kind === 'folder' ? request.scope.path || '根目录及子目录' : `${request.scope.paths.length} 个所选文件`}</p>
       <fieldset disabled={busy} className="native-tags-fields" onKeyDown={(event) => {
         const input = event.target as HTMLInputElement;
-        if (event.key === 'Enter' && input.tagName === 'INPUT' && input.type === 'text') { event.preventDefault(); void prepare(); }
+        if (event.key === 'Enter' && !event.nativeEvent.isComposing && input.tagName === 'INPUT' && input.type === 'text') { event.preventDefault(); void prepare(); }
       }}>
         {!initial && <label>操作<select value={kind} onChange={(e) => { invalidate(); setKind(e.target.value as TagOperation['kind']); }}>
           <option value="add">添加至 YAML 标签</option><option value="remove">删除标签</option><option value="rename">替换 / 重命名标签</option>

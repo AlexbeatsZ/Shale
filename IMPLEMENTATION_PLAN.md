@@ -4,7 +4,14 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-11-26 (Material 3 Expressive 实验前端)
+Cập nhật lần cuối: 2026-12-02 (Material 紧凑密度与深层界面)
+
+### Material 紧凑密度与深层界面（PRD 1.78）
+
+- [x] 恢复桌面 44/32/22 px 导航、标签与状态栏，独立设置触摸目标。
+- [x] 统一内置设置、插件控件、展开项、菜单与各类对话框，复用公共确认/输入框。
+- [x] 重做手机分类/详情/单选偏好，支持自定义/图片/系统动态主题色，统一几何加载；30浏览器、16单元与Mac实包验收通过。
+- [ ] 固定签名 Mac 预览、原生网页浏览回归、提交推送与独立预发布。
 
 ### Material 3 Expressive 实验前端（PRD 1.77）
 

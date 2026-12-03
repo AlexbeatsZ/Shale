@@ -375,3 +375,11 @@ paste paths, including native events and menu/physical-Control actions; there
 is no duplicate text-paste handler in nativeWritingExtensions. External text
 uses paste rules; internal payloads apply identity remapping/movement first and
 only formula cleanup afterward. Both remain one source transaction/undo step.
+
+## Rule identity in native settings
+
+The formatter registry caches rules by constructor identity, never constructor
+name. Multiple adapted YAML rules use `RuleTemplate`, and production minification
+can reuse class names. A name-keyed cache made format/sort YAML arrays resolve to
+the deduplication rule and rendered duplicate preferences. The 68-entry inventory
+must have 68 unique aliases, including dedupe, format and sort array rules.

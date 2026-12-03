@@ -1,3 +1,4 @@
+import { confirmAction } from '../lib/shale/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, type TreeSort, type ContextMenuItem } from '../lib/store';
 import { extendFileMenu } from '../lib/shale/menus';
@@ -82,7 +83,7 @@ function selectedFiles(selection: string[]): string[] {
 async function deleteSelected(captured: string[]) {
   const { removePath, notify, setSelected } = useStore.getState();
   const paths = pruneDescendants(captured);
-  if (!paths.length || !confirm(`删除 ${paths.length} 项？`)) return;
+  if (!paths.length || !await confirmAction(`删除 ${paths.length} 项？`, { confirmText: '删除', warning: true })) return;
   let n = 0;
   for (const p of paths) {
     try { await removePath(p); n++; }
@@ -211,7 +212,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
 
   const doRename = () => setRenamingPath(node.path);
   const doDelete = async () => {
-    if (confirm(`删除 "${node.name}"？`)) {
+    if (await confirmAction(`删除 "${node.name}"？`, { confirmText: '删除', warning: true })) {
       const r = await removePath(node.path);
       notify(r.deleted ? "已永久删除" : "已移至回收站");
     }

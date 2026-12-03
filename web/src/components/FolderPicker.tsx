@@ -114,7 +114,7 @@ export default function FolderPicker() {
 
   return (
     <div className="modal-bg" onClick={() => setMovePath(null)}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="移动到文件夹" onClick={(e) => e.stopPropagation()}>
+      <div className="modal folder-picker-modal" role="dialog" aria-modal="true" aria-label="移动到文件夹" onClick={(e) => e.stopPropagation()}>
         <input
           className="palette-input"
           aria-label="文件夹名称"

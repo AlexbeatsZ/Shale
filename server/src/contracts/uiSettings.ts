@@ -10,6 +10,8 @@ export const typingPointerGuardDelay = { default: 1000, min: 100, max: 3000 } as
 
 export const UiSettingsSchema = z.object({
   theme: z.enum(['shale-dark', 'shale-light']).default('shale-light'),
+  themeColorSource: z.enum(['default', 'custom', 'system']).default('default'),
+  themeSeed: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#456b55'),
   defaultView: z.enum(['live', 'source', 'reading']).default('live'),
   debugRecording: z.boolean().default(false),
   debugSource: z.boolean().default(true),

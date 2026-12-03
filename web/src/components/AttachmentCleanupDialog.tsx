@@ -1,3 +1,4 @@
+import LoadingIndicator from './LoadingIndicator';
 import { useDialogEscape } from '../lib/useDialogEscape';
 import { useEffect, useRef, useState } from 'react';
 import { OPEN_ATTACHMENT_CLEANUP } from '../lib/attachments/commands';
@@ -128,6 +129,7 @@ export default function AttachmentCleanupDialog({ host }: { host: CleanupDialogH
     <div className="modal-bg attachment-cleanup-bg" onClick={close}>
       <div ref={panel} tabIndex={-1} className="modal attachment-cleanup" role="dialog" aria-modal="true" aria-labelledby="attachment-cleanup-title"
         onClick={(e) => e.stopPropagation()} onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
           if (e.key === 'Escape') { e.stopPropagation(); close(); }
           if (e.key === 'Tab') {
             const items = panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex="0"]');
@@ -138,6 +140,7 @@ export default function AttachmentCleanupDialog({ host }: { host: CleanupDialogH
           }
         }}>
         <h2 id="attachment-cleanup-title">清理没有被引用的附件</h2>
+        {busy && <div className="loading-state"><LoadingIndicator label="正在处理附件" compact />正在处理附件…</div>}
         <p>先扫描并选择附件，再确认移入 Vault 回收站。扫描会检查当前文档、Canvas 和配置中的引用。</p>
         <div className="attachment-cleanup-options">
           <label>排除目录（Vault 相对路径，每行一个）
