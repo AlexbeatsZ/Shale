@@ -293,6 +293,7 @@ test('internal asynchronous states use the real shape-morphing loader', async ({
   const history = page.getByRole('dialog', { name: '版本历史' });
   const indicator = history.getByRole('progressbar', { name: '正在加载版本历史' });
   await expect(indicator).toBeVisible();
+  await expect(history.locator('.loading-state')).toHaveText('');
   const before = await indicator.locator('path').getAttribute('d');
   await expect.poll(() => indicator.locator('path').getAttribute('d')).not.toBe(before);
   release(); await expect(indicator).toHaveCount(0);

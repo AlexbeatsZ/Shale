@@ -140,7 +140,7 @@ export default function AttachmentCleanupDialog({ host }: { host: CleanupDialogH
           }
         }}>
         <h2 id="attachment-cleanup-title">清理没有被引用的附件</h2>
-        {busy && <div className="loading-state"><LoadingIndicator label="正在处理附件" compact />正在处理附件…</div>}
+        {busy && <div className="loading-state"><LoadingIndicator label="正在处理附件" compact /></div>}
         <p>先扫描并选择附件，再确认移入 Vault 回收站。扫描会检查当前文档、Canvas 和配置中的引用。</p>
         <div className="attachment-cleanup-options">
           <label>排除目录（Vault 相对路径，每行一个）

@@ -79,7 +79,7 @@ export default function VersionHistory() {
         </div>
         <div className="vh-body">
           <div className="vh-list">
-            {loading && <div className="vh-empty loading-state"><LoadingIndicator label="正在加载版本历史" compact />加载中…</div>}
+            {loading && <div className="vh-empty loading-state"><LoadingIndicator label="正在加载版本历史" compact /></div>}
             {error && <div className="vh-empty editor-error" role="alert">{error}</div>}
             {!loading && !error && commits.length === 0 && (
               <div className="vh-empty">暂无历史记录。启用 Git 备份后可跟踪版本。</div>

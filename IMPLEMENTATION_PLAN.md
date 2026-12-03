@@ -4,7 +4,12 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-03 (产品文案修正)
+Cập nhật lần cuối: 2026-12-03 (纯动画加载)
+
+### 纯动画加载（PRD 1.79）
+
+- [x] 核对 Google 官方示例，去掉普通等待的可见配字；两项浏览器回归、48帧纯动画与Mac固定签名实包检查通过。
+- [~] 提交推送并发布0.2.0-expressive.3隔离Mac预览。
 
 ### Material 紧凑密度与深层界面（PRD 1.78）
 
@@ -862,6 +867,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-03: PRD1.79普通加载改为纯几何形变动画，去掉设置、历史、回收站、笔记打开和缩略图等配字；两项专项浏览器、Web生产构建与Mac固定签名实包检查通过。
 
 - 2026-11-26: PRD1.74修复 query 对完整 callout 标记的拒绝与索引标点丢失，680单元、58浏览器、Mac/Windows正式包生产资源通过；0.1.102发布并原位更新五设备，Mac真实库 `[!question]` 返回42篇。
 

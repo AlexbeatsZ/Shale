@@ -105,7 +105,7 @@ export default function TrashView() {
           </button>
         </div>
         <div className="trash-body">
-          {loading && <div className="vh-empty loading-state"><LoadingIndicator label="正在加载回收站" compact />加载中…</div>}
+          {loading && <div className="vh-empty loading-state"><LoadingIndicator label="正在加载回收站" compact /></div>}
           {!loading && items.length === 0 && (
             <div className="vh-empty">回收站为空</div>
           )}

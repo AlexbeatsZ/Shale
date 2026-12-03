@@ -11,6 +11,7 @@ import { fileManagerMenuItems } from '../lib/revealInFileManager';
 import SelectionBar from './SelectionBar';
 import { useSyncConflict, useSyncConflicts, withIncomingConflicts } from '../lib/syncConflicts';
 import SyncChanges from './SyncChanges';
+import LoadingIndicator from './LoadingIndicator';
 
 /** Inline rename box shown in place of a tree row's name (Shale-style). */
 function RenameInput({ node, onDone }: { node: TreeNode; onDone: () => void }) {
@@ -569,7 +570,7 @@ export default function FileTree() {
     });
   };
 
-  if (!tree) return <div className="panel-empty" role="status">加载中…</div>;
+  if (!tree) return <div className="panel-empty"><LoadingIndicator label="正在读取文件列表" compact /></div>;
   if (!tree.children?.length)
     return (
       <div

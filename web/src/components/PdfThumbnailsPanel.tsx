@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PdfSession } from '../lib/pdf/session';
 import { usePdfSnapshot } from '../lib/pdf/react';
 import PdfPage, { usePdfVisible } from './PdfPage';
+import LoadingIndicator from './LoadingIndicator';
 import '../styles/pdf.css';
 
 function Thumbnail({ session, page, root, onNavigate }: { session: PdfSession; page: number; root: React.RefObject<HTMLDivElement>; onNavigate?: (page: number) => void }) {
@@ -29,7 +30,7 @@ export default function PdfThumbnailsPanel({ session, onNavigate }: { session: P
     const parent = root.current.getBoundingClientRect(), box = current.getBoundingClientRect();
     if (box.top < parent.top || box.bottom > parent.bottom) root.current.scrollTop = current.offsetTop - 12;
   }, [state.currentPage]);
-  if (state.status === 'loading') return <p className="pdf-panel-message">正在加载缩略图…</p>;
+  if (state.status === 'loading') return <p className="pdf-panel-message"><LoadingIndicator label="正在加载缩略图" compact /></p>;
   if (state.status !== 'ready') return <p className="pdf-panel-message" role="alert">{state.error || `${session.label} 已关闭`}</p>;
   return <div className="pdf-thumbnails" ref={root} aria-label={`${session.label} 页面缩略图`}>
     {Array.from({ length: state.pageCount }, (_, index) => <Thumbnail key={index} session={session} page={index + 1} root={root} onNavigate={onNavigate} />)}

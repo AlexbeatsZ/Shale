@@ -176,7 +176,7 @@ export default function Settings() {
             ))}
           </div>
           <div className="settings-content" hidden={mobile && !mobileDetail} style={pluginTab ? { display: 'none' } : undefined}>
-            {!settings && ['vault', 'appearance', 'git'].includes(section) && <div className="loading-state"><LoadingIndicator label="正在读取设置" />正在读取设置…</div>}
+            {!settings && ['vault', 'appearance', 'git'].includes(section) && <div className="loading-state"><LoadingIndicator label="正在读取设置" /></div>}
             {section === 'search' && <SearchSettingsPanel />}
             {section === 'hotkeys' && <HotkeySettings />}
             {section === 'automation' && <AutomationSettings />}
@@ -187,7 +187,7 @@ export default function Settings() {
             {section === 'tags' && (features ? <TagSettings value={features.tags} vault={features.vault} onChange={async patch => {
               setFeatures(await saveNativeFeatures({ vault: features.vault, tags: patch }));
               notifyIndexChanged();
-            }} /> : <p role="status">{featureError || <span className="loading-state"><LoadingIndicator label="正在读取标签设置" compact />正在读取标签设置…</span>}</p>)}
+            }} /> : <p role="status">{featureError || <span className="loading-state"><LoadingIndicator label="正在读取标签设置" compact /></span>}</p>)}
             {settings && section === 'vault' && (
               <VaultSettings s={settings} reload={() => api.getSettings().then(setSettings)} />
             )}
@@ -595,7 +595,7 @@ function Plugins() {
               </div>
               <div className="desc">{p.description}</div>
               <div className="desc" role="status">
-                {pluginStateLabels[pluginStatuses.get(p.id)?.state ?? 'disabled']}
+                {pluginStatuses.get(p.id)?.state === 'loading' ? <LoadingIndicator label="正在加载插件" compact /> : pluginStateLabels[pluginStatuses.get(p.id)?.state ?? 'disabled']}
                 {pluginStatuses.get(p.id)?.error ? `: ${pluginStatuses.get(p.id)!.error}` : ''}
               </div>
             </div>
@@ -716,7 +716,7 @@ function Appearance({ s }: { s: any }) {
               .catch(error => setColorError(String(error))).finally(() => setExtracting(false));
           }} />
         </div>
-        {extracting && <div className="loading-state"><LoadingIndicator label="正在从图片提取主题色" compact />正在提取主题色…</div>}
+        {extracting && <div className="loading-state"><LoadingIndicator label="正在从图片提取主题色" compact /></div>}
         {colorError && <p role="alert">{colorError}</p>}
       </SettingGroup>
       <SettingGroup title="正文">
@@ -773,7 +773,7 @@ function InterfaceSettings({ s }: { s: any }) {
       <Row name="显示右侧栏"><input type="checkbox" checked={rightOpen} onChange={() => useStore.getState().toggleRight()} /></Row>
       <Row name="自动定位当前文件" desc="在文件列表中展开并显示当前笔记。"><input type="checkbox" checked={autoReveal} onChange={() => useStore.getState().toggleAutoReveal()} /></Row>
     </SettingGroup>
-    {s ? <TypingPointerGuardSettings ui={s.ui} /> : <p className="loading-state"><LoadingIndicator label="正在读取设置" compact />正在读取设置…</p>}
+    {s ? <TypingPointerGuardSettings ui={s.ui} /> : <p className="loading-state"><LoadingIndicator label="正在读取设置" compact /></p>}
   </div>;
 }
 

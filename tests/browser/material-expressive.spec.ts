@@ -134,6 +134,7 @@ test('geometric loader morphs only while active and freezes for reduced motion',
   });
   const loader = page.getByRole('progressbar', { name: '正在读取' });
   await expect(loader).toBeVisible();
+  await expect(page.locator('#loading-fixture')).toHaveText('');
   const shape = loader.locator('path');
   const before = await shape.getAttribute('d');
   await expect.poll(() => shape.getAttribute('d')).not.toBe(before);

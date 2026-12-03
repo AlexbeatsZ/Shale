@@ -79,7 +79,7 @@ export default function Editor({ path: suppliedPath, reading = false, embedded =
   if (path && isPagedDocument(path)) return <PdfViewer key={path} path={path} viewId={navigationId ?? (suppliedPath ? 'split' : 'main')} />;
   if (path && !textPath) return <AttachmentView key={path} path={path} />;
   if (error) return <div className="editor-error" role="alert">{error.message}</div>;
-  if (!session) return <div className="editor-loading"><LoadingIndicator label="正在打开笔记" /><span>正在打开笔记…</span></div>;
+  if (!session) return <div className="editor-loading"><LoadingIndicator label="正在打开笔记" /></div>;
   const analysis = session.analysis;
   const range = fragment ? fragmentRange(analysis, fragment) : null;
   if (fragment && !range) return <div className="editor-error">未找到章节或块</div>;

@@ -134,7 +134,7 @@ function TagOperationDialog({ request }: { request: TagOperationRequest }) {
   return <div className="modal-backdrop native-tags-backdrop" onKeyDown={(event) => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.stopPropagation(); cancel(); } }}>
     <section className="native-tags-dialog" role="dialog" aria-modal="true" aria-label={request.title ?? '批量修改标签'}>
       <h2>{request.title ?? '批量修改标签'}</h2>
-      {busy && <div className="loading-state"><LoadingIndicator label="正在处理标签" compact />正在处理标签…</div>}
+      {busy && <div className="loading-state"><LoadingIndicator label="正在处理标签" compact /></div>}
       <p className="native-tags-hint">范围：{request.scope.kind === 'vault' ? '整个 Vault' : request.scope.kind === 'folder' ? request.scope.path || '根目录及子目录' : `${request.scope.paths.length} 个所选文件`}</p>
       <fieldset disabled={busy} className="native-tags-fields" onKeyDown={(event) => {
         const input = event.target as HTMLInputElement;

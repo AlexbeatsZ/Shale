@@ -4,6 +4,7 @@ import { usePdfSession } from '../lib/pdf/react';
 import MarkdownMinimap from './MarkdownMinimap';
 import PdfThumbnailsPanel from './PdfThumbnailsPanel';
 import Icon from './Icon';
+import LoadingIndicator from './LoadingIndicator';
 import { isPagedSource } from '../lib/virtualDocuments';
 import '../styles/virtual-navigation.css';
 
@@ -31,7 +32,7 @@ export default function VirtualThumbnailsPanel({ reader }: { reader: VirtualRead
         <ol>{stream.files.slice(0, 12).map(file => <li key={file.path}>{file.title}</li>)}</ol>
       </button> : source.missing ? <p role="alert" className="panel-empty">来源文件已不存在：{source.path}</p>
         : source.kind === 'markdown' ? <MarkdownMinimap key={source.path} path={source.path} viewId={reader.viewId} transient showHeader={false} onNavigate={goToLine} />
-          : pdf ? <PdfThumbnailsPanel session={pdf} onNavigate={goToPage} /> : <p role="status" className="panel-empty">正在加载缩略图…</p>}
+          : pdf ? <PdfThumbnailsPanel session={pdf} onNavigate={goToPage} /> : <p className="panel-empty"><LoadingIndicator label="正在加载缩略图" compact /></p>}
     </div>
   </section>;
 }
