@@ -715,7 +715,7 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
 /* Embed corner group, hover only: pencil (edit content), copy embed/link of the original, open link, `</>`. */
 .cm-note-embed[data-embed-editing="true"] > .cm-block-controls > .cm-embed-edit { display: none; }
 .cm-note-embed:hover > .cm-block-controls { opacity: 1; }
-.cm-content[contenteditable="false"] .cm-note-embed > .cm-block-controls > .cm-source-toggle { display: none; }
+.cm-content[contenteditable="false"]:not([data-vim-command-focus]) .cm-note-embed > .cm-block-controls > .cm-source-toggle { display: none; }
 .cm-note-embed > .cm-block-controls > .markdown-embed-link { display: inline-flex; align-items: center; border-radius: var(--radius-s); padding: 3px 5px;
   color: var(--text-muted); cursor: pointer; }
 .cm-note-embed > .cm-block-controls > .markdown-embed-link:hover { color: var(--text-normal); background: var(--background-modifier-hover); }

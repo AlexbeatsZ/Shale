@@ -42,6 +42,8 @@ import { blockEffectOwns } from './blocks/model';
 import { sourceBlockReplacement, sourceBlockPresentation } from './blockLayout';
 import { RenderLifetime } from './shale/renderLifetime';
 import { vimAllowsInsert } from './vimState';
+import { vimSettings } from './vimSettings';
+import { enterVimNormal } from './nativeVim';
 import { equationLabel, equationReferenceText, equationReferenceName, equationTarget, equationAt, equationOccurrenceBefore, embeddedFormulas, embedEquationContext, wikiDestination, parseLinkTarget, isGlobalContentTarget, contentTargets, type Equation, type EquationContext, type EquationOccurrence, type MarkdownModel } from '@shale/markdown-core';
 
 /**
@@ -1259,7 +1261,13 @@ class TableWidget extends WidgetType {
             if ((e.target as HTMLElement).closest('.cm-col-handle,.cm-row-handle')) return;
             if ((e.key === 'Enter' && !e.shiftKey || e.key === 'Escape') && !e.isComposing) {
               e.preventDefault(); e.stopPropagation();
-              if (e.key === 'Escape') { editing = false; mount('reading'); } else (wrap.ownerDocument.activeElement as HTMLElement)?.blur();
+              // With Vim, Escape means "leave Insert": keep the draft and return
+              // to the document's single Vim engine in Normal mode.
+              if (e.key === 'Escape' && !vimSettings().vimEnabled) { editing = false; mount('reading'); }
+              else {
+                (wrap.ownerDocument.activeElement as HTMLElement)?.blur();
+                if (e.key === 'Escape') queueMicrotask(() => { if (view.dom.isConnected) { view.focus(); enterVimNormal(view); } });
+              }
             }
           }, true);
           cell.addEventListener('contextmenu', (e) => {

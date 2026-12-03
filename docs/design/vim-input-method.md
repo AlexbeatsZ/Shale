@@ -139,3 +139,41 @@ replaced the intent and prevented macism entirely. Preserving the same owner
 across Insert is essential now that English switching is one-way. Different
 editors, release, foreground and native guest focus still invalidate a switch.
 Source-list caching removes a repeated helper process before every switch.
+
+## Command focus bypasses the IME (2026-12-03, Claude session)
+
+Physical-key reproduction (CGEvent through the real macOS TSM path, isolated
+Vault/profile, packaged 0.1.132): with Squirrel active in Normal, `j` produced
+`compositionstart` / `beforeinput:j` and opened the candidate window, because the
+English switch is asynchronous (mode event → IPC → macism) and any key typed
+before it lands goes to the CJK IME. The earlier "fast Escape+i" acceptance used
+Playwright/CDP keys, which never pass through an input method, so it could not
+see this race.
+
+Chromium only gives an NSTextInputContext (macOS) / IME context (Windows) to an
+editable focused element. Therefore, on desktop, Normal/Visual/operator-pending
+set the content DOM `contenteditable=false` + `tabindex=-1` (marked
+`data-vim-command-focus`). Same reproduction: plain `keydown:j`, no composition,
+with Squirrel still selected. Insert/Replace restore the editor's own editable
+facet before the next key. Rules:
+
+- Apply the attribute synchronously in `vim-mode-change` and also through a
+  `contentAttributes` function that reads the same mode, so CodeMirror's own
+  attribute sync and DOM-mutation re-reads cannot revert it.
+- Add `tabindex` before removing editability and remove it only after restoring
+  it; otherwise Chromium drops focus at the non-focusable instant.
+- Touch platforms (Android/iOS UA) keep the old editable Normal: a soft keyboard
+  needs an editable target.
+- CSS/logic that uses `[contenteditable=false]` to mean "reading mode" must
+  exclude `[data-vim-command-focus]`.
+- The English switch on Normal entry is kept (so Insert re-entry starts in
+  English) but no longer guards command keys.
+
+## Embedded fragments have no Vim engine (2026-12-03)
+
+Table cells, footnote and other `mountMarkdownFragment` editors used to start a
+second, independent Vim (beginning in Normal) while the cell's capture handler
+consumed Escape as "discard". Fragments now add `nativeVimDisabled` and edit like
+Insert. With Vim enabled, Escape in a table cell commits the draft (same path as
+Enter/blur) and returns focus to the document editor in Normal; without Vim the
+old Escape-discards behavior stays.

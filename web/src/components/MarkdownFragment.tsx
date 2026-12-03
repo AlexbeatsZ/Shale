@@ -5,6 +5,7 @@ import { equationContext } from '@shale/markdown-core';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { EmbedProjection } from '../lib/embedProjection';
+import { nativeVimDisabled } from '../lib/nativeVim';
 import MarkdownView from './MarkdownView';
 import type { FragmentOptions, RenderContext } from '../lib/renderContext';
 
@@ -42,7 +43,7 @@ export function mountMarkdownFragment(host: HTMLElement, source: string, options
     if (redo) session.redo(); else session.undo();
     return session.snapshot;
   };
-  const extensions = projection ? [EditorState.transactionFilter.of(transaction => {
+  const extensions = [nativeVimDisabled.of(true), ...(projection ? [EditorState.transactionFilter.of(transaction => {
     if (!transaction.docChanged || transaction.newDoc.toString() === projection.snapshot.text) return transaction;
     if (transaction.startState.doc.toString() !== projection.snapshot.text) return [];
     const changes: Parameters<DocumentSession['edit']>[1][number][] = [];
@@ -52,7 +53,7 @@ export function mountMarkdownFragment(host: HTMLElement, source: string, options
   }), EditorView.domEventHandlers({
     compositionstart: () => { composing = true; },
     compositionend: () => { composing = false; queueMicrotask(() => { if (!destroyed) notify?.(); }); },
-  })] : [];
+  })] : [])];
   host.dataset.sourceFrom = String(options.sourceFrom ?? 0);
   function Fragment() {
     const snapshot = useSyncExternalStore(subscribe, getSnapshot);
