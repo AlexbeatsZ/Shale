@@ -130,6 +130,7 @@
 - 渲染 harness(`/__render-test`):slot 0 实时预览、slot 1 阅读；`reset` 后光标在 0，测首行嵌入控件前先移到文末。快捷键测试按目标语义发真实按键：Mac 主快捷键用 `Meta`（Command）、实体 Control 用 `Control`，Windows 主快捷键用 `Control`；Shift+Z 应发大写 `Z`。脚注跳转是异步任务，用 `expect.poll` 等待位置完成。
 - 测试源码里用 JS `String.replace` 插入 `$$…$$` 时替换参数必须用函数(`() => '…'`),字符串里的 `$$` 会被当成一个 `$`,公式变成行内数学，看起来像编号丢失。
 - zsh 默认 noclobber,`>` 覆盖已有日志会失败导致命令未执行;构建链放进 `bash -c` 或用 `>|`。
+- 输入法相关验收不能用 Playwright/CDP 按键：它们不经过 macOS TSM，候选框竞态永远看不到；必须用 CGEvent(HID tap) 系统按键，并在发键前确认目标进程在前台（其他会话/应用会抢前台，键会落进别的应用）。Playwright 启动的实包还会伪造 DOM 焦点，内嵌 webview 的原生按键路由在该模式下不可信。Chromium 只为可编辑焦点建立输入法上下文，Vim 命令态据此用不可编辑焦点绕过输入法（见 docs/design/vim-input-method.md）。
 
 - Electron 实包的键盘/焦点回归需串行运行。2026-11-22 同时启动两个隔离实包时，另一窗口抢焦点导致侧栏地址栏 toBeFocused 断言失败；同一最终包独立完整重跑通过，无需修改应用焦点逻辑。
 
