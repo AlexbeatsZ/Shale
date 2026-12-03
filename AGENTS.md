@@ -12,6 +12,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-03 PRD1.105/0.1.133：实时预览表格右键可插删和清空，鼠标拖选矩形，行列控件收进表格左右边界。下拉只列 MathJax 命令，整段提交的 `@a` 可展开，多个分屏组可独立暂存与恢复。Mac 签名包表格、两组重载、并排双 PDF、TeX 与完整前台 WebViewer 通过。848 项单元通过。发布及设备状态见当月日志。
 - 2026-12-03 PRD1.104/Mac0.1.132：131实包命令跟踪复现同owner快速Esc+i取消Normal请求，只有list、完全未执行macism。现同owner Insert保留英文请求，其他owner/释放/前台/访客保护保留，并缓存源发现降低延迟；15单元/desktop类型、Mac实包完整Vim和OS中文“你好”/英文nihao通过。Mac已原位132，固定签名/certificate leaf/deep/strict、启动health和Vault/设置/工作区保持通过。完整前台WebViewer通过，后台右地址栏焦点首次失败已留证据；运行源码9290e9e已推送，v0.1.132 MacZIP预发布467440874/一资产uploaded已核验；稳定latest仍130。Windows130，实体按键待用户验收。见tests/reports/vim-fast-insert-20261203.md。
 
 - 2026-12-02 PRD1.103/Mac紧急本地0.1.131：用户确认终端macism可用，要求停止扩展调查并尽快直接更新自行验收。macOS select现在直接执行现有`~/.local/bin/macism <source-id>`，Shale原助手仅列源，不再执行select。Mac已原位131，固定签名/identifier/certificate leaf/deep/strict与启动health通过，Vault/设置/工作区保持；实际菜单英文/中文候选尚待用户验证，不能据下条130的源ID/按键测试称故障已修复。Windows仍130；131未做完整回归/多平台发版，按用户急用要求先交付本机。无系统/代理/输入法配置改动。

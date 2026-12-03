@@ -14,7 +14,7 @@ import { isComposing } from "./utils/editor_utils";
 import { autoDelete$ } from "./editor_extensions/autoDelete$";
 import type { GroupedSnippets, LatexSuiteCMSettings } from "./settings/settings";
 import { getFilePathFromState, notice } from "./editor_extensions/shale_utils";
-import { EditorState, StateField } from "@codemirror/state";
+import { EditorState, StateField, type Transaction } from "@codemirror/state";
 import { serializeSnippetLike, type Snippet } from "./snippets/snippets";
 
 export const keyboardEventPlugin = ViewPlugin.fromClass(class {
@@ -58,11 +58,12 @@ export const keyboardEventPlugin = ViewPlugin.fromClass(class {
 
 })
 
-export const onInput = (view: EditorView, _from: number, _to: number, text: string): boolean => {
+export const onInput = (view: EditorView, _from: number, _to: number, text: string, insert: () => Transaction): boolean => {
     if (!vimAllowsInsert(view)) return false;
 	const lastKeyboardEvent = view.plugin(keyboardEventPlugin)?.lastKeyboardEvent;
 	if (text === "\0\0") return true;
-	if (text.length == 1 && lastKeyboardEvent) {
+	if (text.length === 1) {
+		if (!lastKeyboardEvent) return handleKeydown(text, false, false, view);
 		if (text === "\t") text = "Tab";
 		const event = new KeyboardEvent("keydown", {
 			...lastKeyboardEvent,
@@ -79,6 +80,15 @@ export const onInput = (view: EditorView, _from: number, _to: number, text: stri
 
 			return true;
 		}
+	}
+	// Some input sources deliver a complete trigger in a single text insertion,
+	// without either character's keydown. Leave paste and composition paths owned
+	// by their native handlers and let Undo restore the complete inserted text.
+	const config = getLatexSuiteConfig(view);
+	if (text.length > 1 && /@[A-Za-z]$/.test(text) && !view.composing && !view.state.readOnly && config.snippetsEnabled) {
+		view.dispatch(insert());
+		handleKeydown('', false, false, view);
+		return true;
 	}
 	return false;
 }

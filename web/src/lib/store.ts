@@ -175,7 +175,7 @@ interface AppState {
   /** Close one central pane and its tab; the remaining pane fills the workspace. */
   closePane: (viewId: 'main' | 'split') => Promise<void>;
   /** A split group set aside while another tab is shown alone; selecting either member restores it. */
-  parkedSplit: { main: string; side: string; mainId?: string; sideId?: string; direction: 'right' | 'down'; panes?: Record<PaneId, Pane> } | null;
+  parkedSplits: SplitGroup[];
   /** Select a tab like a browser: a split group behaves as one tab. */
   showTab: (path: string) => Promise<void>;
   /** Put a tab into one pane of the visible split group; the page it replaces takes the tab's old place. */
@@ -298,10 +298,7 @@ function remapWorkspacePaths(state: AppState, from: string, to?: string): Partia
     const file = map(tab.state.file);
     return file === null ? [] : [{ ...tab, state: { ...tab.state, file }, title: file.split('/').pop()! }];
   });
-  const parked = state.parkedSplit, parkedMain = parked && map(parked.main), parkedSide = parked && map(parked.side);
   const remapId = (id: string | null) => state.tabs.some(tab => tab.id === id) ? id : map(id);
-  const parkedSplit = parked && parkedMain && parkedSide ? { ...parked, main: parkedMain, side: parkedSide,
-    mainId: remapId(parked.mainId ?? parked.main) ?? undefined, sideId: remapId(parked.sideId ?? parked.side) ?? undefined } : null;
   const remapHistory = (stack: NavigationHistory) => ({
     history: stack.history.flatMap(location => { const path = map(location.path); return path === null ? [] : [{ ...location, path }]; }),
     histIndex: stack.history.slice(0, stack.histIndex + 1).filter(location => map(location.path) !== null).length - 1,
@@ -311,12 +308,20 @@ function remapWorkspacePaths(state: AppState, from: string, to?: string): Partia
     return { path, tabId: path ? resolveTabKey(tabs, path, remapId(pane.tabId)) : null, ...remapHistory(pane) };
   };
   const panes = { main: remapPane('main'), split: remapPane('split') };
+  const parkedSplits = state.parkedSplits.flatMap(group => {
+    const main = map(group.main), side = map(group.side);
+    return main && side ? [{ ...group, main, side, mainId: remapId(group.mainId) ?? main, sideId: remapId(group.sideId) ?? side,
+      panes: group.panes && {
+        main: { ...group.panes.main, ...remapHistory(group.panes.main) },
+        split: { ...group.panes.split, ...remapHistory(group.panes.split) },
+      } }] : [];
+  });
   if (!panes.main.path && state.panes.main.path) {
     const next = tabs.at(-1);
     panes.main = panes.split.path ? movePane(panes.split, 'main') : { ...panes.main, path: next?.path ?? null, tabId: next ? tabKey(next) : null };
     panes.split = emptyPane;
   }
-  return { tabs, rightTabs, panes, parkedSplit,
+  return { tabs, rightTabs, panes, parkedSplits,
     viewOptions: Object.fromEntries(Object.entries(state.viewOptions).flatMap(([id, options]) => {
       const next = id.startsWith('sidebar:') ? id : remapId(id); return next === null ? [] : [[next, options]];
     })),
@@ -332,14 +337,17 @@ function remapWorkspacePaths(state: AppState, from: string, to?: string): Partia
 }
 
 // ---- server-side workspace persistence (shared across browsers/devices) ----
-/** The two pages shown (or set aside) as one split-group tab, main first. */
-function splitPair(s: AppState) {
-  return s.panes.split.path && s.panes.main.path ? [paneTabKey(s)!, paneTabKey(s, 'split')!] : s.parkedSplit
-    ? [s.parkedSplit.mainId ?? s.parkedSplit.main, s.parkedSplit.sideId ?? s.parkedSplit.side] : null;
+interface SplitGroup {
+  main: string; side: string; mainId: string; sideId: string;
+  direction: 'right' | 'down'; panes?: Record<PaneId, Pane>;
+}
+const splitMembers = (group: SplitGroup): [string, string] => [group.mainId, group.sideId];
+function visibleSplit(s: AppState): [string, string] | null {
+  return s.panes.split.path && s.panes.main.path ? [paneTabKey(s)!, paneTabKey(s, 'split')!] : null;
 }
 
 const PERSIST_KEYS = [
-  'tabs', 'defaultViewMode', 'viewOptions', 'expanded', 'splitDirection', 'parkedSplit',
+  'tabs', 'defaultViewMode', 'viewOptions', 'expanded', 'splitDirection', 'parkedSplits',
   'recent', 'bookmarks', 'leftPanel', 'rightPanel', 'leftOpen', 'rightOpen', 'graphSettings',
   'treeSort', 'autoReveal', 'pdfDarkOverrides',
   'rightTabs', 'rightActiveId', 'leftActiveId',
@@ -349,8 +357,7 @@ function pickPersisted(s: AppState): Record<string, unknown> {
   const o: Record<string, unknown> = {};
   for (const k of PERSIST_KEYS) if (k !== 'defaultViewMode') o[k] = s[k];
   const { main, split } = s.panes;
-  const parked = s.parkedSplit;
-  o.parkedSplit = parked ? { main: parked.main, side: parked.side, mainId: parked.mainId, sideId: parked.sideId, direction: parked.direction } : null;
+  o.parkedSplits = s.parkedSplits.map(({ main, side, mainId, sideId, direction }) => ({ main, side, mainId, sideId, direction }));
   return { ...o, activePath: main.path, activeTabId: main.tabId, splitPath: split.path, splitTabId: split.tabId, viewMode: s.defaultViewMode };
 }
 
@@ -389,6 +396,16 @@ function applyPersisted(s: any, set: (p: any) => void): void {
       panes.split.tabId = copy.id;
     } else panes.split = emptyPane;
   }
+  const grouped = new Set([panes.split.tabId, panes.split.path ? panes.main.tabId : null]);
+  const parkedSplits: SplitGroup[] = [];
+  for (const group of Array.isArray(s.parkedSplits) ? s.parkedSplits : []) {
+    if (!group || !available(group.main) || !available(group.side)) continue;
+    const mainId = resolveTabKey(tabs, group.main, group.mainId);
+    const sideId = resolveTabKey(tabs, group.side, group.sideId);
+    if (!mainId || !sideId || mainId === sideId || grouped.has(mainId) || grouped.has(sideId)) continue;
+    grouped.add(mainId); grouped.add(sideId);
+    parkedSplits.push({ main: group.main, side: group.side, mainId, sideId, direction: group.direction === 'down' ? 'down' : 'right' });
+  }
   const viewOptions: AppState['viewOptions'] = Object.create(null);
   for (const key of [...tabs.map(tabKey), ...rightTabs.map(sidebarTabKey)]) {
     const value = s.viewOptions && Object.hasOwn(s.viewOptions, key) ? s.viewOptions[key] : undefined;
@@ -404,10 +421,7 @@ function applyPersisted(s: any, set: (p: any) => void): void {
     treeSort: TREE_SORTS.includes(s.treeSort) ? s.treeSort : 'name-asc',
     autoReveal: s.autoReveal === true,
     splitDirection: s.splitDirection === 'down' ? 'down' : 'right',
-    parkedSplit: !splitPath && available(s.parkedSplit?.main) && available(s.parkedSplit?.side)
-      ? { main: s.parkedSplit.main, side: s.parkedSplit.side,
-          mainId: tabs.find(tab => tab.path === s.parkedSplit.main && tabKey(tab) === s.parkedSplit.mainId) ? s.parkedSplit.mainId : undefined,
-          sideId: tabs.find(tab => tab.path === s.parkedSplit.side && tabKey(tab) === s.parkedSplit.sideId) ? s.parkedSplit.sideId : undefined, direction: s.parkedSplit.direction === 'down' ? 'down' : 'right' } : null,
+    parkedSplits,
     recent: Array.isArray(s.recent) ? s.recent : [],
     bookmarks: Array.isArray(s.bookmarks) ? s.bookmarks : [],
     leftPanel: s.leftPanel === 'search' ? 'search' : 'files',
@@ -543,9 +557,8 @@ export const useStore = create<AppState>()(
         const initial = get(), origin = initial.panes[viewId].path;
         if (!canOpenWorkspaceContent(incomingPath) || (viewId === 'split' && !initial.panes.main.path)) return false;
         const requested = options.tabId ?? (origin === incomingPath ? paneTabKey(initial, viewId) : null) ?? incomingPath;
-        const parked = initial.parkedSplit;
-        const restoring = viewId === 'main' && parked && [parked.mainId ?? parked.main, parked.sideId ?? parked.side].includes(requested) ? parked : null;
-        const parking = viewId === 'main' && options.parkSplit && initial.panes.main.path && initial.panes.split.path ? {
+        const restoring = viewId === 'main' ? initial.parkedSplits.find(group => splitMembers(group).includes(requested)) : undefined;
+        const parking: SplitGroup | null = viewId === 'main' && (options.parkSplit || restoring) && initial.panes.main.path && initial.panes.split.path ? {
           main: initial.panes.main.path, side: initial.panes.split.path,
           mainId: paneTabKey(initial)!, sideId: paneTabKey(initial, 'split')!, direction: initial.splitDirection, panes: initial.panes,
         } : null;
@@ -564,13 +577,13 @@ export const useStore = create<AppState>()(
           if (current()) get().notify(String(error));
           return false;
         }
-        if (!current() || (restoring && get().parkedSplit !== restoring)) return false;
+        if (!current() || (restoring && !get().parkedSplits.includes(restoring))) return false;
         set(s => {
           const previousKey = paneTabKey(s, viewId);
           const tabs = [...s.tabs];
           const at = !options.preserveHomepage && !isHomepagePath(path) && isHomepagePath(origin)
             ? tabs.findIndex(tab => tabKey(tab) === previousKey) : -1;
-          const targetId = restoring ? restoring.mainId ?? restoring.main : options.tabId ?? (origin === path ? previousKey : null);
+          const targetId = restoring ? restoring.mainId : options.tabId ?? (origin === path ? previousKey : null);
           const oppositeKey = paneTabKey(s, otherPane(viewId));
           const matches = tabs.filter(tab => tab.path === path);
           let target = matches.find(tab => tabKey(tab) === targetId) ?? matches.find(tab => tabKey(tab) !== oppositeKey) ?? matches[0];
@@ -588,20 +601,22 @@ export const useStore = create<AppState>()(
           const history = restoring?.panes?.main ?? pushHistory(s, path, record, viewId, before);
           const pane = { path, tabId: tabKey(target), history: history.history, histIndex: history.histIndex };
           const panes = { ...s.panes, [viewId]: pane };
-          if (restoring) panes.split = { ...(restoring.panes?.split ?? emptyPane), path: restoring.side, tabId: restoring.sideId ?? restoring.side };
+          if (restoring) panes.split = { ...(restoring.panes?.split ?? emptyPane), path: restoring.side, tabId: restoring.sideId };
           else if (parking) panes.split = emptyPane;
+          const parkedSplits = s.parkedSplits.filter(group => group !== restoring && !splitMembers(group).includes(tabKey(target)));
+          if (parking) parkedSplits.push(parking);
           return { tabs, panes, recent: recentFiles(s, path), splitDirection: restoring?.direction ?? direction ?? s.splitDirection,
-            parkedSplit: parking ?? (restoring || viewId === 'split' ? null : s.parkedSplit) };
+            parkedSplits };
         });
         if (!current() || get().panes[viewId].path !== path) return false;
-        activateNavigation(restoring && requested === (restoring.sideId ?? restoring.side) ? 'split' : viewId);
+        activateNavigation(restoring && requested === restoring.sideId ? 'split' : viewId);
         return true;
       }
 
       function removeCentralTab(s: AppState, key: string) {
         const { remaining: tabs, next } = removeFromStrip(s.tabs, key, tabKey);
         return { tabs, next,
-          parkedSplit: s.parkedSplit && splitPair(s)?.includes(key) ? null : s.parkedSplit };
+          parkedSplits: s.parkedSplits.filter(group => !splitMembers(group).includes(key)) };
       }
 
       async function closeCentral(viewId: PaneId, remove: boolean) {
@@ -619,10 +634,10 @@ export const useStore = create<AppState>()(
           if (survivor.path) {
             const main = viewId === 'main' ? movePane(survivor, 'main') : survivor;
             cancelNavigation(viewId);
-            return { ...(closed ? { tabs: closed.tabs, parkedSplit: closed.parkedSplit } : {}), panes: { main, split: emptyPane } };
+            return { ...(closed ? { tabs: closed.tabs, parkedSplits: closed.parkedSplits } : {}), panes: { main, split: emptyPane } };
           }
           next = closed?.next ? tabKey(closed.next) : null;
-          return { tabs: closed?.tabs ?? s.tabs, parkedSplit: closed?.parkedSplit ?? s.parkedSplit,
+          return { tabs: closed?.tabs ?? s.tabs, parkedSplits: closed?.parkedSplits ?? s.parkedSplits,
             panes: { main: emptyPane, split: emptyPane } };
         });
         if (isPaneId(getActiveNavigationId())) activateNavigation('main');
@@ -799,7 +814,7 @@ export const useStore = create<AppState>()(
         if (direction) set({ splitDirection: direction });
         await get().openHomepage('split');
       },
-      parkedSplit: null,
+      parkedSplits: [],
       showTab: async key => {
         const s = get();
         if (key.startsWith('sidebar:')) { s.selectRightTab(key.slice(8)); return; }
@@ -815,7 +830,7 @@ export const useStore = create<AppState>()(
         const target = s.tabs.find(tab => tabKey(tab) === key);
         if (!s.panes.split.path || !old || !other || old === key || !target || !canOpenWorkspaceContent(target.path)) return;
         const reorder = (state: AppState) => {
-          const tabs = arrangeTabUnits(state.tabs, null, [key], [old], 'swap');
+          const tabs = arrangeTabUnits(state.tabs, [], [key], [old], 'swap');
           return tabs ? { tabs } : {};
         };
         if (key === other) {
@@ -832,12 +847,15 @@ export const useStore = create<AppState>()(
       swapTabs: async (source, target) => {
         if (source === target) return;
         let s = get();
-        const pair = splitPair(s);
+        const visible = visibleSplit(s);
+        const parked = s.parkedSplits.find(group => splitMembers(group).some(key => key === source || key === target));
+        const pair = visible?.some(key => key === source || key === target) ? visible : parked ? splitMembers(parked) : null;
         const member = pair?.includes(source) ? source : pair?.includes(target) ? target : null;
-        if (member && s.parkedSplit) {
-          const parked = s.parkedSplit;
+        const other = member === source ? target : source;
+        if (s.parkedSplits.some(group => (!parked || group !== parked || visible === pair) && splitMembers(group).includes(other))) return;
+        if (member && parked && pair !== visible) {
           await get().showTab(member); s = get();
-          if (paneTabKey(s) !== (parked.mainId ?? parked.main) || paneTabKey(s, 'split') !== (parked.sideId ?? parked.side)) return;
+          if (paneTabKey(s) !== parked.mainId || paneTabKey(s, 'split') !== parked.sideId) return;
         }
         if (s.panes.split.path && member) {
           const view = member === paneTabKey(s) ? 'main' : 'split';
@@ -845,12 +863,14 @@ export const useStore = create<AppState>()(
         } else get().arrangeTabs([source], [target], 'swap');
       },
       arrangeTabs: (source, target, mode) => set(s => {
-        const tabs = arrangeTabUnits(s.tabs, splitPair(s), source, target, mode);
+        const visible = visibleSplit(s);
+        const pairs = [...(visible ? [visible] : []), ...s.parkedSplits.map(splitMembers)];
+        const tabs = arrangeTabUnits(s.tabs, pairs, source, target, mode);
         return tabs ? { tabs } : {};
       }),
       arrangeSidebarTabs: (side, source, target, mode) => set(s => {
         const old = s.rightTabs.filter(tab => tabSide(tab) === side);
-        const tabs = arrangeTabUnits(old, null, [source], target ? [target] : null, mode, sidebarTabKey);
+        const tabs = arrangeTabUnits(old, [], [source], target ? [target] : null, mode, sidebarTabKey);
         if (!tabs) return {};
         let index = 0;
         return { rightTabs: s.rightTabs.map(tab => tabSide(tab) === side ? tabs[index++] : tab) };
@@ -1071,8 +1091,8 @@ export const useStore = create<AppState>()(
         if (!current.tabs.some(item => tabKey(item) === key && item.path === tab.path)) return;
         const visible = paneIds.find(id => paneTabKey(current, id) === key);
         if (visible) return closeCentral(visible, true);
-        const { tabs, parkedSplit } = removeCentralTab(current, key);
-        set({ tabs, parkedSplit });
+        const { tabs, parkedSplits } = removeCentralTab(current, key);
+        set({ tabs, parkedSplits });
       },
 
       renamePath: async (from, requested, expectedRevision, virtualDocument) => {

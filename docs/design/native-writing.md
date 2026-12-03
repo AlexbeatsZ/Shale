@@ -419,11 +419,12 @@ expansion and tabstops without running the snippet again.
 Use the existing @codemirror/autocomplete picker and native snippet engine.
 `latex.texCompletionEnabled` defaults true; settings hot reload removes/reinstalls
 the picker without changing automatic snippets. In math (excluding text/opaque
-arguments), backslash command prefixes offer the active MathJax command names;
-plain prefixes offer configured string snippets. Path/context/environment gates
-are shared with execution. Do not evaluate replacement functions while listing.
-Regex snippets remain automatic; arbitrary regular expressions cannot be listed
-as finite concrete triggers. No alternative snippet template parser is added.
+arguments), a backslash prefix offers command names from the active MathJax
+profile. The same command list is available with Ctrl+Space at an empty input
+position. Configured snippets use their original automatic or manual triggers.
+Plain text input with no keydown can still run automatic snippets, including
+an `@a` trigger delivered as one input. Expansion uses the current prose or
+math context and the existing snippet history.
 
 Arrow keys navigate; Enter/Tab accepts; Escape dismisses; Ctrl+Space explicitly
 opens the picker. These bindings only claim keys while applicable. IME, readonly,

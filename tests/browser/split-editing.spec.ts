@@ -811,7 +811,7 @@ test('a new tab during split shows a Homepage alone and keeps the split group', 
   await expect(pane(page, 'split')).toHaveCount(0);
   const state = () => page.evaluate(async () => {
     const module = '/src/lib/store.ts'; const s = (await import(module)).useStore.getState();
-    return { active: s.panes.main.path, split: s.panes.split.path, parked: s.parkedSplit && [s.parkedSplit.main, s.parkedSplit.side] };
+    return { active: s.panes.main.path, split: s.panes.split.path, parked: s.parkedSplits[0] && [s.parkedSplits[0].main, s.parkedSplits[0].side] };
   });
   await expect.poll(async () => (await state()).active?.startsWith('home://')).toBe(true);
   expect((await state()).parked).toEqual(['main.md', 'side.md']);

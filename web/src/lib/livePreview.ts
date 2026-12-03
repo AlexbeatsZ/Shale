@@ -1198,11 +1198,38 @@ class TableWidget extends WidgetType {
       caption.textContent = target ? contentCaption(target) : `Table ${academic.number}${title ? ' ' + title : ''}`;
       table.prepend(caption);
     }
-    const apply = (changes: SourceChange[]) => {
-      if (lifetime.signal.aborted || view.state.readOnly || view.state.sliceDoc(b.from, b.to) !== b.key) return;
+    const apply = (changes: SourceChange[], model = b) => {
+      if (!view.dom.isConnected || view.state.readOnly || view.state.sliceDoc(model.from, model.to) !== model.key) return;
       if (changes.length) view.dispatch({ changes, userEvent: 'input.table' });
     };
     const structural = (operation: TableOperation) => apply(changeTable(b, operation));
+    const cellAt = (target: EventTarget | null) => {
+      const cell = target instanceof Element ? target.closest<HTMLTableCellElement>('td,th') : null;
+      return cell?.closest('table') === table ? cell : null;
+    };
+    type Cell = { row: number; col: number };
+    const position = (cell: HTMLTableCellElement): Cell => ({
+      row: (cell.parentElement as HTMLTableRowElement).rowIndex, col: cell.cellIndex,
+    });
+    let anchor: Cell | undefined;
+    let selected: HTMLTableCellElement[] = [];
+    const select = (end?: Cell) => {
+      for (const cell of selected) cell.classList.remove('cm-cell-selected');
+      selected = [];
+      if (!anchor || !end) return;
+      for (let row = Math.min(anchor.row, end.row); row <= Math.max(anchor.row, end.row); row++) {
+        for (let col = Math.min(anchor.col, end.col); col <= Math.max(anchor.col, end.col); col++) {
+          const cell = table.rows[row].cells[col];
+          cell.classList.add('cm-cell-selected');
+          selected.push(cell);
+        }
+      }
+    };
+    const tableCells = () => selected.map(position);
+    const clearCells = (model: TableBlock, cells: Cell[]) => apply(cells
+      .filter(({ row, col }) => model.rows[row]?.cells[col]?.text)
+      .map(({ row, col }) => editTableCell(model, row, col, '')), model);
+    let dragSelected = false;
     b.rows.forEach((row, ri) => {
       const section = ri === 0 ? document.createElement('thead') : table.querySelector('tbody') ?? document.createElement('tbody');
       const tr = document.createElement('tr');
@@ -1251,9 +1278,13 @@ class TableWidget extends WidgetType {
             handle.setAttribute('aria-pressed', 'false');
             cell.appendChild(handle);
           }
-          cell.addEventListener('click', (e) => {
-            if (editing || (e.target as HTMLElement).closest('a,button,input,.cm-image-resize')) return;
+          const edit = () => {
+            if (editing) return;
             editing = true; mount('live');
+          };
+          cell.addEventListener('click', (e) => {
+            if ((e.target as HTMLElement).closest('a,button,input,.cm-image-resize') || e.shiftKey || dragSelected) return;
+            edit();
           });
           cell.addEventListener('keydown', (e) => {
             if ((e.target as HTMLElement).closest('.cm-col-handle,.cm-row-handle')) return;
@@ -1264,9 +1295,8 @@ class TableWidget extends WidgetType {
           }, true);
           cell.addEventListener('contextmenu', (e) => {
             const image = (e.target as Element).closest<HTMLElement>('.cm-image-wrap');
-            if (editing && image) return;
-            e.preventDefault(); e.stopPropagation(); if (editing) return;
-            if (image && token) {
+            e.preventDefault(); e.stopPropagation();
+            if (!editing && image && token) {
               const editor = image.closest<HTMLElement>('.cm-editor');
               const fragment = editor ? EditorView.findFromDOM(editor) : undefined;
               const position = fragment ? token.from + fragment.posAtDOM(image) : undefined;
@@ -1276,21 +1306,35 @@ class TableWidget extends WidgetType {
                 return;
               }
             }
-            context.openMenu({ x: e.clientX, y: e.clientY, items: [
-              { label: 'Insert column left', onClick: () => structural({ kind: 'insertColumn', column: col }) },
-              { label: 'Insert column right', onClick: () => structural({ kind: 'insertColumn', column: col + 1 }) },
-              { label: 'Insert row above', onClick: () => structural({ kind: 'insertRow', row: Math.max(0, ri - 1) }) },
-              { label: 'Insert row below', onClick: () => structural({ kind: 'insertRow', row: ri }) },
-              { label: 'Move column left', onClick: () => structural({ kind: 'moveColumn', column: col, to: col - 1 }) },
-              { label: 'Move column right', onClick: () => structural({ kind: 'moveColumn', column: col, to: col + 1 }) },
-              ...(ri > 0 ? [
-                { label: 'Move row up', onClick: () => structural({ kind: 'moveRow', row: ri - 1, to: ri - 2 }) },
-                { label: 'Move row down', onClick: () => structural({ kind: 'moveRow', row: ri - 1, to: ri }) },
-              ] : []),
-              ...(['left', 'center', 'right'] as const).map(align => ({ label: 'Align ' + align, onClick: () => structural({ kind: 'align', column: col, align }) })),
-              { label: 'Delete column', onClick: () => structural({ kind: 'deleteColumn', column: col }) },
-              ...(ri > 0 ? [{ label: 'Delete row', onClick: () => structural({ kind: 'deleteRow', row: ri - 1 }) }] : []),
-            ] });
+            const cells = selected.includes(cell) ? tableCells() : [{ row: ri, col }];
+            const active = wrap.ownerDocument.activeElement;
+            if (active instanceof HTMLElement && wrap.contains(active) && active.isContentEditable) active.blur();
+            // The fragment commits on blur. Resolve the new table before taking
+            // the snapshot that menu actions must still match when invoked.
+            queueMicrotask(() => {
+              const model = view.state.field(blockModel).tables.find(item => item.from === b.from);
+              if (!model?.editable || !model.rows[ri]?.cells[col] || !view.dom.isConnected) return;
+              const item = (label: string, op: TableOperation, disabled = false, danger = false) => ({
+                label, disabled, danger, onClick: () => apply(changeTable(model, op), model),
+              });
+              context.openMenu({ x: e.clientX, y: e.clientY, items: [
+                item('在上方插入行', { kind: 'insertRow', row: ri - 1 }, ri === 0),
+                item('在下方插入行', { kind: 'insertRow', row: ri }),
+                item('删除行', { kind: 'deleteRow', row: ri - 1 }, ri === 0, true),
+                { label: '', separator: true },
+                item('在左侧插入列', { kind: 'insertColumn', column: col }),
+                item('在右侧插入列', { kind: 'insertColumn', column: col + 1 }),
+                item('删除列', { kind: 'deleteColumn', column: col }, model.align.length === 1, true),
+                { label: '', separator: true },
+                item('上移行', { kind: 'moveRow', row: ri - 1, to: ri - 2 }, ri <= 1),
+                item('下移行', { kind: 'moveRow', row: ri - 1, to: ri }, ri === 0 || ri === model.rows.length - 1),
+                item('左移列', { kind: 'moveColumn', column: col, to: col - 1 }, col === 0),
+                item('右移列', { kind: 'moveColumn', column: col, to: col + 1 }, col === model.align.length - 1),
+                ...(['left', 'center', 'right'] as const).map((align, i) =>
+                  item(['左对齐', '居中对齐', '右对齐'][i], { kind: 'align', column: col, align })),
+                { label: cells.length > 1 ? '清空选中的单元格' : '清空单元格', onClick: () => clearCells(model, cells) },
+              ] });
+            });
           }, true);
         }
         tr.appendChild(cell);
@@ -1298,6 +1342,60 @@ class TableWidget extends WidgetType {
       section.appendChild(tr); if (!section.parentNode) table.appendChild(section);
     });
     if (!this.ro && b.editable) {
+      frame.tabIndex = -1;
+      let selecting: number | undefined;
+      const document = wrap.ownerDocument;
+      const stopSelect = () => { selecting = undefined; };
+      table.addEventListener('pointerdown', event => {
+        const target = event.target as Element;
+        const cell = cellAt(target);
+        const editor = target.closest('[contenteditable="true"]');
+        if (!cell || event.button !== 0 || (editor && cell.contains(editor)) || target.closest('a,button,input,.cm-image-resize')) return;
+        dragSelected = false;
+        if (event.shiftKey && anchor) {
+          event.preventDefault(); frame.focus({ preventScroll: true }); select(position(cell));
+          return;
+        }
+        anchor = position(cell); select();
+        if (event.pointerType === 'mouse') {
+          selecting = event.pointerId;
+          if (!table.querySelector('[contenteditable="true"]')) event.preventDefault();
+        }
+      });
+      document.addEventListener('pointermove', event => {
+        if (selecting !== event.pointerId || !anchor) return;
+        const cell = cellAt(document.elementFromPoint(event.clientX, event.clientY));
+        if (!cell) return;
+        const end = position(cell);
+        if (!dragSelected && end.row === anchor.row && end.col === anchor.col) return;
+        if (!dragSelected) {
+          frame.focus({ preventScroll: true }); document.getSelection()?.removeAllRanges();
+        }
+        dragSelected = true;
+        select(end);
+      }, { signal: lifetime.signal });
+      document.addEventListener('pointerup', stopSelect, { signal: lifetime.signal });
+      document.addEventListener('pointercancel', stopSelect, { signal: lifetime.signal });
+      document.addEventListener('pointerdown', event => {
+        if (!wrap.contains(event.target as Node)) { anchor = undefined; select(); }
+      }, { capture: true, signal: lifetime.signal });
+      frame.addEventListener('keydown', event => {
+        if (event.target !== frame || !selected.length) return;
+        if (event.key === 'Escape') select();
+        else if (event.key === 'Delete' || event.key === 'Backspace') clearCells(b, tableCells());
+        else return;
+        event.preventDefault(); event.stopPropagation();
+      });
+      frame.addEventListener('copy', event => {
+        if (!selected.length || event.target !== frame || !event.clipboardData) return;
+        const rows = new Map<number, string[]>();
+        for (const { row, col } of tableCells()) {
+          if (!rows.has(row)) rows.set(row, []);
+          rows.get(row)!.push(b.rows[row].cells[col].text);
+        }
+        event.clipboardData.setData('text/plain', [...rows.values()].map(columns => columns.join('\t')).join('\n'));
+        event.preventDefault(); event.stopPropagation();
+      });
       // A gesture only changes DOM feedback. The existing core operations supply
       // all source patches together on drop, preserving one shared undo step.
       let drag: { pointer: number; axis: 'row' | 'column'; from: number; to: number;
@@ -1370,7 +1468,9 @@ class TableWidget extends WidgetType {
         ['cm-table-addcol', 'Add column', () => structural({ kind: 'insertColumn', column: b.align.length })],
       ] as const) {
         const button = document.createElement('button'); button.type = 'button'; button.className = className; button.title = title; button.textContent = '+';
-        button.onmousedown = event => { event.preventDefault(); if (!wrap.querySelector('[contenteditable="true"]')) action(); };
+        button.setAttribute('aria-label', title);
+        button.onmousedown = event => event.preventDefault();
+        button.onclick = () => { if (!wrap.querySelector('[contenteditable="true"]')) action(); };
         frame.appendChild(button);
       }
     }
@@ -2368,10 +2468,10 @@ export const livePreviewTheme = EditorView.baseTheme({
     userSelect: 'none',
     transition: 'opacity 0.1s',
   },
-  '.cm-table-addcol': { top: '0', right: '-16px', width: '14px', height: '100%' },
-  '.cm-table-addrow': { left: '0', bottom: '-16px', height: '14px', width: '100%' },
-  '.cm-table-after': { right: '0', bottom: '-16px', height: '14px', width: '22px', padding: '0' },
-  '.cm-table-frame:has(> .cm-table-after) > .cm-table-addrow': { width: 'calc(100% - 24px)' },
+  '.cm-table-addrow': { left: '0', bottom: '-16px', height: '14px', width: '45%', padding: '0' },
+  '.cm-table-addcol': { left: '45%', bottom: '-16px', height: '14px', width: '35%', padding: '0' },
+  '.cm-table-after': { right: '0', bottom: '-16px', height: '14px', width: '20%', padding: '0' },
+  '.cm-table-frame:not(:has(> .cm-table-addcol)) > .cm-table-after': { width: 'min(22px, 100%)' },
   '.cm-table-wrap:hover :is(.cm-table-addcol, .cm-table-addrow, .cm-table-after), .cm-table-after:focus-visible': { opacity: '1' },
   '.cm-table-addcol:hover, .cm-table-addrow:hover, .cm-table-after:hover': {
     color: 'var(--text-accent)',

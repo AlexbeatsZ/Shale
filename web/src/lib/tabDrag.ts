@@ -13,23 +13,26 @@ export const TAB_INSERT_DWELL_MS = 450;
 export const TAB_TOUCH_LIFT_MS = 350;
 
 /** Tab-bar units mirror WorkspaceTabs: a split group sits at its main page's place (or the end). */
-export function arrangeTabUnits<T = Tab>(tabs: T[], pair: string[] | null, source: string[], target: string[] | null,
+export function arrangeTabUnits<T = Tab>(tabs: T[], pairs: readonly (readonly string[])[], source: string[], target: string[] | null,
   mode: 'swap' | 'before', key = tabKey as (tab: T) => string): T[] | null {
   // Swaps always name exactly two pages. Split membership is updated by swapTabs.
   if (mode === 'swap') {
-    if (source.length !== 1 || target?.length !== 1 || pair?.some(path => source.includes(path) || target.includes(path))) return null;
+    if (source.length !== 1 || target?.length !== 1 || pairs.some(pair => pair.some(path => source.includes(path) || target.includes(path)))) return null;
     const from = tabs.findIndex(tab => key(tab) === source[0]), to = tabs.findIndex(tab => key(tab) === target[0]);
     if (from < 0 || to < 0 || from === to) return null;
     const result = [...tabs]; [result[from], result[to]] = [result[to], result[from]];
     return result;
   }
   const units: T[][] = [];
-  const groupUnit = pair ? tabs.filter(tab => pair.includes(key(tab))).sort((a, b) => pair.indexOf(key(a)) - pair.indexOf(key(b))) : [];
+  const byKey = new Map(tabs.map(tab => [key(tab), tab]));
+  const groups = new Map(pairs.flatMap(pair => pair.map(id => [id, pair] as const)));
   for (const tab of tabs) {
-    if (pair?.includes(key(tab))) { if (key(tab) === pair[0]) units.push(groupUnit); }
+    const pair = groups.get(key(tab));
+    if (pair) {
+      if (key(tab) === pair.find(id => byKey.has(id))) units.push(pair.flatMap(id => byKey.has(id) ? [byKey.get(id)!] : []));
+    }
     else units.push([tab]);
   }
-  if (pair && groupUnit.length && !tabs.some(tab => key(tab) === pair[0])) units.push(groupUnit);
   const find = (paths: string[]) => units.findIndex(unit => unit.some(tab => paths.includes(key(tab))));
   const from = find(source);
   if (from < 0) return null;

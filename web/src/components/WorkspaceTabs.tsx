@@ -16,7 +16,7 @@ import { toggleTabSelection } from '../lib/tabMenu';
 
 type Pane = 'main' | 'split';
 /** One movable item of the tab bar: a tab, or a split group as a whole. */
-const GROUP_KEY = '\u0000split-group', END_KEY = '\u0000end';
+const GROUP_PREFIX = '\u0000split-group:', END_KEY = '\u0000end';
 interface DragSource { key: string; paths: string[]; path: string | null; title: string; width: number; group: boolean }
 /** swap = quick drop (purple outline), insert = after hovering (gap with a ghost), pane = into a split pane. */
 interface DropHint { key: string; mode: 'swap' | 'insert' | 'pane'; view?: Pane; path?: string }
@@ -46,7 +46,7 @@ export default function WorkspaceTabs() {
   const closeSplit = useStore((s) => s.closeSplit);
   const closePane = useStore((s) => s.closePane);
   const splitWithHomepage = useStore((s) => s.splitWithHomepage);
-  const parkedSplit = useStore((s) => s.parkedSplit);
+  const parkedSplits = useStore((s) => s.parkedSplits);
   const focusedView = useSyncExternalStore(subscribeActiveNavigation, getActiveNavigationId);
   const isMobile = useIsMobile();
   const scroll = useRef<HTMLDivElement>(null);
@@ -71,7 +71,7 @@ export default function WorkspaceTabs() {
   };
 
   useEffect(() => {
-    scroll.current?.querySelector('.tab-split-group, .tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    scroll.current?.querySelector('.tab-split-group:not(.is-parked), .tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [activePath, tabs.length, splitPath]);
 
   const focusedPane: Pane = splitPath && focusedView === 'split' ? 'split' : 'main';
@@ -118,7 +118,7 @@ export default function WorkspaceTabs() {
   const sourceFor = (unit: HTMLElement, target: Element | null): DragSource | null => {
     const key = unit.dataset.tabUnit;
     if (!key) return null;
-    const isGroup = key === GROUP_KEY;
+    const isGroup = key.startsWith(GROUP_PREFIX);
     const member = target?.closest<HTMLElement>('[data-tab-id]');
     const path = isGroup ? member?.dataset.tabId ?? null : key;
     const title = (member ?? unit).querySelector('.title')?.textContent ?? '';
@@ -162,11 +162,10 @@ export default function WorkspaceTabs() {
     if (current?.key === hit.key && (current.mode === 'insert' || (current.view === hit.view && current.path === hit.path))) return;
     clearDwell();
     if (hit.key === END_KEY) { setHint({ key: END_KEY, mode: 'insert' }); return; }
-    const intoPane = hit.key === GROUP_KEY && hit.view && !from.group && paneAccepts(from.path);
-    const s = useStore.getState(), pair = s.parkedSplit;
-    const side = paneTabKey(s, 'split') ?? pair?.sideId ?? pair?.side;
-    const sideReplacement = from.path === side ? hit.path : hit.path === side ? from.path : undefined;
-    const canSwap = from.path && hit.path && (!sideReplacement || paneAccepts(sideReplacement));
+    const intoPane = hit.view && !from.group && paneAccepts(from.path);
+    const hitGroup = hit.key.startsWith(GROUP_PREFIX);
+    const sideReplacement = from.group || hitGroup ? from.group ? hit.path : from.path : null;
+    const canSwap = from.path && hit.path && !(from.group && hitGroup) && (!sideReplacement || paneAccepts(sideReplacement));
     setHint(intoPane ? { key: hit.key, mode: 'pane', view: hit.view, path: hit.path }
       : canSwap ? { key: hit.key, mode: 'swap', path: hit.path } : null);
     dwell.current = window.setTimeout(() => {
@@ -313,32 +312,36 @@ export default function WorkspaceTabs() {
   // Browser-style split group: the two visible pages read as one unit of equal tabs.
   const tabFor = (path: string): Tab => tabs.find(tab => tabKey(tab) === path)
     ?? { path, title: isHomepagePath(path) ? 'Homepage' : path.split('/').pop() ?? path };
-  const group = splitPath ? { main: activePath, side: splitPath, direction: splitDirection, parked: false }
-    : parkedSplit ? { ...parkedSplit, main: parkedSplit.mainId ?? parkedSplit.main, side: parkedSplit.sideId ?? parkedSplit.side, parked: true } : null;
-  const splitTab: Tab | null = group ? tabFor(group.side) : null;
-  const splitGroup = (main?: Tab) => group && splitTab && (
-    <div key="split-group" {...unitDragProps(GROUP_KEY)}
+  const groups = [
+    ...(activePath && splitPath ? [{ main: activePath, side: splitPath, direction: splitDirection, parked: false }] : []),
+    ...parkedSplits.map(group => ({ main: group.mainId, side: group.sideId, direction: group.direction, parked: true })),
+  ];
+  const splitGroup = (group: typeof groups[number], key: string) => (
+    <div {...unitDragProps(key)}
       className={`tab-split-group${group.direction === 'down' ? ' is-down' : ''}${group.parked ? ' is-parked' : ''}`
-        + `${dragging?.key === GROUP_KEY ? ' is-drag-source' : ''}`}
+        + `${dragging?.key === key ? ' is-drag-source' : ''}`}
       role="group" aria-label={group.direction === 'down' ? '上下分屏' : '左右分屏'}>
       <Icon name={group.direction === 'down' ? 'rows' : 'columns'} size={13} className="split-icon" />
-      {main && (group.parked ? tabNode(main) : tabNode(main, 'main'))}
-      {group.parked ? tabNode(splitTab) : tabNode(splitTab, 'split')}
+      {tabNode(tabFor(group.main), group.parked ? undefined : 'main')}
+      {tabNode(tabFor(group.side), group.parked ? undefined : 'split')}
     </div>
   );
 
   // Tab-bar units in display order; a split group sits at its main page's place.
   const units: { key: string; paths: string[]; node: () => ReactNode }[] = [];
   for (const tab of tabs) {
-    if (group && tabKey(tab) === group.main) units.push({ key: GROUP_KEY, paths: [group.main, group.side], node: () => splitGroup(tab) });
-    else if (!(group && tabKey(tab) === group.side)) units.push({ key: tabKey(tab), paths: [tabKey(tab)], node: () => tabNode(tab, undefined, tabKey(tab)) });
+    const id = tabKey(tab), group = groups.find(group => group.main === id || group.side === id);
+    if (!group) units.push({ key: id, paths: [id], node: () => tabNode(tab, undefined, id) });
+    else if (group.main === id) {
+      const key = GROUP_PREFIX + id;
+      units.push({ key, paths: [group.main, group.side], node: () => splitGroup(group, key) });
+    }
   }
-  if (group && !tabs.some((tab) => tabKey(tab) === group.main)) units.push({ key: GROUP_KEY, paths: [group.side], node: () => splitGroup() });
   unitPaths.current = new Map(units.map((unit) => [unit.key, unit.paths]));
   // The gap that opens where the hovered tab will be pushed aside, holding a ghost of the dragged tab.
   const gap = dragging && <div className={`tab tab-drop-gap${dragging.group ? ' is-group' : ''}`} aria-hidden="true"
     style={{ ['--gap-width' as string]: `${dragging.width}px` }}>
-    {dragging.group && <Icon name={group?.direction === 'down' ? 'rows' : 'columns'} size={13} />}
+    {dragging.group && <Icon name={groups.find(group => GROUP_PREFIX + group.main === dragging.key)?.direction === 'down' ? 'rows' : 'columns'} size={13} />}
     <span className="title">{dragging.title}</span>
   </div>;
 

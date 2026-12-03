@@ -24,6 +24,6 @@ describe('color tab groups', () => {
     const first = { path: 'note.md', title: 'Note', groupColor: 'blue' as const, groupOrder: 0 };
     const copy = { path: 'note.md', id: 'tab:copy', title: 'Note', groupColor: 'red' as const, groupOrder: 0 };
     const other = { path: 'other.md', title: 'Other' };
-    expect(arrangeTabUnits([first, copy, other], null, ['tab:copy'], ['other.md'], 'swap')).toEqual([first, other, copy]);
+    expect(arrangeTabUnits([first, copy, other], [], ['tab:copy'], ['other.md'], 'swap')).toEqual([first, other, copy]);
   });
 });

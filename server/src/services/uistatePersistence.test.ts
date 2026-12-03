@@ -28,6 +28,13 @@ afterEach(async () => {
 });
 
 describe('durable workspace snapshots', () => {
+  it('migrates the stored split group in the existing snapshot', async () => {
+    const group = { main: 'first.md', side: 'second.md', direction: 'right' };
+    await fs.writeFile(file, JSON.stringify({ activePath: 'third.md', parkedSplit: group }));
+    const expected = { activePath: 'third.md', parkedSplits: [group] };
+    expect(await state.readUiState()).toEqual(expected);
+    expect(JSON.parse(await fs.readFile(file, 'utf8'))).toEqual(expected);
+  });
   it('initializes only a missing workspace and commits a complete snapshot', async () => {
     expect(await state.readUiState()).toEqual({});
     await state.writeUiState({ tabs: ['first.md'] });

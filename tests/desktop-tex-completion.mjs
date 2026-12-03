@@ -15,7 +15,8 @@ await fs.writeFile(path.join(vault, 'CompletionVim.md'), '$$\n\n$$');
 await fs.writeFile(path.join(vault, '.shale', 'writing.jsonc'), JSON.stringify({ version: 1,
   latex: { loadSnippetsFromFile: false, loadSnippetVariablesFromFile: false, snippetVariables: '{}',
     snippets: String.raw`[{trigger: /(?<![A-Za-z\\])dd/, replacement: "\\dd", options: "mA"},
-      {trigger: "ff", replacement: "\\frac{$0}{$1}$2", options: "m"}]` },
+      {trigger: "ff", replacement: "\\frac{$0}{$1}$2", options: "m"},
+      {trigger: "@a", replacement: "\\alpha", options: "mA"}]` },
   linter: { lintOnSave: false }, hotkeys: {} }));
 await fs.writeFile(path.join(profile, 'desktop-config.json'), JSON.stringify({ vaultPath: vault, trustedPlugins: false }));
 const primary = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -31,7 +32,7 @@ try {
   page.on('pageerror', error => console.error('renderer:', error.message));
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '公式与片段', exact: true }).click();
-  await expect(page.getByText('已载入 2 条片段。', { exact: true })).toBeVisible();
+  await expect(page.getByText('已载入 3 条片段。', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await page.keyboard.press(`${primary}+o`); await page.locator('.palette-input').fill('CompletionOrdinary'); await page.keyboard.press('Enter');
   const view = page.locator('.workspace .main-pane .cm-editor').first(), content = view.locator('.cm-content');
@@ -74,10 +75,18 @@ try {
   if (process.env.TEX_COMPLETION_SCREENSHOT) await page.screenshot({ path: process.env.TEX_COMPLETION_SCREENSHOT });
   await page.keyboard.press('Tab'); await save('$$\n\\dd \\alpha\n$$');
   await page.keyboard.press(`${primary}+z`); await save('$$\n\\dd \\alph\n$$');
-  await page.keyboard.type(' f');
-  await page.getByRole('option', { name: /ff/ }).click();
+  await page.keyboard.type(' ff');
+  await expect(page.getByRole('option', { name: /ff/ })).toHaveCount(0);
+  await page.keyboard.press('Tab');
   await page.keyboard.type('a'); await page.keyboard.press('Tab'); await page.keyboard.type('b');
   await save('$$\n\\dd \\alph \\frac{a}{b}\n$$');
+  await page.evaluate(() => {
+    const editor = window.app.workspace.activeLeaf.view.editor;
+    editor.setCursor(1, editor.getLine(1).length);
+  });
+  await page.keyboard.insertText(' ');
+  await page.keyboard.insertText('@a');
+  await save('$$\n\\dd \\alph \\frac{a}{b} \\alpha\n$$');
   await page.keyboard.press('Escape');
   if (await view.getAttribute('data-vim-mode') === 'insert') await page.keyboard.press('Escape');
   await expect(view).toHaveAttribute('data-vim-mode', 'normal');
@@ -87,7 +96,7 @@ try {
   await expect(toggle).toBeChecked(); await toggle.click(); await expect(toggle).not.toBeChecked();
   await expect.poll(async () => JSON.parse(await fs.readFile(path.join(vault, '.shale', 'writing.jsonc'), 'utf8')).latex.texCompletionEnabled).toBe(false);
   await toggle.click(); await expect(toggle).toBeChecked();
-  assert.equal(await read(), '$$\n\\dd \\alph \\frac{a}{b}\n$$');
+  assert.equal(await read(), '$$\n\\dd \\alph \\frac{a}{b} \\alpha\n$$');
   console.log('PASS packaged TeX completion: ordinary/Vim undo-redo, command picker, native snippet tabstops and persisted toggle');
 } finally {
   await app?.close().catch(() => {});

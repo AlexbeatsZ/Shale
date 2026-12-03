@@ -42,7 +42,16 @@ async function persistState(file: string, json: string): Promise<void> {
 }
 
 export function readUiState(): Promise<Record<string, unknown>> {
-  return ordered(() => readState(FILE));
+  return ordered(async () => {
+    const state = await readState(FILE);
+    if (Object.hasOwn(state, 'parkedSplit')) {
+      const { parkedSplit, ...next } = state;
+      next.parkedSplits = parkedSplit ? [parkedSplit] : [];
+      await persistState(FILE, JSON.stringify(next, null, 2));
+      return next;
+    }
+    return state;
+  });
 }
 
 export function writeUiState(state: Record<string, unknown>): Promise<void> {

@@ -412,6 +412,14 @@ open/edit/scroll of a formula-heavy note with the user's enabled plugins.
 
 ## Table interaction revision (2026-10-22)
 
+PRD 1.105 adds mouse drag and Shift-click rectangles in editable Markdown
+tables. Copy writes tab-separated cell contents, and Delete clears the rectangle
+as one source change. Right-click uses the shared menu. A cell draft commits
+before a structural action reads the current table range. Menus disable actions
+that would remove the header or sole column. Row handles sit within the first
+column and the add-row, add-column and continue actions share the bottom edge.
+The original source and undo paths apply to nested and quoted tables as well.
+
 ### Whole-line source layout follow-up (2026-10-24)
 
 Tables formerly replaced their complete source lines, including native quote and

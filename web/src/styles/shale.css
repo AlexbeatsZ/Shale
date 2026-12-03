@@ -1829,7 +1829,13 @@ caption.cm-table-caption { width: max-content; white-space: normal; overflow-wra
   padding: 0; width: 16px; height: 22px; color: var(--text-faint); background: transparent; border: 0; border-radius: 3px;
   font: 16px/1 var(--font-ui); opacity: 0; cursor: grab; touch-action: none; user-select: none; }
 .cm-table .cm-col-handle { top: calc(-1 * var(--table-column-handle-offset)); left: calc(50% - 11px); width: 22px; height: 16px; }
-.cm-table .cm-row-handle { left: -18px; top: calc(50% - 11px); }
+.cm-table .cm-row-handle { left: 1px; top: calc(50% - 11px); }
+.cm-table td:has(> .cm-row-handle) { padding-inline-start: 20px; }
+.cm-table-frame:focus { outline: none; }
+.cm-table .cm-cell-selected { background: var(--text-selection); }
+@media (pointer: coarse) {
+  .cm-table .cm-row-handle, .cm-table .cm-col-handle { opacity: .8; }
+}
 .cm-table th:hover > .cm-col-handle, .cm-table tr:hover > td > .cm-row-handle,
 .cm-table .cm-col-handle:focus-visible, .cm-table .cm-row-handle:focus-visible,
 .cm-table .cm-col-handle[aria-pressed="true"], .cm-table .cm-row-handle[aria-pressed="true"] { opacity: 1; }
