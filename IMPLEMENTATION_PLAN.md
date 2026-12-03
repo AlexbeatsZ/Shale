@@ -4,7 +4,13 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-03（表格、TeX 与多分屏组；PRD 1.105）
+Cập nhật lần cuối: 2026-12-03（Material 前端与 Vim 联合发布；PRD 1.106）
+
+### Material 前端与 Vim 联合发布（PRD 1.106）
+
+- [x] 合入前端与 Claude Vim 分支，移植公共对话框和加载样式到现行宿主。
+- [ ] 单元、浏览器、Mac/Windows 实包、桌面系统按键与 Android 回归。
+- [ ] 正式发布、设备原位更新和健康回读。
 
 ### 表格、TeX 与多分屏组（PRD 1.105）
 
@@ -14,7 +20,7 @@ Cập nhật lần cuối: 2026-12-03（表格、TeX 与多分屏组；PRD 1.105
 - [x] Mac 签名包专项、双 PDF、完整 WebViewer 和 848 项单元回归。
 - [x] Mac/Windows 实包验收，桌面与 Android 发布，五台日用设备原位更新和回读。
 - [x] 发布 ChatGPT 合并用户脚本 0.3.8，在 Chrome 和 Shale 验证单脚本复制混排 Markdown 与展示公式。
-- [ ] 日用 Shale 合并脚本新增权限待用户审批。
+- [x] 已按用户批准更新 Mac 日用 Shale 合并脚本，停用旧 Copy Fix。
 
 ### 快速回插入仍完成切英文（PRD1.104）
 
@@ -1131,6 +1137,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 - 2026-11-27: 0.1.105 完成 683 单元、Mac 60/Windows 10 浏览器及两端桌面实包回归。桌面/Android 已发布，四台设备原位更新，K70 暂不可通过 ADB 安装。
 
 - 2026-11-27: PRD1.77 按标签身份保留中央 Markdown 编辑器，暂存分屏的两个栏位一起恢复。延迟加载、笔记滚动与选区、只读栏活动命令专项通过。
+
+- 2026-12-03: PRD1.79普通加载改为纯几何形变动画，去掉设置、历史、回收站、笔记打开和缩略图等配字；两项专项浏览器、Web生产构建与Mac固定签名实包检查通过。
 
 - 2026-11-26: PRD1.74修复 query 对完整 callout 标记的拒绝与索引标点丢失，680单元、58浏览器、Mac/Windows正式包生产资源通过；0.1.102发布并原位更新五设备，Mac真实库 `[!question]` 返回42篇。
 

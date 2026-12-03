@@ -1,3 +1,4 @@
+import { confirmAction } from '../lib/shale/ui';
 import { useSyncExternalStore } from 'react';
 import { reviewSnapshot, subscribeReview, hideReviews, showReviews, showReviewList, decideReview } from '../lib/review/client';
 import { useStore } from '../lib/store';
@@ -13,8 +14,8 @@ export function ReviewToolbar({ path }: { path: string }) {
     <span>{p.restored ? '已撤销接受的修改' : `剩余 ${pending || 0} 块`}</span>
     {!!pending && <><button className="btn" disabled={state.busy} onClick={() => { void decideReview('accepted'); }}>接受剩余</button>
       <button className="btn secondary" disabled={state.busy} onClick={() => { void decideReview('rejected'); }}>拒绝剩余</button></>}
-    {!!p.applied.length && !p.restored && <button className="btn secondary" disabled={state.busy} onClick={() => {
-      if (confirm('撤销这个提案已接受的修改？后续改动到相同行时会停止恢复。')) void decideReview('accepted', undefined, true);
+    {!!p.applied.length && !p.restored && <button className="btn secondary" disabled={state.busy} onClick={async () => {
+      if (await confirmAction('撤销这个提案已接受的修改？后续改动到相同行时会停止恢复。', { title: '撤销已接受的修改', confirmText: '撤销修改', warning: true })) void decideReview('accepted', undefined, true);
     }}>撤销已接受</button>}
     {(state.error || p.error) && <span role="alert">{state.error || p.error}</span>}
   </div>;

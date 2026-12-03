@@ -1,3 +1,4 @@
+import { confirmAction } from '../lib/shale/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, type TreeSort, type ContextMenuItem } from '../lib/store';
 import { extendFileMenu } from '../lib/shale/menus';
@@ -10,6 +11,7 @@ import { fileManagerMenuItems } from '../lib/revealInFileManager';
 import SelectionBar from './SelectionBar';
 import { useSyncConflict, useSyncConflicts, withIncomingConflicts } from '../lib/syncConflicts';
 import SyncChanges from './SyncChanges';
+import LoadingIndicator from './LoadingIndicator';
 
 /** Inline rename box shown in place of a tree row's name (Shale-style). */
 function RenameInput({ node, onDone }: { node: TreeNode; onDone: () => void }) {
@@ -82,7 +84,7 @@ function selectedFiles(selection: string[]): string[] {
 async function deleteSelected(captured: string[]) {
   const { removePath, notify, setSelected } = useStore.getState();
   const paths = pruneDescendants(captured);
-  if (!paths.length || !confirm(`删除 ${paths.length} 项？`)) return;
+  if (!paths.length || !await confirmAction(`删除 ${paths.length} 项？`, { confirmText: '删除', warning: true })) return;
   let n = 0;
   for (const p of paths) {
     try { await removePath(p); n++; }
@@ -211,7 +213,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
 
   const doRename = () => setRenamingPath(node.path);
   const doDelete = async () => {
-    if (confirm(`删除 "${node.name}"？`)) {
+    if (await confirmAction(`删除 "${node.name}"？`, { confirmText: '删除', warning: true })) {
       const r = await removePath(node.path);
       notify(r.deleted ? "已永久删除" : "已移至回收站");
     }
@@ -572,7 +574,7 @@ export default function FileTree() {
     });
   };
 
-  if (!tree) return <div className="panel-empty" role="status">加载中…</div>;
+  if (!tree) return <div className="panel-empty"><LoadingIndicator label="正在读取文件列表" compact /></div>;
   if (!tree.children?.length)
     return (
       <div

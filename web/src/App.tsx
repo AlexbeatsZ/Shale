@@ -1,3 +1,4 @@
+import { useMaterialTheme } from './lib/materialTheme';
 import { host, handleBack } from './lib/host';
 import { dispatchNativeEdit } from './lib/nativeEditShortcuts';
 import { desktopCommands } from '../../desktop/src/bridge';
@@ -52,6 +53,7 @@ export default function App() {
   const toast = useStore((s) => s.toast);
   const [ui, setUi] = useState<UiSettings>(defaultUiSettings);
   const [fontPreview, setFontPreview] = useState<number | null>(null);
+  useMaterialTheme(ui);
   const theme = ui.theme === 'shale-dark' ? 'theme-dark' : 'theme-light';
 
   useEffect(() => {
@@ -110,6 +112,7 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
+    let disposed = false;
     let stopMenus = initializeNativeMenus();
     loadTree();
     void refreshSearch().catch(console.error);
@@ -202,7 +205,6 @@ export default function App() {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     let ws: WebSocket;
     let unbindSocket = () => {};
-    let disposed = false;
     let opened = false;
     let retryTimer: number | undefined;
     let retryDelay = 500;

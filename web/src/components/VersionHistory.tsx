@@ -1,3 +1,5 @@
+import LoadingIndicator from './LoadingIndicator';
+import { confirmAction } from '../lib/shale/ui';
 import { useEffect, useState } from 'react';
 import { useStore } from '../lib/store';
 import { api, type GitCommit } from '../lib/api';
@@ -48,7 +50,7 @@ export default function VersionHistory() {
 
   const restore = async () => {
     if (!selected) return;
-    if (!confirm("还原此版本？当前内容将被覆盖。")) return;
+    if (!await confirmAction('还原此版本？当前内容将被覆盖。', { title: '还原历史版本', confirmText: '还原', warning: true })) return;
     try {
       await api.write(path, preview);
       if (path === activePath) await openFile(path);
@@ -77,7 +79,7 @@ export default function VersionHistory() {
         </div>
         <div className="vh-body">
           <div className="vh-list">
-            {loading && <div className="vh-empty" role="status">加载中…</div>}
+            {loading && <div className="vh-empty loading-state"><LoadingIndicator label="正在加载版本历史" compact /></div>}
             {error && <div className="vh-empty editor-error" role="alert">{error}</div>}
             {!loading && !error && commits.length === 0 && (
               <div className="vh-empty">暂无历史记录。启用 Git 备份后可跟踪版本。</div>

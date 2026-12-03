@@ -13,6 +13,7 @@ import { triggerAddProperty } from './livePreview';
 import { documents } from './documents';
 import { printDocument } from './printDocument';
 import { createVaultRenderContext } from './vaultRenderContext';
+import { confirmAction, promptInput } from './shale/ui';
 
 const separator: ContextMenuItem = { label: '', separator: true };
 
@@ -33,7 +34,9 @@ export function openWorkspaceTabMenu(event: { clientX: number; clientY: number; 
   };
   const handle = (action: () => void | Promise<void>) => async () => {
     try { await action(); }
-    catch (error) { state.notify(String(error)); }
+    catch (error) {
+      if (!(error instanceof Error && error.name === 'AbortError')) state.notify(String(error));
+    }
   };
   if (realPath) {
     const folder = kind === 'folder' || kind === 'virtual';
@@ -43,7 +46,7 @@ export function openWorkspaceTabMenu(event: { clientX: number; clientY: number; 
       onClick: () => void inTab(() => state.setRightPanel('backlinks')) }, separator);
     items.push(
       { id: 'file:rename', label: '重命名…', icon: 'pencil', onClick: handle(async () => {
-        const to = prompt('重命名 / 移动至（仓库相对路径）：', realPath);
+        const to = await promptInput(undefined, '重命名 / 移动至（仓库相对路径）', realPath);
         if (to && to !== realPath) await state.renamePath(realPath, to);
       }) },
       { id: 'file:move', label: '移动文件至…', icon: 'folder', onClick: () => state.setMovePath(realPath) },
@@ -97,7 +100,7 @@ export function openWorkspaceTabMenu(event: { clientX: number; clientY: number; 
   );
   if (realPath) {
     items.push(separator, { id: 'file:delete', label: '删除', danger: true, icon: 'trash', onClick: handle(async () => {
-      if (!confirm(`删除 "${realPath.split('/').at(-1)}"？`)) return;
+      if (!await confirmAction(`删除 "${realPath.split('/').at(-1)}"？`, { confirmText: '删除', warning: true })) return;
       const result = await state.removePath(realPath);
       state.notify(result.deleted ? '已永久删除' : '已移至回收站');
     }) }, ...fileManagerMenuItems(realPath, kind === 'folder' || kind === 'virtual', state.notify));

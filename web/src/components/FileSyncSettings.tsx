@@ -1,3 +1,4 @@
+import LoadingIndicator from './LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { request } from '../lib/api';
 import { SettingGroup, SettingRow } from './SettingRow';
@@ -42,7 +43,7 @@ export default function FileSyncSettings() {
   return <div>
     <h2>文件同步</h2>
     {error && <p role="alert">{error}</p>}
-    {!connection ? <p role="status">{error ? '无法读取同步设置' : '正在读取…'}</p> : <>
+    {!connection ? <p role="status">{error ? '无法读取同步设置' : <span className="loading-state"><LoadingIndicator label="正在读取同步设置" compact /></span>}</p> : <>
       <fieldset disabled={busy}>
         <SettingGroup title="连接">
           <SettingRow name="启用文件同步"><input type="checkbox" checked={connection.preferences.enabled} onChange={event => update({ enabled: event.target.checked })} /></SettingRow>

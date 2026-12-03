@@ -6,6 +6,7 @@ import AttachmentView from './AttachmentView';
 import PdfViewer from './PdfViewer';
 import { findNode } from '../lib/tree';
 import VirtualDocumentView from './VirtualDocumentView';
+import LoadingIndicator from './LoadingIndicator';
 
 type Ready = (view: import('@codemirror/view').EditorView | null) => void;
 export interface EditorProps {

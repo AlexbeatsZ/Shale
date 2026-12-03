@@ -37,6 +37,7 @@ export interface DesktopBridge {
   platform: string;
   version: string;
   nativePlugins: boolean;
+  themeColors?(): Promise<{ seed?: string; label: string }>;
   runAction(action: DesktopAction): Promise<void>;
   runEditAction(action: import('./editShortcuts').NativeEditAction): Promise<void>;
   vaultPath?: string;

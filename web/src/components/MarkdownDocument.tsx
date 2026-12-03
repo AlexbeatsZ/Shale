@@ -14,6 +14,7 @@ import { diskReviewSource } from '../lib/review/disk';
 import { propertyTypesSnapshot, subscribePropertyTypes } from '../lib/propertyTypes';
 import type { LinkIntent } from '../lib/fragmentNavigation';
 import { BacklinksPanel, OutgoingPanel } from './NoteLinks';
+import LoadingIndicator from './LoadingIndicator';
 import type { EditorProps } from './Editor';
 
 interface MarkdownDocumentProps extends Omit<EditorProps, 'path' | 'navigationId'> {
@@ -83,7 +84,9 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
     return { ...context, sourceFragment: !!fragment, equations: equationContext(model, from), mathSource: { model, from } };
   }, [context, session, snapshot.version, fragment]);
   if (error) return <div className="editor-error" role="alert">{error.message}</div>;
-  if (!session) return <div className="editor-loading" role="status" data-virtual-loading={aggregate || undefined}>加载中…</div>;
+  if (!session) return <div className="editor-loading" role="status" data-virtual-loading={aggregate || undefined}>
+    <LoadingIndicator label="正在打开笔记" />
+  </div>;
   const analysis = session.analysis;
   const range = fragment ? fragmentRange(analysis, fragment) : null;
   if (fragment && !range) return <div className="editor-error">未找到章节或块</div>;

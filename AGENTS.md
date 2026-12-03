@@ -7,12 +7,15 @@
 - 中央与两侧主页提供同样的打开和新建动作，打开内容时在各自标签栏原位替换当前 Homepage。中央使用顶部标签，两侧使用各自竖排标签，侧栏专有固定面板继续归侧栏。桌面端须保留网页浏览、用户脚本文件/URL 导入及自动检查更新。修改宿主或工作区时运行桌面网页浏览回归。删除或停用任一能力需要用户明确同意。设计见 `docs/design/workspace-sidebars.md` 和 `docs/design/web-viewer.md`。
 
 ## Repository Records
+- 用户于2026-12-03明确：普通加载只显示几何形变动画，不添加“正在加载”等可见配字；不扩展无障碍设计工作。按官方实际示例核对，不能自行补充提示。
+- 用户于2026-12-03再次明确：按正式产品对待Shale，界面及交付预览不添加设计体系/组件库/分支名称或实现说明作为文案；技术说明归开发文档。验收必须检查实际展示内容，不能用测试通过代替产品审阅。
+- 用户于2026-12-02澄清：文档编辑、阅读与操作页面的明显变化先讨论并遵守既有规范；主页、设置、菜单、对话框可按Material充分重构。桌面外壳尽量紧凑；手机设置禁止桌面分类横向挤压。加载指定旋转几何形变动画；主题支持自定义/动态取色与可用的系统配色。
 - 用户于 2026-11-26 明确要求：配置/数据格式变更时不保留旧格式兼容读取，直接迁移现有文件；确需兼容必须先询问用户（首例：PRD1.70 删除 `.virtual-document.json` 的 version/id）。
 - 用户于 2026-11-25 明确授权「部署,之后更新不需要我授权」：后续 Shale 构建、发布及已有设备原位更新无需再次确认；保留现有数据和工作区，其他程序与代理配置的权限边界不变。
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
-- 2026-12-03 PRD1.105/0.1.133 已发布桌面 latest 七资产与非调试 Android APK。Mac/OMEN/ROG/K70/小米平板已原位更新，Mac 与两台 Android 健康，Windows 保持原关闭状态。实时预览表格右键、矩形拖选与侧边界、MathJax 命令下拉、整段 `@a`、多个分屏组和双 PDF 均有实包验收。合并版 ChatGPT 脚本 0.3.8 已发布，日用 Shale 等待 `unsafeWindow` 审批。见 `tests/reports/editor-table-tex-workspace-20261203.md`。
+- 2026-12-03 PRD1.105/0.1.133 已发布桌面 latest 七资产与非调试 Android APK。Mac/OMEN/ROG/K70/小米平板已原位更新，Mac 与两台 Android 健康，Windows 保持原关闭状态。实时预览表格右键、矩形拖选与侧边界、MathJax 命令下拉、整段 `@a`、多个分屏组和双 PDF 均有实包验收。用户已批准 Mac 日用 Shale 将 Renderer 更新到 0.3.8 并停用独立 Copy Fix。见 `tests/reports/editor-table-tex-workspace-20261203.md`。
 - 2026-12-03 PRD1.104/Mac0.1.132：131实包命令跟踪复现同owner快速Esc+i取消Normal请求，只有list、完全未执行macism。现同owner Insert保留英文请求，其他owner/释放/前台/访客保护保留，并缓存源发现降低延迟；15单元/desktop类型、Mac实包完整Vim和OS中文“你好”/英文nihao通过。Mac已原位132，固定签名/certificate leaf/deep/strict、启动health和Vault/设置/工作区保持通过。完整前台WebViewer通过，后台右地址栏焦点首次失败已留证据；运行源码9290e9e已推送，v0.1.132 MacZIP预发布467440874/一资产uploaded已核验；稳定latest仍130。Windows130，实体按键待用户验收。见tests/reports/vim-fast-insert-20261203.md。
 
 - 2026-12-02 PRD1.103/Mac紧急本地0.1.131：用户确认终端macism可用，要求停止扩展调查并尽快直接更新自行验收。macOS select现在直接执行现有`~/.local/bin/macism <source-id>`，Shale原助手仅列源，不再执行select。Mac已原位131，固定签名/identifier/certificate leaf/deep/strict与启动health通过，Vault/设置/工作区保持；实际菜单英文/中文候选尚待用户验证，不能据下条130的源ID/按键测试称故障已修复。Windows仍130；131未做完整回归/多平台发版，按用户急用要求先交付本机。无系统/代理/输入法配置改动。
@@ -147,6 +150,7 @@
 - Android 共享存储 `/storage/emulated/0` 拒绝 `link()`（EACCES）。写入 Vault 的代码不要依赖硬链接做原子不覆盖创建，用 `textFile.ts` 的 `createWithoutReplace`。
 
 ## Docs Index
+- Material 3 Expressive 前端与隔离预览 → `docs/design/material-expressive.md`。
 - Tab 原版行为（PRD1.97 回退上下文 Tab）与 Markdown 语法开关（`.shale/markdown.jsonc`）→ `docs/design/editor-tab-and-syntax.md`。
 - Android 触摸编辑（长按选区、菜单焦点、软键盘滚动）→ `docs/design/android-runtime.md`。
 - 绝对/相对编辑器行号 → `docs/design/editor-line-numbers.md`；含公式标题 → `docs/design/heading-level-commands.md`。

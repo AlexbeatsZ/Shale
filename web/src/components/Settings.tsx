@@ -1,3 +1,5 @@
+import { useSystemTheme, refreshSystemTheme, themeSeedFromImage } from '../lib/materialTheme';
+import LoadingIndicator from './LoadingIndicator';
 import { useSearch, updateSearch } from '../lib/search';
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
@@ -30,7 +32,8 @@ import { readNativeFeatures, saveNativeFeatures, type NativeFeaturePreferences }
 import { notifyIndexChanged } from '../lib/indexEvents';
 import { documents } from '../lib/documents';
 import { workspaceMaintenanceBlockers } from '../lib/vaultMaintenance';
-import { SettingRow as Row, SettingGroup } from './SettingRow';
+import { SettingRow as Row, SettingGroup, SettingsMobileContext } from './SettingRow';
+import { useIsMobile } from '../lib/useIsMobile';
 import { useDialogEscape } from '../lib/useDialogEscape';
 import { documentAppearance, typingPointerGuardDelay, UiSettingsSchema, type UiSettings } from '../../../server/src/contracts/uiSettings';
 import { FilePlacementSchema, type FilePlacement } from '../../../server/src/contracts/filePlacement';
@@ -43,6 +46,8 @@ type Section =
 
 export default function Settings() {
   const open = useStore((s) => s.settingsOpen);
+  const mobile = useIsMobile();
+  const [mobileDetail, setMobileDetail] = useState(false);
   const setOpen = useStore((s) => s.setSettings);
   const [section, setSection] = useState<Section>('vault');
   const [settings, setSettings] = useState<any>(null);
@@ -61,7 +66,18 @@ export default function Settings() {
     return () => window.removeEventListener('resize', center);
   }, [open]);
   const vaultName = useStore(s => s.tree?.name ?? 'Vault');
-  useDialogEscape(open, () => setOpen(false));
+  const goBack = () => mobile && mobileDetail ? setMobileDetail(false) : setOpen(false);
+  useDialogEscape(open, goBack);
+  useEffect(() => { if (!open) { setMobileDetail(false); setNavQuery(''); } }, [open]);
+  useEffect(() => {
+    if (!open || !mobile) return;
+    if (mobileDetail) {
+      modal.current?.querySelector<HTMLElement>('.settings-back')?.focus({ preventScroll: true });
+      modal.current?.querySelector('.settings-content')?.scrollTo(0, 0);
+    } else {
+      requestAnimationFrame(() => modal.current?.querySelector<HTMLElement>('.settings-home-intro h1')?.focus({ preventScroll: true }));
+    }
+  }, [open, mobile, mobileDetail]);
   useEffect(() => {
     if (!open) return;
     let live = true;
@@ -70,10 +86,10 @@ export default function Settings() {
     return () => { live = false; };
   }, [open]);
   useEffect(() => {
-    const menus = () => { setPluginTab(null); setSection('menus'); };
-    const scripts = () => { setPluginTab(null); setSection('userscripts'); };
-    const automation = () => { setPluginTab(null); setSection('automation'); };
-    const vault = () => { setPluginTab(null); setSection('vault'); };
+    const menus = () => { setMobileDetail(true); setPluginTab(null); setSection('menus'); };
+    const scripts = () => { setMobileDetail(true); setPluginTab(null); setSection('userscripts'); };
+    const automation = () => { setMobileDetail(true); setPluginTab(null); setSection('automation'); };
+    const vault = () => { setMobileDetail(true); setPluginTab(null); setSection('vault'); };
     window.addEventListener('menus:open-settings', menus);
     window.addEventListener('userscripts:open-settings', scripts);
     window.addEventListener('automation:open-settings', automation);
@@ -87,7 +103,7 @@ export default function Settings() {
   }, []);
   useSyncExternalStore(subscribePlugins, pluginRevision);
   useEffect(() => {
-    const listener = (e: Event) => setPluginTab((e as CustomEvent<string>).detail);
+    const listener = (e: Event) => { setMobileDetail(true); setPluginTab((e as CustomEvent<string>).detail); };
     window.addEventListener('plugin-settings-open', listener);
     return () => window.removeEventListener('plugin-settings-open', listener);
   }, []);
@@ -103,7 +119,7 @@ export default function Settings() {
 
   useEffect(() => {
     const show = (event: Event) => {
-      setPluginTab(null);
+      setMobileDetail(true); setPluginTab(null);
       setSection(event.type === 'hotkeys-settings-open' || (event as CustomEvent<string>).detail ? 'hotkeys' : 'search');
     };
     window.addEventListener('search-settings-open', show);
@@ -113,8 +129,9 @@ export default function Settings() {
   if (!open) return null;
 
   return (
+    <SettingsMobileContext.Provider value={mobile}>
     <div className="modal-bg settings-backdrop" onClick={() => setOpen(false)}>
-      <div ref={modal} className={`modal settings-modal${mac ? ' is-macos' : ''}`} role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()}>
+      <div ref={modal} className={`modal settings-modal${mac ? ' is-macos' : ''}${mobile ? ' settings-mobile' : ''}${mobileDetail ? ' settings-detail' : ''}`} role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()}>
         <div className="settings-header" onPointerDown={event => {
           if (event.button !== 0 || (event.target as HTMLElement).closest('button') || !modal.current || window.innerWidth <= 768) return;
           const box = modal.current.getBoundingClientRect();
@@ -130,10 +147,12 @@ export default function Settings() {
           const centeredTop = (window.innerHeight - element.offsetHeight) / 2;
           element.style.transform = `translate(${left - centeredLeft}px, ${top - centeredTop}px)`;
         }} onPointerUp={() => { drag.current = undefined; }} onPointerCancel={() => { drag.current = undefined; }} onLostPointerCapture={() => { drag.current = undefined; }}>
-          <span id="settings-title">设置 — {vaultName}</span>
-          <button type="button" className={mac ? 'settings-close-macos' : undefined} title="关闭设置" aria-label="关闭设置" onClick={() => setOpen(false)}><Icon name="x" size={mac ? 8 : 16} /></button></div>
+          {mobile && mobileDetail && <button type="button" className="settings-back" aria-label="返回设置分类" onClick={() => setMobileDetail(false)}><Icon name="arrow-left" size={24} /></button>}
+          <span id="settings-title">{mobile ? mobileDetail ? (pluginTab ? pluginTabs.get(pluginTab)?.name : labels[section]) : '设置' : `设置 — ${vaultName}`}</span>
+          <button type="button" title="关闭设置" aria-label="关闭设置" onClick={() => setOpen(false)}><Icon name="x" size={24} /></button></div>
         <div className="settings-layout">
-          <div className="settings-nav">
+          <div className="settings-nav" hidden={mobile && mobileDetail}>
+            {mobile && <div className="settings-home-intro"><span>{vaultName}</span><h1 tabIndex={-1}>设置</h1><p>让 Shale 适合你的工作方式</p></div>}
             <label className="settings-search"><Icon name="search" size={15} /><input aria-label="搜索设置" placeholder="搜索设置…" value={navQuery} onChange={event => setNavQuery(event.target.value)} /></label>
             {NAV_GROUPS.map(group => {
               const entries = group.sections.filter(s => (s !== 'userscripts' || userscriptBridge()) && labels[s].toLowerCase().includes(navQuery.toLowerCase()));
@@ -142,24 +161,25 @@ export default function Settings() {
                 {entries.map((s) => (
               <button
                 key={s}
-                type="button" aria-current={!pluginTab && section === s ? 'page' : undefined}
+                type="button" aria-label={labels[s]} aria-current={!pluginTab && section === s ? 'page' : undefined}
                 className={!pluginTab && section === s ? 'active' : ''}
                 onClick={() => {
                   setSection(s);
-                  setPluginTab(null);
+                  setPluginTab(null); setMobileDetail(true);
                 }}
               >
-                <Icon name={sectionIcons[s]} size={16} /><span>{labels[s]}</span>
+                <span className="settings-category-icon"><Icon name={sectionIcons[s]} size={20} /></span><span className="settings-category-text"><span>{labels[s]}</span><small>{sectionDescriptions[s]}</small></span><Icon className="settings-category-chevron" name="chevron-right" size={20} />
               </button>
             ))}</div> : null; })}
             {pluginTabs.size > 0 && <div className="settings-nav-label">第三方插件</div>}
             {[...pluginTabs].filter(([, tab]) => tab.name.toLowerCase().includes(navQuery.toLowerCase())).map(([id, tab]) => (
-              <button key={id} type="button" aria-current={pluginTab === id ? 'page' : undefined} className={pluginTab === id ? 'active' : ''} onClick={() => setPluginTab(id)}>
+              <button key={id} type="button" aria-current={pluginTab === id ? 'page' : undefined} className={pluginTab === id ? 'active' : ''} onClick={() => { setPluginTab(id); setMobileDetail(true); }}>
                 <Icon name="puzzle" size={16} /><span>{tab.name}</span>
               </button>
             ))}
           </div>
-          <div className="settings-content" style={pluginTab ? { display: 'none' } : undefined}>
+          <div className="settings-content" hidden={mobile && !mobileDetail} style={pluginTab ? { display: 'none' } : undefined}>
+            {!settings && ['vault', 'appearance', 'git'].includes(section) && <div className="loading-state"><LoadingIndicator label="正在读取设置" /></div>}
             {section === 'search' && <SearchSettingsPanel />}
             {section === 'hotkeys' && <HotkeySettings />}
             {section === 'automation' && <AutomationSettings />}
@@ -170,7 +190,7 @@ export default function Settings() {
             {section === 'tags' && (features ? <TagSettings value={features.tags} vault={features.vault} onChange={async patch => {
               setFeatures(await saveNativeFeatures({ vault: features.vault, tags: patch }));
               notifyIndexChanged();
-            }} /> : <p role="status">{featureError || '正在读取标签设置…'}</p>)}
+            }} /> : <p role="status">{featureError || <span className="loading-state"><LoadingIndicator label="正在读取标签设置" compact /></span>}</p>)}
             {settings && section === 'vault' && (
               <VaultSettings s={settings} reload={() => api.getSettings().then(setSettings)} />
             )}
@@ -186,10 +206,11 @@ export default function Settings() {
             {section === 'debug' && <DebugSettings />}
             {section === 'mcp' && <McpSettings />}
           </div>
-          {pluginTab && <PluginSettingsTab id={pluginTab} />}
+          {pluginTab && (!mobile || mobileDetail) && <PluginSettingsTab id={pluginTab} />}
         </div>
       </div>
     </div>
+    </SettingsMobileContext.Provider>
   );
 }
 
@@ -240,6 +261,13 @@ const labels: Record<Section, string> = {
   about: '关于',
   debug: '调试',
   mcp: 'MCP',
+};
+const sectionDescriptions: Record<Section, string> = {
+  about: '版本与项目', appearance: '主题、字体与样式片段', interface: '侧栏与触控板', editor: 'Vim、行号与文档视图',
+  vault: '工作区、文件位置与删除方式', hotkeys: '按键绑定与平台设置', plugins: '已安装插件与运行状态', debug: '运行状态与诊断',
+  search: '拼音、标签与搜索结果', writing: '数学公式、宏包与输入片段', formatting: '保存、粘贴与排版规则', tags: '标签操作与文件夹规则',
+  automation: '命令、模板与自动化', userscripts: '脚本导入、权限与更新', menus: '菜单项目与操作顺序', sync: '设备连接与文件同步',
+  git: '备份计划与版本历史', mcp: '连接、工具与内容审阅',
 };
 const sectionIcons: Record<Section, string> = {
   search: 'search', hotkeys: 'key', automation: 'command', writing: 'brackets', formatting: 'align-left', menus: 'list', userscripts: 'globe',
@@ -570,7 +598,7 @@ function Plugins() {
               </div>
               <div className="desc">{p.description}</div>
               <div className="desc" role="status">
-                {pluginStateLabels[pluginStatuses.get(p.id)?.state ?? 'disabled']}
+                {pluginStatuses.get(p.id)?.state === 'loading' ? <LoadingIndicator label="正在加载插件" compact /> : pluginStateLabels[pluginStatuses.get(p.id)?.state ?? 'disabled']}
                 {pluginStatuses.get(p.id)?.error ? `: ${pluginStatuses.get(p.id)!.error}` : ''}
               </div>
             </div>
@@ -603,6 +631,9 @@ const pluginStateLabels: Record<PluginState, string> = {
 };
 
 function Appearance({ s }: { s: any }) {
+  const systemTheme = useSystemTheme();
+  const [colorError, setColorError] = useState(''), [extracting, setExtracting] = useState(false);
+  const imageInput = useRef<HTMLInputElement>(null);
   const [fontTextSize, setFontTextSize] = useState(String(s.ui.fontTextSize ?? documentAppearance.fontTextSize.default));
   const [fileLineWidth, setFileLineWidth] = useState(String(s.ui.fileLineWidth ?? documentAppearance.fileLineWidth.default));
   const [ctrlWheelFontSize, setCtrlWheelFontSize] = useState(s.ui.ctrlWheelFontSize ?? false);
@@ -663,6 +694,34 @@ function Appearance({ s }: { s: any }) {
         </select>
       </Row>
       </SettingGroup>
+      <SettingGroup title="主题色" desc="选择颜色来源，自动生成搭配的背景、文字和控件色板。">
+        <Row name="颜色来源" desc={s.ui.themeColorSource === 'system' ? `${systemTheme.label}${!systemTheme.seed ? '；暂用已保存的备用主题色' : ''}` : '主题色会同时生成浅色与深色方案。'}>
+          <select value={s.ui.themeColorSource ?? 'default'} onChange={event => void save({ themeColorSource: event.target.value as UiSettings['themeColorSource'] })}>
+            <option value="default">Shale 默认配色</option><option value="custom">自定义主题色</option><option value="system">跟随系统配色</option>
+          </select>
+        </Row>
+        <Row name={s.ui.themeColorSource === 'system' ? '备用主题色' : '自定义主题色'} desc="可选择颜色，或从本地图片提取；只保存颜色值。">
+          <input type="color" aria-label="自定义主题色" value={s.ui.themeSeed ?? '#456b55'} onChange={event => void save({ themeSeed: event.target.value, themeColorSource: s.ui.themeColorSource === 'system' ? 'system' : 'custom' })} />
+        </Row>
+        <div className="theme-color-presets" role="group" aria-label="预设主题色">
+          {['#456b55', '#4758b8', '#7855a4', '#a23e55', '#916322', '#267a83'].map(color => <button type="button" key={color} aria-label={`使用主题色 ${color}`}
+            aria-pressed={(s.ui.themeSeed ?? '#456b55').toLowerCase() === color && s.ui.themeColorSource === 'custom'} style={{ '--seed-color': color } as import('react').CSSProperties}
+            onClick={() => void save({ themeSeed: color, themeColorSource: 'custom' })} />)}
+        </div>
+        <div className="theme-preview" aria-label="当前主题色预览"><span>Shale</span><span>文字与背景</span><button type="button" className="btn" tabIndex={-1}>主要操作</button></div>
+        <div className="setting-actions theme-color-actions">
+          <button type="button" disabled={extracting} onClick={() => imageInput.current?.click()}>从图片取色</button>
+          <button type="button" onClick={() => { void refreshSystemTheme(); }}>刷新系统配色</button>
+          <input ref={imageInput} hidden type="file" accept="image/*" aria-label="选择取色图片" onChange={event => {
+            const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
+            setExtracting(true); setColorError('');
+            void themeSeedFromImage(file).then(themeSeed => save({ themeSeed, themeColorSource: 'custom' }))
+              .catch(error => setColorError(String(error))).finally(() => setExtracting(false));
+          }} />
+        </div>
+        {extracting && <div className="loading-state"><LoadingIndicator label="正在从图片提取主题色" compact /></div>}
+        {colorError && <p role="alert">{colorError}</p>}
+      </SettingGroup>
       <SettingGroup title="正文">
         <Row name="Ctrl＋滚轮调整正文字号" desc="默认关闭。开启后，在 Markdown 编辑和阅读区域按住 Ctrl 滚动鼠标滚轮可调整正文字号。">
           <input type="checkbox" checked={ctrlWheelFontSize}
@@ -718,7 +777,7 @@ function InterfaceSettings({ s }: { s: any }) {
       <Row name="显示右侧栏"><input type="checkbox" checked={rightOpen} onChange={() => useStore.getState().toggleRight()} /></Row>
       <Row name="自动定位当前文件" desc="在文件列表中展开并显示当前笔记。"><input type="checkbox" checked={autoReveal} onChange={() => useStore.getState().toggleAutoReveal()} /></Row>
     </SettingGroup>
-    {s ? <TypingPointerGuardSettings ui={s.ui} /> : <p role="status">正在读取设置…</p>}
+    {s ? <TypingPointerGuardSettings ui={s.ui} /> : <p className="loading-state"><LoadingIndicator label="正在读取设置" compact /></p>}
   </div>;
 }
 

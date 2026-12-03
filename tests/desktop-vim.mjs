@@ -118,6 +118,27 @@ try {
   await settings({ vimEnabled: true, vimInputMethod: true });
   await expect(view).toHaveAttribute('data-vim-mode', 'normal'); await settled();
   await expect.poll(async () => (await native('get')).source).toBe(englishID);
+  if (process.env.VIM_OS_KEYS) {
+    await settings({ vimInputMethod: false });
+    await content.focus();
+    await page.keyboard.press('g'); await page.keyboard.press('g');
+    await expect(content).toHaveAttribute('data-vim-command-focus', 'true');
+    await expect(content).toHaveAttribute('contenteditable', 'false');
+    await content.evaluate(element => {
+      element.dataset.testCompositionStarts = '0';
+      element.addEventListener('compositionstart', () => { element.dataset.testCompositionStarts = '1'; }, { once: true });
+    });
+    await native('select', chineseState);
+    await expect.poll(async () => (await native('get')).source).toBe(chinese.id);
+    await run(process.env.VIM_OS_KEYS, [String(pid), process.platform === 'darwin' ? '38' : '74']);
+    await expect.poll(() => content.evaluate(() => window.getSelection()?.focusNode?.parentElement?.closest('.cm-line')?.textContent)).toBe('second line');
+    await expect(content).toHaveAttribute('data-test-composition-starts', '0');
+    await expect.poll(async () => (await native('get')).source).toBe(chinese.id);
+    await native('select', { source: english.id, open: false });
+    await page.keyboard.press('g'); await page.keyboard.press('g');
+    await settings({ vimInputMethod: true }); await settled();
+    console.log('PASS physical Normal j moves the cursor with CJK still active and no composition');
+  }
   await page.keyboard.press('i'); await expect(view).toHaveAttribute('data-vim-mode', 'insert'); await settled();
   await expect.poll(async () => (await native('get')).source).toBe(englishID);
   // Chinese is explicitly selected in Insert; returning with i does not restore it.

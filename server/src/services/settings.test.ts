@@ -45,6 +45,16 @@ describe('document appearance in existing UI settings', () => {
     expect(await fs.readFile(filename, 'utf8')).toBe(original);
   });
 
+  it('validates and persists theme source and seed through the existing settings service', async () => {
+    expect(UiSettingsSchema.parse({})).toMatchObject({ themeColorSource: 'default', themeSeed: '#456b55' });
+    for (const input of [{ themeColorSource: 'wallpaper-path' }, { themeSeed: '#fff' }, { themeSeed: 'red' }, { themeSeed: '#123456;}' }]) {
+      expect(UiSettingsSchema.safeParse(input).success).toBe(false);
+    }
+    await settings.updateSettings(draft => { draft.ui.themeColorSource = 'custom'; draft.ui.themeSeed = '#7855a4'; });
+    vi.resetModules(); settings = await import('./settings');
+    expect((await settings.loadSettings()).ui).toMatchObject({ themeColorSource: 'custom', themeSeed: '#7855a4' });
+  });
+
   it('uses inclusive integer boundaries and rejects invalid numbers and types', () => {
     for (const key of ['fontTextSize', 'fileLineWidth'] as const) {
       const limits = documentAppearance[key];

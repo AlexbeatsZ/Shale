@@ -27,8 +27,14 @@ test('a file-tree multi-selection shows its batch actions above the list', async
   await page.screenshot({ path: test.info().outputPath('file-selection.png') });
   await bar.getByRole('button', { name: '移动' }).click();
   expect(await page.evaluate(() => (window as any).fileSelection.moved())).toEqual(['a.md', 'b.md', 'c.md']);
-  page.once('dialog', dialog => { expect(dialog.message()).toBe('删除 3 项？'); void dialog.accept(); });
   await bar.getByRole('button', { name: '删除' }).click();
+  const confirmation = page.getByRole('dialog', { name: '确认操作' });
+  await expect(confirmation).toContainText('删除 3 项？');
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => (window as any).fileSelection.removed)).toEqual([]);
+  await expect(bar).toContainText('已选 3');
+  await bar.getByRole('button', { name: '删除' }).click();
+  await confirmation.getByRole('button', { name: '删除', exact: true }).click();
   await expect(bar).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).fileSelection.removed)).toEqual(['a.md', 'b.md', 'c.md']);
 });

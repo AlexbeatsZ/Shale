@@ -1,3 +1,4 @@
+import LoadingIndicator from './LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { bootstrapUserscripts, refreshUserscripts, useUserscripts, userscriptRequest } from '../lib/userscripts/client';
 import type { ScriptRecord, ScriptMenu } from '../lib/userscripts/types';
@@ -56,6 +57,7 @@ export function UserscriptSettings() {
   if (!supported) return <p>用户脚本需要原生桌面的内置浏览器。</p>;
   return <section aria-label="内置浏览器用户脚本" aria-busy={busy}>
     <h2>内置浏览器脚本</h2>
+    {(busy || !snapshot) && <div className="loading-state"><LoadingIndicator label="正在处理用户脚本" compact /></div>}
     {(failure || error) && <p role="alert">{failure || error}</p>}
     <fieldset disabled={busy}>
       <SettingGroup title="配置与源码">

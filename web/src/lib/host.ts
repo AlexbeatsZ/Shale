@@ -28,6 +28,11 @@ async function androidRequest(action: string, input?: unknown): Promise<unknown>
 }
 
 export const host = {
+  async themeColors(): Promise<import('./materialTheme').SystemThemeColors> {
+    if (isAndroid()) return await androidRequest('theme-colors') as import('./materialTheme').SystemThemeColors;
+    if (window.shaleDesktop?.themeColors) return window.shaleDesktop.themeColors();
+    return { label: '此环境未提供系统配色，可自选颜色或从图片取色' };
+  },
   onBeforeClose(listener: () => Promise<void>): (() => void) | undefined {
     return window.shaleDesktop?.onBeforeClose(listener);
   },

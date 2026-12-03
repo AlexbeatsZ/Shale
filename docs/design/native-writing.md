@@ -437,3 +437,11 @@ one native session history group and retains existing placeholder navigation.
 - 配对范围为 `()`、`[]`、`{}`、`（）`、`【】`、`「」`、`『』`、`《》`、`〈〉`、`〔〕`、`［］`、`｛｝`。空配对在 Backspace/Delete 时整体删除。公式定界符及中文标点可紧接新括号。
 - 奇数反斜杠后的括号保留字面输入，包括手写 TeX 定界符。粘贴的多字符内容和组合输入沿用原生输入路径。TeX 用户片段先处理按键，保留 VISUAL 包裹与占位符行为；不重复创建右括号，也不更改 Tab 语义。
 - 复用 CodeMirror 的公开 API，没有另建括号扫描器或增加依赖。今后调整 TeX 片段优先级时同时回归普通正文配对和中文标点。
+
+## Rule identity in native settings
+
+The formatter registry caches rules by constructor identity, never constructor
+name. Multiple adapted YAML rules use `RuleTemplate`, and production minification
+can reuse class names. A name-keyed cache made format/sort YAML arrays resolve to
+the deduplication rule and rendered duplicate preferences. The formatter inventory
+must have unique aliases, including dedupe, format and sort array rules.
