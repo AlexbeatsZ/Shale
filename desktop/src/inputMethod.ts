@@ -10,9 +10,16 @@ export interface InputMethodBackend {
 export class InputMethodService {
   private queue: Promise<unknown> = Promise.resolve();
   private current?: { owner: string };
+  private sources?: Promise<InputSource[]>;
   constructor(private backend: InputMethodBackend, private foreground: () => boolean,
     private editorOwnsFocus: () => boolean = () => true) {}
-  list() { return this.backend.list(); }
+  list() {
+    const sources = this.backend.list().catch(error => {
+      if (this.sources === sources) this.sources = undefined;
+      throw error;
+    });
+    return this.sources = sources;
+  }
   releaseAll(stillApplicable: () => boolean = () => true): Promise<void> {
     if (stillApplicable()) this.current = undefined;
     return this.queue.then(() => {}, () => {});
@@ -28,18 +35,24 @@ export class InputMethodService {
       if (this.current?.owner === input.owner) this.current = undefined;
       return this.queue.then(() => {}, () => {});
     }
-    // Insert also invalidates the previous split's delayed Normal request.
-    const intent = this.current = { owner: input.owner };
+    // Escape+i in the same editor must still complete the English switch.
+    // A different split's Insert must invalidate the previous split's work.
+    const intent = input.mode === 'insert' && this.current?.owner === input.owner
+      ? this.current : this.current = { owner: input.owner };
     if (input.mode === 'insert') return this.queue.then(() => {}, () => {});
     const run = async () => {
       const canSwitch = () => this.current === intent && this.foreground() && this.editorOwnsFocus();
       if (!canSwitch()) return;
-      const sources = await this.backend.list();
+      const sources = await (this.sources ?? this.list());
       if (!canSwitch()) return;
       const english = input.englishSource ? sources.find(source => source.id === input.englishSource && source.english)
         : sources.find(source => source.english);
-      if (!english) throw new Error('没有可用的英文输入源，请在设置 › 编辑器中选择已启用的英文布局');
-      await this.backend.select({ source: english.id, open: false });
+      if (!english) {
+        this.sources = undefined;
+        throw new Error('没有可用的英文输入源，请在设置 › 编辑器中选择已启用的英文布局');
+      }
+      try { await this.backend.select({ source: english.id, open: false }); }
+      catch (error) { this.sources = undefined; throw error; }
     };
     const pending = this.queue.catch(() => {}).then(run);
     this.queue = pending;

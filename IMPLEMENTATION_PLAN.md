@@ -4,7 +4,15 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-02（复用终端macism快速更新；PRD 1.103）
+Cập nhật lần cuối: 2026-12-03（快速回插入仍完成切英文；PRD 1.104）
+
+### 快速回插入仍完成切英文（PRD1.104）
+
+- [x] 对照 Obsidian Vim IM Control/Select；131实包复现 Esc+i 仅执行 list、未调用 macism、仍为鼠须管。
+- [x] 同 owner Insert 不取消英文请求，复用源列表降低延迟；保留其他 editor/失焦/访客取消。
+- [x] 15单元/desktop类型，Mac实包真实 OS 中文“你好”/英文nihao与快速切换/完整Vim通过；Mac原位132签名/health/配置及工作区保持。
+- [x] 完整前台WebViewer通过；首次后台地址栏展开焦点断言失败已保留证据。
+- [~] 提交/发布；实体按键待用户验收。
 
 ### 复用终端macism快速更新（PRD1.103）
 

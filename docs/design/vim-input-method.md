@@ -66,8 +66,10 @@ owner explicitly requested restoring defaults on every reachable daily device.
   without selecting an input source. Focus in Normal requests English again;
   background views cannot switch the active app's input.
 - Serialize switches in the main process and track the latest focused-editor
-  intent. Insert/release invalidates pending Normal requests before native work;
-  a stale owner's release cannot cancel the current owner. Recheck ownership,
+  intent. PRD1.104: Insert in the same owner preserves a pending English switch;
+  a different owner or release invalidates it before native work. A stale owner's
+  release cannot cancel the current owner. Reuse source discovery within the
+  service; refresh explicit listings and invalidate on failures. Recheck ownership,
   native foreground and native editor focus after async source discovery.
   An already-started native switch cannot be recalled, but it only selects English.
   Reject invalid requests and report switch failures so the next entry can retry.
@@ -125,3 +127,15 @@ The TeX completion picker uses a highest-precedence DOM handler for its own key
 scope, ahead of the Vim engine's DOM key handler. Escape closes an open picker
 without leaving Insert; once closed, Escape follows Vim normally. Other keys
 fall through when completion cannot handle them.
+
+## Fast Insert re-entry (PRD1.104, 2026-12-03)
+
+Reference implementations reviewed: hideakitai/obsidian-vim-im-control and
+alonelur/vim-im-select-obsidian (main.ts). Both execute the English command from
+vim-mode-change / InsertLeave. We reuse this event behavior, not restoration or
+shell command configuration. On installed 0.1.131, immediate Escape+i during
+async source discovery only spawned `im-select list`; the same owner's Insert
+replaced the intent and prevented macism entirely. Preserving the same owner
+across Insert is essential now that English switching is one-way. Different
+editors, release, foreground and native guest focus still invalidate a switch.
+Source-list caching removes a repeated helper process before every switch.

@@ -21,6 +21,10 @@ const [executablePath, ...args] = process.argv.slice(2);
 const run = promisify(execFile);
 let app, initial, helper, pid, page, guestServer;
 const native = async (action, state) => {
+  if (process.platform === 'darwin' && action === 'select') {
+    await run(path.join(os.homedir(), '.local', 'bin', 'macism'), [state.source], { timeout: 5000 });
+    return;
+  }
   const args = [action, ...(action === 'list' ? [] : [String(pid)]), ...(state ? [JSON.stringify(state)] : [])];
   const invoke = () => run(helper, args, { timeout: 5000, windowsHide: true });
   try { return JSON.parse((await invoke()).stdout); }
@@ -117,6 +121,11 @@ try {
   await page.keyboard.press('i'); await expect(view).toHaveAttribute('data-vim-mode', 'insert'); await settled();
   await expect.poll(async () => (await native('get')).source).toBe(englishID);
   // Chinese is explicitly selected in Insert; returning with i does not restore it.
+  await native('select', chineseState);
+  // Do not wait for Normal to settle: this cancelled macism entirely in 0.1.131.
+  await page.keyboard.press('Escape'); await page.keyboard.press('i'); await settled();
+  await expect(view).toHaveAttribute('data-vim-mode', 'insert');
+  await expect.poll(async () => (await native('get')).source).toBe(englishID);
   await native('select', chineseState);
   if (process.platform === 'win32') assert.equal((await native('get')).open, true);
   if (process.env.VIM_OS_KEYS) {

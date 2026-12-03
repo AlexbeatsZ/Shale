@@ -53,10 +53,33 @@ describe('native Vim English-only input-method policy', () => {
     }
     expect(f.calls.map(state => state.source)).toEqual(['english', 'english']);
   });
-  it('cancels queued English requests superseded by Insert before execution', async () => {
+  it('completes English switching across immediate Escape+i in the same editor', async () => {
     const f = fixture();
     await Promise.all(['normal', 'insert', 'normal', 'insert'].map(mode => f.service.update({ owner: 'one', mode })));
-    expect(f.calls).toEqual([]);
+    expect(f.calls).toEqual([{ source: 'english', open: false }]);
+  });
+  it('preserves an in-flight English discovery when the same editor returns to Insert', async () => {
+    const f = fixture(), resolve = deferredSources(f);
+    const switching = f.service.update({ owner: 'one', mode: 'normal' });
+    await Promise.resolve(); await Promise.resolve();
+    const insert = f.service.update({ owner: 'one', mode: 'insert' });
+    resolve(); await Promise.all([switching, insert]);
+    expect(f.calls).toEqual([{ source: 'english', open: false }]);
+  });
+  it('reuses discovery until a native failure or explicit source refresh', async () => {
+    const f = fixture(); let discoveries = 0;
+    f.backend.list = async () => { discoveries++; return sources; };
+    await f.service.update({ owner: 'one', mode: 'normal' });
+    await f.service.update({ owner: 'one', mode: 'insert' });
+    await f.service.update({ owner: 'one', mode: 'normal' });
+    expect(discoveries).toBe(1);
+    f.fail(true);
+    await expect(f.service.update({ owner: 'one', mode: 'normal' })).rejects.toThrow('switch failed');
+    f.fail(false);
+    await f.service.update({ owner: 'one', mode: 'normal' });
+    expect(discoveries).toBe(2);
+    await f.service.list();
+    expect(discoveries).toBe(3);
   });
   it('cancels source discovery when a different split is focused in Insert', async () => {
     const f = fixture(), resolve = deferredSources(f);

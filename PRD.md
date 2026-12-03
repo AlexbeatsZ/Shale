@@ -1,7 +1,8 @@
 # PRD — Shale
 
 > Product Requirements Document
-> Phiên bản: 1.103 · Cập nhật: 2026-12-02 · Trạng thái: Draft
+> Phiên bản: 1.104 · Cập nhật: 2026-12-03 · Trạng thái: Draft
+> Changelog 1.104（快速回插入仍完成切英文）参考 Obsidian Vim IM Control/Select 的模式事件执行方式，修复同一编辑器 Esc 后立即 i 使 Normal 请求在枚举输入源后被取消、根本未调用 macism 的可复现错误。同一 owner 返回 Insert 保留已请求的英文切换；切换其他 owner、失焦、访客或停用仍取消。英文源列表在进程内复用并在失败或显式列表刷新时失效，减少模式事件到命令执行的延迟。Mac 先紧急更新并以真实 OS 组合输入和快速切换验证；不恢复旧输入法。
 > Changelog 1.103（复用终端输入法切换）用户反馈普通模式仍为中文，要求停止扩展排查并尽快直接复用终端已可用的macism，允许先更新Mac由用户实测。macOS切换直接调用用户终端现有`~/.local/bin/macism`，不再用Shale自写助手执行select；助手仅枚举输入源。保持普通/命令模式单向英文、插入不恢复和前台保护。此轮先快速更新Mac，不等待完整回归或多平台发布。
 > Changelog 1.102（Vim 单向切英文）普通/可视模式与 Vim 命令行使用已启用的英文输入源；进入插入模式、退出命令行、失焦、关闭 Vim 或退出应用时不再恢复先前输入法。需要中文时在插入模式手动切换。取消输入法快照及恢复队列，新的插入/释放意图使尚未执行的英文切换失效；保留前台、网页访客与编辑器焦点保护。此规则取代 PRD1.55 的返回插入及离开编辑器恢复行为，设计见 docs/design/vim-input-method.md。
 > Changelog 1.101（手写脚注编辑与正文括号）实时预览普通点击脚注上标直接打开原位编辑浮窗；手写 `[^id]` 缺少定义时按原 ID 补建。正文和 TeX 共用英文及常用中文括号配对、选区包裹、越过自动插入的右括号与空配对删除，保留 TeX 片段优先级和共享历史。设计见 docs/design/editor-reliability.md、native-writing.md。
