@@ -52,7 +52,9 @@
 
 /* ---------- Shale light (default) ---------- */
 :root,
-.theme-light {
+.theme-light,
+.theme-light :where(.markdown-source-view, .markdown-preview) {
+  /* Content palette: page -> Callout -> nested, RGB -5 per channel per layer. */
   --document-surface: #fafafa;
   --document-nested-surface: #f5f5f5;
   --document-border: hsl(0 0% 88%);
@@ -150,8 +152,10 @@
 }
 
 /* ---------- Shale dark ---------- */
-.theme-dark {
+.theme-dark,
+.theme-dark :where(.markdown-source-view, .markdown-preview) {
   --bold-modifier: 300;
+  /* Content palette: page -> Callout -> nested, RGB +7 per channel per layer. */
   --document-surface: #252525;
   --document-nested-surface: #2c2c2c;
   --document-border: hsl(0 0% 28%);

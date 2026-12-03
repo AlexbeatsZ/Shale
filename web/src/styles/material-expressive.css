@@ -75,15 +75,27 @@
   --tab-bg: var(--md-sys-color-surface-container);
   --tab-active-bg: var(--md-sys-color-secondary-container);
   --tag-bg: var(--md-sys-color-secondary-container);
-  --document-surface: var(--md-sys-color-surface);
-  --document-nested-surface: var(--md-sys-color-surface-container-low);
-  --document-border: var(--md-sys-color-outline-variant);
   --shadow: 0 4px 8px color-mix(in srgb, var(--md-sys-color-shadow) 15%, transparent), 0 8px 24px color-mix(in srgb, var(--md-sys-color-shadow) 10%, transparent);
   --m3e-sys-color-primary: var(--md-sys-color-primary);
   --m3e-sys-color-primary-container: var(--md-sys-color-primary-container);
   --m3e-sys-color-on-primary-container: var(--md-sys-color-on-primary-container);
   --m3e-sys-shape-corner-full: 999px;
   --m3e-sys-motion-easing-linear: linear;
+}
+
+/* Document neutrals and semantic colors come from shale.css. Interactive roles
+   still use the same MCU foreground/background pairs as the application UI. */
+:is(.markdown-source-view, .markdown-preview) {
+  --color-accent-1: var(--md-sys-color-primary);
+  --color-accent-2: var(--md-sys-color-primary);
+  --text-accent: var(--md-sys-color-primary);
+  --text-accent-hover: var(--md-sys-color-primary);
+  --text-on-accent: var(--md-sys-color-on-primary);
+  --text-selection: color-mix(in srgb, var(--md-sys-color-primary) 22%, transparent);
+  --interactive-accent: var(--md-sys-color-primary);
+  --interactive-accent-hover: color-mix(in srgb, var(--md-sys-color-on-primary) 8%, var(--md-sys-color-primary));
+  --background-modifier-border-focus: var(--md-sys-color-primary);
+  --bg-modifier-border-focus: var(--background-modifier-border-focus);
 }
 
 /* Desktop density belongs to the product. Touch targets are defined separately. */

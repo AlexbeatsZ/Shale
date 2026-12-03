@@ -1,0 +1,74 @@
+<div id="shale-page-colors">
+  <div class="viz-controls" aria-label="配色实验">
+    <label class="form-label">明暗<select class="form-select" data-control="mode"><option value="dark">深色</option><option value="light">浅色</option></select></label>
+    <label class="form-label">主题色<input class="form-control form-control-color" type="color" data-control="seed" value="#456b55"></label>
+    <label class="form-label">页面基色<select class="form-select" data-control="baseKind"><option value="theme">主题低彩</option><option value="original">原版中性灰</option><option value="warm">暖灰</option><option value="cool">冷灰</option><option value="custom">自选</option></select></label>
+    <label class="form-label">自选页面色<input class="form-control form-control-color" type="color" data-control="custom" value="#1e1e1e"></label>
+    <label class="form-label">主页底色<select class="form-select" data-control="home"><option value="theme">跟随主题色</option><option value="page">跟随页面色</option></select></label>
+    <label class="form-label">Callout 标记<select class="form-select" data-control="semantic"><option value="fixed">固定语义色</option><option value="theme">向主题轻度协调</option><option value="page">向页面轻度协调</option></select></label>
+  </div>
+  <div class="compare-head"><span>原版内容色</span><span data-selected>OKLab 位移</span></div>
+  <div class="compare-panes" data-panes></div>
+  <div class="text-small text-muted" data-detail aria-live="polite"></div>
+  <div class="table-responsive">
+    <table class="table table-sm method-table">
+      <thead><tr><th>算法</th><th>页面 / Callout / 内嵌</th><th class="text-end">ΔL<sub>OK</sub> ×100</th><th class="text-end">ΔL*</th><th class="text-end">层间对比</th></tr></thead>
+      <tbody data-methods></tbody>
+    </table>
+  </div>
+  <details><summary class="cursor-interaction">原版距离与方向</summary>
+    <div class="table-responsive"><table class="table table-sm"><thead><tr><th>层次</th><th>RGB 方向</th><th class="text-end">RGB 距离</th><th class="text-end">ΔY</th><th class="text-end">ΔL*</th><th class="text-end">ΔL<sub>OK</sub> ×100</th></tr></thead><tbody data-baseline></tbody></table></div>
+  </details>
+</div>
+<style>
+#shale-page-colors { display: grid; gap: 14px; }
+#shale-page-colors .compare-head { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; font-weight: 500; }
+#shale-page-colors .compare-panes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; min-width: 0; }
+#shale-page-colors .product { min-width: 0; color: var(--p-text); background: var(--p-page); border: 1px solid var(--p-ui-border); overflow: hidden; font: 13px/1.55 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC', sans-serif; }
+#shale-page-colors .product-top { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; color: var(--p-ui-text); background: var(--p-chrome); font-size: 12px; }
+#shale-page-colors .product-top small { color: var(--p-ui-muted); font-size: 11px; }
+#shale-page-colors .product-tabs { display: flex; gap: 3px; padding: 3px 6px; background: var(--p-chrome); }
+#shale-page-colors .product button { font: inherit; }
+#shale-page-colors .product-tab { border: 0; background: transparent; color: var(--p-ui-muted); padding: 4px 12px; border-radius: 7px; }
+#shale-page-colors .product-tab[aria-selected="true"] { color: var(--p-action-text); background: var(--p-action); }
+#shale-page-colors .product-doc { padding: 18px 20px 20px; min-height: 395px; font: 15px/1.75 'Noto Serif SC', 'Songti SC', 'STSong', serif; }
+#shale-page-colors .product-doc h2 { margin: 0 0 10px; font: 600 21px/1.4 'Noto Serif SC', 'Songti SC', serif; }
+#shale-page-colors .product-doc p { margin: 8px 0; }
+#shale-page-colors .product-doc .sample-callout { background: var(--p-callout); box-shadow: inset 0 0 0 .5px var(--p-border); border-radius: 4px; padding: 10px 12px; margin: 14px 0; }
+#shale-page-colors .sample-callout .sample-title { border-left: 3px solid var(--p-marker); padding-left: 8px; font-weight: 600; color: var(--p-marker); }
+#shale-page-colors .sample-code { background: var(--p-nested); border-radius: 4px; padding: 7px 10px; margin: 10px 0 0; font: 12px/1.65 'Cascadia Code', 'SFMono-Regular', Consolas, monospace; overflow-wrap: anywhere; }
+#shale-page-colors .sample-marker-row { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; font-size: 13px; font-weight: 600; }
+#shale-page-colors .sample-marker-row [data-marker] { color: var(--p-marker); }
+#shale-page-colors .image-holder { margin-top: 8px; }
+#shale-page-colors .sample-image { width: 100%; height: 65px; object-fit: contain; filter: var(--embed-filter, none); display: block; }
+#shale-page-colors .product-home { background: var(--p-home); padding: 32px 20px; min-height: 415px; }
+#shale-page-colors .home-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#shale-page-colors .home-action { border: 0; border-radius: 12px; padding: 10px; background: var(--p-action); color: var(--p-action-text); font-size: 13px; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+#shale-page-colors .home-action svg { width: 20px; height: 20px; flex: none; }
+#shale-page-colors .product-home h3 { color: var(--p-ui-muted); font: 500 12px/1.5 -apple-system, sans-serif; margin: 24px 0 8px; }
+#shale-page-colors .recent-row { color: var(--p-ui-text); margin: 10px 0; }
+#shale-page-colors .product-foot { color: var(--p-ui-muted); background: var(--p-chrome); padding: 3px 10px; font-size: 11px; text-align: right; }
+#shale-page-colors .color-strip { display: grid; grid-template-columns: repeat(3, 1fr); min-width: 174px; }
+#shale-page-colors .color-strip span { display: block; padding: 7px 4px; text-align: center; font: 11px/1.5 ui-monospace, monospace; }
+#shale-page-colors .method-table th { vertical-align: bottom; }
+#shale-page-colors .method-table td { vertical-align: middle; font-variant-numeric: tabular-nums; }
+#shale-page-colors .method-table .btn { white-space: nowrap; }
+#shale-page-colors details summary { font-weight: 500; }
+#shale-page-colors [hidden] { display: none !important; }
+@media (max-width: 620px) {
+  #shale-page-colors .compare-panes { grid-template-columns: 1fr; }
+  #shale-page-colors .compare-head { display: none; }
+  #shale-page-colors .product::before { content: attr(aria-label); display: block; padding: 6px 10px; color: var(--p-ui-text); background: var(--p-chrome); font: 500 12px/1.5 -apple-system, sans-serif; }
+  #shale-page-colors .product-doc { min-height: 0; }
+  #shale-page-colors .product-home { min-height: 260px; }
+  #shale-page-colors .method-table th:nth-child(3), #shale-page-colors .method-table td:nth-child(3),
+  #shale-page-colors .method-table th:nth-child(4), #shale-page-colors .method-table td:nth-child(4) { display: none; }
+}
+@media (max-width: 390px) {
+  #shale-page-colors .product-doc { padding: 14px; }
+  #shale-page-colors .home-actions { grid-template-columns: 1fr; }
+  #shale-page-colors .method-table th:last-child, #shale-page-colors .method-table td:last-child { display: none; }
+}
+</style>
+<!--COLOR_BASELINE-->
+<!--COLOR_RUNTIME-->

@@ -7,6 +7,7 @@
 - 中央与两侧主页提供同样的打开和新建动作，打开内容时在各自标签栏原位替换当前 Homepage。中央使用顶部标签，两侧使用各自竖排标签，侧栏专有固定面板继续归侧栏。桌面端须保留网页浏览、用户脚本文件/URL 导入及自动检查更新。修改宿主或工作区时运行桌面网页浏览回归。删除或停用任一能力需要用户明确同意。设计见 `docs/design/workspace-sidebars.md` 和 `docs/design/web-viewer.md`。
 
 ## Repository Records
+- 用户于2026-12-03选定页面/Callout/内嵌层深色RGB各通道每层+7、浅色每层−5，先实现并提交；页面色与主题色分离，Callout及其他内容角色尽可能沿用原版定义；检查所有相关配色，反色必须将白色映射到所在实际深色背景。见`docs/design/page-colors.md`。
 - 用户于2026-12-03明确：普通加载只显示几何形变动画，不添加“正在加载”等可见配字；不扩展无障碍设计工作。按官方实际示例核对，不能自行补充提示。
 - 用户于2026-12-03再次明确：按正式产品对待Shale，界面及交付预览不添加设计体系/组件库/分支名称或实现说明作为文案；技术说明归开发文档。验收必须检查实际展示内容，不能用测试通过代替产品审阅。
 - 用户于2026-12-02澄清：文档编辑、阅读与操作页面的明显变化先讨论并遵守既有规范；主页、设置、菜单、对话框可按Material充分重构。桌面外壳尽量紧凑；手机设置禁止桌面分类横向挤压。加载指定旋转几何形变动画；主题支持自定义/动态取色与可用的系统配色。
@@ -15,6 +16,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-03 PRD1.108源码：恢复原版正文中性角色及页面/Callout/内嵌层深色30/37/44、浅色255/250/245，公共UI继续用MCU配对色，正文链接/选区/焦点跟随主题。Mac固定签名候选包6主题组合、阅读/源码/实时预览、正文/Callout/彩底/PDF实际白色像素反色、打印取消反色及完整后台WebViewer通过。按“先提交”范围未发布新版本或更新日用设备；见`tests/reports/page-colors-20261203.md`。
 - 2026-12-03 外部整合脚本 Renderer 0.3.9 已正式发布并经原更新器安装到 Mac 日用 Shale；旧独立 Copy Fix 已卸载。展示公式提供带定界符/纯 TeX 两按钮，实包系统剪贴板与真实 ChatGPT 图标显示通过；原脚本 ID、授权、开关及 5 项 GM 值保持。未改应用版本；见 `tests/reports/userscript-dual-copy-20261203.md`。
 - 2026-12-03 PRD1.106–1.107 / 0.2.1：Material 前端和 Claude Vim 分支已合入 main。主页无欢迎文案，四个入口样式统一。桌面 latest 七资产与 Android 非调试生产 APK 已发布。Mac/OMEN/ROG/K70/小米平板已原位更新，Mac/两台 Android 服务健康；两台 Windows 保持原关闭状态。Mac/Windows 实包主题、WebViewer、Vim、表格、TeX 通过，Mac 系统按键在中文 Normal 下无组合输入。Mac 日用 Renderer 0.3.8 启用、旧 Copy Fix 停用。见 `tests/reports/material-vim-delivery-20261203.md`。
 - 2026-12-03 PRD1.105/0.1.133 已发布桌面 latest 七资产与非调试 Android APK。Mac/OMEN/ROG/K70/小米平板已原位更新，Mac 与两台 Android 健康，Windows 保持原关闭状态。实时预览表格右键、矩形拖选与侧边界、MathJax 命令下拉、整段 `@a`、多个分屏组和双 PDF 均有实包验收。用户已批准 Mac 日用 Shale 将 Renderer 更新到 0.3.8 并停用独立 Copy Fix。见 `tests/reports/editor-table-tex-workspace-20261203.md`。
@@ -76,6 +78,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-12-03 页面配色：已按用户选定RGB方案完成源码和Mac候选包验收，尚未正式发版/更新日用，Windows/Android未实测本补丁。八算法研究预览保留供后续比较，入口`node scripts/preview-page-colors.mjs <输出HTML路径>`；不可把预览里的可选协调策略当作正式配置。
 - 2026-12-02 PRD1.100：JS 图报错已定位为粘贴省略号/脚注清理误改内嵌运行资源；代码/HTML保护、同步正文全选和Mac图表Command+O/P已修。842单元/40Chromium/类型/生产构建、Mac128验证包正文/系统剪贴板/图表及完整后台WebViewer通过。恢复候选cf7be789-5764-47a1-8823-de86ad217f30待本地审阅。已合入TeX补全128；与脚注/括号对话统一发129，不分别发布。报告tests/reports/js-body-selection-20261202.md。
 - 2026-12-01 钥匙串重复提示：当前Mac128固定证书/identifier/certificate leaf及deep/strict通过；Shale Safe Storage的应用ACL匹配，但partition_id包含多个版本cdhash（无TeamIdentifier）。可能为升级后的hash访问检查，尚未复现证实；不可删密钥或把访问改成所有应用。
 - 2026-12-01 GPT Windows既有注册刷新仍报“无法更新应用”，目录旧Read5/Write1；本机隔离Tunnel ready不等于GPT注册已更新。Windows127旧拖放指示器失败已定位为测试坐标错误，128完整回归通过；PDF与Tab专项原已通过。
@@ -153,6 +156,7 @@
 - Android 共享存储 `/storage/emulated/0` 拒绝 `link()`（EACCES）。写入 Vault 的代码不要依赖硬链接做原子不覆盖创建，用 `textFile.ts` 的 `createWithoutReplace`。
 
 ## Docs Index
+- 页面灰阶、主题色与Callout语义色分工及配色算法实验 → `docs/design/page-colors.md`。
 - Material 3 Expressive 前端与隔离预览 → `docs/design/material-expressive.md`。
 - Tab 原版行为（PRD1.97 回退上下文 Tab）与 Markdown 语法开关（`.shale/markdown.jsonc`）→ `docs/design/editor-tab-and-syntax.md`。
 - Android 触摸编辑（长按选区、菜单焦点、软键盘滚动）→ `docs/design/android-runtime.md`。
