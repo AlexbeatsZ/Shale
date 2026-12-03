@@ -131,6 +131,17 @@ describe('native Vim English-only input-method policy', () => {
     await f.service.releaseAll(() => true);
     expect(f.calls).toEqual([]);
   });
+  it('awaits an asynchronous host focus check right before switching', async () => {
+    let hostFocused = false;
+    const calls: InputMethodState[] = [];
+    const backend: InputMethodBackend = { list: async () => sources, select: async state => { calls.push(state); } };
+    const service = new InputMethodService(backend, () => true, () => Promise.resolve(hostFocused));
+    await service.update({ owner: 'one', mode: 'normal' });
+    expect(calls).toEqual([]);
+    hostFocused = true;
+    await service.update({ owner: 'one', mode: 'normal' });
+    expect(calls).toEqual([{ source: 'english', open: false }]);
+  });
   it('releases a guest handoff without restoring Chinese and respects its focus guard', async () => {
     const f = fixture(), resolve = deferredSources(f);
     const switching = f.service.update({ owner: 'one', mode: 'normal' });

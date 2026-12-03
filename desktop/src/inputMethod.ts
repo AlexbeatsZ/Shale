@@ -12,7 +12,7 @@ export class InputMethodService {
   private current?: { owner: string };
   private sources?: Promise<InputSource[]>;
   constructor(private backend: InputMethodBackend, private foreground: () => boolean,
-    private editorOwnsFocus: () => boolean = () => true) {}
+    private editorOwnsFocus: () => boolean | Promise<boolean> = () => true) {}
   list() {
     const sources = this.backend.list().catch(error => {
       if (this.sources === sources) this.sources = undefined;
@@ -41,10 +41,20 @@ export class InputMethodService {
       ? this.current : this.current = { owner: input.owner };
     if (input.mode === 'insert') return this.queue.then(() => {}, () => {});
     const run = async () => {
-      const canSwitch = () => this.current === intent && this.foreground() && this.editorOwnsFocus();
-      if (!canSwitch()) return;
+      // The focus probe may be asynchronous (it asks the host DOM); a
+      // synchronous probe keeps the switch on the same microtask.
+      const canSwitch = (): boolean | Promise<boolean> => {
+        if (this.current !== intent || !this.foreground()) return false;
+        const owns = this.editorOwnsFocus();
+        return typeof owns === 'boolean' ? owns : owns.then(value => value && this.current === intent && this.foreground());
+      };
+      let allowed = canSwitch();
+      if (typeof allowed !== 'boolean') allowed = await allowed;
+      if (!allowed) return;
       const sources = await (this.sources ?? this.list());
-      if (!canSwitch()) return;
+      allowed = canSwitch();
+      if (typeof allowed !== 'boolean') allowed = await allowed;
+      if (!allowed) return;
       const english = input.englishSource ? sources.find(source => source.id === input.englishSource && source.english)
         : sources.find(source => source.english);
       if (!english) {

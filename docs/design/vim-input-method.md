@@ -177,3 +177,20 @@ consumed Escape as "discard". Fragments now add `nativeVimDisabled` and edit lik
 Insert. With Vim enabled, Escape in a table cell commits the draft (same path as
 Enter/blur) and returns focus to the document editor in Normal; without Vim the
 old Escape-discards behavior stays.
+
+## Host focus check, not `getFocusedWebContents` (2026-12-03, Claude session)
+
+- The main-process "editor owns focus" guard asks the host DOM right before
+  switching: `document.hasFocus() && document.activeElement.tagName !== 'WEBVIEW'`
+  via `mainWindow.webContents.executeJavaScript`.
+- Never use `webContents.getFocusedWebContents()` or `guest.isFocused()` for this:
+  a `<webview>` guest reports the root window's focus (Chromium
+  `CrossProcessFrameConnector::HasFocus`), so once any WebViewer exists they name
+  the guest even while the Markdown editor has focus. 0.2.1 silently dropped every
+  Normal switch after the browser had been opened (live recording: 0 macism calls,
+  `focusedWC=webview` on every request).
+- A synchronous probe keeps the switch on the same microtask (unit tests depend on
+  it); only an asynchronous probe adds an await, followed by an intent recheck.
+- Acceptance: with a WebViewer tab open, click back into the editor, Insert under
+  Squirrel, physical Esc → ABC; a stale Normal request while the guest input is
+  focused keeps Squirrel.

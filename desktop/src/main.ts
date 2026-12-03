@@ -481,8 +481,14 @@ function registerDesktopRequests(): void {
     process.platform === 'darwin' ? path.join(app.getPath('home'), '.local', 'bin', 'macism') : undefined),
     () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused(),
     () => {
-      const focused = webContents.getFocusedWebContents();
-      return !focused || focused === mainWindow?.webContents;
+      // A <webview> guest reports the root window's focus (Chromium
+      // CrossProcessFrameConnector::HasFocus), so getFocusedWebContents()
+      // names the guest even while the Markdown editor has focus. Ask the
+      // host DOM, which knows whether its <webview> element holds focus.
+      const host = mainWindow?.webContents;
+      if (!host || host.isDestroyed()) return false;
+      return host.executeJavaScript('document.hasFocus() && document.activeElement?.tagName !== "WEBVIEW"', true)
+        .then(Boolean, () => false);
     });
   ipcMain.handle('desktop:input-method-list', event => {
     if (!desktopWindow(event)) throw new Error('Local application frame required');

@@ -114,6 +114,7 @@
 - Windows 安装在 Session1 进行(一次性 Interactive 计划任务):先 `CloseMainWindow` 正常关闭，再 `Shale-<ver>-win-x64-setup.exe /S`。Android 从 OMEN `git archive` 隔离目录构建时需把 Mac 已解压的 `android/.runtime`(nodejs-mobile)放入，并临时复制 `Shale/android/.signing`,构建后删除。
 
 ## Durable Lessons
+- Electron `<webview>` 访客的 `isFocused()`/`getFocusedWebContents()` 反映的是整个窗口的焦点：只要存在 WebViewer，即使编辑器有焦点也会指向访客。判断宿主还是访客持有焦点要查宿主 DOM（`activeElement` 是否为 `WEBVIEW`）。
 - Electron 44+ 主进程 `clipboard` 为 W3C 异步模型（read/write/readText/writeText 返回 Promise，availableFormats/readBuffer/writeBuffer/readImage 已移除）；原生测试统一用 `tests/support/electron-clipboard.mjs`。Electron 45 对宿主调用 paste 等编辑动作不再转给聚焦的 `<webview>`，必须对访客 WebContents 本身执行。外部网站降级显示时先查内核版本与 UA 标记，旧 Chromium 缺新 API 会让页面静默走回退路径。
 - 浏览器回归在 macOS 上用 Command 做多选/主快捷键（Control+点击会弹右键菜单挡住后续点击）。`appearance` 窄窗口、`async-media-transition` 窄嵌入、`elements` 宽图 Callout 共 4 项在 11-05 代码上同样失败，疑为系统 Chrome 与当时 Electron 33 Chromium 版本差异（0.1.118 起为 Electron 45/Chromium 156，需重新评估），改相关布局前先在打包应用里验证，不要凭这 4 项判断回归。
 - 编辑器保存基线用内容哈希，不要用 mtime/inode（HyperOS 的 FUSE 会让被 rename 覆盖的文件 mtime 过几分钟回跳）；所有 409 必须带原因，保存路径不得把瞬时失败当作永久冲突；不一致一律进 diff 审阅并先备份，不拒绝、不静默覆盖。
