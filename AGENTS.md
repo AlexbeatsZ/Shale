@@ -15,6 +15,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-03 外部整合脚本 Renderer 0.3.9 已正式发布并经原更新器安装到 Mac 日用 Shale；旧独立 Copy Fix 已卸载。展示公式提供带定界符/纯 TeX 两按钮，实包系统剪贴板与真实 ChatGPT 图标显示通过；原脚本 ID、授权、开关及 5 项 GM 值保持。未改应用版本；见 `tests/reports/userscript-dual-copy-20261203.md`。
 - 2026-12-03 PRD1.106–1.107 / 0.2.1：Material 前端和 Claude Vim 分支已合入 main。主页无欢迎文案，四个入口样式统一。桌面 latest 七资产与 Android 非调试生产 APK 已发布。Mac/OMEN/ROG/K70/小米平板已原位更新，Mac/两台 Android 服务健康；两台 Windows 保持原关闭状态。Mac/Windows 实包主题、WebViewer、Vim、表格、TeX 通过，Mac 系统按键在中文 Normal 下无组合输入。Mac 日用 Renderer 0.3.8 启用、旧 Copy Fix 停用。见 `tests/reports/material-vim-delivery-20261203.md`。
 - 2026-12-03 PRD1.105/0.1.133 已发布桌面 latest 七资产与非调试 Android APK。Mac/OMEN/ROG/K70/小米平板已原位更新，Mac 与两台 Android 健康，Windows 保持原关闭状态。实时预览表格右键、矩形拖选与侧边界、MathJax 命令下拉、整段 `@a`、多个分屏组和双 PDF 均有实包验收。用户已批准 Mac 日用 Shale 将 Renderer 更新到 0.3.8 并停用独立 Copy Fix。见 `tests/reports/editor-table-tex-workspace-20261203.md`。
 - 2026-12-03 PRD1.104/Mac0.1.132：131实包命令跟踪复现同owner快速Esc+i取消Normal请求，只有list、完全未执行macism。现同owner Insert保留英文请求，其他owner/释放/前台/访客保护保留，并缓存源发现降低延迟；15单元/desktop类型、Mac实包完整Vim和OS中文“你好”/英文nihao通过。Mac已原位132，固定签名/certificate leaf/deep/strict、启动health和Vault/设置/工作区保持通过。完整前台WebViewer通过，后台右地址栏焦点首次失败已留证据；运行源码9290e9e已推送，v0.1.132 MacZIP预发布467440874/一资产uploaded已核验；稳定latest仍130。Windows130，实体按键待用户验收。见tests/reports/vim-fast-insert-20261203.md。

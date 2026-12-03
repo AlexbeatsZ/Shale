@@ -45,7 +45,7 @@ try {
   await address.fill('https://chatgpt.com/'); await address.press('Enter');
   const guest = await page.locator('.main-pane webview').evaluate(element => element.getWebContentsId());
   const run = expression => app.evaluate(({ webContents }, { guest, expression }) => webContents.fromId(guest).executeJavaScript(expression, true), { guest, expression });
-  await expect.poll(() => run('document.querySelectorAll("alr-math .alr-copy-button").length'), { timeout: 30000 }).toBe(1);
+  await expect.poll(() => run('document.querySelectorAll("alr-math .alr-copy-button").length'), { timeout: 30000 }).toBe(2);
   assert.equal(await run('navigator.clipboard.writeText("must be denied").then(()=>"unexpected success",e=>e.name)'), 'NotAllowedError');
   assert.deepEqual(await page.evaluate(() => [document.querySelector('alr-math') === null, document.documentElement.hasAttribute('data-alr-runtime'), typeof window.GM_getValue]), [true, false, 'undefined']);
   await saveClipboard(app);
@@ -58,9 +58,11 @@ try {
       contents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, modifiers, ...point });
     }, { guest, point, modifiers });
   };
-  await click('.alr-copy-button');
+  await click('.alr-copy-button[data-copy-format="wrapped"]');
   const expectedTex = combinedCopy ? '\\[' + tex + '\\]' : tex;
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(expectedTex);
+  await click('.alr-copy-button[data-copy-format="raw"]');
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(tex);
   await app.evaluate(({ clipboard }) => clipboard.writeText('pending Alt-click'));
   await click('.alr-copy', ['alt']);
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(expectedTex);
