@@ -44,3 +44,14 @@
 ## 实测边界
 
 Android系统资源读取已实现并编译，Pixel/OEM真机动态配色与物理触控尚未实测；Windows强调色代码通过类型检查，未构建Windows包。普通浏览器无系统强调色API时明确回退。第三方插件自定义DOM和用户CSS仍可能自行覆盖样式，不能声称全部外部插件完成Material重构。
+
+## 发布与启动
+
+源码`e7cbc7a8959e77f33e699780cae0d66cc6ea77a6`已推送当前实验分支。
+`v0.2.0-expressive.2`独立预发布完成：发行ID467299619，唯一资产
+`Shale-0.2.0-expressive.2-mac-arm64.zip`，165873410字节，API确认
+state=uploaded、draft=false、prerelease=true；不标记latest。发布后正式latest仍为v0.1.127。
+
+本机最终签名包在补验备用色编辑仍保持system来源后重新构建，Mac主题专项和完整后台WebViewer再次通过；ZIP由此最终包生成。
+`npm run preview:material`已打开0.2.0-expressive.2，临时库/profile健康检查返回200/ok。
+预览窗口供用户继续审阅，退出后由入口脚本清理临时数据。
