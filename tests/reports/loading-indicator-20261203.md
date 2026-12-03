@@ -29,3 +29,7 @@
 - Windows/Android未重新构建；本次不涉及其原生桥。Mac日用安装不切换。
 
 动图：[纯动画](material-expressive-20261202/geometric-loading.gif)；抽查帧：[PNG](material-expressive-20261202/geometric-loading.png)。
+
+## 交付
+
+`v0.2.0-expressive.3`已独立预发布（ID467567266，非latest/非draft），唯一Mac arm64 ZIP为160116381字节，API核对state为uploaded且与本地大小相符。Mac上传连接失败后通过OMEN现有工具上传同一签名包，远端临时包已清理，未修改持久凭据或代理配置。`npm run preview:material`已启动新版临时工作区，healthz返回200。
