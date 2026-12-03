@@ -471,7 +471,8 @@ function registerTitleBar(): void {
 function registerDesktopRequests(): void {
   const inputMethod = inputMethodService = new InputMethodService(inputMethodBackend(path.join(
     app.isPackaged ? path.join(process.resourcesPath, 'input-method') : path.join(__dirname, '..', '.gen', 'input-method', process.arch),
-    process.platform === 'win32' ? 'im-select.exe' : 'im-select'), process.pid),
+    process.platform === 'win32' ? 'im-select.exe' : 'im-select'), process.pid,
+    process.platform === 'darwin' ? path.join(app.getPath('home'), '.local', 'bin', 'macism') : undefined),
     () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused(),
     () => {
       const focused = webContents.getFocusedWebContents();

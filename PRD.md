@@ -1,7 +1,8 @@
 # PRD — Shale
 
 > Product Requirements Document
-> Phiên bản: 1.102 · Cập nhật: 2026-12-02 · Trạng thái: Draft
+> Phiên bản: 1.103 · Cập nhật: 2026-12-02 · Trạng thái: Draft
+> Changelog 1.103（复用终端输入法切换）用户反馈普通模式仍为中文，要求停止扩展排查并尽快直接复用终端已可用的macism，允许先更新Mac由用户实测。macOS切换直接调用用户终端现有`~/.local/bin/macism`，不再用Shale自写助手执行select；助手仅枚举输入源。保持普通/命令模式单向英文、插入不恢复和前台保护。此轮先快速更新Mac，不等待完整回归或多平台发布。
 > Changelog 1.102（Vim 单向切英文）普通/可视模式与 Vim 命令行使用已启用的英文输入源；进入插入模式、退出命令行、失焦、关闭 Vim 或退出应用时不再恢复先前输入法。需要中文时在插入模式手动切换。取消输入法快照及恢复队列，新的插入/释放意图使尚未执行的英文切换失效；保留前台、网页访客与编辑器焦点保护。此规则取代 PRD1.55 的返回插入及离开编辑器恢复行为，设计见 docs/design/vim-input-method.md。
 > Changelog 1.101（手写脚注编辑与正文括号）实时预览普通点击脚注上标直接打开原位编辑浮窗；手写 `[^id]` 缺少定义时按原 ID 补建。正文和 TeX 共用英文及常用中文括号配对、选区包裹、越过自动插入的右括号与空配对删除，保留 TeX 片段优先级和共享历史。设计见 docs/design/editor-reliability.md、native-writing.md。
 > Changelog 1.100（图表源码保护与正文全选）粘贴和格式化的正文替换规则保护代码块、行内代码与 HTML 源码，禁止将 JavaScript 展开运算符或嵌入运行时改成排版字符。Markdown 的 Command/Ctrl+A、编辑菜单与右键全选统一选择 YAML 属性区之后的正文，重复全选仍保留属性；普通输入框保持字段全选。常用编辑键与共享历史、Vim、网页访客和图表焦点协作，Mac 图表内 Command+O/P 使用已有窄选择器桥。设计见 docs/design/native-javascript.md、hotkeys.md。

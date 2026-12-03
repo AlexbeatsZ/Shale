@@ -47,11 +47,14 @@ export class InputMethodService {
   }
 }
 
-export function inputMethodBackend(binary: string, pid: number): InputMethodBackend {
+export function inputMethodBackend(binary: string, pid: number, macism?: string): InputMethodBackend {
   const run = <T>(action: string, state?: InputMethodState): Promise<T> => new Promise((resolve, reject) => {
-    const args = action === 'list' ? [action] : [action, String(pid), ...(state ? [JSON.stringify(state)] : [])];
-    execFile(binary, args, { timeout: 2500, maxBuffer: 128 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+    const terminalSwitch = action === 'select' && macism && state;
+    const args = terminalSwitch ? [state.source] : action === 'list' ? [action]
+      : [action, String(pid), ...(state ? [JSON.stringify(state)] : [])];
+    execFile(terminalSwitch ? macism : binary, args, { timeout: 2500, maxBuffer: 128 * 1024, windowsHide: true }, (error, stdout, stderr) => {
       if (error) { reject(new Error(stderr.trim() || `输入法切换失败：${error.message}`)); return; }
+      if (terminalSwitch) { resolve(undefined as T); return; }
       try { resolve(JSON.parse(stdout)); } catch { reject(new Error('输入法助手返回了无效数据')); }
     });
   });

@@ -4,7 +4,13 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-02（Vim 单向切英文；PRD 1.102）
+Cập nhật lần cuối: 2026-12-02（复用终端macism快速更新；PRD 1.103）
+
+### 复用终端macism快速更新（PRD1.103）
+
+- [x] 用户确认终端切换可用，要求停止扩展排查，直接复用并允许先更新自行验收。
+- [x] macOS select改为终端现有macism，保留输入源枚举与前台保护；desktop类型通过，固定签名/identifier/certificate leaf/deep/strict与Mac131原位启动health通过，Vault/设置/工作区保留。
+- [ ] 用户实际输入验收；后续补充发布与回归记录，不把源ID通过当修复完成。
 
 ### Vim 单向切英文（PRD 1.102）
 

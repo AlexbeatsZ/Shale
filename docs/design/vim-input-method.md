@@ -79,6 +79,15 @@ owner explicitly requested restoring defaults on every reachable daily device.
 
 ## Native helpers
 
+PRD1.103 / user urgent steering 2026-12-02: macOS selection directly invokes the
+existing working terminal tool `~/.local/bin/macism <source-id>`. Shale's bundled
+helper only enumerates enabled sources; it no longer selects on this path. Do
+not fall back silently to the old selector if macism fails. This personal Mac
+already has the fixed-signed terminal tool; this change installs no global tool.
+The user authorized immediate Mac update and will test actual input; do not gate
+that update on unrelated multi-platform regression or publish a success claim
+from source-ID readback alone.
+
 Helpers are compiled from source during desktop build and packaged as resources.
 macOS uses Text Input Source Services and adapts the focused-app TSM switch from
 laishulu/macism (MIT; pinned source and attribution in desktop/native). It avoids
