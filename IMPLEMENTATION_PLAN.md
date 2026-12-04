@@ -4,7 +4,13 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-03（页面配色0.2.2已发布及四设备部署；PRD 1.108）
+Cập nhật lần cuối: 2026-12-04（操作提示、编辑器层级与变量表反馈；PRD 1.109）
+
+### 操作提示、编辑器层级与变量表（PRD 1.109）
+
+- [x] 修复暗色操作提示白底，限制 Vim 面板层级，恢复变量表既有动作符号；0.2.2实包复现编辑后模型身份误判并修复。
+- [ ] 复现与验证实际提示、侧栏遮挡、普通/连续文档公式定位和引用复制。
+- [ ] 构建、固定签名正式包验收、提交推送与发布，已有设备按既定边界原位更新。
 
 ### 页面色与主题色（PRD 1.108）
 - [x] 按用户部署指令发布 0.2.2 / Android code136：Mac、OMEN、ROG、K70原位更新并回读，平板按用户要求跳过。
@@ -1112,6 +1118,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-04: PRD1.109 修复操作提示暗色配对、编辑器面板与侧栏层级及变量表动作符号，排查编辑后的公式跳转。
 
 - 2026-12-01: PRD1.98 按用户要求把 Tab/Shift+Tab 回退为 PRD1.88 之前的原版整行缩进，删除上下文 Tab 与实时预览表格单元格跳格；Web 类型、350 单元、26 相关浏览器通过（Callout Tip 编号 1 项为既有失败）。
 - 2026-12-01: PRD1.97 四个 PDF MCP 工具在 Mac 正式包 HTTP/stdio 验收通过，继续构建多平台并刷新 GPT 注册。

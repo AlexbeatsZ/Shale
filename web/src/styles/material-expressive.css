@@ -198,7 +198,7 @@ body { font: 400 13px/20px var(--font-ui); }
 .palette-modal .palette-footer { padding: 8px 16px; background: transparent; }
 .context-menu, .view-mode-menu, .plugin-menu, .search-sort-menu { border-radius: 10px; padding: 4px; background: var(--md-sys-color-surface-container-high); }
 :is(.context-menu, .view-mode-menu, .search-sort-menu) .context-item, .plugin-menu .menu-item { min-height: var(--ui-control-height); padding: 5px 10px; border-radius: 6px; box-sizing: border-box; }
-.toast { border: 0; border-radius: 8px; min-height: 36px; box-sizing: border-box; padding: 8px 14px; color: var(--md-sys-color-inverse-on-surface); background: var(--md-sys-color-inverse-surface); font-size: 13px; }
+.toast { border: 0; border-radius: 8px; min-height: 36px; box-sizing: border-box; padding: 8px 14px; color: var(--md-sys-color-on-surface); background: var(--md-sys-color-surface-container-high); font-size: 13px; }
 
 .settings-backdrop { padding: 24px; }
 .settings-modal { height: min(86vh, 820px); border-radius: 16px; }

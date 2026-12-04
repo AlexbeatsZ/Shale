@@ -23,6 +23,11 @@ Native snippets and editing shortcuts run in Insert only. Reading views are not
 Vim editors. Application commands/search textboxes and WebViewer guests are separate contexts.
 Vim’s own command-line panel retains English so :w and other Ex commands work.
 
+2026-12-04: Vim status and command panels belong to their editor's stacking
+context. CodeMirror's internal panel z-index must not put them above floating
+sidebars; an open sidebar may cover the panel. Keep its existing position and
+editor width, including split and sidebar editors.
+
 Clipboard acceptance (2026-11-25): test both enabled and disabled Vim against
 WebViewer input/textarea/contenteditable and the host address bar. Vim does not
 own these fields. Native edit fallback must preserve Vim's Control combinations

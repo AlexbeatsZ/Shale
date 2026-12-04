@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { ChangeSet, MapMode } from '@codemirror/state';
 import { boxedEquations, equationLabel, type DocumentSession, type Equation, type MarkdownModel } from '@shale/markdown-core';
 import { documents } from '../lib/documents';
-import { copySourceContentReference } from '../lib/contentReferenceCommands';
+import { copySourceContentReference, isCurrentSourceModel } from '../lib/contentReferenceCommands';
 import { mathConfigurationRevision, mathDefinitionContext, renderMath, subscribeMathConfiguration } from '../lib/mathjax';
 import { useStore } from '../lib/store';
 import type { VirtualReadingSession } from '../lib/virtualReading';
+import Icon from './Icon';
 import '../styles/boxed-equations.css';
 
 type Source = { path: string; title: string; missing?: boolean };
@@ -100,7 +101,7 @@ function EquationEntry({ session, equation, model, viewId, reader }: {
         : !equation.referenceable ? '公式需要独占正文行才能创建引用' : '';
   const report = (message: string) => { if (alive.current) setMessage(message); useStore.getState().notify(message); };
   const navigate = () => {
-    if (session.analysis !== model) { report('来源文档已改变，请在更新后的列表中重试'); return; }
+    if (!isCurrentSourceModel(session, model)) { report('来源文档已改变，请在更新后的列表中重试'); return; }
     if (reader) {
       const line = model.text.slice(0, equation.from).split('\n').length - 1;
       reader.go({ path: session.id, line });
@@ -121,9 +122,9 @@ function EquationEntry({ session, equation, model, viewId, reader }: {
       {equation.heading && <span>{equation.heading}</span>}</div>
     <EquationPreview equation={equation} model={model} path={session.id} />
     <div className="boxed-equation-actions" aria-label="公式操作">
-      <button type="button" onClick={navigate}>跳转</button>
-      <button type="button" disabled={busy || !!issue} onClick={() => void copy(true)}>显式引用</button>
-      <button type="button" disabled={busy || !!issue} onClick={() => void copy(false)}>隐式引用</button>
+      <button type="button" aria-label="跳转" title="跳转到原公式" onClick={navigate}><Icon name="external-link" /></button>
+      <button type="button" aria-label="显式引用" title="复制显式引用" disabled={busy || !!issue} onClick={() => void copy(true)}><Icon name="clipboard" /></button>
+      <button type="button" aria-label="隐式引用" title="复制隐式引用" disabled={busy || !!issue} onClick={() => void copy(false)}><Icon name="link" /></button>
     </div>
     {(issue || message) && <p className="boxed-equation-status" role="status">{issue || message}</p>}
   </article>;

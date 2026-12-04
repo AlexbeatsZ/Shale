@@ -23,10 +23,14 @@ export async function copyContentReference(view: EditorView, range: SourceSpan, 
 export interface SourceContentReference {
   session: DocumentSession; model: MarkdownModel; range: SourceSpan; kind?: ContentTarget['kind'];
 }
+/** Editor adoption can replace an analysis object without changing its source version. */
+export function isCurrentSourceModel(session: DocumentSession, model: MarkdownModel): boolean {
+  return model.id === session.id && model.version === session.snapshot.version && model.text === session.snapshot.text;
+}
 /** Shared by offscreen chapters and panels; the exact source session owns edits, undo and saving. */
 export async function copySourceContentReference(source: SourceContentReference, embed: boolean): Promise<string> {
   const { session, model, range, kind } = source;
-  if (session.analysis !== model || session.snapshot.conflict || session.snapshot.locked) throw new Error('来源文档已变化或存在冲突，请刷新后重试');
+  if (!isCurrentSourceModel(session, model) || session.snapshot.conflict || session.snapshot.locked) throw new Error('来源文档已变化或存在冲突，请刷新后重试');
   const prepared = createContentTarget(model, range, kind);
   if (prepared.changes.length) session.edit(session.snapshot.version, prepared.changes, 'input.content-reference');
   const reference = `${embed ? '!' : ''}[[^${prepared.id}]]`;
