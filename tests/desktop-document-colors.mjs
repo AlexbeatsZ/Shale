@@ -23,7 +23,7 @@ const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
 const checks = [];
 let app;
 try {
-  app = await electron.launch({ executablePath, args: [`--user-data-dir=${profile}`, '--use-mock-keychain', '--shale-test-background'], cwd: directory, env, timeout: 120000 });
+  app = await electron.launch({ executablePath, args: [`--user-data-dir=${profile}`, '--use-mock-keychain', ...(process.platform === 'darwin' ? ['--shale-test-background'] : [])], cwd: directory, env, timeout: 120000 });
   const page = await app.firstWindow(); await page.setViewportSize({ width: 1460, height: 1600 });
   await expect(page.locator('.workspace-launcher')).toBeVisible({ timeout: 60000 });
   const primary = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -58,6 +58,9 @@ try {
     let firstUi;
     for (const seed of ['#456b55', '#7855a4', '#cc590c']) {
       await theme(mode, seed);
+      // Theme tokens update before the Callout configuration re-resolves its
+      // CSS-derived defaults. Wait for that public result before sampling.
+      await expect(document.locator('.cm-callout-type').first()).toHaveCSS('color', dark ? 'rgb(2, 122, 255)' : 'rgb(8, 109, 221)');
       const palette = await document.evaluate(el => {
         const style = getComputedStyle(el), editor = el.querySelector('.cm-editor');
         const swatch = value => { const n = document.createElement('span'); n.style.color = value; el.append(n); const result = getComputedStyle(n).color; n.remove(); return result; };

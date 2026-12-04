@@ -50,6 +50,8 @@ function fixture(platform = 'win32', switches: string[] = []) {
       mainFrame: { url: this.url },
       getURL: () => this.url,
       isCrashed: vi.fn(() => false),
+      isDestroyed: vi.fn(() => false),
+      executeJavaScript: vi.fn().mockResolvedValue(true),
       getUserAgent: () => 'Electron',
       setUserAgent: vi.fn(),
       send: vi.fn(),
