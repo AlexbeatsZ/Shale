@@ -1,0 +1,12 @@
+{
+  "version": "0.2.2",
+  "versionCode": 136,
+  "package": "io.github.alexbeatsz.shale",
+  "abi": "arm64-v8a",
+  "apkSignatureVerified": true,
+  "signers": 1,
+  "certificateSha256": "5fc7df007603ecc416531bc9667234e0bcf6478cd84341dd20c561f65c2c7e14",
+  "buildConfigDebug": false,
+  "manifestDebuggable": false,
+  "temporarySigningRemoved": true
+}

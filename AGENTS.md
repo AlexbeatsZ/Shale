@@ -16,7 +16,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
-- 2026-12-03 PRD1.108源码：恢复原版正文中性角色及页面/Callout/内嵌层深色30/37/44、浅色255/250/245，公共UI继续用MCU配对色，正文链接/选区/焦点跟随主题。Mac固定签名候选包6主题组合、阅读/源码/实时预览、正文/Callout/彩底/PDF实际白色像素反色、打印取消反色及完整后台WebViewer通过。按“先提交”范围未发布新版本或更新日用设备；见`tests/reports/page-colors-20261203.md`。
+- 2026-12-03 PRD1.108/0.2.2/code136：原版页面/Callout/内嵌深色30/37/44、浅色255/250/245；页面与主题强调色分离。852单元、Mac/Windows各6主题实包和正文/Callout/彩底/PDF白色反色、打印及完整WebViewer通过。桌面latest七资产/Android生产APK已公开；Mac/OMEN/ROG/K70已原位0.2.2，设置/工作区/脚本与Windows关闭状态保持。Mac与K70启动health通过；平板按用户要求跳过仍0.2.1，Android触屏/配色逐项未复测。见`tests/reports/page-colors-deployment-20261203.md`。
 - 2026-12-03 外部整合脚本 Renderer 0.3.9 已正式发布并经原更新器安装到 Mac 日用 Shale；旧独立 Copy Fix 已卸载。展示公式提供带定界符/纯 TeX 两按钮，实包系统剪贴板与真实 ChatGPT 图标显示通过；原脚本 ID、授权、开关及 5 项 GM 值保持。未改应用版本；见 `tests/reports/userscript-dual-copy-20261203.md`。
 - 2026-12-03 PRD1.106–1.107 / 0.2.1：Material 前端和 Claude Vim 分支已合入 main。主页无欢迎文案，四个入口样式统一。桌面 latest 七资产与 Android 非调试生产 APK 已发布。Mac/OMEN/ROG/K70/小米平板已原位更新，Mac/两台 Android 服务健康；两台 Windows 保持原关闭状态。Mac/Windows 实包主题、WebViewer、Vim、表格、TeX 通过，Mac 系统按键在中文 Normal 下无组合输入。Mac 日用 Renderer 0.3.8 启用、旧 Copy Fix 停用。见 `tests/reports/material-vim-delivery-20261203.md`。
 - 2026-12-03 PRD1.105/0.1.133 已发布桌面 latest 七资产与非调试 Android APK。Mac/OMEN/ROG/K70/小米平板已原位更新，Mac 与两台 Android 健康，Windows 保持原关闭状态。实时预览表格右键、矩形拖选与侧边界、MathJax 命令下拉、整段 `@a`、多个分屏组和双 PDF 均有实包验收。用户已批准 Mac 日用 Shale 将 Renderer 更新到 0.3.8 并停用独立 Copy Fix。见 `tests/reports/editor-table-tex-workspace-20261203.md`。
@@ -78,7 +78,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
-- 2026-12-03 页面配色：已按用户选定RGB方案完成源码和Mac候选包验收，尚未正式发版/更新日用，Windows/Android未实测本补丁。八算法研究预览保留供后续比较，入口`node scripts/preview-page-colors.mjs <输出HTML路径>`；不可把预览里的可选协调策略当作正式配置。
+- 2026-12-03 页面配色研究八算法预览保留供后续比较，入口`node scripts/preview-page-colors.mjs <输出HTML路径>`；仅用于研究，不是正式配置。0.2.2正式部署已完成，平板按用户要求跳过，无待处理部署动作。
 - 2026-12-02 PRD1.100：JS 图报错已定位为粘贴省略号/脚注清理误改内嵌运行资源；代码/HTML保护、同步正文全选和Mac图表Command+O/P已修。842单元/40Chromium/类型/生产构建、Mac128验证包正文/系统剪贴板/图表及完整后台WebViewer通过。恢复候选cf7be789-5764-47a1-8823-de86ad217f30待本地审阅。已合入TeX补全128；与脚注/括号对话统一发129，不分别发布。报告tests/reports/js-body-selection-20261202.md。
 - 2026-12-01 钥匙串重复提示：当前Mac128固定证书/identifier/certificate leaf及deep/strict通过；Shale Safe Storage的应用ACL匹配，但partition_id包含多个版本cdhash（无TeamIdentifier）。可能为升级后的hash访问检查，尚未复现证实；不可删密钥或把访问改成所有应用。
 - 2026-12-01 GPT Windows既有注册刷新仍报“无法更新应用”，目录旧Read5/Write1；本机隔离Tunnel ready不等于GPT注册已更新。Windows127旧拖放指示器失败已定位为测试坐标错误，128完整回归通过；PDF与Tab专项原已通过。

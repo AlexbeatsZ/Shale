@@ -1,0 +1,15 @@
+{
+  "id": 468629362,
+  "tag_name": "android-v0.2.2",
+  "target_commitish": "e8e7f0c37688ea05b0ce359aabdf2a03f93c91b8",
+  "html_url": "https://github.com/AlexbeatsZ/Shale/releases/tag/android-v0.2.2",
+  "draft": false,
+  "prerelease": true,
+  "assets": [
+    {
+      "name": "Shale-0.2.2-android-arm64.apk",
+      "size": 133235953,
+      "state": "uploaded"
+    }
+  ]
+}

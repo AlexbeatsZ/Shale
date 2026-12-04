@@ -1,0 +1,10 @@
+{
+    "host":  "META-OMEN",
+    "before":  "0.2.1",
+    "after":  "0.2.2",
+    "installExit":  0,
+    "configPreserved":  true,
+    "workspacePreserved":  true,
+    "runningPreserved":  true,
+    "error":  null
+}

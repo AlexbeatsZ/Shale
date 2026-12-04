@@ -1,0 +1,45 @@
+{
+  "id": 468629343,
+  "tag_name": "v0.2.2",
+  "target_commitish": "e8e7f0c37688ea05b0ce359aabdf2a03f93c91b8",
+  "html_url": "https://github.com/AlexbeatsZ/Shale/releases/tag/v0.2.2",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+    {
+      "name": "latest-mac.yml",
+      "size": 347,
+      "state": "uploaded"
+    },
+    {
+      "name": "latest.yml",
+      "size": 355,
+      "state": "uploaded"
+    },
+    {
+      "name": "Shale-0.2.2-mac-arm64.dmg",
+      "size": 184230208,
+      "state": "uploaded"
+    },
+    {
+      "name": "Shale-0.2.2-mac-arm64.zip",
+      "size": 178720479,
+      "state": "uploaded"
+    },
+    {
+      "name": "Shale-0.2.2-mac-arm64.zip.blockmap",
+      "size": 187870,
+      "state": "uploaded"
+    },
+    {
+      "name": "Shale-0.2.2-win-x64-setup.exe",
+      "size": 161244432,
+      "state": "uploaded"
+    },
+    {
+      "name": "Shale-0.2.2-win-x64-setup.exe.blockmap",
+      "size": 169371,
+      "state": "uploaded"
+    }
+  ]
+}
