@@ -187,7 +187,32 @@ export default function WorkspaceTabs() {
     else if (at.mode === 'swap') { if (from.path && at.path) void s.swapTabs(from.path, at.path).catch(error => notify(String(error))); }
     else s.arrangeTabs(from.paths, at.key === END_KEY ? null : unitPaths.current.get(at.key) ?? [at.key], 'before');
   };
-  useEffect(() => () => { clearDwell(); touch.current?.cleanup(); }, []);
+  useEffect(() => {
+    let pendingDrop: number | undefined;
+    const finish = () => { if (source.current) endDrag(); };
+    const afterDrop = () => {
+      const current = source.current;
+      if (!current) return;
+      window.clearTimeout(pendingDrop);
+      // Capture survives source unmount and stopped propagation. A new task
+      // lets pane/tab drop handlers consume tabDrag.path before clearing it.
+      pendingDrop = window.setTimeout(() => {
+        pendingDrop = undefined;
+        if (source.current === current) endDrag();
+      }, 0);
+    };
+    const clearStaleMouseDrag = () => { if (!touch.current) finish(); };
+    window.addEventListener('drop', afterDrop, true);
+    window.addEventListener('dragend', finish, true);
+    window.addEventListener('pointerdown', clearStaleMouseDrag, true);
+    return () => {
+      window.removeEventListener('drop', afterDrop, true);
+      window.removeEventListener('dragend', finish, true);
+      window.removeEventListener('pointerdown', clearStaleMouseDrag, true);
+      window.clearTimeout(pendingDrop); clearDwell(); touch.current?.cleanup();
+      if (source.current) { source.current = null; tabDrag.path = null; }
+    };
+  }, []);
 
   // Touch: hold to lift a tab, then drag; holding and releasing without moving opens its menu.
   // Moving before the lift scrolls the strip as before.

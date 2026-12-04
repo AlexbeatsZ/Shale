@@ -331,6 +331,104 @@ test('new-tab button follows the last visible tab without an empty flex sizing g
   }
 });
 
+async function tabEndGap(page: Page) {
+  return page.locator('.tab-bar').evaluate(bar => {
+    const units = [...bar.querySelector('.tab-scroll')!.children].filter(element => element.hasAttribute('data-tab-unit'));
+    return bar.querySelector('.tab-add')!.getBoundingClientRect().left - units.at(-1)!.getBoundingClientRect().right;
+  });
+}
+
+async function beginMouseTabDrag(page: Page) {
+  const source = (await page.locator('.tab[data-tab-id="a.md"]').boundingBox())!;
+  await page.mouse.move(source.x + 35, source.y + source.height / 2); await page.mouse.down();
+  const target = (await page.locator('.workspace .editor-area').boundingBox())!;
+  await page.mouse.move(target.x + target.width * .62, target.y + target.height * .45, { steps: 12 });
+  await expect(page.locator('.tab-drop-end')).toHaveCount(1);
+}
+
+test('tab drag clears after the source unmounts on drop and pane drop still receives its path', async ({ page }) => {
+  await page.evaluate(() => window.addEventListener('drop', () => {
+    const store = (window as any).groupFixture.store;
+    store.setState((state: any) => ({ tabs: state.tabs.filter((tab: any) => tab.path !== 'a.md') }));
+  }, { capture: true, once: true }));
+  expect(await tabEndGap(page)).toBe(2);
+  await beginMouseTabDrag(page);
+  expect(await tabEndGap(page)).toBe(52);
+  await page.mouse.up();
+  await expect(page.locator('.split-pane [data-document-id="a.md"]')).toBeVisible();
+  await expect(page.locator('.tab-drop-end')).toHaveCount(0);
+  await expect(page.locator('.tab-scroll')).not.toHaveClass(/is-dragging/);
+  expect(await tabEndGap(page)).toBe(2);
+  await page.getByRole('button', { name: '新建中央标签页', exact: true }).click();
+  expect(await tabEndGap(page)).toBe(2);
+});
+
+test('a global dragend clears a removed source even without the original tab handler', async ({ page }) => {
+  await page.locator('.tab[data-tab-id="a.md"]').evaluate(element => element.dispatchEvent(new DragEvent('dragstart', {
+    bubbles: true, cancelable: true, dataTransfer: new DataTransfer(),
+  })));
+  await expect(page.locator('.tab-drop-end')).toHaveCount(1);
+  await page.evaluate(() => (window as any).groupFixture.store.setState((state: any) => ({ tabs: state.tabs.filter((tab: any) => tab.path !== 'a.md') })));
+  await expect(page.locator('.tab[data-tab-id="a.md"]')).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new DragEvent('dragend')));
+  await expect(page.locator('.tab-drop-end')).toHaveCount(0);
+  expect(await tabEndGap(page)).toBe(2);
+});
+
+test('the next pointer clears a drag whose source and ending events were both lost', async ({ page }) => {
+  await page.locator('.tab[data-tab-id="a.md"]').evaluate(element => element.dispatchEvent(new DragEvent('dragstart', {
+    bubbles: true, cancelable: true, dataTransfer: new DataTransfer(),
+  })));
+  await expect(page.locator('.tab-drop-end')).toHaveCount(1);
+  await page.evaluate(() => (window as any).groupFixture.store.setState((state: any) => ({ tabs: state.tabs.filter((tab: any) => tab.path !== 'a.md') })));
+  await page.getByRole('button', { name: '新建中央标签页', exact: true }).click();
+  await expect(page.locator('.tab-drop-end')).toHaveCount(0);
+  expect(await tabEndGap(page)).toBe(2);
+});
+
+test('real dragging to the end still reorders tabs and removes its temporary zone', async ({ page }) => {
+  const source = (await page.locator('.tab[data-tab-id="a.md"]').boundingBox())!;
+  const target = (await page.locator('.tab[data-tab-id="b.md"]').boundingBox())!;
+  await page.mouse.move(source.x + 35, source.y + source.height / 2); await page.mouse.down();
+  await page.mouse.move(target.x + 30, target.y + target.height / 2, { steps: 10 });
+  await expect(page.locator('.tab-drop-end')).toHaveCount(1);
+  const end = (await page.locator('.tab-drop-end').boundingBox())!;
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => page.locator('.tab-scroll > [data-tab-unit]').evaluateAll(elements => elements.map(element => element.getAttribute('data-tab-unit')))).toEqual(['b.md', 'c.md', 'a.md']);
+  await expect(page.locator('.tab-drop-end')).toHaveCount(0);
+  expect(await tabEndGap(page)).toBe(2);
+});
+
+test('delayed drop cleanup cannot cancel a newer drag', async ({ page }) => {
+  await page.evaluate(() => {
+    const begin = (id: string) => document.querySelector(`[data-tab-id="${id}"]`)!.dispatchEvent(new DragEvent('dragstart', {
+      bubbles: true, cancelable: true, dataTransfer: new DataTransfer(),
+    }));
+    begin('a.md'); window.dispatchEvent(new DragEvent('drop')); begin('b.md');
+  });
+  await expect(page.locator('.tab[data-tab-id="b.md"]')).toHaveClass(/is-drag-source/);
+  await expect(page.locator('.tab-drop-end')).toHaveCount(1);
+  await page.evaluate(() => new Promise<void>(resolve => setTimeout(resolve, 20)));
+  await expect(page.locator('.tab-scroll')).toHaveClass(/is-dragging/);
+  await page.evaluate(() => window.dispatchEvent(new DragEvent('dragend')));
+  await expect(page.locator('.tab-drop-end')).toHaveCount(0);
+});
+
+test('touch hold and hover still reorder before release cleanup', async ({ page }) => {
+  const source = (await page.locator('.tab[data-tab-id="a.md"]').boundingBox())!;
+  const target = (await page.locator('.tab[data-tab-id="c.md"]').boundingBox())!;
+  const input = await page.context().newCDPSession(page);
+  await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, x: source.x + 30, y: source.y + source.height / 2 }] });
+  await page.waitForTimeout(380); // The product's 350ms hold-to-lift gesture.
+  await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, x: target.x + 30, y: target.y + target.height / 2 }] });
+  await expect(page.locator('.tab-drop-gap')).toHaveCount(1); // The 450ms insert dwell.
+  await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(() => page.locator('.tab-scroll > [data-tab-unit]').evaluateAll(elements => elements.map(element => element.getAttribute('data-tab-unit')))).toEqual(['b.md', 'a.md', 'c.md']);
+  await expect(page.locator('.tab-drop-end')).toHaveCount(0); expect(await tabEndGap(page)).toBe(2);
+  await input.detach();
+});
+
 test('physical Control group shortcut works in actual Vim Normal Visual and Insert modes', async ({ page }) => {
   test.skip(process.platform !== 'darwin', 'Windows intentionally has no group shortcut');
   await page.evaluate(async () => {

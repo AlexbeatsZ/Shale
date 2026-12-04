@@ -14,6 +14,7 @@ const output = process.env.SHALE_FEEDBACK_OUTPUT;
 await fs.mkdir(vault); await fs.mkdir(profile); if (output) await fs.mkdir(output, { recursive: true });
 const source = '---\ntitle: 公式定位\n---\n\n# 公式定位\n\n' + '正文段落。\n\n'.repeat(100) + '$$\\boxed{x=42}$$\n\nend\n';
 await fs.writeFile(path.join(vault, '公式定位.md'), source);
+for (const name of ['A', 'B', 'C']) await fs.writeFile(path.join(vault, name + '.md'), '# ' + name + '\n\n正文。');
 await fs.mkdir(path.join(vault, '连续文档'));
 await fs.writeFile(path.join(vault, '连续文档', '.virtual-document.json'), JSON.stringify({ title: '连续文档', streams: [{ title: '正文', pattern: '\\.md$' }] }));
 for (let index = 1; index <= 8; index++) await fs.writeFile(path.join(vault, '连续文档', `Chapter ${index}.md`), `# Chapter ${index}\n\n` + '章节正文。\n\n'.repeat(80) + `$$\\boxed{x=${index}}$$\n\nend`);
@@ -54,7 +55,9 @@ try {
       const hit = document.elementFromPoint(rect.x + rect.width / 2, bar.y + bar.height / 2);
       return { sidebarOpen: sidebar.classList.contains('is-open'), sidebarOwnsHit: !!hit?.closest('.dock-left'), isolation: getComputedStyle(panel.closest('.cm-editor')).isolation };
     });
-    assert.equal(result.sidebarOpen, true); assert.equal(result.sidebarOwnsHit, true); return result;
+    assert.equal(result.sidebarOpen, true); assert.equal(result.sidebarOwnsHit, true);
+    if (output) await page.screenshot({ path: path.join(output, 'vim-sidebar-layer.png'), animations: 'disabled' });
+    return result;
   });
   await page.getByRole('button', { name: '折叠/展开左侧边栏', exact: true }).click();
   await page.keyboard.press('Escape');
@@ -139,6 +142,41 @@ try {
       return !!rect && rect.top >= viewport.top && rect.bottom <= viewport.bottom;
     }), { timeout: 10000 }).toBe(true);
     if (output) await page.screenshot({ path: path.join(output, 'continuous-formula-target.png'), animations: 'disabled' });
+  });
+  // Check the final native tab geometry and actual mouse drop consumers.
+  for (const name of ['A', 'B', 'C']) {
+    await page.keyboard.press(primary + '+o'); await page.locator('.palette-input').fill(name);
+    await page.getByRole('option', { name: `${name} ${name}.md`, exact: true }).click();
+  }
+  await page.getByRole('button', { name: '折叠/展开右侧边栏', exact: true }).click();
+  const gap = () => page.locator('.tab-bar').evaluate(bar => {
+    const units = [...bar.querySelector('.tab-scroll').children].filter(element => element.hasAttribute('data-tab-unit'));
+    const last = units.at(-1).getBoundingClientRect(), plus = bar.querySelector('.tab-add').getBoundingClientRect();
+    return { horizontal: plus.left - last.right, vertical: (plus.top + plus.bottom - last.top - last.bottom) / 2 };
+  });
+  await check('Native plus stays adjacent and centered', async () => {
+    const result = await gap(); assert.equal(result.horizontal, 2); assert.ok(Math.abs(result.vertical) <= 1); return result;
+  });
+  await check('Native mouse drop at the end reorders and clears the gap', async () => {
+    const source = await page.locator('.tab[data-tab-path="A.md"]').boundingBox();
+    const over = await page.locator('.tab[data-tab-path="B.md"]').boundingBox();
+    await page.mouse.move(source.x + 30, source.y + source.height / 2); await page.mouse.down();
+    await page.mouse.move(over.x + 30, over.y + over.height / 2, { steps: 10 });
+    await expect(page.locator('.tab-drop-end')).toHaveCount(1);
+    const end = await page.locator('.tab-drop-end').boundingBox(); assert.ok(end.height > 0);
+    await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 8 }); await page.mouse.up();
+    await expect(page.locator('.tab-scroll > [data-tab-unit]').last()).toHaveAttribute('data-tab-path', 'A.md');
+    await expect(page.locator('.tab-drop-end')).toHaveCount(0); assert.equal((await gap()).horizontal, 2);
+  });
+  await check('Native pane drop retains its source and clears drag state', async () => {
+    const source = await page.locator('.tab[data-tab-path="A.md"]').boundingBox();
+    const target = await page.locator('.workspace .editor-area').boundingBox();
+    await page.mouse.move(source.x + 30, source.y + source.height / 2); await page.mouse.down();
+    await page.mouse.move(target.x + target.width * .65, target.y + target.height * .4, { steps: 12 }); await page.mouse.up();
+    await expect(page.locator('.split-pane [data-document-id="A.md"]')).toBeVisible();
+    await expect(page.locator('.tab-drop-end')).toHaveCount(0); await expect(page.locator('.tab-scroll')).not.toHaveClass(/is-dragging/);
+    assert.equal((await gap()).horizontal, 2);
+    if (output) await page.screenshot({ path: path.join(output, 'tab-drag-complete.png'), animations: 'disabled' });
   });
   if (output) await fs.writeFile(path.join(output, 'checks.json'), JSON.stringify({ checks, failures }, null, 2));
   assert.deepEqual(failures, []);
