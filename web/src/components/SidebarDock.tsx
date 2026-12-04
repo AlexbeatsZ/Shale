@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { SPLIT_LAYOUT_EVENT, splitBoundaryX } from '../lib/splitLayout';
+import { useResizeDrag } from '../lib/useResizeDrag';
 
 const MIN_WIDTH = 180, MAX_WIDTH = 900, SNAP_DISTANCE = 14;
 
@@ -9,7 +10,8 @@ const MIN_WIDTH = 180, MAX_WIDTH = 900, SNAP_DISTANCE = 14;
 export default function SidebarDock({ side, open, rail, children }: {
   side: 'left' | 'right'; open: boolean; rail: ReactNode; children: (presented: boolean) => ReactNode;
 }) {
-  const stopDrag = useRef<(() => void) | undefined>();
+  const drag = useResizeDrag();
+  const dragging = useRef(false);
   const dock = useRef<HTMLElement>(null);
   // Keep mounted content until the one shell finishes closing, so its rail and
   // panel move together. The caller's open prop remains the expansion state.
@@ -35,7 +37,8 @@ export default function SidebarDock({ side, open, rail, children }: {
     const shell = dock.current, panel = shell?.querySelector<HTMLElement>(':scope > .dock-panel'), host = shell?.parentElement;
     const boundary = splitBoundaryX();
     if (!shell || !panel || !host || boundary === null) return null;
-    const box = host.getBoundingClientRect(), chrome = shell.offsetWidth - panel.offsetWidth;
+    const box = host.getBoundingClientRect();
+    const chrome = shell.offsetWidth - Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(property));
     const width = side === 'left' ? boundary - box.left - chrome : box.right - boundary - chrome;
     return width >= MIN_WIDTH && width <= window.innerWidth - 60 ? width : null;
   };
@@ -49,7 +52,7 @@ export default function SidebarDock({ side, open, rail, children }: {
     // A snapped sidebar follows the boundary when the split is resized, swapped
     // direction or the window changes size; without a split it keeps its width.
     const follow = () => {
-      if (!snapped.current || stopDrag.current) return;
+      if (!snapped.current || dragging.current) return;
       const width = snapWidth();
       if (width !== null) setWidth(width);
     };
@@ -57,13 +60,13 @@ export default function SidebarDock({ side, open, rail, children }: {
     window.addEventListener(SPLIT_LAYOUT_EVENT, follow);
     window.addEventListener('resize', follow);
     return () => {
-      stopDrag.current?.();
+      drag.cancel();
       window.removeEventListener(SPLIT_LAYOUT_EVENT, follow);
       window.removeEventListener('resize', follow);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [property, storage]);
-  useEffect(() => { if (!open) stopDrag.current?.(); }, [open]);
+  useEffect(() => { if (!open) drag.cancel(); }, [open, drag.cancel]);
   return <aside ref={dock} className={`sidebar-dock dock-${side}${open ? ' is-open' : ''}`} aria-label={side === 'left' ? '左侧栏' : '右侧栏'} aria-hidden={!open}>
     {rail}
     <div className="dock-panel">{children(open || retained)}</div>
@@ -77,31 +80,25 @@ export default function SidebarDock({ side, open, rail, children }: {
         save();
       }}
       onPointerDown={event => {
-        if (event.button !== 0) return;
-        event.preventDefault(); stopDrag.current?.();
+        if (event.button !== 0 || !event.isPrimary) return;
+        drag.cancel();
         const start = event.clientX;
-        const resizer = event.currentTarget;
-        const panel = resizer.parentElement!.querySelector('.dock-panel')!;
-        const initial = panel.getBoundingClientRect().width;
+        // The CSS variable includes the dock borders; measuring only the panel
+        // and writing it back shrinks the sidebar by those borders on every press.
+        const initial = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(property));
         const target = snapWidth();
-        document.body.classList.add('wo-col-resizing');
-        resizer.classList.add('active');
-        const move = (next: PointerEvent) => {
-          const width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, window.innerWidth - 60, Math.round(initial + (next.clientX - start) * (side === 'left' ? 1 : -1))));
-          // Near the split boundary the edge sticks to it (it may exceed the free-drag maximum).
-          const raw = initial + (next.clientX - start) * (side === 'left' ? 1 : -1);
-          snapped.current = target !== null && Math.abs(raw - target) <= SNAP_DISTANCE;
-          setWidth(snapped.current && target !== null ? target : width);
-        };
-        const stop = () => {
-          document.body.classList.remove('wo-col-resizing');
-          resizer.classList.remove('active');
-          window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', stop); window.removeEventListener('pointercancel', stop);
-          save();
-          stopDrag.current = undefined;
-        };
-        stopDrag.current = stop;
-        window.addEventListener('pointermove', move); window.addEventListener('pointerup', stop); window.addEventListener('pointercancel', stop);
+        dragging.current = true;
+        drag.start(event, {
+          axis: 'col', activeClass: 'active',
+          onMove: next => {
+            const raw = initial + (next.clientX - start) * (side === 'left' ? 1 : -1);
+            const width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, window.innerWidth - 60, Math.round(raw)));
+            // Near the split boundary the edge sticks to it (it may exceed the free-drag maximum).
+            snapped.current = target !== null && Math.abs(raw - target) <= SNAP_DISTANCE;
+            setWidth(snapped.current && target !== null ? target : width);
+          },
+          onEnd: () => { dragging.current = false; save(); },
+        });
       }} />
   </aside>;
 }

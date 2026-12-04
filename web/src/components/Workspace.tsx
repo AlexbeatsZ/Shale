@@ -13,10 +13,12 @@ import { WorkspaceDocumentTab } from './WorkspaceFile';
 import { EditorView } from '@codemirror/view';
 import { insertImageFiles } from '../lib/attachmentImages';
 import { applySplitRatio, clampSplitRatio, loadSplitRatio, notifySplitLayout, saveSplitRatio } from '../lib/splitLayout';
+import { useResizeDrag } from '../lib/useResizeDrag';
 
 /** The 1px boundary between split pages: drag resizes them, a double click or
  *  double tap swaps the two pages, arrows/Enter do the same from the keyboard. */
 function PaneDivider({ down }: { down: boolean }) {
+  const drag = useResizeDrag();
   const lastTap = useRef<{ time: number; x: number; y: number } | null>(null);
   const swap = () => {
     const s = useStore.getState();
@@ -38,30 +40,23 @@ function PaneDivider({ down }: { down: boolean }) {
       applySplitRatio(area(event.currentTarget), ratio); saveSplitRatio(ratio);
     }}
     onPointerDown={event => {
-      if (event.button !== 0) return;
-      event.preventDefault();
-      const element = event.currentTarget, start = { x: event.clientX, y: event.clientY };
-      let moved = false;
-      element.setPointerCapture(event.pointerId);
-      element.classList.add('is-dragging');
-      document.body.classList.add(down ? 'wo-row-resizing' : 'wo-col-resizing');
-      const move = (next: PointerEvent) => {
-        if (!moved && Math.hypot(next.clientX - start.x, next.clientY - start.y) < 4) return;
-        moved = true;
-        applySplitRatio(area(element), ratioAt(element, next.clientX, next.clientY));
-      };
-      const stop = (end: PointerEvent) => {
-        element.removeEventListener('pointermove', move); element.removeEventListener('pointerup', stop); element.removeEventListener('pointercancel', stop);
-        element.classList.remove('is-dragging');
-        document.body.classList.remove('wo-row-resizing', 'wo-col-resizing');
-        if (moved) { saveSplitRatio(ratioAt(element, end.clientX, end.clientY)); lastTap.current = null; return; }
-        if (end.type !== 'pointerup') return;
-        // One double-tap/double-click detector for mouse, pen and touch.
-        const tap = lastTap.current, now = performance.now();
-        if (tap && now - tap.time < 350 && Math.hypot(end.clientX - tap.x, end.clientY - tap.y) < 24) { lastTap.current = null; swap(); }
-        else lastTap.current = { time: now, x: end.clientX, y: end.clientY };
-      };
-      element.addEventListener('pointermove', move); element.addEventListener('pointerup', stop); element.addEventListener('pointercancel', stop);
+      const element = event.currentTarget;
+      let ratio = loadSplitRatio();
+      drag.start(event, {
+        axis: down ? 'row' : 'col', activeClass: 'is-dragging', threshold: 4,
+        onMove: next => {
+          ratio = ratioAt(element, next.clientX, next.clientY);
+          applySplitRatio(area(element), ratio);
+        },
+        onEnd: (end, moved) => {
+          if (moved) { saveSplitRatio(ratio); lastTap.current = null; return; }
+          if (end?.type !== 'pointerup') { lastTap.current = null; return; }
+          // One double-tap/double-click detector for mouse, pen and touch.
+          const tap = lastTap.current, now = performance.now();
+          if (tap && now - tap.time < 350 && Math.hypot(end.clientX - tap.x, end.clientY - tap.y) < 24) { lastTap.current = null; swap(); }
+          else lastTap.current = { time: now, x: end.clientX, y: end.clientY };
+        },
+      });
     }} />;
 }
 

@@ -1,5 +1,14 @@
 # 双侧悬浮栏与视图归属
 
+## 侧栏与分屏共用调宽手势（PRD 1.112，2026-12-04）
+
+- 依用户要求复用中央`PaneDivider`既有指针捕获逻辑，提取为`useResizeDrag`；侧栏与中央分隔线调用同一生命周期，宽度/比例/吸附/双击交换仍由各宿主处理。
+- 同一次手势绑定`pointerId`，捕获指针以跨越网页/iframe及窗口边界；主按键已释放的移动只结束，不把悬停坐标当作最后尺寸。`pointerup`、`pointercancel`、捕获丢失、原生窗口失焦、页面隐藏/退出、上下文菜单与组件关闭/卸载统一释放监听、捕获和样式，只保存最后有效尺寸。内部元素失焦不取消窗口内拖动。
+- 边界抓取区为10px，跨可见边框两侧；壳体允许抓取区伸出，内容继续由`dock-panel`和竖栏各自裁切。可见边线不加粗。
+- 以驱动布局的CSS宽度为拖动起点，不能把扣掉边框的面板实测宽度写回同一CSS变量，否则每次开始拖动都会额外缩小。吸附也按同一宽度单位计算。
+- 可变的侧栏宽度只在`:root`提供默认值；主题类不可再声明同名默认值，否则会遮蔽拖拽和持久化写入根节点的值。0.2.4正式包实测CSS变量已更新但两侧始终279/299px，正是该继承遮蔽所致。
+- 研究参考：[react-resizable-panels iframe漏松手#688](https://github.com/bvaughn/react-resizable-panels/issues/688)、[指针移动处理](https://github.com/bvaughn/react-resizable-panels/blob/afcd60a8f3e0b96acb046a5a11a40f8e0e028911/lib/global/event-handlers/onDocumentPointerMove.ts)、[窗口失焦处理](https://github.com/bvaughn/react-resizable-panels/blob/afcd60a8f3e0b96acb046a5a11a40f8e0e028911/lib/global/event-handlers/onWindowBlur.ts)、[VS Code全局指针监控](https://github.com/microsoft/vscode/blob/main/src/vs/base/browser/globalPointerMoveMonitor.ts)。仅参考异常生命周期，不引入其布局或标签宿主。复用其他项目代码时须重新审查本目录设计，不能直接复制。
+
 PRD1.87：中央新建「+」与标签文字共用 `--tab-top-inset` 的垂直布局。标签条顶部 5px 留白不能只加给标签，导致「+」中心比文字高 2.5px。保留按钮在滚动条之后与拖动空白之前的位置；验收同时检查水平间距与垂直中心，而非只检查按钮不越界。
 
 ## 文档与窗格（PRD 1.78）

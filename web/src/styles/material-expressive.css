@@ -7,8 +7,6 @@
   --font-default: 'Roboto Variable', 'Noto Sans SC', sans-serif;
   --font-ui: var(--font-default);
   --ribbon-width: 44px;
-  --sidebar-width: 280px;
-  --right-width: 300px;
   --tabbar-height: 32px;
   --statusbar-height: 22px;
   --ui-control-height: 32px;
@@ -117,7 +115,7 @@ body { font: 400 13px/20px var(--font-ui); }
 .tab-ctl, .tab-new { width: var(--ui-tool-size); height: var(--ui-tool-size); border-radius: 50%; }
 .tool-btn { min-width: var(--ui-tool-size); width: var(--ui-tool-size); height: var(--ui-tool-size); border-radius: 50%; }
 .tool-btn svg, .tab-ctl svg { width: 18px; height: 18px; }
-.sidebar-dock { bottom: 0; max-width: 100%; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 0; overflow: clip; box-shadow: none; }
+.sidebar-dock { bottom: 0; max-width: 100%; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 0; overflow: visible; box-shadow: none; }
 .dock-left { left: 0; border-left: 0; }
 .dock-right { right: 0; border-right: 0; }
 .sidebar, .right-sidebar, .dock-panel { background: var(--md-sys-color-surface-container-low); }

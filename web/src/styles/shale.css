@@ -288,6 +288,9 @@ svg { flex-shrink: 0; }
 .app > .tab-bar { grid-column: 1 / -1; grid-row: 1; }
 .app > .workspace { grid-column: 1; grid-row: 2; min-width: 0; }
 body.wo-col-resizing { cursor: col-resize; user-select: none; }
+/* Embedded browsing contexts have independent event streams. Keep their native
+   surfaces out of hit testing until the shared resize lifecycle releases. */
+body:is(.wo-col-resizing, .wo-row-resizing) :is(webview, iframe) { pointer-events: none; }
 
 /* Ribbon */
 .ribbon {
@@ -352,14 +355,15 @@ body.is-app-dragging webview { pointer-events: none; }
 
 /* Draggable splitter on the sidebar's inner edge (resize panel width). */
 .sidebar-resizer {
-  position: absolute; top: 0; bottom: 0; right: 0; width: 6px;
+  position: absolute; top: 0; bottom: 0; right: -5px; width: 10px;
   cursor: col-resize; z-index: 15; touch-action: none;
 }
-.dock-right > .sidebar-resizer { right: auto; left: 0; }
+.dock-right > .sidebar-resizer { right: auto; left: -5px; }
 .sidebar-resizer::after {
-  content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 2px;
+  content: ''; position: absolute; top: 0; bottom: 0; right: 5px; width: 2px;
   background: var(--interactive-accent, #7b6cff); opacity: 0; transition: opacity var(--transition);
 }
+.dock-right > .sidebar-resizer::after { right: auto; left: 5px; }
 .sidebar-resizer:hover::after, .sidebar-resizer.active::after { opacity: 0.6; }
 
 .nav-header {
