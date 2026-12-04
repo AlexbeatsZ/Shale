@@ -1,0 +1,12 @@
+{
+  "macObsoleteVersionsRemoved": [
+    "0.2.2",
+    "0.2.3"
+  ],
+  "macCurrentBuildRetained": "0.2.4",
+  "omenIsolatedSourceAndBuildRemoved": true,
+  "rogTemporaryInstallerRemoved": true,
+  "temporarySigningCopyRemovedByBuildFinally": true,
+  "originalSigningSdkAndUserDataPreserved": true,
+  "macTemporaryEvidenceBuildAndInstallerCopiesRemoved": true
+}

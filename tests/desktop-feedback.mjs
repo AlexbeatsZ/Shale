@@ -39,8 +39,11 @@ try {
     window.dispatchEvent(new CustomEvent('settings-changed', { detail: await response.json() }));
   }, ui);
   await settings({ theme: 'shale-dark', vimEnabled: true, vimInputMethod: false });
-  const primary = process.platform === 'darwin' ? 'Meta' : 'Control';
-  await page.keyboard.press(primary + '+o'); await page.locator('.palette-input').fill('公式定位');
+  const openFiles = async () => {
+    await page.locator('.tab-add').focus();
+    await page.keyboard.press((process.platform === 'darwin' ? 'Meta' : 'Control') + '+o');
+  };
+  await openFiles(); await page.locator('.palette-input').fill('公式定位');
   await page.getByRole('option', { name: /公式定位/ }).click();
   const editor = page.locator('.workspace .main-pane .cm-editor').first();
   await expect(editor).toHaveAttribute('data-vim-mode', 'normal');
@@ -127,7 +130,7 @@ try {
     return { background };
   });
   await page.keyboard.press('Escape');
-  await page.keyboard.press(primary + '+o'); await page.locator('.palette-input').fill('连续文档');
+  await openFiles(); await page.locator('.palette-input').fill('连续文档');
   await page.getByRole('option', { name: /连续文档/ }).click();
   await page.getByRole('button', { name: '折叠/展开右侧边栏', exact: true }).click();
   const last = page.locator('.boxed-equation-entry').last(); await expect(page.locator('.boxed-equation-entry')).toHaveCount(8);
@@ -145,7 +148,7 @@ try {
   });
   // Check the final native tab geometry and actual mouse drop consumers.
   for (const name of ['A', 'B', 'C']) {
-    await page.keyboard.press(primary + '+o'); await page.locator('.palette-input').fill(name);
+    await openFiles(); await page.locator('.palette-input').fill(name);
     await page.getByRole('option', { name: `${name} ${name}.md`, exact: true }).click();
   }
   await page.getByRole('button', { name: '折叠/展开右侧边栏', exact: true }).click();

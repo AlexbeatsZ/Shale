@@ -1,0 +1,14 @@
+[
+  {
+    "name": "latest-mac.yml",
+    "httpStatus": 200,
+    "bytesMatchFinalBuild": true,
+    "version": "0.2.4"
+  },
+  {
+    "name": "latest.yml",
+    "httpStatus": 200,
+    "bytesMatchFinalBuild": true,
+    "version": "0.2.4"
+  }
+]

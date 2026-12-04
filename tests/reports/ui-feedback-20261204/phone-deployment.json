@@ -1,0 +1,12 @@
+{
+  "device": "Redmi K70",
+  "before": "0.2.2",
+  "version": "0.2.4",
+  "currentUser": "0",
+  "firstInstallTimePreserved": true,
+  "settingsPreserved": true,
+  "workspacePreserved": true,
+  "launch": true,
+  "health": true,
+  "installMethod": "adb install -r --user current via local Wi-Fi"
+}

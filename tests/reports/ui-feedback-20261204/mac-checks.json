@@ -1,0 +1,83 @@
+{
+  "checks": [
+    {
+      "name": "Vim panel stays behind the floating sidebar",
+      "result": {
+        "sidebarOpen": true,
+        "sidebarOwnsHit": true,
+        "isolation": "isolate"
+      }
+    },
+    {
+      "name": "Variable actions use the existing symbols"
+    },
+    {
+      "name": "Formula navigation in live",
+      "result": {
+        "selection": 729,
+        "scroll": 5306
+      }
+    },
+    {
+      "name": "Formula navigation in reading",
+      "result": {
+        "selection": 729,
+        "scroll": 5295.5
+      }
+    },
+    {
+      "name": "Formula navigation in source",
+      "result": {
+        "selection": 729,
+        "scroll": 5243.5
+      }
+    },
+    {
+      "name": "Formula navigation after a real editor change"
+    },
+    {
+      "name": "Operation feedback follows dark theme",
+      "result": {
+        "background": "rgb(38, 43, 39)",
+        "text": "rgb(223, 228, 221)"
+      }
+    },
+    {
+      "name": "Operation feedback follows light theme",
+      "result": {
+        "background": "rgb(228, 234, 227)",
+        "text": "rgb(23, 29, 25)"
+      }
+    },
+    {
+      "name": "Operation feedback follows dark theme",
+      "result": {
+        "background": "rgb(38, 43, 39)",
+        "text": "rgb(223, 228, 221)"
+      }
+    },
+    {
+      "name": "Actual image insertion feedback is dark",
+      "result": {
+        "background": "rgb(38, 43, 39)"
+      }
+    },
+    {
+      "name": "Continuous document navigates to an unmounted chapter"
+    },
+    {
+      "name": "Native plus stays adjacent and centered",
+      "result": {
+        "horizontal": 2,
+        "vertical": 0
+      }
+    },
+    {
+      "name": "Native mouse drop at the end reorders and clears the gap"
+    },
+    {
+      "name": "Native pane drop retains its source and clears drag state"
+    }
+  ],
+  "failures": []
+}

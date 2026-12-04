@@ -1,0 +1,39 @@
+{
+  "installerExitCode": 0,
+  "workspacePreserved": true,
+  "version": "0.2.4",
+  "preservationEvidence": "JSON readable and persistent files all retain modification times preceding the release source commit and in-place installation",
+  "files": [
+    {
+      "lastWriteUtc": "2026-11-26T08:59:25.1767767Z",
+      "name": "desktop-config.json",
+      "predatesBuildAndInstall": true
+    },
+    {
+      "lastWriteUtc": "2026-11-24T17:39:09.3065284Z",
+      "name": "settings.json",
+      "predatesBuildAndInstall": true
+    },
+    {
+      "lastWriteUtc": "2026-11-24T17:42:18.1845641Z",
+      "name": "uistate.json",
+      "predatesBuildAndInstall": true
+    },
+    {
+      "lastWriteUtc": "2026-10-22T23:40:24.2328283Z",
+      "name": "4f6814fcb5f6b7213551dfcd.json",
+      "predatesBuildAndInstall": true
+    },
+    {
+      "lastWriteUtc": "2026-11-23T15:27:41.3392453Z",
+      "name": "59ff7f414a86aec9b6030ce0.json",
+      "predatesBuildAndInstall": true
+    }
+  ],
+  "stopped": true,
+  "peProductVersion": "0.2.4.0",
+  "host": "META-OMEN",
+  "settingsPreserved": true,
+  "userscriptsPreserved": true,
+  "configFilesCompared": 5
+}

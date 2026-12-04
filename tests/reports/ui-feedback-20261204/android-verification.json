@@ -1,0 +1,12 @@
+{
+  "package": "io.github.alexbeatsz.shale",
+  "versionName": "0.2.4",
+  "versionCode": 138,
+  "nativeAbi": [
+    "arm64-v8a"
+  ],
+  "manifestDebuggable": false,
+  "buildConfigDebug": false,
+  "v2SignatureVerified": true,
+  "originalCertificatePreservedBySuccessfulInPlaceInstall": true
+}

@@ -1,0 +1,51 @@
+{
+  "checks": [
+    {
+      "name": "Formula navigation in live",
+      "result": {
+        "selection": 729,
+        "scroll": 5306
+      }
+    },
+    {
+      "name": "Formula navigation in reading",
+      "result": {
+        "selection": 729,
+        "scroll": 5295.5
+      }
+    },
+    {
+      "name": "Formula navigation in source",
+      "result": {
+        "selection": 729,
+        "scroll": 5243.5
+      }
+    }
+  ],
+  "failures": [
+    {
+      "name": "Vim panel stays behind the floating sidebar",
+      "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\nfalse !== true\n"
+    },
+    {
+      "name": "Variable actions use the existing symbols",
+      "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n'跳转显式引用隐式引用' !== ''\n"
+    },
+    {
+      "name": "Formula navigation after a real editor change",
+      "error": "Error: expect(locator).not.toContainText(expected) failed\n\nLocator: locator('.toast')\nExpected substring: not \"来源文档已改变\"\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"not toContainText\" locator('.toast') with timeout 5000ms\n  - waiting for locator('.toast')\n    9 × locator resolved to <div class=\"toast\">来源文档已改变，请在更新后的列表中重试</div>\n      - unexpected value \"来源文档已改变，请在更新后的列表中重试\"\n"
+    },
+    {
+      "name": "Operation feedback follows dark theme",
+      "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\nfalse !== true\n"
+    },
+    {
+      "name": "Operation feedback follows light theme",
+      "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\ntrue !== false\n"
+    },
+    {
+      "name": "Operation feedback follows dark theme",
+      "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\nfalse !== true\n"
+    }
+  ]
+}

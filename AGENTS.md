@@ -16,6 +16,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-04 PRD1.109–1.110/0.2.4/code138：操作提示随主题、Vim层级低于侧栏、变量表图标/编辑后跳转及标签拖动残留已修。855单元、18同Electron标签集成、Mac/Windows各14项正式包专项和完整WebViewer通过；静止「+」间距2px/垂直0。桌面latest七资产/Android生产APK已公开；Mac/OMEN/ROG/K70均原位0.2.4，Mac/K70启动health及配置保持，Windows保持关闭（配置JSON/原修改时间回读）。平板按原要求保留0.2.1，Android逐项触屏未复测。见tests/reports/ui-feedback-20261204.md。
 - 2026-12-03 PRD1.108/0.2.2/code136：原版页面/Callout/内嵌深色30/37/44、浅色255/250/245；页面与主题强调色分离。852单元、Mac/Windows各6主题实包和正文/Callout/彩底/PDF白色反色、打印及完整WebViewer通过。桌面latest七资产/Android生产APK已公开；Mac/OMEN/ROG/K70已原位0.2.2，设置/工作区/脚本与Windows关闭状态保持。Mac与K70启动health通过；平板按用户要求跳过仍0.2.1，Android触屏/配色逐项未复测。见`tests/reports/page-colors-deployment-20261203.md`。
 - 2026-12-03 外部整合脚本 Renderer 0.3.9 已正式发布并经原更新器安装到 Mac 日用 Shale；旧独立 Copy Fix 已卸载。展示公式提供带定界符/纯 TeX 两按钮，实包系统剪贴板与真实 ChatGPT 图标显示通过；原脚本 ID、授权、开关及 5 项 GM 值保持。未改应用版本；见 `tests/reports/userscript-dual-copy-20261203.md`。
 - 2026-12-03 PRD1.106–1.107 / 0.2.1：Material 前端和 Claude Vim 分支已合入 main。主页无欢迎文案，四个入口样式统一。桌面 latest 七资产与 Android 非调试生产 APK 已发布。Mac/OMEN/ROG/K70/小米平板已原位更新，Mac/两台 Android 服务健康；两台 Windows 保持原关闭状态。Mac/Windows 实包主题、WebViewer、Vim、表格、TeX 通过，Mac 系统按键在中文 Normal 下无组合输入。Mac 日用 Renderer 0.3.8 启用、旧 Copy Fix 停用。见 `tests/reports/material-vim-delivery-20261203.md`。
@@ -79,7 +80,6 @@
 
 ## Active Work
 - 2026-12-04 实时预览导航研究已复现：多行公式/Mermaid被↑↓越过；块ID在Shift选择时重新隐藏（源码选区/复制仍含ID）。只读对照Obsidian1.15.0并验证隔离导航候选；生产修复与正式包验收未实施。必须一起处理普通/Vim导航及非空选区显隐，不能只补公式键位；见`tests/reports/live-preview-navigation-research-20261204.md`和`docs/design/source-reveal.md`。
-- 2026-12-04 PRD1.109–1.110/候选0.2.4/code138：前三项提示配色/Vim层级/变量表修复已在Mac原位0.2.3（16配置文件/工作区/脚本与health保持），未公开发布；用户追加标签拖动源卸载后末尾区残留。现全局drop下一任务清理、末尾落点高度及紧凑垂直对齐已修，18项同Electron标签集成全通过；统一构建发布0.2.4进行中。Mac构建/证据在/tmp/.agents/shale-feedback-delivery，OMEN隔离构建C:\Users\Meta\AppData\Local\Temp\.agents\shale-feedback-023\source；不得部署旧0.2.3 Windows中间包。
 - 2026-12-02 PRD1.100：JS 图报错已定位为粘贴省略号/脚注清理误改内嵌运行资源；代码/HTML保护、同步正文全选和Mac图表Command+O/P已修。842单元/40Chromium/类型/生产构建、Mac128验证包正文/系统剪贴板/图表及完整后台WebViewer通过。恢复候选cf7be789-5764-47a1-8823-de86ad217f30待本地审阅。已合入TeX补全128；与脚注/括号对话统一发129，不分别发布。报告tests/reports/js-body-selection-20261202.md。
 - 2026-12-01 钥匙串重复提示：当前Mac128固定证书/identifier/certificate leaf及deep/strict通过；Shale Safe Storage的应用ACL匹配，但partition_id包含多个版本cdhash（无TeamIdentifier）。可能为升级后的hash访问检查，尚未复现证实；不可删密钥或把访问改成所有应用。
 - 2026-12-01 GPT Windows既有注册刷新仍报“无法更新应用”，目录旧Read5/Write1；本机隔离Tunnel ready不等于GPT注册已更新。Windows127旧拖放指示器失败已定位为测试坐标错误，128完整回归通过；PDF与Tab专项原已通过。

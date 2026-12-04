@@ -1,0 +1,11 @@
+{
+  "before": "0.2.3",
+  "version": "0.2.4",
+  "health": true,
+  "vaultPreserved": true,
+  "settingsPreserved": true,
+  "workspacePreserved": true,
+  "userscriptsPreserved": true,
+  "configFilesCompared": 16,
+  "fixedCertificateVerified": true
+}

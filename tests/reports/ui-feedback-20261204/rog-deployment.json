@@ -1,0 +1,24 @@
+{
+  "installerExitCode": 0,
+  "workspacePreserved": true,
+  "version": "0.2.4",
+  "preservationEvidence": "JSON readable and persistent files all retain modification times preceding the release source commit and in-place installation",
+  "files": [
+    {
+      "lastWriteUtc": "2026-11-26T16:25:03.8042452Z",
+      "name": "desktop-config.json",
+      "predatesBuildAndInstall": true
+    },
+    {
+      "lastWriteUtc": "2026-11-26T16:25:04.6534038Z",
+      "name": "settings.json",
+      "predatesBuildAndInstall": true
+    }
+  ],
+  "stopped": true,
+  "peProductVersion": "0.2.4.0",
+  "host": "META-ROGALLY",
+  "settingsPreserved": true,
+  "userscriptsPreserved": true,
+  "configFilesCompared": 2
+}

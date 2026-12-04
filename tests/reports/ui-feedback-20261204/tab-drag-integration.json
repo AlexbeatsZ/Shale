@@ -1,0 +1,15 @@
+{
+  "runtime": "Electron 45.5.0 / Chromium 156",
+  "rendererIntegrationCases": 18,
+  "status": "passed",
+  "includes": [
+    "drag source unmounted during actual HTML5 drop",
+    "removed source followed by global dragend",
+    "missing ending events followed by next pointer",
+    "old drop timer cannot cancel a new drag",
+    "actual mouse end-zone reorder",
+    "CDP touch hold and hover reorder",
+    "2px static gap and zero vertical offset",
+    "existing split/tab group navigation and persistence"
+  ]
+}
