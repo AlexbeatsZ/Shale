@@ -78,6 +78,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-12-04 实时预览导航研究已复现：多行公式/Mermaid被↑↓越过；块ID在Shift选择时重新隐藏（源码选区/复制仍含ID）。只读对照Obsidian1.15.0并验证隔离导航候选；生产修复与正式包验收未实施。必须一起处理普通/Vim导航及非空选区显隐，不能只补公式键位；见`tests/reports/live-preview-navigation-research-20261204.md`和`docs/design/source-reveal.md`。
 - 2026-12-04 PRD1.109–1.110/候选0.2.4/code138：前三项提示配色/Vim层级/变量表修复已在Mac原位0.2.3（16配置文件/工作区/脚本与health保持），未公开发布；用户追加标签拖动源卸载后末尾区残留。现全局drop下一任务清理、末尾落点高度及紧凑垂直对齐已修，18项同Electron标签集成全通过；统一构建发布0.2.4进行中。Mac构建/证据在/tmp/.agents/shale-feedback-delivery，OMEN隔离构建C:\Users\Meta\AppData\Local\Temp\.agents\shale-feedback-023\source；不得部署旧0.2.3 Windows中间包。
 - 2026-12-02 PRD1.100：JS 图报错已定位为粘贴省略号/脚注清理误改内嵌运行资源；代码/HTML保护、同步正文全选和Mac图表Command+O/P已修。842单元/40Chromium/类型/生产构建、Mac128验证包正文/系统剪贴板/图表及完整后台WebViewer通过。恢复候选cf7be789-5764-47a1-8823-de86ad217f30待本地审阅。已合入TeX补全128；与脚注/括号对话统一发129，不分别发布。报告tests/reports/js-body-selection-20261202.md。
 - 2026-12-01 钥匙串重复提示：当前Mac128固定证书/identifier/certificate leaf及deep/strict通过；Shale Safe Storage的应用ACL匹配，但partition_id包含多个版本cdhash（无TeamIdentifier）。可能为升级后的hash访问检查，尚未复现证实；不可删密钥或把访问改成所有应用。
