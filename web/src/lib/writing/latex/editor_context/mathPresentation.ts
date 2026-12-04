@@ -1,5 +1,5 @@
 import type { EditorState } from '@codemirror/state';
-import { mathBodyOffset, mathRegions, type MathRegion, type SourceSpan } from '@shale/markdown-core';
+import { mathBodyOffset, mathRegions, selectionTouches, type MathRegion, type SourceSpan } from '@shale/markdown-core';
 import { compositionSelection } from '../../../editorSelection';
 import { livePreviewReadonly, livePreviewState } from '../../../renderState';
 import { forceRendered, sourceIsOpen } from '../../../sourceControls';
@@ -15,9 +15,7 @@ export function mathSourceVisible(state: EditorState, range: SourceSpan): boolea
   if (forceRendered(state, range)) return false;
   if (sourceIsOpen(state, range)) return true;
   const selection = state.field(compositionSelection, false)?.selection ?? state.selection;
-  return selection.ranges.some(s => s.empty
-    ? s.head >= range.from && s.head <= range.to
-    : s.from < range.to && s.to > range.from);
+  return selectionTouches(range, selection.ranges);
 }
 
 export function editorMathRegions(state: EditorState): readonly MathRegion[] {

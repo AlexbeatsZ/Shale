@@ -44,6 +44,7 @@ import { suggesterPlugin } from '../lib/suggest';
 import { syntaxModel, adoptSyntaxModel, documentMetadata, embeddedFormulasField, blockModel, sourceOf } from '../lib/syntaxModel';
 import { inlineHtml } from '../lib/inlineHtml';
 import { sourceControls } from '../lib/sourceControls';
+import { sourceNavigation } from '../lib/sourceNavigation';
 import { semanticDecorations } from '../lib/semanticDecorations';
 import { listLayout, prefixWidths } from '../lib/listLayout';
 import { listFolding } from '../lib/listFolding';
@@ -380,7 +381,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
         livePreviewState.init(() => isMd && p.mode !== 'source'),
         livePreviewReadonly.init(() => p.mode === 'reading'),
         noteTitleField.init(() => p.showTitle === false ? '' : p.title ?? titleOf(p.snapshot.id)),
-        sourceControls, blockEffects, inlineTitle, frontmatterField, tableField, htmlBlockField, mermaidField,
+        sourceControls, sourceNavigation, blockEffects, inlineTitle, frontmatterField, tableField, htmlBlockField, mermaidField,
         codeBlocks,
         ...(p.context.allowPlugins ? [pluginPostProcessing] : []),
         htmlRenderedState, htmlPreviewField, calloutFoldState, calloutFoldDeco,

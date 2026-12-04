@@ -15,7 +15,7 @@ import {
 } from '@codemirror/view';
 import { blockModel } from '../syntaxModel';
 import { livePreviewState, livePreviewReadonly } from '../renderState';
-import { caretTouches, type SourceSpan } from '@shale/markdown-core';
+import { selectionTouches, type SourceSpan } from '@shale/markdown-core';
 import { forceRendered, sourceIsOpen, sourceButton } from '../sourceControls';
 import { compositionSelection } from '../editorSelection';
 import { contextOf, renderContext, type RenderContext } from '../renderContext';
@@ -175,10 +175,7 @@ function build(state: EditorState, previous?: DecorationSet, tr?: Transaction): 
       !(processor.scope === 'script' ? context.allowScriptExecution : context.allowPlugins) ||
       (processor.accepts && !processor.accepts(block.body)) ||
       sourceIsOpen(state, block) ||
-      (!forceRendered(state, block) &&
-        (caretTouches(block, state.field(compositionSelection).selection.ranges, ro) ||
-          (!ro && state.field(compositionSelection).selection.ranges.some(range =>
-            !range.empty && range.from < block.to && range.to > block.from))))
+      (!forceRendered(state, block) && selectionTouches(block, state.field(compositionSelection).selection.ranges, ro))
     )
       continue;
     const old = prior.get(`${block.from}:${block.to}`);
@@ -189,6 +186,7 @@ function build(state: EditorState, previous?: DecorationSet, tr?: Transaction): 
       Decoration.replace({
         widget: new CodeWidget(block.language, block.body, identity, processor, context.sourcePath, state.readOnly),
         block: true,
+        sourceNavigation: true,
       }).range(block.from, block.to)
     );
   }

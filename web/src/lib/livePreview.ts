@@ -31,7 +31,7 @@ import { sourceButton, sourceIsOpen, sourceOwns, forceRendered } from './sourceC
 import { blockControls, knownReferenceButtons, referenceButtons } from './blockControls';
 import { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
 export { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
-import { BODY_HEADING_NODE, BODY_HEADING_LEVEL, bodyHeadingParts, changeTable, editTableCell, type SourceChange, type TableModel, type TableOperation, type MathRegion, type SourceSpan, stripQuotePrefix, sourceLinePrefix, caretTouches, sanitizeHtmlFragment as sanitizeHtml } from '@shale/markdown-core';
+import { BODY_HEADING_NODE, BODY_HEADING_LEVEL, bodyHeadingParts, changeTable, editTableCell, type SourceChange, type TableModel, type TableOperation, type MathRegion, type SourceSpan, stripQuotePrefix, sourceLinePrefix, selectionTouches, sanitizeHtmlFragment as sanitizeHtml } from '@shale/markdown-core';
 import { contextOf, renderContext, type RenderMenuItem as LpMenuItem } from './renderContext';
 import { followRenderedLink, revealNavigation, linkIntent } from './fragmentNavigation';
 import { bindRenderedLink } from './linkPreview';
@@ -832,7 +832,7 @@ function buildMermaid(state: EditorState): DecorationSet {
   const ranges: Range<Decoration>[] = [];
   for (const block of state.field(blockModel).containers) {
     if (block.kind !== 'code' || block.language.toLowerCase() !== 'mermaid' || sourceIsOpen(state, block) || blockEffectOwns(state, block)) continue;
-    if (!forceRendered(state, block) && caretTouches(block, state.field(compositionSelection).selection.ranges, ro)) continue;
+    if (!forceRendered(state, block) && selectionTouches(block, state.field(compositionSelection).selection.ranges, ro)) continue;
     ranges.push(sourceBlockReplacement(state, block, new MermaidWidget(block.body, block)));
   }
   return Decoration.set(ranges, true);
@@ -1606,8 +1606,7 @@ function buildDecorations(view: EditorView): DecorationSet {
   const readonly = view.state.field(livePreviewReadonly, false) ?? false;
   const touches = (from: number, to: number) => {
     if (readonly || forceRendered(view.state, { from, to })) return false;
-    for (const r of sel.ranges) if (r.empty && r.from <= to && r.to >= from) return true;
-    return false;
+    return selectionTouches({ from, to }, sel.ranges);
   };
   const lineActive = (pos: number) => {
     if (readonly) return false;
@@ -1639,12 +1638,6 @@ function buildDecorations(view: EditorView): DecorationSet {
   const links = view.state.field(documentMetadata).linkOccurrences;
   const referenceImages = imageEmbeds(sourceOf(view.state).model).filter(image => image.kind === 'reference');
   let nextReferenceImage = 0;
-  const equationInfo = equationsOf(view.state);
-  for (const equation of equationInfo.equations) {
-    if (!equation.anchor) continue;
-    const from = equation.anchor.from - equationInfo.from, to = equation.anchor.to - equationInfo.from;
-    if (from >= 0 && to <= doc.length && !lineActive(from)) pushReplace(from, to, Decoration.replace({}));
-  }
   const lineExcludedRanges = [...model.html, ...model.entities];
   const codeRanges = [...model.literal, ...lineExcludedRanges, ...view.state.field(blockModel).math];
   const inCode = (from: number, to: number, ignoreMath = false) => {
@@ -1653,7 +1646,7 @@ function buildDecorations(view: EditorView): DecorationSet {
   };
 
   const tree = view.state.field(syntaxModel).tree;
-  const boundaryMarkers = contentTargets(model).targets.flatMap(target => target.protectedSpans);
+  const boundaryMarkers = contentTargets(model).targets.flatMap(target => target.kind === 'range' ? target.protectedSpans : []);
 
   for (const { from, to } of view.visibleRanges) {
     tree.iterate({
@@ -2015,13 +2008,6 @@ function buildDecorations(view: EditorView): DecorationSet {
         else all.push(Decoration.mark({class:'cm-math'}).range(s,e));
       }
 
-      // Trailing block id ` ^abc-123` (charset [a-zA-Z0-9-] only, §7).
-      const bid = text.match(/(^|\s)(\^[a-zA-Z0-9-]+)$/);
-      if (bid) {
-        const s = line.to - bid[2].length;
-        all.push(Decoration.mark({ class: 'cm-blockid' }).range(s, line.to));
-      }
-
       // Wikilinks / embeds — alias after the FIRST `|`; default display text
       // `href.split('#').filter(Boolean).join(' > ')`; nested `[[` rejected (§7).
       let hasRenderedImage = false;
@@ -2314,7 +2300,7 @@ function buildTables(state: EditorState): DecorationSet {
     const range = academic?.captionRange ? { from: academic.captionRange.from - source.from, to: t.to } : t;
     return sourceBlockReplacement(state, range, new TableWidget(t, ro, JSON.stringify([
       t.key.includes('[[') ? referenceKey : '', mathDefinitionContext(model, t.to + source.from), academic?.number, academic?.caption, target?.id,
-    ])));
+    ])), { sourceNavigation: false });
   });
   return Decoration.set(ranges, true);
 }
@@ -2340,14 +2326,8 @@ function buildHtmlBlocks(state: EditorState): DecorationSet {
   const ranges: Range<Decoration>[] = [];
   for (const b of blocks) {
     if (sourceIsOpen(state, b) || blockEffectOwns(state, b)) continue;
-    let touched = false;
-    if (!ro && !forceRendered(state, b))
-      for (const r of state.field(compositionSelection).selection.ranges) {
-        if (r.empty && r.from <= b.to && r.to >= b.from) {
-          touched = true;
-          break;
-        }
-      }
+    const touched = !forceRendered(state, b) &&
+      selectionTouches(b, state.field(compositionSelection).selection.ranges, ro);
     if (touched) continue;
     const depth = sourceLinePrefix(state.doc.lineAt(b.from).text).split('>').length - 1;
     const html = state.doc.sliceString(b.from, b.to).split('\n').map(line => stripQuotePrefix(line, depth)).join('\n');

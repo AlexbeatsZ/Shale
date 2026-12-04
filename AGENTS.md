@@ -80,7 +80,7 @@
 
 ## Active Work
 - 2026-12-04 PRD1.112/桌面0.2.5侧栏调宽修复中：复用中央分屏指针生命周期，已修主题类遮蔽宽度、边框抓取空隙和异常拖动清理；855单元/类型/生产构建、Mac正式包24专项及完整WebViewer/生命周期通过。Windows最终验收、发布与已有桌面原位更新未完成；见tests/reports/sidebar-resize-20261204.md。
-- 2026-12-04 实时预览导航研究已复现：多行公式/Mermaid被↑↓越过；块ID在Shift选择时重新隐藏（源码选区/复制仍含ID）。只读对照Obsidian1.15.0并验证隔离导航候选；生产修复与正式包验收未实施。必须一起处理普通/Vim导航及非空选区显隐，不能只补公式键位；见`tests/reports/live-preview-navigation-research-20261204.md`和`docs/design/source-reveal.md`。
+- 2026-12-04 PRD1.111实时预览导航/源码选择已实现：普通与Vim共用相邻源码行候选；公式/Mermaid/HTML/代码处理器/多行注释可进入源码，非空选区保持可见，全部块ID在编辑态淡色可选、阅读隐藏。858单元与相关浏览器、Mac固定签名隔离包8项/完整后台WebViewer通过；本批提交代码，尚未发布或更新日用。扩展检查6条字体/主题/图片/像素旧断言在修复前同样失败，详见`tests/reports/source-navigation-20261204.md`。
 - 2026-12-02 PRD1.100：JS 图报错已定位为粘贴省略号/脚注清理误改内嵌运行资源；代码/HTML保护、同步正文全选和Mac图表Command+O/P已修。842单元/40Chromium/类型/生产构建、Mac128验证包正文/系统剪贴板/图表及完整后台WebViewer通过。恢复候选cf7be789-5764-47a1-8823-de86ad217f30待本地审阅。已合入TeX补全128；与脚注/括号对话统一发129，不分别发布。报告tests/reports/js-body-selection-20261202.md。
 - 2026-12-01 钥匙串重复提示：当前Mac128固定证书/identifier/certificate leaf及deep/strict通过；Shale Safe Storage的应用ACL匹配，但partition_id包含多个版本cdhash（无TeamIdentifier）。可能为升级后的hash访问检查，尚未复现证实；不可删密钥或把访问改成所有应用。
 - 2026-12-01 GPT Windows既有注册刷新仍报“无法更新应用”，目录旧Read5/Write1；本机隔离Tunnel ready不等于GPT注册已更新。Windows127旧拖放指示器失败已定位为测试坐标错误，128完整回归通过；PDF与Tab专项原已通过。

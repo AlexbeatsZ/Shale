@@ -1,0 +1,227 @@
+import { test, expect } from './test';
+import type { Page } from '@playwright/test';
+
+const blocks = [
+  ['dollar math', '$$\nx+1\n$$', '.cm-math-rendered:not(.cm-math-edit-preview)'],
+  ['TeX math', '\\[\nx+1\n\\]', '.cm-math-rendered:not(.cm-math-edit-preview)'],
+  ['quoted math', '> $$\n> x+1\n> $$', '.cm-math-rendered:not(.cm-math-edit-preview)'],
+  ['Mermaid', '```mermaid\ngraph TD\nA-->B\n```', '.cm-mermaid'],
+  ['HTML', '<div>Rendered</div>', '.cm-html-block'],
+] as const;
+
+async function open(page: Page, source: string, vim = false) {
+  await page.route('**/api/settings/**', route => route.fulfill({ json: { ui: { vimEnabled: vim, vimInputMethod: false } } }));
+  await page.goto('/__render-test');
+  await page.waitForFunction(() => Boolean(window.renderHarness?.view(0)));
+  await page.evaluate(source => window.renderHarness.reset(source), source);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.view(0)?.state.doc.toString())).toBe(source);
+  await page.evaluate(() => { window.renderHarness.cursor(0, 3); window.renderHarness.focus(0); });
+  if (vim) await expect(page.locator('[data-slot="0"] .cm-editor')).toHaveAttribute('data-vim-mode', 'normal');
+  await expect(page.locator('[data-render-pending]')).toHaveCount(0);
+}
+
+async function position(page: Page) {
+  return page.evaluate(() => {
+    const view = window.renderHarness.view(0)!, range = view.state.selection.main, line = view.state.doc.lineAt(range.head);
+    return { line: line.number, col: range.head - line.from, anchor: range.anchor, head: range.head,
+      selected: view.state.sliceDoc(range.from, range.to) };
+  });
+}
+
+for (const [name, block, rendered] of blocks) {
+  for (const up of [false, true]) test(`${name}: ${up ? 'up' : 'down'} enters the adjacent source line`, async ({ page }) => {
+    const source = `Above abc\n${block}\n\nBelow xyz`;
+    await open(page, source);
+    const live = page.locator('[data-slot="0"]');
+    if (up) await page.evaluate(source => window.renderHarness.cursor(0, source.indexOf('\n\nBelow') + 1), source);
+    await page.keyboard.press(up ? 'ArrowUp' : 'ArrowDown');
+    expect((await position(page)).line).toBe(up ? block.split('\n').length + 1 : 2);
+    await expect(live.locator(rendered)).toHaveCount(0);
+    expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+    // Leaving the block restores its presentation; source and history remain untouched.
+    await page.evaluate(source => window.renderHarness.cursor(0, source.length), source);
+    await expect(live.locator(rendered)).toHaveCount(1);
+  });
+
+  test(`${name}: Shift motion and partial selection retain source`, async ({ page }) => {
+    const source = `Above abc\n${block}\n\nBelow xyz`;
+    await open(page, source);
+    await page.keyboard.press('Shift+ArrowDown');
+    const selection = await position(page);
+    expect(selection.anchor).toBe(3); expect(selection.line).toBe(2);
+    await expect(page.locator('[data-slot="0"] .cm-content')).toContainText(block.split('\n')[0]);
+    await expect(page.locator(`[data-slot="0"] ${rendered}`)).toHaveCount(0);
+    const from = source.indexOf(block) + 1;
+    await page.evaluate(from => window.renderHarness.cursor(0, from, from + 1), from);
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(source.slice(from, from + 1));
+    expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  });
+}
+
+test('block IDs remain visible/selectable in live preview and hidden in reading', async ({ page }) => {
+  await page.route('**/pixel.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24"/></svg>' }));
+  const ids = ['^heading-sample', '^eq-sample', '^fig-sample', '^table-sample', '^proof-sample', '^code-sample'];
+  const source = `Above abc\n\n# Heading ${ids[0]}\n\n$$\nx+1\n$$ ${ids[1]}\n\n![Picture](http://render.test/pixel.svg) ${ids[2]}\n\n| Head |\n| --- |\n| row |\n\n${ids[3]}\n\n> [!proof] Title\n> body ${ids[4]}\n\n\`\`\`text\nbody\n\`\`\`\n${ids[5]}\n\nBelow xyz`;
+  await open(page, source);
+  const live = page.locator('[data-slot="0"]'), reading = page.locator('[data-slot="1"]');
+  for (const id of ids) {
+    await expect(live.locator('.cm-blockid', { hasText: id })).toHaveCount(1);
+    await expect(reading.locator('.cm-content').first()).not.toContainText(id);
+    const from = source.indexOf(id);
+    await page.evaluate(from => { window.renderHarness.cursor(0, from); window.renderHarness.focus(0); }, from);
+    await page.keyboard.press('Shift+ArrowRight');
+    expect((await position(page)).selected).toBe('^');
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('^');
+    await expect(live.locator('.cm-blockid', { hasText: id })).toHaveCount(1);
+  }
+  await page.keyboard.type('X');
+  await page.evaluate(() => window.renderHarness.undo(0));
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  await page.evaluate(length => { window.renderHarness.cursor(0, length); window.renderHarness.focus(0); }, source.length);
+  await page.keyboard.type('!');
+  await page.evaluate(() => window.renderHarness.save(0));
+  expect(await page.evaluate(() => window.renderHarness.writes.at(-1))).toBe(source + '!');
+  await page.evaluate(() => window.renderHarness.undo(0));
+  await page.evaluate(() => window.renderHarness.save(0));
+  expect(await page.evaluate(() => window.renderHarness.writes.at(-1))).toBe(source);
+  await page.evaluate(source => window.renderHarness.reset(source), source);
+  for (const id of ids) await expect(live.locator('.cm-blockid', { hasText: id })).toHaveCount(1);
+});
+
+test('selecting inline hidden syntax keeps it visible and copies the same source', async ({ page }) => {
+  const snippets = ['**bold**', '[label](https://example.com)', '[[Note|alias]]', '%%comment%%', '<u>text</u>', '&amp;'];
+  const source = 'Above abc\n\n' + snippets.join(' and ') + '\n\nBelow xyz';
+  await open(page, source);
+  for (const snippet of snippets) {
+    const from = source.indexOf(snippet) + 1;
+    await page.evaluate(from => { window.renderHarness.cursor(0, from); window.renderHarness.focus(0); }, from);
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect(page.locator('[data-slot="0"] .cm-content')).toContainText(snippet);
+    const result = await page.evaluate(() => {
+      const view = window.renderHarness.view(0)!, data = new DataTransfer();
+      view.contentDOM.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data }));
+      return { dom: window.getSelection()?.toString(), copied: data.getData('text/plain') };
+    });
+    expect(result).toEqual({ dom: source.slice(from, from + 1), copied: source.slice(from, from + 1) });
+  }
+});
+
+test('mouse dragging selects visible block ID text without concealing it', async ({ page }) => {
+  const source = 'Above abc\n\nContent ^eq-example\n\nBelow xyz';
+  await open(page, source);
+  const id = page.locator('[data-slot="0"] .cm-blockid');
+  const box = await id.boundingBox(); expect(box).not.toBeNull();
+  await page.mouse.move(box!.x + 1, box!.y + box!.height / 2);
+  await page.mouse.down(); await page.mouse.move(box!.x + box!.width - 1, box!.y + box!.height / 2, { steps: 10 }); await page.mouse.up();
+  expect((await position(page)).selected.length).toBeGreaterThan(4);
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe((await position(page)).selected);
+  await expect(id).toHaveText('^eq-example');
+});
+
+test('wrapped prose retains CodeMirror visual-line motion before the following formula', async ({ page }) => {
+  const source = 'Above ' + 'wrapped words '.repeat(80) + '\n$$\nx+1\n$$\nBelow';
+  await open(page, source);
+  await page.locator('[data-slot="0"]').evaluate(element => (element as HTMLElement).style.width = '320px');
+  for (let i = 0; i < 3; i++) {
+    const expected = await page.evaluate(() => { const view = window.renderHarness.view(0)!; return view.moveVertically(view.state.selection.main, true).head; });
+    await page.keyboard.press('ArrowDown');
+    expect((await position(page)).head).toBe(expected); expect((await position(page)).line).toBe(1);
+  }
+});
+
+for (const key of ['j', 'gj', 'ArrowDown', 'Shift+ArrowDown']) test(`Vim ${key} enters source using the shared navigation rule`, async ({ page }) => {
+  const source = 'Above abc\n$$\nx+1\n$$\n\nBelow xyz';
+  await open(page, source, true);
+  if (key === 'gj') await page.keyboard.type(key); else await page.keyboard.press(key);
+  expect((await position(page)).line).toBe(2);
+  await expect(page.locator('[data-slot="0"] .cm-tex-delimiter')).toHaveCount(2);
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+});
+
+test('Vim Visual selection keeps touched source visible; disabling Vim restores ordinary navigation', async ({ page }) => {
+  const source = 'Above abc\n```mermaid\ngraph TD\nA-->B\n```\n\nBelow xyz';
+  await open(page, source, true);
+  await page.keyboard.press('v'); await page.keyboard.press('j');
+  await expect(page.locator('[data-slot="0"] .cm-content')).toContainText('```mermaid');
+  expect((await position(page)).selected.length).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('settings-changed', { detail: { ui: { vimEnabled: false } } })));
+  await expect(page.locator('[data-slot="0"] .cm-editor')).not.toHaveAttribute('data-vim-mode');
+  await page.evaluate(() => { window.renderHarness.cursor(0, 3); window.renderHarness.focus(0); });
+  await page.keyboard.press('ArrowDown'); expect((await position(page)).line).toBe(2);
+});
+
+test('Vim counted and upward motions traverse source without getting stuck', async ({ page }) => {
+  const source = 'Above abc\n$$\nx+1\n$$\n\nBelow xyz';
+  await open(page, source, true);
+  await page.keyboard.type('2j'); expect((await position(page)).line).toBe(3);
+  await page.evaluate(source => window.renderHarness.cursor(0, source.indexOf('\n\nBelow') + 1), source);
+  await page.keyboard.press('k'); expect((await position(page)).line).toBe(4);
+  await page.keyboard.type('gk'); expect((await position(page)).line).toBe(3);
+  await page.keyboard.type('gg'); await page.keyboard.press('k'); expect((await position(page)).head).toBe(0);
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+});
+
+test('reading mode, composition and explicitly folded bodies retain their own navigation', async ({ page }) => {
+  const source = 'Above abc\n$$\nx+1\n$$\n\nBelow xyz';
+  await open(page, source);
+  const status = await page.evaluate(async () => {
+    const { sourceBlockCursor } = await import('/src/lib/sourceNavigation.ts');
+    const view = window.renderHarness.view(0)!;
+    const start = view.state.selection.main, visual = view.moveVertically(start, true);
+    view.contentDOM.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    const during = sourceBlockCursor(view, start, true, visual).head;
+    view.contentDOM.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    return { during, visual: visual.head };
+  });
+  expect(status.during).toBe(status.visual);
+  await page.evaluate(() => window.renderHarness.mode(0, 'reading'));
+  await expect(page.locator('[data-slot="0"] .cm-content').first()).toHaveAttribute('contenteditable', 'false');
+  expect(await page.evaluate(async () => {
+    const { sourceBlockCursor } = await import('/src/lib/sourceNavigation.ts');
+    const view = window.renderHarness.view(0)!, start = view.state.selection.main, visual = view.moveVertically(start, true);
+    return sourceBlockCursor(view, start, true, visual).head === visual.head;
+  })).toBe(true);
+  const folded = 'Above abc\n\n> [!tip]- Folded\n> hidden body\n\nBelow xyz';
+  await page.evaluate(source => window.renderHarness.reset(source), folded);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.view(0)?.state.doc.toString())).toBe(folded);
+  await page.evaluate(() => { window.renderHarness.cursor(0, 3); window.renderHarness.focus(0); });
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
+  await expect(page.locator('[data-slot="0"] .cm-content')).not.toContainText('hidden body');
+  await expect(page.locator('[data-slot="0"] .cm-callout-fold')).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('registered code renderers enter source through the same keyboard and selection rules', async ({ page }) => {
+  const source = 'Above abc\n```navigation-fixture\nraw body\n```\n\nBelow xyz';
+  await open(page, source);
+  await page.evaluate(async () => {
+    const { Component } = await import('/src/lib/shale/events.ts');
+    const { registerCodeProcessor } = await import('/src/lib/shale/markdown.ts');
+    const { renderContext } = await import('/src/lib/renderContext.ts');
+    const { Prec, StateEffect } = await import('/node_modules/.vite/deps/@codemirror_state.js');
+    const owner = new Component(); await owner.load();
+    registerCodeProcessor(owner, 'navigation-fixture', (_source: string, host: HTMLElement) => { host.textContent = 'Rendered code output'; });
+    const view = window.renderHarness.view(0)!;
+    view.dispatch({ effects: StateEffect.appendConfig.of(Prec.highest(renderContext.of({ ...view.state.facet(renderContext), allowPlugins: true }))) });
+    (window as any).stopCodeNavigation = () => owner.unload();
+  });
+  const host = page.locator('[data-slot="0"]');
+  await expect(host).toContainText('Rendered code output');
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect(host).toContainText('```navigation-fixture');
+  await expect(host).not.toContainText('Rendered code output');
+  await page.evaluate(() => (window as any).stopCodeNavigation());
+});
+
+test('multiline hidden comments also reveal when entered from the adjacent line', async ({ page }) => {
+  const source = 'Above abc\n%%\nhidden comment\n%%\n\nBelow xyz';
+  await open(page, source);
+  const content = page.locator('[data-slot="0"] .cm-content');
+  await expect(content).not.toContainText('hidden comment');
+  await page.keyboard.press('ArrowDown'); expect((await position(page)).line).toBe(2);
+  await expect(content).toContainText('hidden comment');
+  await page.evaluate(() => { window.renderHarness.cursor(0, 3); window.renderHarness.focus(0); });
+  await page.keyboard.press('Shift+ArrowDown'); expect((await position(page)).line).toBe(2);
+  await expect(content).toContainText('hidden comment');
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+});

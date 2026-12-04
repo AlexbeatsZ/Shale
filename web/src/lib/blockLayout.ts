@@ -1,6 +1,6 @@
 import { RangeSet, StateField, type Range, type EditorState } from '@codemirror/state';
 import { BlockWrapper, Decoration, EditorView, WidgetType } from '@codemirror/view';
-import { caretTouches, stripQuotePrefix, sourceLinePrefix, type SourceSpan } from '@shale/markdown-core';
+import { selectionTouches, stripQuotePrefix, sourceLinePrefix, type SourceSpan } from '@shale/markdown-core';
 import { blockModel } from './syntaxModel';
 import { livePreviewState, livePreviewReadonly } from './renderState';
 import { compositionSelection } from './inlineHtml';
@@ -10,9 +10,11 @@ import { decorationInputsChanged } from './decorationDependencies';
 import { blockEffectOwns } from './blocks/model';
 
 /** All whole-line replacements preserve the same source prefix as native lines. */
-export function sourceBlockReplacement(state: EditorState, range: SourceSpan, widget: WidgetType) {
+export function sourceBlockReplacement(state: EditorState, range: SourceSpan, widget: WidgetType,
+  options: { sourceNavigation?: boolean } = {}) {
   const presentation = sourceBlockPresentation(state, range, widget);
-  return Decoration.replace({ widget: presentation.widget, block: true }).range(presentation.from, range.to);
+  return Decoration.replace({ widget: presentation.widget, block: true,
+    sourceNavigation: options.sourceNavigation !== false }).range(presentation.from, range.to);
 }
 
 export function sourceBlockPresentation(state: EditorState, range: SourceSpan, widget: WidgetType) {
@@ -57,7 +59,7 @@ function build(state: EditorState): RangeSet<BlockWrapper> {
   for (const block of state.field(blockModel).containers) {
     if (block.to <= block.from || (block.kind !== 'code' && sourceOwns(state, block)) || blockEffectOwns(state, block)) continue;
     if (block.kind === 'code' && block.language.toLowerCase() === 'mermaid' &&
-      !caretTouches(block, state.field(compositionSelection).selection.ranges, readonly)) continue;
+      !selectionTouches(block, state.field(compositionSelection).selection.ranges, readonly)) continue;
     const attributes: Record<string, string> = {
       class: 'md-container md-' + block.kind,
       'data-source-from': String(block.from), 'data-source-to': String(block.to),

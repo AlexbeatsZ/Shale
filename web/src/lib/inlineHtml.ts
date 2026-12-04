@@ -1,6 +1,6 @@
 import { StateField, type EditorState, type Range } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
-import { caretTouches, decodeHtmlEntity, simpleHtmlTags, type HtmlToken, type SourceSpan } from '@shale/markdown-core';
+import { selectionTouches, decodeHtmlEntity, simpleHtmlTags, type HtmlToken, type SourceSpan } from '@shale/markdown-core';
 import { syntaxModel, blockModel } from './syntaxModel';
 import { sourceIsOpen, forceRendered } from './sourceControls';
 import { livePreviewState, livePreviewReadonly } from './renderState';
@@ -46,7 +46,7 @@ function build(state: EditorState): DecorationSet {
   const readonly = state.field(livePreviewReadonly, false) ?? false;
   const ownedRanges = [...model.nodes.filter((node) => node.name === 'Table'), ...state.field(blockModel).mathRanges];
   const ownedByBlock = (span: SourceSpan) => ownedRanges.some((range) => span.from < range.to && span.to > range.from);
-  const reveal = (span: SourceSpan) => !forceRendered(state, span) && caretTouches(span, selections, readonly);
+  const reveal = (span: SourceSpan) => !forceRendered(state, span) && selectionTouches(span, selections, readonly);
   const ranges: Range<Decoration>[] = [];
   const stack: HtmlToken[] = [];
   for (const token of model.html) {

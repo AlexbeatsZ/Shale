@@ -1,0 +1,52 @@
+{
+  "platform": "darwin",
+  "executablePath": "/Users/meta/Documents/Codex/2026-12-04/shale/work/source-navigation-package/mac-arm64/Shale.app/Contents/MacOS/Shale",
+  "checks": [
+    {
+      "name": "Math down/up and Shift enter source",
+      "result": {
+        "line": 2,
+        "selection": "ve abc\n$$"
+      }
+    },
+    {
+      "name": "Mermaid down/up and Shift enter source",
+      "result": {
+        "line": 2,
+        "selection": "ve abc\n```"
+      }
+    },
+    {
+      "name": "Html down/up and Shift enter source",
+      "result": {
+        "line": 2,
+        "selection": "ve abc\n<di"
+      }
+    },
+    {
+      "name": "visible block ID supports partial native selection and system clipboard",
+      "result": {
+        "selected": "^eq-example",
+        "copied": "^eq-example"
+      }
+    },
+    {
+      "name": "block ID edit, native undo and save preserve exact source",
+      "result": {
+        "source": "Above abc\n\nContent ^eq-example\n\nBelow xyz"
+      }
+    },
+    {
+      "name": "reading hides block IDs; live preview restores them",
+      "result": true
+    },
+    {
+      "name": "Vim counted motions and Visual selection share source navigation",
+      "result": true
+    },
+    {
+      "name": "restart reopens the saved source and visible ID",
+      "result": true
+    }
+  ]
+}

@@ -1,9 +1,10 @@
-import { Compartment, Facet, Prec, type Extension } from '@codemirror/state';
+import { Compartment, EditorSelection, Facet, Prec, type Extension } from '@codemirror/state';
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 import { CodeMirror, Vim, getCM, vim } from '@replit/codemirror-vim';
 import { contextOf } from './renderContext';
 import { ensureVimSettings, subscribeVimSettings, vimSettings } from './vimSettings';
 import { nativeVimStates, vimAllowsInsert } from './vimState';
+import { sourceBlockCursor } from './sourceNavigation';
 
 interface Actions { undo(): boolean; redo(): boolean; save(): void }
 const actions = new WeakMap<CodeMirror, Actions>();
@@ -39,6 +40,7 @@ export function nativeVimExtensions(commands: Actions): Extension {
     private enabled = false;
     private key = '';
     private cm: CodeMirror | null = null;
+    private restoreNavigation?: () => void;
     private stop: () => void;
     private owner = `vim:${crypto.randomUUID()}`;
     private lastError = '';
@@ -76,12 +78,30 @@ export function nativeVimExtensions(commands: Actions): Extension {
       const cm = this.cm = getCM(this.view);
       if (!cm) return;
       actions.set(cm, commands);
+      const findPosV = cm.findPosV;
+      const sourceFindPosV: CodeMirror['findPosV'] = (start, amount, unit, goalColumn) => {
+        if (unit !== 'line') return findPosV.call(cm, start, amount, unit, goalColumn);
+        let range = EditorSelection.cursor(cm.indexFromPos(start), 1, undefined, goalColumn), corrected = false;
+        for (let i = 0; i < Math.round(Math.abs(amount)); i++) {
+          const visual = this.view.moveVertically(range, amount > 0);
+          const next = sourceBlockCursor(this.view, range, amount > 0, visual);
+          corrected ||= next !== visual;
+          range = next;
+        }
+        // Only the document edges need the adapter's clipping/hitSide behavior.
+        if (!corrected && (range.head === 0 || range.head === this.view.state.doc.length))
+          return findPosV.call(cm, start, amount, unit, goalColumn);
+        return cm.posFromIndex(range.head);
+      };
+      cm.findPosV = sourceFindPosV;
+      this.restoreNavigation = () => { if (cm.findPosV === sourceFindPosV) cm.findPosV = findPosV; };
       nativeVimStates.set(this.view, { owner: this.owner, mode: 'normal', group: 0 });
       cm.on('vim-mode-change', this.mode);
       cm.on('vim-command-done', this.done);
       this.renderMode('normal'); this.syncEditable(); this.sync();
     }
     private detach() {
+      this.restoreNavigation?.(); this.restoreNavigation = undefined;
       if (this.cm) {
         this.cm.off('vim-mode-change', this.mode); this.cm.off('vim-command-done', this.done);
         actions.delete(this.cm); this.cm = null;

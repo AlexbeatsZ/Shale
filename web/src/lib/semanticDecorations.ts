@@ -1,6 +1,6 @@
 import { StateField, type EditorState, type Range } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
-import { caretTouches, footnotes, footnoteFragment, footnoteReferenceFragment, equationContext, extractMetadata,
+import { selectionTouches, footnotes, footnoteFragment, footnoteReferenceFragment, equationContext, extractMetadata,
   type SourceSpan, type MarkdownModel, type Footnote } from '@shale/markdown-core';
 import { syntaxModel, sourceOf } from './syntaxModel';
 import { livePreviewState, livePreviewReadonly } from './renderState';
@@ -76,9 +76,10 @@ class FootnoteBody extends WidgetType {
   }
   ignoreEvent() { return true; }
 }
-type SemanticItem = { span: SourceSpan; decoration: Decoration; source?: SourceSpan[] };
+type SemanticItem = { span: SourceSpan; decoration: Decoration; source?: SourceSpan[]; blockId?: boolean };
 /** Renderable syntax shown as source (caret on it) uses the faint ^id colour, like Shale. */
 const sourceSyntax = (kind: string) => Decoration.mark({ class: 'cm-formatting cm-formatting-' + kind });
+const blockIdSyntax = Decoration.mark({ class: 'cm-blockid' });
 /** Parts of `[label](target)` / `[label][ref]` / `<url>` that disappear once rendered. */
 function linkSyntax(text: string, link: SourceSpan & { label: string }): SourceSpan[] {
   const raw = text.slice(link.from, link.to);
@@ -94,9 +95,11 @@ const footnoteContexts = new WeakMap<MarkdownModel, string>();
 function items(model: MarkdownModel): SemanticItem[] {
   const cached = cache.get(model); if (cached) return cached;
   const meta = extractMetadata(model), result: SemanticItem[] = [];
+  const blockIds = new Set<SourceSpan>(meta.blockIds);
   for (const range of [...meta.comments, ...meta.blockIds, ...meta.linkDefinitions])
-    result.push({ span: range, decoration: Decoration.replace({ block: model.text.slice(range.from, range.to).includes('\n') }),
-      source: (meta.linkDefinitions as SourceSpan[]).includes(range) ? [range] : undefined });
+    result.push({ span: range, decoration: Decoration.replace({ block: model.text.slice(range.from, range.to).includes('\n'), sourceNavigation: true }),
+      source: (meta.linkDefinitions as SourceSpan[]).includes(range) ? [range] : undefined,
+      blockId: blockIds.has(range) });
   for (const link of meta.linkOccurrences) if (link.kind !== 'wiki' && !link.embed)
     result.push({ span: link, decoration: Decoration.replace({ widget: new ReferenceLink(link.label || link.target, link.target) }),
       source: linkSyntax(model.text, link) });
@@ -108,14 +111,15 @@ function build(state: EditorState): DecorationSet {
   const local = state.field(syntaxModel), { from: offset, model: full } = sourceOf(state);
   const selections = state.field(compositionSelection).selection.ranges, decorations: Range<Decoration>[] = [];
   const visible = (span: SourceSpan) => !blockEffectOwns(state, span) && !sourceIsOpen(state, span)
-    && (forceRendered(state, span) || !caretTouches(span, selections, readonly));
+    && (forceRendered(state, span) || !selectionTouches(span, selections, readonly));
   // Revealed by the caret only (not an explicitly opened source region).
   const revealed = (span: SourceSpan) => !blockEffectOwns(state, span) && !sourceIsOpen(state, span) && !visible(span);
   const faint = (kind: string, spans: SourceSpan[]) => {
     for (const part of spans) if (part.to > part.from) decorations.push(sourceSyntax(kind).range(part.from, part.to));
   };
-  for (const { span, decoration, source } of items(local)) {
-    if (visible(span)) decorations.push(decoration.range(span.from, span.to));
+  for (const { span, decoration, source, blockId } of items(local)) {
+    if (blockId && !readonly) decorations.push(blockIdSyntax.range(span.from, span.to));
+    else if (visible(span)) decorations.push(decoration.range(span.from, span.to));
     else if (source && revealed(span)) faint('link', source);
   }
   const notes = footnotes(full), target = navigationHighlight(state);

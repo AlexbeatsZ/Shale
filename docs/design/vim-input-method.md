@@ -199,3 +199,11 @@ old Escape-discards behavior stays.
 - Acceptance: with a WebViewer tab open, click back into the editor, Insert under
   Squirrel, physical Esc → ABC; a stale Normal request while the guest input is
   focused keeps Squirrel.
+
+
+## 实时预览垂直导航（PRD1.111，2026-12-04）
+
+每个已启用的Vim适配器使用sourceNavigation的同一相邻源码行候选修正findPosV的line移动，
+包含j/k、gj/gk、方向键、计数和Visual。页面移动继续原适配器路径；文档边缘保留hitSide。
+实例卸载/关闭Vim时恢复自己的适配器函数，不改全局原型、不新建编辑器或维护第二份范围。
+候选只有当前装饰明确标明能自动展开源码时才接管，表格和显式折叠保持既有路径。

@@ -107,3 +107,10 @@ function modelFromTree(text: string, id: string, version: number, tree: Tree): M
 export function caretTouches(span: SourceSpan, selections: readonly { from: number; to: number }[], readonly = false): boolean {
   return !readonly && selections.some((selection) => selection.from === selection.to && selection.from >= span.from && selection.from <= span.to);
 }
+
+/** A caret includes token boundaries; a selection reveals only text it actually covers. */
+export function selectionTouches(span: SourceSpan, selections: readonly { from: number; to: number }[], readonly = false): boolean {
+  return !readonly && selections.some(selection => selection.from === selection.to
+    ? selection.from >= span.from && selection.from <= span.to
+    : selection.from < span.to && selection.to > span.from);
+}

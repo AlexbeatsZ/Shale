@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { analyzeMarkdown } from '../../packages/markdown-core/src/syntax';
 import { footnotes } from '../../packages/markdown-core/src/footnotes';
+import { extractMetadata } from '../../packages/markdown-core/src/metadata';
 import { SourceDocument } from '../../packages/markdown-core/src/source';
 const { PNG } = require(path.join(path.dirname(require.resolve('playwright-core/package.json')), 'lib/utilsBundle.js'));
 // Allow only one 8-bit level of rasterization rounding, never displaced geometry.
@@ -60,7 +61,8 @@ for (const tag of ['<br>', '<br/>', '<br />', '<BR>']) {
     await page.evaluate((position) => (window as unknown as { renderHarness: RenderHarnessApi }).renderHarness.cursor(0, position), tag.length + 2);
     await expect(live.locator('.cm-html-break')).toHaveCount(1);
     await page.evaluate((position) => (window as unknown as { renderHarness: RenderHarnessApi }).renderHarness.cursor(0, 0, position), tag.length + 2);
-    await expect(live.locator('.cm-html-break')).toHaveCount(1);
+    await expect(live.locator('.cm-html-break')).toHaveCount(0);
+    await expect(live).toContainText(`甲${tag}乙`);
     expect(await page.evaluate(() => (window as unknown as { renderHarness: RenderHarnessApi }).renderHarness.source(0))).toBe(raw);
   });
 }
@@ -92,7 +94,7 @@ test('simple inline HTML renders text and entities while code remains literal', 
   await expect(content).toContainText('<br>');
 });
 
-test('copy across a rendered break returns source and composition freezes reveal', async ({ page }) => {
+test('copy across a selected break returns visible source and composition freezes reveal', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.evaluate(() => (window as unknown as { renderHarness: RenderHarnessApi }).renderHarness.reset('甲<br>乙\n\nplain'));
   const content = page.locator('[data-slot="0"] .cm-content');
@@ -106,8 +108,8 @@ test('copy across a rendered break returns source and composition freezes reveal
     const h = (window as unknown as { renderHarness: RenderHarnessApi }).renderHarness;
     h.cursor(0, 0, 6); h.focus(0);
   });
-  await expect(content.locator('.cm-html-break')).toHaveCount(1);
-  await page.keyboard.press('Control+c');
+  await expect(content.locator('.cm-html-break')).toHaveCount(0);
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+c' : 'Control+c');
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('甲<br>乙');
 });
 
@@ -123,10 +125,12 @@ test('unfocused live syntax has the same pixels as reading', async ({ page }) =>
   expect(samePixels(live, reading)).toBe(true);
 });
 
-test('shared syntax stays visually equal through multiple scroll positions; footnote projections have separate acceptance', async ({ page }, info) => {
+test('shared syntax stays visually equal through scroll positions; footnotes and editable IDs have separate acceptance', async ({ page }, info) => {
   let source = new SourceDocument(readFileSync('tests/fixtures/rendering.md', 'utf8')).text;
-  const notes = footnotes(analyzeMarkdown(source));
-  const spans = notes.notes.flatMap(note => note.inline ? note.references : [...note.references, ...note.definitions]).sort((a, b) => b.from - a.from);
+  const model = analyzeMarkdown(source), notes = footnotes(model);
+  // Footnote projections and editable IDs deliberately differ between the two modes.
+  const spans = [...notes.notes.flatMap(note => note.inline ? note.references : [...note.references, ...note.definitions]),
+    ...extractMetadata(model).blockIds].sort((a, b) => b.from - a.from);
   for (const span of spans) source = source.slice(0, span.from) + source.slice(span.to);
   await page.evaluate(source => window.renderHarness.reset(source), source);
   await page.evaluate(() => window.renderHarness.cursor(0, window.renderHarness.source(0).replace(/\r\n|\r/g, '\n').length));
@@ -168,7 +172,7 @@ test('shared syntax stays visually equal through multiple scroll positions; foot
   }
 });
 
-test('only the caret-owned syntax reveals; a nonempty selection stays rendered', async ({ page }) => {
+test('caret and nonempty selections reveal only the syntax they touch', async ({ page }) => {
   await page.evaluate(() => (window as unknown as { renderHarness: RenderHarnessApi }).renderHarness.reset('**one** and **two**\n\nplain'));
   await expect(page.locator('[data-slot="0"] .cm-content')).toContainText('plain');
   await page.evaluate(() => (window as unknown as { renderHarness: RenderHarnessApi }).renderHarness.cursor(0, 24));
@@ -176,10 +180,10 @@ test('only the caret-owned syntax reveals; a nonempty selection stays rendered',
   await page.evaluate(() => (window as unknown as { renderHarness: RenderHarnessApi }).renderHarness.cursor(0, 3));
   await expect(page.locator('[data-slot="0"] .cm-content')).toContainText('**one** and two');
   await page.evaluate(() => (window as unknown as { renderHarness: RenderHarnessApi }).renderHarness.cursor(0, 0, 18));
-  await expect(page.locator('[data-slot="0"] .cm-content')).toContainText('one and two');
+  await expect(page.locator('[data-slot="0"] .cm-content')).toContainText('**one** and **two**');
 });
 
-test('comments and block IDs stay hidden; Unicode tags and reference links share semantics', async ({ page }) => {
+test('live block IDs stay selectable while reading hides them; tags and reference links share semantics', async ({ page }) => {
   const raw = '#中文标签 %%hidden%%\n\ntext ^block-id\n\n[reference][target] and footnote[^one].\n\n[target]: https://example.com\n[^one]: definition\n\nplain';
   await page.evaluate((source) => (window as unknown as { renderHarness: RenderHarnessApi }).renderHarness.reset(source), raw);
   await expect(page.locator('[data-slot="0"] .cm-content')).toContainText('plain');
@@ -187,7 +191,8 @@ test('comments and block IDs stay hidden; Unicode tags and reference links share
   for (const slot of [0, 1]) {
     const content = page.locator(`[data-slot="${slot}"] .cm-content`).first();
     await expect(content).not.toContainText('hidden');
-    await expect(content).not.toContainText('^block-id');
+    if (slot === 0) await expect(content.locator('.cm-blockid')).toHaveText('^block-id');
+    else await expect(content).not.toContainText('^block-id');
     await expect(content.locator('.cm-hashtag-end')).toHaveText('中文标签');
     await expect(content.locator('.cm-md-link')).toHaveText('reference');
     await expect(content.locator('.cm-footnote-reference')).toHaveText('1');
