@@ -1,0 +1,135 @@
+{
+  "checks": [
+    {
+      "name": "left: visible boundary accepts a press",
+      "result": [
+        {
+          "offset": -3,
+          "handle": true
+        },
+        {
+          "offset": -1,
+          "handle": true
+        },
+        {
+          "offset": 0,
+          "handle": true
+        },
+        {
+          "offset": 1,
+          "handle": true
+        },
+        {
+          "offset": 3,
+          "handle": true
+        }
+      ]
+    },
+    {
+      "name": "left: fast drag over native guest and release",
+      "result": {
+        "before": 319,
+        "after": 219,
+        "saved": "220"
+      }
+    },
+    {
+      "name": "left: lost release stops on the next unpressed move"
+    },
+    {
+      "name": "left: blur releases the drag"
+    },
+    {
+      "name": "left: lostpointercapture releases the drag"
+    },
+    {
+      "name": "left: pointercancel releases the drag"
+    },
+    {
+      "name": "left: other pointers do not move or finish the drag"
+    },
+    {
+      "name": "left: closing during drag cleans up and allows another drag"
+    },
+    {
+      "name": "left: release outside the viewport stays released"
+    },
+    {
+      "name": "right: visible boundary accepts a press",
+      "result": [
+        {
+          "offset": -3,
+          "handle": true
+        },
+        {
+          "offset": -1,
+          "handle": true
+        },
+        {
+          "offset": 0,
+          "handle": true
+        },
+        {
+          "offset": 1,
+          "handle": true
+        },
+        {
+          "offset": 3,
+          "handle": true
+        }
+      ]
+    },
+    {
+      "name": "right: fast drag over native guest and release",
+      "result": {
+        "before": 319,
+        "after": 219,
+        "saved": "220"
+      }
+    },
+    {
+      "name": "right: lost release stops on the next unpressed move"
+    },
+    {
+      "name": "right: blur releases the drag"
+    },
+    {
+      "name": "right: lostpointercapture releases the drag"
+    },
+    {
+      "name": "right: pointercancel releases the drag"
+    },
+    {
+      "name": "right: other pointers do not move or finish the drag"
+    },
+    {
+      "name": "right: closing during drag cleans up and allows another drag"
+    },
+    {
+      "name": "right: release outside the viewport stays released"
+    },
+    {
+      "name": "Dragged width survives light/dark theme changes"
+    },
+    {
+      "name": "Shared divider preserves horizontal resizing and double-click swap"
+    },
+    {
+      "name": "left: snapping follows the central divider and drag-away detaches"
+    },
+    {
+      "name": "right: snapping follows the central divider and drag-away detaches"
+    },
+    {
+      "name": "Shared divider preserves vertical resizing and unmount cleanup"
+    },
+    {
+      "name": "Native guest identity, draft and pointer interaction survive resizing",
+      "result": {
+        "instance": 0.18441152634995583,
+        "draft": "unchanged draft"
+      }
+    }
+  ],
+  "failures": []
+}

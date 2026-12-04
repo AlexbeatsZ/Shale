@@ -16,6 +16,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-04 PRD1.112/桌面0.2.5：侧栏复用中央分屏拖拽，修复主题宽度遮蔽、边框抓取与漏松手/失焦清理，吸附保留。855单元、Mac/Windows正式包各24专项及完整WebViewer/生命周期通过；桌面latest七资产已公开，Mac/OMEN/ROG原位0.2.5，分别12/5/2项配置/工作区/脚本逐字节保持，Mac启动health通过，Windows原关闭状态保持。Android本批未发布；见tests/reports/sidebar-resize-20261204.md。
 - 2026-12-04 PRD1.109–1.110/0.2.4/code138：操作提示随主题、Vim层级低于侧栏、变量表图标/编辑后跳转及标签拖动残留已修。855单元、18同Electron标签集成、Mac/Windows各14项正式包专项和完整WebViewer通过；静止「+」间距2px/垂直0。桌面latest七资产/Android生产APK已公开；Mac/OMEN/ROG/K70均原位0.2.4，Mac/K70启动health及配置保持，Windows保持关闭（配置JSON/原修改时间回读）。平板按原要求保留0.2.1，Android逐项触屏未复测。见tests/reports/ui-feedback-20261204.md。
 - 2026-12-03 PRD1.108/0.2.2/code136：原版页面/Callout/内嵌深色30/37/44、浅色255/250/245；页面与主题强调色分离。852单元、Mac/Windows各6主题实包和正文/Callout/彩底/PDF白色反色、打印及完整WebViewer通过。桌面latest七资产/Android生产APK已公开；Mac/OMEN/ROG/K70已原位0.2.2，设置/工作区/脚本与Windows关闭状态保持。Mac与K70启动health通过；平板按用户要求跳过仍0.2.1，Android触屏/配色逐项未复测。见`tests/reports/page-colors-deployment-20261203.md`。
 - 2026-12-03 外部整合脚本 Renderer 0.3.9 已正式发布并经原更新器安装到 Mac 日用 Shale；旧独立 Copy Fix 已卸载。展示公式提供带定界符/纯 TeX 两按钮，实包系统剪贴板与真实 ChatGPT 图标显示通过；原脚本 ID、授权、开关及 5 项 GM 值保持。未改应用版本；见 `tests/reports/userscript-dual-copy-20261203.md`。
@@ -79,7 +80,6 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
-- 2026-12-04 PRD1.112/桌面0.2.5侧栏调宽修复中：复用中央分屏指针生命周期，已修主题类遮蔽宽度、边框抓取空隙和异常拖动清理；855单元/类型/生产构建、Mac正式包24专项及完整WebViewer/生命周期通过。Windows最终验收、发布与已有桌面原位更新未完成；见tests/reports/sidebar-resize-20261204.md。
 - 2026-12-04 PRD1.111实时预览导航/源码选择已实现：普通与Vim共用相邻源码行候选；公式/Mermaid/HTML/代码处理器/多行注释可进入源码，非空选区保持可见，全部块ID在编辑态淡色可选、阅读隐藏。858单元与相关浏览器、Mac固定签名隔离包8项/完整后台WebViewer通过；本批提交代码，尚未发布或更新日用。扩展检查6条字体/主题/图片/像素旧断言在修复前同样失败，详见`tests/reports/source-navigation-20261204.md`。
 - 2026-12-02 PRD1.100：JS 图报错已定位为粘贴省略号/脚注清理误改内嵌运行资源；代码/HTML保护、同步正文全选和Mac图表Command+O/P已修。842单元/40Chromium/类型/生产构建、Mac128验证包正文/系统剪贴板/图表及完整后台WebViewer通过。恢复候选cf7be789-5764-47a1-8823-de86ad217f30待本地审阅。已合入TeX补全128；与脚注/括号对话统一发129，不分别发布。报告tests/reports/js-body-selection-20261202.md。
 - 2026-12-01 钥匙串重复提示：当前Mac128固定证书/identifier/certificate leaf及deep/strict通过；Shale Safe Storage的应用ACL匹配，但partition_id包含多个版本cdhash（无TeamIdentifier）。可能为升级后的hash访问检查，尚未复现证实；不可删密钥或把访问改成所有应用。

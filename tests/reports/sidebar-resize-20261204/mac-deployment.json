@@ -1,0 +1,10 @@
+{
+  "before": "0.2.4",
+  "version": "0.2.5",
+  "health": true,
+  "vaultPreserved": true,
+  "configFilesCompared": 12,
+  "byteIdentical": true,
+  "changedFiles": [],
+  "fixedCertificateVerified": true
+}

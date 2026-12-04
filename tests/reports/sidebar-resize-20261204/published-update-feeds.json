@@ -1,0 +1,14 @@
+[
+  {
+    "file": "latest-mac.yml",
+    "status": 200,
+    "bytes": 347,
+    "matchesBuild": true
+  },
+  {
+    "file": "latest.yml",
+    "status": 200,
+    "bytes": 355,
+    "matchesBuild": true
+  }
+]

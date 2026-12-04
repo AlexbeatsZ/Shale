@@ -1,0 +1,11 @@
+{
+  "installerExitCode": 0,
+  "byteIdentical": true,
+  "wasRunning": false,
+  "version": "0.2.5.0",
+  "stopped": true,
+  "changedFiles": [],
+  "host": "META-OMEN",
+  "before": "0.2.4.0",
+  "configFilesCompared": 5
+}

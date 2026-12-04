@@ -1,0 +1,6 @@
+{
+  "webviewer": true,
+  "lifecycle": true,
+  "scope": "background; physical native focus/fullscreen excluded",
+  "webviewerResult": "Desktop WebViewer: launcher, guest hotkey config refresh, native context menu and OS clipboard, background coverage (physical native focus/fullscreen excluded), note drop on page, side tabs, stable sidebar expansion, guest isolation, navigation, imports, automatic update, permission review, layout persistence and normal quit passed"
+}
