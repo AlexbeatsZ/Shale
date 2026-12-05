@@ -1,0 +1,39 @@
+{
+  "assets": [
+    {
+      "name": "chatgpt-advanced-latex-renderer-v0.3.10.zip",
+      "size": 3662928,
+      "state": "uploaded"
+    },
+    {
+      "name": "chatgpt-advanced-latex-renderer-v0.3.10.zip.sha256",
+      "size": 110,
+      "state": "uploaded"
+    },
+    {
+      "name": "chatgpt-advanced-latex-renderer.chatgpt.meta.js",
+      "size": 1932,
+      "state": "uploaded"
+    },
+    {
+      "name": "chatgpt-advanced-latex-renderer.chatgpt.user.js",
+      "size": 2176750,
+      "state": "uploaded"
+    },
+    {
+      "name": "chatgpt-advanced-latex-renderer.meta.js",
+      "size": 3433,
+      "state": "uploaded"
+    },
+    {
+      "name": "chatgpt-advanced-latex-renderer.user.js",
+      "size": 2178251,
+      "state": "uploaded"
+    },
+    {
+      "name": "chatgpt-advanced-latex-renderer.user.js.sha256",
+      "size": 106,
+      "state": "uploaded"
+    }
+  ]
+}

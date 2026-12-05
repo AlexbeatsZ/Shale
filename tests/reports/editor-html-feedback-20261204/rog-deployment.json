@@ -1,0 +1,11 @@
+{
+  "host": "META-ROGALLY",
+  "before": "0.2.5.0",
+  "version": "0.2.6.0",
+  "installerExit": 0,
+  "wasRunning": false,
+  "remainsClosed": true,
+  "configFilesCompared": 2,
+  "byteIdentical": true,
+  "changedFiles": []
+}

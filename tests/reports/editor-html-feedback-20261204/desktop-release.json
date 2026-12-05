@@ -1,0 +1,46 @@
+{
+  "id": 470002723,
+  "tag_name": "v0.2.6",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+    {
+      "name": "latest-mac.yml",
+      "size": 347,
+      "state": "uploaded"
+    },
+    {
+      "name": "latest.yml",
+      "size": 355,
+      "state": "uploaded"
+    },
+    {
+      "name": "Shale-0.2.6-mac-arm64.dmg",
+      "size": 184237033,
+      "state": "uploaded"
+    },
+    {
+      "name": "Shale-0.2.6-mac-arm64.zip",
+      "size": 178763668,
+      "state": "uploaded"
+    },
+    {
+      "name": "Shale-0.2.6-mac-arm64.zip.blockmap",
+      "size": 188009,
+      "state": "uploaded"
+    },
+    {
+      "name": "Shale-0.2.6-win-x64-setup.exe",
+      "size": 161280620,
+      "state": "uploaded"
+    },
+    {
+      "name": "Shale-0.2.6-win-x64-setup.exe.blockmap",
+      "size": 169149,
+      "state": "uploaded"
+    }
+  ],
+  "tagCommit": "abb42160478457db070a65cc7c666ef281bc3999",
+  "latestVerified": true,
+  "publicUpdateFeedsByteIdentical": true
+}

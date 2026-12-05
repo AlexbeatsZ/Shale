@@ -1,0 +1,12 @@
+{
+  "version": "0.2.6",
+  "versionCode": 139,
+  "packageId": "io.github.alexbeatsz.shale",
+  "debuggable": false,
+  "BuildConfigDebug": false,
+  "signatureVerified": true,
+  "apkBytes": 133278273,
+  "phoneAdb": "offline",
+  "tabletSkipped": true,
+  "signingCopyRemoved": true
+}

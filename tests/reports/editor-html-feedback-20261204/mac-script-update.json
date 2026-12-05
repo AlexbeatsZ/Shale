@@ -1,0 +1,10 @@
+{
+  "id": "userscript-84cde1a9",
+  "enabled": true,
+  "autoUpdate": true,
+  "version": "0.3.10",
+  "scriptCount": 1,
+  "GMKeys": 5,
+  "globalAutoUpdate": true,
+  "intervalHours": 24
+}

@@ -1,0 +1,105 @@
+{
+  "checks": [
+    {
+      "name": "Variable H1 groups collapse and unbox every command at the source",
+      "result": {
+        "groups": [
+          "无标题",
+          "First",
+          "Second"
+        ],
+        "keptId": true
+      }
+    },
+    {
+      "name": "H7 outline uses a foreground vertical rule",
+      "result": {
+        "border": "2px",
+        "color": "rgb(223, 228, 221)"
+      }
+    },
+    {
+      "name": "Reported multiline inline formula formats to one line",
+      "result": "\\(\\eta_{\\mathrm{conc}} =\\varphi_{\\mathrm{eq}}^{\\mathrm s} -\\varphi_{\\mathrm{eq}}^{\\mathrm b}\\)"
+    },
+    {
+      "name": "Unidentified equation number search: global",
+      "result": {
+        "matched": "8-27",
+        "stableReference": true
+      }
+    },
+    {
+      "name": "Unidentified equation number search: Numbers.md",
+      "result": {
+        "matched": "8-27",
+        "stableReference": true
+      }
+    },
+    {
+      "name": "Unidentified equation number search: ~",
+      "result": {
+        "matched": "8-27",
+        "stableReference": true
+      }
+    },
+    {
+      "name": "Image implicit reference creates fig identity and copies it",
+      "result": {
+        "background": "rgba(0, 0, 0, 0)",
+        "shadow": "none"
+      }
+    },
+    {
+      "name": "Rendered code copies a stable code reference",
+      "result": {
+        "copied": true
+      }
+    },
+    {
+      "name": "Real HTML uses transparent background, page fonts and native math without a height tail",
+      "result": {
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(218, 218, 218)",
+        "family": "MathJax_Main, MathJax_Math, \"Noto Serif SC\", serif",
+        "height": 433,
+        "textFill": "rgb(218, 218, 218)",
+        "fonts": [
+          "mathjax_main",
+          "mathjax_main",
+          "mathjax_math",
+          "mathjax_main",
+          "mathjax_math",
+          "mathjax_math",
+          "mathjax_math",
+          "mathjax_math",
+          "noto serif sc",
+          "noto serif sc"
+        ]
+      }
+    },
+    {
+      "name": "HTML remains rendered after blank lines are inserted before it",
+      "result": {
+        "rendered": true,
+        "height": 433
+      }
+    },
+    {
+      "name": "Original note widget keeps page typography and converts into working HTML",
+      "result": {
+        "color": "rgb(218, 218, 218)",
+        "height": 433,
+        "source": "Before\n\n![[attachments/电极附近的浓度梯度与通量方向.html]]\n\nend"
+      }
+    },
+    {
+      "name": "Existing cleanup action trashes orphan HTML and preserves referenced exports",
+      "result": {
+        "moved": 1,
+        "referencedExportKept": true
+      }
+    }
+  ],
+  "actualSample": true
+}

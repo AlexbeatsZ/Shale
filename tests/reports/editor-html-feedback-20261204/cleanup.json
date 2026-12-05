@@ -1,0 +1,20 @@
+{
+  "mac": {
+    "obsoleteReleaseRemoved": true,
+    "rollbackRemoved": true,
+    "unpackedDuplicateRemoved": true,
+    "privateSampleRemoved": true
+  },
+  "omen": {
+    "version": "0.2.6.0",
+    "isolatedBuildRemoved": true,
+    "taskFilesRemoved": true,
+    "remainsClosed": true
+  },
+  "rog": {
+    "version": "0.2.6.0",
+    "isolatedBuildRemoved": true,
+    "taskFilesRemoved": true,
+    "remainsClosed": true
+  }
+}

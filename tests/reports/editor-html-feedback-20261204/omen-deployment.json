@@ -1,0 +1,11 @@
+{
+  "host": "META-OMEN",
+  "before": "0.2.5.0",
+  "version": "0.2.6.0",
+  "installerExit": 0,
+  "wasRunning": false,
+  "remainsClosed": true,
+  "configFilesCompared": 12,
+  "byteIdentical": true,
+  "changedFiles": []
+}

@@ -155,14 +155,20 @@ try {
       const response = await fetch('/api/attachments/scan', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Vault-Identity': identity.vault }, body: '{}' });
       if (!response.ok) throw new Error(await response.text()); return response.json();
     });
-    let scan;
-    await expect.poll(async () => { scan = await preview(); return scan.canExecute; }, { timeout: 10000 }).toBe(true);
-    assert.ok(scan.candidates.some(item => item.path === 'unused.html')); assert.ok(!scan.candidates.some(item => item.path === 'diagram.html'));
-    const result = await page.evaluate(async token => {
-      const identity = await (await fetch('/api/vault-identity')).json();
-      const response = await fetch('/api/attachments/execute', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Vault-Identity': identity.vault }, body: JSON.stringify({ token, paths: ['unused.html'], confirm: true }) });
-      if (!response.ok) throw new Error(await response.text()); return response.json();
-    }, scan.token);
+    let scan, result;
+    // The preceding actual save/conversion still has asynchronous watcher echoes.
+    // A rejected generation moves nothing; obtain a new ticket after they settle.
+    await expect.poll(async () => {
+      scan = await preview(); if (!scan.canExecute) return false;
+      assert.ok(scan.candidates.some(item => item.path === 'unused.html')); assert.ok(!scan.candidates.some(item => item.path === 'diagram.html'));
+      const response = await page.evaluate(async token => {
+        const identity = await (await fetch('/api/vault-identity')).json();
+        const response = await fetch('/api/attachments/execute', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Vault-Identity': identity.vault }, body: JSON.stringify({ token, paths: ['unused.html'], confirm: true }) });
+        return { ok: response.ok, body: await response.json() };
+      }, scan.token);
+      if (!response.ok) { assert.match(response.body.error, /Vault 在预览后发生变化/); return false; }
+      result = response.body; return true;
+    }, { timeout: 10000, intervals: [500, 1000, 1500] }).toBe(true);
     assert.equal(result.failed.length, 0); assert.equal(result.moved.length, 1);
     assert.ok((await fs.readFile(path.join(vault, result.moved[0].trashPath), 'utf8')).includes('Unused export'));
     assert.equal(await fs.readFile(path.join(vault, 'diagram.html'), 'utf8'), html); return { moved: result.moved.length, referencedExportKept: true };

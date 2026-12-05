@@ -1,0 +1,14 @@
+{
+  "id": 470006690,
+  "tag_name": "android-v0.2.6",
+  "draft": false,
+  "prerelease": true,
+  "assets": [
+    {
+      "name": "Shale-0.2.6-android-arm64.apk",
+      "size": 133278273,
+      "state": "uploaded"
+    }
+  ],
+  "tagCommit": "abb42160478457db070a65cc7c666ef281bc3999"
+}
