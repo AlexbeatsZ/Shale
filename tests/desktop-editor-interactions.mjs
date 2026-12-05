@@ -71,6 +71,7 @@ try {
       return { caption: rect('caption'), controls: rect('.cm-block-controls'), table: rect('table'), column: rect('.cm-table-addcol') };
     });
     assert.ok(result.controls.top >= result.caption.top - 1 && result.controls.bottom <= result.caption.bottom + 2);
+    assert.ok(Math.abs(result.controls.right - result.table.right) < 2);
     assert.ok(result.column.left >= result.table.right);
     await page.screenshot({ path: path.join(output, 'table-dark.png') });
     await setTheme('shale-light'); await page.screenshot({ path: path.join(output, 'table-light.png') }); await setTheme('shale-dark');

@@ -29,6 +29,7 @@ test('table actions share the caption row and add-column is on the right edge', 
   });
   expect(boxes.controls.top).toBeGreaterThanOrEqual(boxes.caption.top - 1);
   expect(boxes.controls.bottom).toBeLessThanOrEqual(boxes.caption.bottom + 2);
+  expect(Math.abs(boxes.controls.right - boxes.table.right)).toBeLessThan(2);
   expect(boxes.column.left).toBeGreaterThanOrEqual(boxes.table.right);
   expect(boxes.row.top).toBeGreaterThanOrEqual(boxes.table.bottom);
   await page.screenshot({ path: info.outputPath('table-controls.png') });

@@ -1220,11 +1220,16 @@ function scheduleTableCaptionMeasure(view: EditorView) {
       content.getBoundingClientRect().right + scroll.scrollLeft - padding);
     return [...view.contentDOM.querySelectorAll<HTMLElement>('caption.cm-table-caption')]
       .filter(caption => caption.closest('.cm-content') === view.contentDOM)
-      .map(caption => ({ caption, width: Math.max(1, Math.floor(right - caption.getBoundingClientRect().left - scroll.scrollLeft)) }));
+      .map(caption => {
+        const width = Math.max(1, Math.floor(right - caption.getBoundingClientRect().left - scroll.scrollLeft));
+        return { caption, width, minimum: Math.min(width, caption.closest('table')!.getBoundingClientRect().width) };
+      });
   }, write: captions => {
-    for (const { caption, width } of captions) if (caption.isConnected) {
+    for (const { caption, width, minimum } of captions) if (caption.isConnected) {
       const value = `${width}px`;
       if (caption.style.maxWidth !== value) caption.style.maxWidth = value;
+      const min = `${minimum}px`;
+      if (caption.style.minWidth !== min) caption.style.minWidth = min;
     }
   } });
 }
