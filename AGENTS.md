@@ -16,6 +16,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-05 外部 AI Chat Enhancer 0.4.0 已发布并更新 Mac/OMEN Shale；原 ID/开关/GM 值保持，OMEN 旧独立 Copy Fix 移除且恢复关闭。Mac 正式包后台双复制/权限拒绝回退/混排表格与宿主隔离通过，日用 healthz 通过。Mac/OMEN/ROG Chrome 四脚本命名均迁移；平板原生模块0.2.0及四个JS版本均已回读，私有同步保持，手机本轮跳过。未改Shale版本；见 tests/reports/userscript-naming-20261205.md。
 - 2026-12-05 PRD1.115/0.2.8/code141：HTML独立编号/引用、统一代码预览与附件排版/宽度重排及并排，共用转换/公式按钮、表格标题工具与右侧加列、粗体回车、删除命令、未关闭标签内侧栏折叠/滚动已交付。880单元/97浏览器及后续专项、Mac/Windows各22实包及完整WebViewer/生命周期通过；桌面latest七资产/Android生产APK公开。Mac/OMEN/ROG/K70原位0.2.8，配置21/70/2/14文件保持；Mac健康通过，Windows保持关闭，K70锁屏/Dozing服务回读超时。平板本批跳过，独立任务已0.2.7。笔记库00管理/shale-syntax.md已写入。连续撤回白屏未复现，不认定修复；见tests/reports/editor-interactions-20261205.md。
 - 2026-12-05 Android0.2.7/code140：底部同步动画内部容器固定16px并同比缩放，修复自定义元素display:contents造成的48px图形溢出；16组主题/屏宽/指针浏览器检查及Android release/lintVital/原签名非调试通过。用户本次明确允许平板更新，已由0.2.1原位更新0.2.7，8份配置/工作区逐字节保持、首装时间与当前进程health通过；实际竖屏同步截图通过，android-v0.2.7/Release470489775公开一APK。独立APK仅稳定主线加本修复，PRD1.115编辑器改动仍进行中。见tests/reports/tablet-sync-indicator-20261205.md。
 - 2026-12-04 PRD1.114/0.2.6/code139：多行行内公式、无ID完整编号搜索、H1折叠变量表/解除全部boxed、H7竖线、透明角落按钮及图片/代码引用、HTML页面字体/前景/透明底色/测高和未引用HTML清理已交付。867单元、45浏览器、Mac/Windows各12正式包专项及完整WebViewer/生命周期通过；桌面latest七资产/Android签名非调试APK已公开，Mac/OMEN/ROG原位0.2.6、配置保持（12/12/2文件），Machealth通过，Windows保持关闭。Mac整合Renderer0.3.10经原更新器安装；K70ADB离线未更新，平板按原要求保留0.2.1。主线前序PRD1.111/1.113包含本版；块ID按对象激活显隐仍仅讨论。见tests/reports/editor-html-feedback-20261204.md。
