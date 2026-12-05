@@ -676,3 +676,15 @@ Only source/CST implementation and Git differences were inspected; no tests,
 typechecks, builds, fixtures, probes, app/server/browser launches or acceptance
 were run or added. Actual chip interaction and YAML round-trip behavior remain
 unverified. Date controls and other settings are outside this change.
+
+## Embed swaps hold their height (2026-12-04, Claude session)
+
+Same-note formula embeds (`![[^eq-…]]`) re-render on every edit: their equation
+revision is `model.id:model.version`. `NoteEmbedWidget` swapped in the new fragment at
+`onReady`, before nested MathJax finished, so the box was briefly one line shorter
+(198→161→198 px measured live). With the embed above the visible top, CodeMirror's
+scroll anchor compensated only the regrow, pushing the page down ~37 px per keystroke.
+`holdHeight` now keeps the embed content at its previous height until the new host has
+no `[data-render-pending]` descendant (checked after a frame; 2 s cap); a newer hold on
+the same element owns `min-height`. Regression: `tests/browser/embed-scroll-anchor.spec.ts`
+(unfixed: 280 px drift over 8 keys; fixed: 0). The per-edit re-render itself remains.

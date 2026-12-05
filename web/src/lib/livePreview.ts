@@ -572,6 +572,33 @@ function embedNotFound(el: HTMLElement, target: string) {
 const sameInstances = (a: readonly EquationOccurrence[], b: readonly EquationOccurrence[]) =>
   a.length === b.length && a.every((instance, index) => instance.number === b[index].number && instance.source === b[index].source && instance.id === b[index].id);
 
+const heldHeights = new WeakMap<HTMLElement, object>();
+/** Keeps `element` at its current height until `host` has no pending nested render (or a timeout). */
+function holdHeight(element: HTMLElement, host: HTMLElement, signal: AbortSignal, released: () => void, timeout = 2000) {
+  const height = element.getBoundingClientRect().height;
+  if (!height) return;
+  // A newer hold on the same element (the next re-render) owns min-height from here on.
+  const token = {}; heldHeights.set(element, token);
+  element.style.minHeight = `${height}px`;
+  const win = element.ownerDocument.defaultView ?? window;
+  let done = false, frame = 0;
+  const observer = new MutationObserver(() => check());
+  const finish = () => {
+    if (done) return; done = true;
+    observer.disconnect(); win.clearTimeout(timer); win.cancelAnimationFrame(frame); signal.removeEventListener('abort', finish);
+    if (heldHeights.get(element) === token) { heldHeights.delete(element); element.style.removeProperty('min-height'); }
+    if (!signal.aborted) released();
+  };
+  // Nested widgets mark themselves pending a moment after mounting, so look again after a frame.
+  const check = () => { win.cancelAnimationFrame(frame); frame = win.requestAnimationFrame(() => {
+    if (!host.querySelector('[data-render-pending]')) finish();
+  }); };
+  const timer = win.setTimeout(finish, timeout);
+  signal.addEventListener('abort', finish, { once: true });
+  observer.observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-render-pending'] });
+  check();
+}
+
 interface NoteEmbedMount { lifetime: RenderLifetime; setInstances: (instances: readonly EquationOccurrence[]) => void }
 const noteEmbedMounts = new WeakMap<HTMLElement, NoteEmbedMount>();
 class NoteEmbedWidget extends WidgetType {
@@ -733,6 +760,10 @@ class NoteEmbedWidget extends WidgetType {
           onError: failed,
           onReady: () => {
             if (render.signal.aborted || lifetime.signal.aborted || pending !== render) return;
+            // Hold the previous height until nested math/diagrams finish: a half-rendered fragment is
+            // shorter, and that transient shrink above the viewport made CodeMirror's scroll anchor
+            // push the page down one line per keystroke (same-note embeds re-render on every edit).
+            if (content.childNodes.length > 1) holdHeight(content, host, render.signal, () => view.requestMeasure());
             active?.unload(); active = render; pending = undefined;
             // Keep `host` attached: detaching it would blur an auto-focused editor and end editing.
             host.removeAttribute('style'); for (const node of [...content.childNodes]) if (node !== host) node.remove();
