@@ -1,0 +1,19 @@
+{
+  "before": {
+    "version": "0.2.4",
+    "code": "138",
+    "firstInstallTime": "2026-11-23 23:30:54"
+  },
+  "after": {
+    "version": "0.2.8",
+    "code": "141",
+    "firstInstallTime": "2026-11-23 23:30:54"
+  },
+  "configFiles": 14,
+  "equalBeforeStartup": true,
+  "changedAfterStartup": [],
+  "health": false,
+  "tabletSkipped": true,
+  "lockedDozingBeforeCheck": true,
+  "screenStateAfterCheck": "mWakefulness=Dozing"
+}

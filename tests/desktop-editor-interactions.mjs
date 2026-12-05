@@ -46,7 +46,7 @@ const raw = () => editor.locator('.cm-content').first().evaluate(element => elem
 const command = async title => { await page.keyboard.press(primary + '+p'); await page.locator('.palette-input').fill(title); await page.keyboard.press('Enter'); };
 try {
   app = await electron.launch({ executablePath, args: [`--user-data-dir=${profile}`, '--use-mock-keychain',
-    ...(process.platform === 'darwin' ? ['--shale-test-background'] : [])], cwd: scratch, env, timeout: 120000 });
+    ...(process.platform === 'darwin' || process.env.SHALE_TEST_BACKGROUND === '1' ? ['--shale-test-background'] : [])], cwd: scratch, env, timeout: 120000 });
   page = await app.firstWindow(); page.on('pageerror', error => errors.push(error.message));
   await page.setViewportSize({ width: 1350, height: 900 });
   await expect(page.locator('.workspace-launcher')).toBeVisible({ timeout: 60000 }); await saveClipboard(app);
@@ -110,6 +110,11 @@ try {
     await editor.getByRole('button', { name: 'Render HTML', exact: true }).click();
     const preview = editor.locator('.cm-html-preview.is-rendered'), htmlFrame = preview.frameLocator('iframe');
     await expect(htmlFrame.getByRole('button', { name: 'change', exact: true })).toBeVisible();
+    // The static document can paint before the sandbox runtime has installed
+    // its presentation and handlers. Wait for that observable readiness.
+    await expect(htmlFrame.locator('body')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect.poll(() => htmlFrame.locator('body').evaluate(() => [...document.fonts].some(font => font.family.toLowerCase().includes('noto serif sc') && font.status === 'loaded'))).toBe(true);
+    await expect.poll(async () => Math.abs(await preview.locator('iframe').evaluate(frame => frame.getBoundingClientRect().height) - await htmlFrame.locator('body').evaluate(body => Math.ceil(body.getBoundingClientRect().height)))).toBeLessThan(2);
     await htmlFrame.getByRole('button', { name: 'change', exact: true }).click(); await expect(htmlFrame.getByRole('button', { name: 'changed', exact: true })).toBeVisible();
     const appearance = await htmlFrame.locator('body').evaluate(body => ({ background: getComputedStyle(body).backgroundColor, font: getComputedStyle(body).fontSize }));
     assert.equal(appearance.background, 'rgba(0, 0, 0, 0)'); await expect(preview.locator('.cm-html-caption')).toHaveText('HTML 1-1');

@@ -16,6 +16,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-05 PRD1.115/0.2.8/code141：HTML独立编号/引用、统一代码预览与附件排版/宽度重排及并排，共用转换/公式按钮、表格标题工具与右侧加列、粗体回车、删除命令、未关闭标签内侧栏折叠/滚动已交付。880单元/97浏览器及后续专项、Mac/Windows各22实包及完整WebViewer/生命周期通过；桌面latest七资产/Android生产APK公开。Mac/OMEN/ROG/K70原位0.2.8，配置21/70/2/14文件保持；Mac健康通过，Windows保持关闭，K70锁屏/Dozing服务回读超时。平板本批跳过，独立任务已0.2.7。笔记库00管理/shale-syntax.md已写入。连续撤回白屏未复现，不认定修复；见tests/reports/editor-interactions-20261205.md。
 - 2026-12-05 Android0.2.7/code140：底部同步动画内部容器固定16px并同比缩放，修复自定义元素display:contents造成的48px图形溢出；16组主题/屏宽/指针浏览器检查及Android release/lintVital/原签名非调试通过。用户本次明确允许平板更新，已由0.2.1原位更新0.2.7，8份配置/工作区逐字节保持、首装时间与当前进程health通过；实际竖屏同步截图通过，android-v0.2.7/Release470489775公开一APK。独立APK仅稳定主线加本修复，PRD1.115编辑器改动仍进行中。见tests/reports/tablet-sync-indicator-20261205.md。
 - 2026-12-04 PRD1.114/0.2.6/code139：多行行内公式、无ID完整编号搜索、H1折叠变量表/解除全部boxed、H7竖线、透明角落按钮及图片/代码引用、HTML页面字体/前景/透明底色/测高和未引用HTML清理已交付。867单元、45浏览器、Mac/Windows各12正式包专项及完整WebViewer/生命周期通过；桌面latest七资产/Android签名非调试APK已公开，Mac/OMEN/ROG原位0.2.6、配置保持（12/12/2文件），Machealth通过，Windows保持关闭。Mac整合Renderer0.3.10经原更新器安装；K70ADB离线未更新，平板按原要求保留0.2.1。主线前序PRD1.111/1.113包含本版；块ID按对象激活显隐仍仅讨论。见tests/reports/editor-html-feedback-20261204.md。
 - 2026-12-04 PRD1.112/桌面0.2.5：侧栏复用中央分屏拖拽，修复主题宽度遮蔽、边框抓取与漏松手/失焦清理，吸附保留。855单元、Mac/Windows正式包各24专项及完整WebViewer/生命周期通过；桌面latest七资产已公开，Mac/OMEN/ROG原位0.2.5，分别12/5/2项配置/工作区/脚本逐字节保持，Mac启动health通过，Windows原关闭状态保持。Android本批未发布；见tests/reports/sidebar-resize-20261204.md。
@@ -82,8 +83,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
-- 2026-12-05 PRD1.115进行中：用户确认HTML全部独立html类型/编号，调整宽度后重排、正文与标题沿用预设；表格按钮与标题同行靠右。排查交互图闪烁/连续撤销白屏，修复粗体回车、删除命令与侧栏临时折叠/滚动；语法文档交付STEM笔记库00管理。公式增加行内/跨行切换，已有eq身份者禁止转行内。文档关闭可丢弃面板状态，隐藏/切面板/切回未关闭文档须恢复。本批不更新平板（独立任务已更新0.2.7）。
-- 2026-12-04 本批K70更新待ADB恢复：0.2.6/code139 APK已公开，Mac与OMEN均显示手机离线；连接后按adb install -r --user current原位更新并核对数据/版本/健康。平板0.2.1按原要求保留，不随手机更新。块ID按所属对象激活显隐仍仅讨论，未实现。
+- 2026-12-05 连续撤回白屏尚未复现，30步正式包/多语法浏览器撤销通过不能据此认定修复；用户如再次遇到需按当时文档与操作续查。K70已装0.2.8，服务锁屏/Dozing健康未通过，触屏验收未做。块ID按对象激活显隐仍仅讨论。
 - 2026-12-02 PRD1.100：JS 图报错已定位为粘贴省略号/脚注清理误改内嵌运行资源；代码/HTML保护、同步正文全选和Mac图表Command+O/P已修。842单元/40Chromium/类型/生产构建、Mac128验证包正文/系统剪贴板/图表及完整后台WebViewer通过。恢复候选cf7be789-5764-47a1-8823-de86ad217f30待本地审阅。已合入TeX补全128；与脚注/括号对话统一发129，不分别发布。报告tests/reports/js-body-selection-20261202.md。
 - 2026-12-01 钥匙串重复提示：当前Mac128固定证书/identifier/certificate leaf及deep/strict通过；Shale Safe Storage的应用ACL匹配，但partition_id包含多个版本cdhash（无TeamIdentifier）。可能为升级后的hash访问检查，尚未复现证实；不可删密钥或把访问改成所有应用。
 - 2026-12-01 GPT Windows既有注册刷新仍报“无法更新应用”，目录旧Read5/Write1；本机隔离Tunnel ready不等于GPT注册已更新。Windows127旧拖放指示器失败已定位为测试坐标错误，128完整回归通过；PDF与Tab专项原已通过。

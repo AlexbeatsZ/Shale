@@ -1,0 +1,140 @@
+{
+  "fullWebViewerPassed": true,
+  "lifecycle": {
+    "ok": true,
+    "background": false,
+    "loads": {
+      "/one": 2,
+      "/two": 1,
+      "/three": 1
+    },
+    "guests": {
+      "one": {
+        "id": 2,
+        "instance": "5a75f136-19f7-4535-a1d9-7d7a2dc3d893",
+        "draft": "draft-one",
+        "scroll": 200,
+        "history": {
+          "kept": true
+        }
+      },
+      "two": {
+        "id": 3,
+        "instance": "550966e5-3e49-4e48-95df-92e57b9f6f44",
+        "draft": "draft-two",
+        "scroll": 200,
+        "history": {
+          "kept": true
+        }
+      },
+      "three": {
+        "id": 4,
+        "instance": "24588ac8-62eb-40be-af18-60087ab1a490",
+        "draft": "draft-three",
+        "scroll": 200,
+        "history": {
+          "kept": true
+        }
+      }
+    },
+    "colorGroups": true,
+    "singlePaneForeground": true,
+    "guestShortcutForwarding": true,
+    "cyclicSwap": true,
+    "duplicate": true,
+    "restoredLayouts": [
+      {
+        "ratio": 0.5,
+        "orientation": "right",
+        "visibleLayouts": [
+          {
+            "address": "http://127.0.0.1:57981/one",
+            "split": true,
+            "slot": "split",
+            "share": 0.49960906958561374
+          },
+          {
+            "address": "http://127.0.0.1:57981/two",
+            "split": true,
+            "slot": "main",
+            "share": 0.49960906958561374
+          },
+          {
+            "address": "http://127.0.0.1:57981/one",
+            "split": true,
+            "slot": "split",
+            "share": 0.49960906958561374
+          },
+          {
+            "address": "http://127.0.0.1:57981/two",
+            "split": true,
+            "slot": "main",
+            "share": 0.49960906958561374
+          }
+        ],
+        "settled": [
+          {
+            "id": 2,
+            "width": 639,
+            "height": 766,
+            "slot": "split"
+          },
+          {
+            "id": 3,
+            "width": 639,
+            "height": 766,
+            "slot": "main"
+          }
+        ]
+      },
+      {
+        "ratio": 0.62,
+        "orientation": "down",
+        "visibleLayouts": [
+          {
+            "address": "http://127.0.0.1:57981/one",
+            "split": true,
+            "slot": "split",
+            "share": 0.37965260545905705
+          },
+          {
+            "address": "http://127.0.0.1:57981/two",
+            "split": true,
+            "slot": "main",
+            "share": 0.6191066997518611
+          },
+          {
+            "address": "http://127.0.0.1:57981/one",
+            "split": true,
+            "slot": "split",
+            "share": 0.37965260545905705
+          },
+          {
+            "address": "http://127.0.0.1:57981/two",
+            "split": true,
+            "slot": "main",
+            "share": 0.6191066997518611
+          }
+        ],
+        "settled": [
+          {
+            "id": 2,
+            "width": 1279,
+            "height": 266,
+            "slot": "split"
+          },
+          {
+            "id": 3,
+            "width": 1279,
+            "height": 459,
+            "slot": "main"
+          }
+        ]
+      }
+    ],
+    "independentTracks": {
+      "before": 639,
+      "during": 639
+    }
+  }
+}

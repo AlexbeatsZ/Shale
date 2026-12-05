@@ -47,7 +47,7 @@ const setSource = async text => editor.locator('.cm-content').first().evaluate((
 const raw = () => editor.locator('.cm-content').first().evaluate(element => element.cmTile.root.view.state.doc.toString());
 try {
   app = await electron.launch({ executablePath, args: [`--user-data-dir=${profile}`, '--use-mock-keychain',
-    ...(process.platform === 'darwin' ? ['--shale-test-background'] : [])], cwd: scratch, env, timeout: 120000 });
+    ...(process.platform === 'darwin' || process.env.SHALE_TEST_BACKGROUND === '1' ? ['--shale-test-background'] : [])], cwd: scratch, env, timeout: 120000 });
   page = await app.firstWindow(); await page.setViewportSize({ width: 1350, height: 900 });
   await expect(page.locator('.workspace-launcher')).toBeVisible({ timeout: 60000 }); await saveClipboard(app);
   await page.evaluate(async () => {
@@ -129,6 +129,42 @@ try {
     const height = await frame.locator('body').evaluate(body => Math.ceil(body.getBoundingClientRect().height));
     await expect.poll(() => editor.locator('iframe').evaluate(element => Math.ceil(element.getBoundingClientRect().height))).toBe(height); return { rendered: true, height };
   });
+  await check('Existing cleanup preserves referenced exports and guards unproven dynamic dependencies', async () => {
+    await editor.locator('.cm-content').first().focus(); await page.keyboard.press(primary + '+s');
+    const preview = () => page.evaluate(async () => {
+      const identity = await (await fetch('/api/vault-identity')).json();
+      const response = await fetch('/api/attachments/scan', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Vault-Identity': identity.vault }, body: '{}' });
+      if (!response.ok) throw new Error(await response.text()); return response.json();
+    });
+    let scan, result, guarded;
+    // The preceding actual save/conversion still has asynchronous watcher echoes.
+    // A rejected generation moves nothing; obtain a new ticket after they settle.
+    await expect.poll(async () => {
+      scan = await preview();
+      if (!scan.canExecute) {
+        const blockers = scan.issues.filter(item => item.blocking);
+        if (blockers.some(item => item.code === 'changed')) return false;
+        assert.ok(blockers.length && blockers.every(item => ['dynamic-reference', 'css-syntax'].includes(item.code)), JSON.stringify(blockers));
+        guarded = blockers.map(item => ({ path: item.path, code: item.code })); return true;
+      }
+      assert.ok(scan.candidates.some(item => item.path === 'unused.html')); assert.ok(!scan.candidates.some(item => item.path === 'diagram.html'));
+      const response = await page.evaluate(async token => {
+        const identity = await (await fetch('/api/vault-identity')).json();
+        const response = await fetch('/api/attachments/execute', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Vault-Identity': identity.vault }, body: JSON.stringify({ token, paths: ['unused.html'], confirm: true }) });
+        return { ok: response.ok, body: await response.json() };
+      }, scan.token);
+      if (!response.ok) { assert.match(response.body.error, /Vault 在预览后发生变化/); return false; }
+      result = response.body; return true;
+    }, { timeout: 10000, intervals: [500, 1000, 1500] }).toBe(true);
+    if (guarded) {
+      assert.ok((await fs.readFile(path.join(vault, 'unused.html'), 'utf8')).includes('Unused export'));
+      assert.equal(await fs.readFile(path.join(vault, 'diagram.html'), 'utf8'), html);
+      return { guarded, candidatesUnchanged: true };
+    }
+    assert.equal(result.failed.length, 0); assert.equal(result.moved.length, 1);
+    assert.ok((await fs.readFile(path.join(vault, result.moved[0].trashPath), 'utf8')).includes('Unused export'));
+    assert.equal(await fs.readFile(path.join(vault, 'diagram.html'), 'utf8'), html); return { moved: result.moved.length, referencedExportKept: true };
+  });
   if (process.env.SHALE_EDITOR_JS_SAMPLE) {
     await open('Widget');
     const widget = page.frameLocator('.workspace .main-pane .interactive-js-frame');
@@ -148,31 +184,6 @@ try {
       await page.screenshot({ path: path.join(output, 'converted-original-widget.png') }); return { color, height, source: await raw() };
     });
   }
-  await check('Existing cleanup action trashes orphan HTML and preserves referenced exports', async () => {
-    await editor.locator('.cm-content').first().focus(); await page.keyboard.press(primary + '+s');
-    const preview = () => page.evaluate(async () => {
-      const identity = await (await fetch('/api/vault-identity')).json();
-      const response = await fetch('/api/attachments/scan', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Vault-Identity': identity.vault }, body: '{}' });
-      if (!response.ok) throw new Error(await response.text()); return response.json();
-    });
-    let scan, result;
-    // The preceding actual save/conversion still has asynchronous watcher echoes.
-    // A rejected generation moves nothing; obtain a new ticket after they settle.
-    await expect.poll(async () => {
-      scan = await preview(); if (!scan.canExecute) return false;
-      assert.ok(scan.candidates.some(item => item.path === 'unused.html')); assert.ok(!scan.candidates.some(item => item.path === 'diagram.html'));
-      const response = await page.evaluate(async token => {
-        const identity = await (await fetch('/api/vault-identity')).json();
-        const response = await fetch('/api/attachments/execute', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Vault-Identity': identity.vault }, body: JSON.stringify({ token, paths: ['unused.html'], confirm: true }) });
-        return { ok: response.ok, body: await response.json() };
-      }, scan.token);
-      if (!response.ok) { assert.match(response.body.error, /Vault 在预览后发生变化/); return false; }
-      result = response.body; return true;
-    }, { timeout: 10000, intervals: [500, 1000, 1500] }).toBe(true);
-    assert.equal(result.failed.length, 0); assert.equal(result.moved.length, 1);
-    assert.ok((await fs.readFile(path.join(vault, result.moved[0].trashPath), 'utf8')).includes('Unused export'));
-    assert.equal(await fs.readFile(path.join(vault, 'diagram.html'), 'utf8'), html); return { moved: result.moved.length, referencedExportKept: true };
-  });
   await fs.writeFile(path.join(output, 'checks.json'), JSON.stringify({ checks, scratch, actualSample: !!process.env.SHALE_EDITOR_HTML_SAMPLE }, null, 2));
 } finally {
   if (app) { await restoreClipboard(app).catch(() => {}); await app.close().catch(() => {}); }

@@ -1,0 +1,10 @@
+{
+  "hostName": "META-OMEN",
+  "before": "0.2.6.0",
+  "after": "0.2.8.0",
+  "configFiles": 70,
+  "changedFiles": [],
+  "originalRunning": false,
+  "installerExit": 0,
+  "runningAfter": false
+}

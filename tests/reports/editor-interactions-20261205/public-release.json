@@ -1,0 +1,64 @@
+{
+  "releases": [
+    {
+      "tag": "v0.2.8",
+      "releaseId": 470505199,
+      "draft": false,
+      "prerelease": false,
+      "runtime": "24d669dee4c967ec605a06f328bc0459e644c2a7",
+      "assets": [
+        {
+          "name": "latest-mac.yml",
+          "size": 347,
+          "state": "uploaded"
+        },
+        {
+          "name": "latest.yml",
+          "size": 355,
+          "state": "uploaded"
+        },
+        {
+          "name": "Shale-0.2.8-mac-arm64.dmg",
+          "size": 184259559,
+          "state": "uploaded"
+        },
+        {
+          "name": "Shale-0.2.8-mac-arm64.zip",
+          "size": 178770081,
+          "state": "uploaded"
+        },
+        {
+          "name": "Shale-0.2.8-mac-arm64.zip.blockmap",
+          "size": 187831,
+          "state": "uploaded"
+        },
+        {
+          "name": "Shale-0.2.8-win-x64-setup.exe",
+          "size": 161285920,
+          "state": "uploaded"
+        },
+        {
+          "name": "Shale-0.2.8-win-x64-setup.exe.blockmap",
+          "size": 169111,
+          "state": "uploaded"
+        }
+      ]
+    },
+    {
+      "tag": "android-v0.2.8",
+      "releaseId": 470505227,
+      "draft": false,
+      "prerelease": true,
+      "runtime": "24d669dee4c967ec605a06f328bc0459e644c2a7",
+      "assets": [
+        {
+          "name": "Shale-0.2.8-android-arm64.apk",
+          "size": 133284905,
+          "state": "uploaded"
+        }
+      ]
+    }
+  ],
+  "latest": "v0.2.8",
+  "publicFeedsEqual": true
+}

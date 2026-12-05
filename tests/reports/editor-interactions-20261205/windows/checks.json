@@ -1,0 +1,110 @@
+{
+  "checks": [
+    {
+      "name": "Visual bold end Enter preserves closing markup and Undo restores the source",
+      "result": {
+        "exactSource": true
+      }
+    },
+    {
+      "name": "Table controls share its caption and add-column stays on the right",
+      "result": {
+        "caption": {
+          "top": 197.2734375,
+          "bottom": 224.2734375,
+          "left": 357,
+          "right": 774.9140625
+        },
+        "controls": {
+          "top": 197.2734375,
+          "bottom": 217.2734375,
+          "left": 691.8203125,
+          "right": 774.9140625
+        },
+        "table": {
+          "top": 197.2734375,
+          "bottom": 297.2734375,
+          "left": 357,
+          "right": 774.9140625
+        },
+        "column": {
+          "top": 197.2734375,
+          "bottom": 297.2734375,
+          "left": 776.9140625,
+          "right": 790.9140625
+        }
+      }
+    },
+    {
+      "name": "Formula mode toggle and stable-ID protection share existing controls/history",
+      "result": {
+        "switchedAndUndone": true,
+        "protected": true
+      }
+    },
+    {
+      "name": "HTML has independent captions, body/heading presets and side-by-side layout",
+      "result": {
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "18px",
+        "heading": "29.124px",
+        "color": "rgb(218, 218, 218)",
+        "boxes": [
+          {
+            "top": 193.2734375,
+            "left": 357,
+            "right": 657
+          },
+          {
+            "top": 193.2734375,
+            "left": 657,
+            "right": 937
+          }
+        ]
+      }
+    },
+    {
+      "name": "HTML width reflows without reloading, and reference creation retains interactive state",
+      "result": {
+        "source": "# Chapter\n\n![[diagram.html|First#width=227]] ![[diagram.html|Second#width=280]] ^html-ddf1ecbbcb9d45b6\n\nend",
+        "retainedState": true
+      }
+    },
+    {
+      "name": "HTML code preview uses the same presentation under production CSP",
+      "result": {
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "18px"
+      }
+    },
+    {
+      "name": "Widget export joins the existing control group and remains undoable",
+      "result": {
+        "sameGroup": true,
+        "undo": true
+      }
+    },
+    {
+      "name": "Sidebar folds and scroll survive hide/show and switching panels",
+      "result": {
+        "folded": true,
+        "scroll": 100
+      }
+    },
+    {
+      "name": "Long repeated Undo restores exact sources without a white renderer",
+      "result": {
+        "undoSteps": 30,
+        "reproducedWhiteScreen": false
+      }
+    },
+    {
+      "name": "Delete current note command uses the existing confirmation and trash",
+      "result": {
+        "deletedOnlyFixture": true
+      }
+    }
+  ],
+  "errors": [],
+  "scratch": "C:\\Users\\Meta\\AppData\\Local\\Temp\\.agents\\shale-editor-interactions-huKLAl"
+}

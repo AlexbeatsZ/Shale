@@ -1,0 +1,9 @@
+{
+  "before": "0.2.6",
+  "after": "0.2.8",
+  "configFiles": 21,
+  "equalBeforeStartup": true,
+  "changedAfterStartup": [],
+  "health": true,
+  "vaultUnchanged": true
+}
