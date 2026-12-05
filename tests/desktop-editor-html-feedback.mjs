@@ -138,7 +138,7 @@ try {
       await expect(widget.locator('svg text').first()).toBeVisible();
       const color = await widget.locator('svg text').first().evaluate(element => getComputedStyle(element).fill);
       assert.notEqual(color, 'rgb(0, 0, 0)');
-      await editor.locator('.interactive-js-export').click();
+      await editor.locator('.cm-block-controls [data-action="convert-html"]').click();
       await expect(editor.locator('.html-attachment-frame')).toHaveCount(1);
       const converted = page.frameLocator('.workspace .main-pane .html-attachment-frame');
       await expect(converted.locator('#interactive-root')).toHaveAttribute('data-export-state', 'ready', { timeout: 30000 });

@@ -7,6 +7,7 @@ import { mathConfigurationRevision, mathDefinitionContext, renderMath, subscribe
 import { useStore } from '../lib/store';
 import type { VirtualReadingSession } from '../lib/virtualReading';
 import Icon from './Icon';
+import { RememberedDetails } from '../lib/sidebarPanelState';
 import '../styles/boxed-equations.css';
 
 type Source = { path: string; title: string; missing?: boolean };
@@ -166,10 +167,10 @@ function SourceList({ sources, scope, viewId, reader }: { sources: readonly Sour
           if (!section) { section = { title: headings[index]?.text || '无标题', entries: [] }; sections.set(index, section); }
           section.entries.push(row);
         }
-        return [...sections].map(([index, section]) => <details key={index} open className="boxed-equation-group">
+        return [...sections].map(([index, section]) => <RememberedDetails key={index} identity={`boxed:${source.path}:${index}`} className="boxed-equation-group">
           <summary><Icon name="chevron-right" size={14} /><span>{section.title}</span></summary>
           <div>{section.entries.map(({ equation, identity }) => <EquationEntry key={identity} session={session} equation={equation} model={model} viewId={viewId} reader={reader} />)}</div>
-        </details>);
+        </RememberedDetails>);
       })()}
     </section>)}
   </div>;

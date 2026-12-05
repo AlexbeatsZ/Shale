@@ -1,5 +1,7 @@
 import { mountHtmlAttachment } from './htmlAttachment';
-import { academicBlocks, contentReferenceLabel, contentCaption } from '@shale/markdown-core';
+import { convertCodeToHtml } from './codeHtmlAttachment';
+import { mathModeChange } from './mathMode';
+import { academicBlocks, contentReferenceLabel, contentCaption, htmlContents, htmlCaption, isHtmlTarget, type HtmlContent } from '@shale/markdown-core';
 import { calloutConfigurationSnapshot, subscribeCalloutConfiguration } from './calloutConfiguration';
 import { createPropertyEditor, disposePropertyEditor } from './propertyEditor';
 import {
@@ -11,7 +13,7 @@ import {
   ViewUpdate,
   WidgetType,
 } from '@codemirror/view';
-import { MapMode, Prec, StateField, StateEffect, type EditorState, type Range } from '@codemirror/state';
+import { EditorState, EditorSelection, MapMode, Prec, StateField, StateEffect, type ChangeDesc, type Range } from '@codemirror/state';
 import { getIndentUnit, foldedRanges } from '@codemirror/language';
 import { markdownListLine } from './listLayout';
 import { calloutStyle } from './calloutStyles';
@@ -28,7 +30,7 @@ import { VIDEO_EXT_RE, AUDIO_EXT_RE } from './media';
 import { syntaxModel, blockModel, equationsOf, documentMetadata, embeddedFormulasField, setEmbeddedFormulas, sourceOf } from './syntaxModel';
 import { compositionSelection } from './inlineHtml';
 import { sourceButton, sourceIsOpen, sourceOwns, forceRendered } from './sourceControls';
-import { blockControls, knownReferenceButtons, referenceButtons } from './blockControls';
+import { blockActionButton, blockControls, knownReferenceButtons, referenceButtons } from './blockControls';
 import { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
 export { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
 import { BODY_HEADING_NODE, BODY_HEADING_LEVEL, bodyHeadingParts, changeTable, editTableCell, type SourceChange, type TableModel, type TableOperation, type MathRegion, type SourceSpan, stripQuotePrefix, sourceLinePrefix, selectionTouches, sanitizeHtmlFragment as sanitizeHtml } from '@shale/markdown-core';
@@ -146,18 +148,40 @@ class WikilinkWidget extends WidgetType {
 
 const htmlAttachmentMounts = new WeakMap<HTMLElement, () => void>();
 class HtmlAttachmentWidget extends WidgetType {
-  constructor(readonly target: string, readonly length: number) { super(); }
-  eq(other: HtmlAttachmentWidget) { return other.target === this.target && other.length === this.length; }
+  constructor(readonly target: string, readonly length: number, readonly content: HtmlContent, readonly identity: object) { super(); }
+  eq(other: HtmlAttachmentWidget) { return other.target === this.target && other.length === this.length &&
+    other.identity === this.identity && other.content.number === this.content.number && other.content.attachment?.rawAlias === this.content.attachment?.rawAlias && other.content.attachment?.id === this.content.attachment?.id; }
+  updateDOM(wrap: HTMLElement, _view: EditorView, previous: HtmlAttachmentWidget) {
+    if (previous.target !== this.target || previous.identity !== this.identity) return false;
+    this.present(wrap); return true;
+  }
+  private present(wrap: HTMLElement) {
+    const embed = this.content.attachment!;
+    const parameters = embed.parameters;
+    wrap.style.width = parameters.width ? `${parameters.width}px` : '100%';
+    wrap.dataset.imageAlign = parameters.align;
+    wrap.toggleAttribute('data-image-center', parameters.align === 'center');
+    wrap.toggleAttribute('data-image-full', parameters.full);
+    const caption = wrap.querySelector<HTMLElement>(':scope > .cm-image-caption');
+    if (caption) caption.textContent = htmlCaption(this.content);
+  }
   ignoreEvent() { return true; }
   toDOM(view: EditorView) {
     const context = contextOf(view), doc = view.dom.ownerDocument, wrap = doc.createElement('div');
-    wrap.className = 'cm-html-attachment';
-    const content = doc.createElement('div');
-    const controls = blockControls(view, undefined, sourceButton(view, () => {
-      const from = view.posAtDOM(wrap); return { from, to: from + this.length };
-    }, 'HTML 附件引用'));
-    wrap.append(controls, content);
-    htmlAttachmentMounts.set(wrap, mountHtmlAttachment(content, context.rawUrl(this.target), this.target, () => view.requestMeasure()));
+    wrap.className = 'cm-html-attachment cm-image-wrap';
+    const content = doc.createElement('div'); content.className = 'cm-html-content';
+    const range = () => {
+      const source = sourceOf(view.state), from = view.posAtDOM(wrap);
+      const current = htmlContents(source.model).find(entry => entry.representation === 'attachment' && entry.from === source.from + from);
+      if (!current) throw new Error('原 HTML 已变化，请重试');
+      return { from, to: from + current.to - current.from };
+    };
+    const controls = blockControls(view, { range, kind: 'html' }, view.state.readOnly ? undefined : sourceButton(view, range, 'HTML 附件引用'));
+    const caption = doc.createElement('span'); caption.className = 'cm-image-caption';
+    wrap.append(controls, content, caption); this.present(wrap);
+    const stopFrame = mountHtmlAttachment(content, context.rawUrl(this.target), this.target, () => view.requestMeasure());
+    const stopResize = bindImageResize(view, wrap);
+    htmlAttachmentMounts.set(wrap, () => { stopResize(); stopFrame(); });
     return wrap;
   }
   destroy(dom: HTMLElement) { htmlAttachmentMounts.get(dom)?.(); htmlAttachmentMounts.delete(dom); }
@@ -479,13 +503,24 @@ class MathWidget extends WidgetType {
         span.appendChild(label);
       }
       span.querySelector(':scope > .cm-block-controls')?.remove();
-      if (widget.display && widget.range && !widget.preview && !widget.sourceInTitle) {
+      if (widget.range && !widget.preview && !widget.sourceInTitle) {
         const range = widget.range, formula = editorMathRegions(view.state).find(region => region.from === range.from && region.to === range.to);
         const equation = equationAt(equationsOf(view.state), range.from);
-        span.appendChild(blockControls(view,
-          equation?.referenceable && !equation.ambiguous ? { range: () => widget.range!, kind: 'equation' } : undefined,
-          view.state.readOnly ? undefined : sourceButton(view, range, '公式', {
-            selection: formula ? { from: formula.bodyFrom, to: formula.bodyTo } : range })));
+        const controls = blockControls(view,
+          widget.display && equation?.referenceable && !equation.ambiguous ? { range: () => widget.range!, kind: 'equation' } : undefined,
+          view.state.readOnly ? undefined : sourceButton(view, () => widget.range!, '公式', {
+            selection: formula ? { from: formula.bodyFrom, to: formula.bodyTo } : range }));
+        if (!view.state.readOnly && !contextOf(view).sourceFragment && formula?.closed && formula.kind === 'dollar') {
+          const toggle = blockActionButton(widget.display ? '切换为行内公式' : '切换为独立行公式', 'arrow-left-right', () => {
+            try {
+              const source = sourceOf(view.state), change = mathModeChange(source.model, source.from + widget.range!.from);
+              view.dispatch({ changes: { ...change, from: change.from - source.from, to: change.to - source.from }, userEvent: 'input.math-mode' });
+            } catch (error) { contextOf(view).reportError?.(String(error)); }
+          });
+          if (widget.display && equation?.id) { toggle.disabled = true; toggle.title = '请先处理此公式的稳定引用，再切换为行内公式'; }
+          controls.insertBefore(toggle, controls.querySelector('.cm-source-toggle'));
+        }
+        span.appendChild(controls);
       }
     };
     const mount: MathMount = {
@@ -938,13 +973,22 @@ export const htmlRenderedState = StateField.define<readonly number[]>({
 
 /** Sandbox execution remains opt-in. Its source entry uses the shared temporary
  *  region, so editing never needs a second HTML-specific close control. */
-const htmlPreviewMounts = new WeakMap<HTMLElement, () => void>();
+const htmlPreviewMounts = new WeakMap<HTMLElement, { stop: () => void; range: SourceSpan }>();
 class HtmlPreviewWidget extends WidgetType {
-  constructor(readonly code: string, readonly range: { from: number; to: number }, readonly rendered: boolean) {
+  constructor(readonly code: string, readonly range: { from: number; to: number }, readonly rendered: boolean, readonly caption = '') {
     super();
   }
   eq(o: HtmlPreviewWidget) {
-    return o.range.from === this.range.from && o.range.to === this.range.to && o.rendered === this.rendered && o.code === this.code;
+    return o.range.from === this.range.from && o.range.to === this.range.to && o.rendered === this.rendered && o.code === this.code && o.caption === this.caption;
+  }
+  updateDOM(dom: HTMLElement, view: EditorView, previous: HtmlPreviewWidget) {
+    const mount = htmlPreviewMounts.get(dom);
+    if (!mount || !this.rendered || !previous.rendered || this.code !== previous.code) return false;
+    mount.range = this.range;
+    const source = sourceOf(view.state), html = htmlContents(source.model).find(entry => entry.from === source.from + this.range.from);
+    const caption = dom.querySelector('.cm-html-caption');
+    if (caption && html) caption.textContent = htmlCaption(html);
+    return true;
   }
   ignoreEvent() {
     return false;
@@ -953,23 +997,26 @@ class HtmlPreviewWidget extends WidgetType {
     const wrap = document.createElement('div');
     wrap.className = 'cm-html-preview' + (this.rendered ? ' is-rendered' : '');
     if (this.rendered) {
-      wrap.appendChild(blockControls(view, { range: () => this.range, kind: 'code' },
-        view.state.readOnly ? undefined : sourceButton(view, this.range, 'HTML')));
-      const frame = document.createElement('iframe');
-      frame.className = 'cm-html-render-frame';
-      frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-forms allow-modals');
-      frame.srcdoc = this.code;
-      wrap.appendChild(frame);
-      // Break out of the readable-line-width column to the full editor width.
-      // (.is-rendered CSS centres on the scroller via left:50%/translateX; we just
-      //  feed it the scroller's pixel width and keep it in sync on resize.)
-      const sync = () => {
-        wrap.style.width = view.scrollDOM.clientWidth + 'px';
-      };
-      const win = wrap.ownerDocument.defaultView!;
-      const frameRequest = win.requestAnimationFrame(sync);
-      win.addEventListener('resize', sync);
-      htmlPreviewMounts.set(wrap, () => { win.cancelAnimationFrame(frameRequest); win.removeEventListener('resize', sync); });
+      const mount = { stop: () => {}, range: this.range };
+      const range = () => mount.range;
+      const controls = blockControls(view, { range, kind: 'html' },
+        view.state.readOnly ? undefined : sourceButton(view, range, 'HTML'));
+      if (!view.state.readOnly && !contextOf(view).sourceFragment) {
+        const convert = blockActionButton('转为 HTML 附件并保留显式引用', 'file-code', () => {
+          convert.disabled = true;
+          const html = /^\s*<!doctype html[\s>]/i.test(this.code) ? this.code : `<!doctype html><html><body>${this.code}</body></html>`;
+          void convertCodeToHtml(view, range(), html, 'interactive-diagram.html')
+            .catch(error => contextOf(view).reportError?.(String(error))).finally(() => { convert.disabled = false; });
+        });
+        controls.insertBefore(convert, controls.querySelector('.cm-source-toggle'));
+      }
+      const content = document.createElement('div'), caption = document.createElement('div');
+      caption.className = 'cm-html-caption';
+      const source = sourceOf(view.state), html = htmlContents(source.model).find(entry => entry.from === source.from + this.range.from);
+      if (html) caption.textContent = htmlCaption(html);
+      wrap.append(controls, content, caption);
+      mount.stop = mountHtmlAttachment(content, '/', 'HTML', () => view.requestMeasure(), this.code);
+      htmlPreviewMounts.set(wrap, mount);
     } else {
       const button = document.createElement('button');
       button.type = 'button';
@@ -984,46 +1031,32 @@ class HtmlPreviewWidget extends WidgetType {
     return wrap;
   }
   destroy(dom: HTMLElement) {
-    const cleanup = htmlPreviewMounts.get(dom); htmlPreviewMounts.delete(dom); cleanup?.();
+    const cleanup = htmlPreviewMounts.get(dom); htmlPreviewMounts.delete(dom); cleanup?.stop();
   }
 }
 
 function buildHtmlPreview(state: EditorState): DecorationSet {
   if (!state.field(livePreviewState, false) || !state.facet(renderContext).allowHtmlExecution) return Decoration.none;
-  const doc = state.doc;
   const renderedKeys = state.field(htmlRenderedState, false) ?? [];
   const ranges: Range<Decoration>[] = [];
-  for (let n = 1; n <= doc.lines; n++) {
-    const line = doc.line(n);
-    const open = line.text.match(/^\s*(`{3,}|~{3,})\s*html\s*$/i);
-    if (!open) continue;
-    if (blockEffectOwns(state, line)) continue;
-    let end = -1;
-    for (let j = n + 1; j <= doc.lines; j++) {
-      if (doc.line(j).text.trim().startsWith(open[1][0].repeat(3))) {
-        end = j;
-        break;
-      }
-    }
-    if (end < 0) continue;
-    const range = { from: line.from, to: doc.line(end).to };
-    if (sourceIsOpen(state, range)) { n = end; continue; }
-    const key = line.from;
-    const rendered = renderedKeys.includes(key);
+  for (const block of state.field(blockModel).containers) {
+    if (block.kind !== 'code' || block.language.toLowerCase() !== 'html' || !block.closed || blockEffectOwns(state, block)) continue;
+    const range = { from: block.from, to: block.to };
+    if (sourceIsOpen(state, range)) continue;
+    const rendered = renderedKeys.includes(block.from);
+    const source = sourceOf(state), html = htmlContents(source.model).find(entry => entry.from === source.from + range.from);
     if (rendered) {
       // Replace the whole block — hides the source code AND shows the iframe.
-      const code = end > n + 1 ? doc.sliceString(doc.line(n + 1).from, doc.line(end - 1).to) : '';
       ranges.push(
-        Decoration.replace({ widget: new HtmlPreviewWidget(code, range, true), block: true }).range(range.from, range.to),
+        Decoration.replace({ widget: new HtmlPreviewWidget(block.body, range, true, html ? htmlCaption(html) : ''), block: true }).range(range.from, range.to),
       );
     } else {
       // Button ABOVE the fence (side:-1) — html blocks can be huge (a whole saved
       // page), so a button after the block would sit off-screen and be unreachable.
       ranges.push(
-        Decoration.widget({ widget: new HtmlPreviewWidget('', range, false), block: true, side: -1 }).range(line.from),
+        Decoration.widget({ widget: new HtmlPreviewWidget('', range, false), block: true, side: -1 }).range(block.from),
       );
     }
-    n = end;
   }
   return Decoration.set(ranges, true);
 }
@@ -1205,13 +1238,7 @@ class TableWidget extends WidgetType {
     const wrap = document.createElement('div'); wrap.className = 'cm-table-wrap'; wrap.dataset.tableFrom = String(b.from);
     const controls = blockControls(view, { range: () => b, kind: 'table' }, this.ro ? undefined : sourceButton(view, b, '表格'));
     const frame = document.createElement('div'); frame.className = 'cm-table-frame';
-    if (!this.ro && b.editable) {
-      const layout = document.createElement('div'); layout.className = 'cm-table-layout';
-      const toolbar = document.createElement('div'); toolbar.className = 'cm-table-toolbar';
-      toolbar.appendChild(controls); layout.append(toolbar, frame); wrap.appendChild(layout);
-    } else {
-      frame.appendChild(controls); wrap.appendChild(frame);
-    }
+    frame.appendChild(controls); wrap.appendChild(frame);
     const lifetime = new RenderLifetime(); tableMounts.set(wrap, lifetime);
     if (!this.ro) {
       const after = document.createElement('button');
@@ -1238,6 +1265,7 @@ class TableWidget extends WidgetType {
       const caption = document.createElement('caption'); caption.className = 'cm-table-caption';
       const title = academic.caption?.trim() === '~' ? '' : academic.caption?.trim() ?? '';
       caption.textContent = target ? contentCaption(target) : `Table ${academic.number}${title ? ' ' + title : ''}`;
+      caption.appendChild(controls);
       table.prepend(caption);
     }
     const apply = (changes: SourceChange[], model = b) => {
@@ -1545,11 +1573,11 @@ class BulletWidget extends WidgetType {
 class HtmlBlockWidget extends WidgetType {
   destroy(dom: HTMLElement) { const lifetime = imageMounts.get(dom); imageMounts.delete(dom); lifetime?.unload(); }
   /** `referenceable` marks a real HTML block; whole-line inline HTML has no `html-` identity. */
-  constructor(readonly html: string, readonly range?: { from: number; to: number }, readonly referenceable = false) {
+  constructor(readonly html: string, readonly range?: { from: number; to: number }, readonly referenceable = false, readonly caption = '') {
     super();
   }
   eq(o: HtmlBlockWidget) {
-    return o.html === this.html && o.range?.from === this.range?.from && o.range?.to === this.range?.to && o.referenceable === this.referenceable;
+    return o.html === this.html && o.range?.from === this.range?.from && o.range?.to === this.range?.to && o.referenceable === this.referenceable && o.caption === this.caption;
   }
   toDOM(view: EditorView) {
     const div = document.createElement('div');
@@ -1562,6 +1590,10 @@ class HtmlBlockWidget extends WidgetType {
     div.innerHTML = sanitizeHtml(this.html, contextOf(view).rawUrl);
     presentHtmlImages(div, imageTargets, () => view.requestMeasure(), lifetime.signal);
     const range = this.range;
+    if (range && this.referenceable) {
+      const source = sourceOf(view.state), html = htmlContents(source.model).find(entry => entry.representation === 'block' && entry.from === range.from + source.from);
+      if (html) { const caption = document.createElement('div'); caption.className = 'cm-html-caption'; caption.textContent = htmlCaption(html); div.append(caption); }
+    }
     if (range && (this.referenceable || !view.state.readOnly)) div.appendChild(blockControls(view,
       this.referenceable ? { range: () => range, kind: 'html' } : undefined,
       view.state.readOnly ? undefined : sourceButton(view, range, 'HTML')));
@@ -1625,10 +1657,22 @@ function attachmentUrl(target: string, view: EditorView): string {
   return contextOf(view).rawUrl(target);
 }
 
-function buildDecorations(view: EditorView): DecorationSet {
+function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: ChangeDesc): DecorationSet {
   const all: Range<Decoration>[] = [];
   const sel = view.state.field(compositionSelection).selection;
   const doc = view.state.doc;
+  const htmlPrior = new Map<string, HtmlAttachmentWidget>();
+  previous?.between(0, changes?.length ?? doc.length, (from, to, decoration) => {
+    const widget = decoration.spec.widget;
+    if (widget instanceof HtmlAttachmentWidget) htmlPrior.set(`${changes?.mapPos(from, 1) ?? from}:${changes?.mapPos(to, -1) ?? to}`, widget);
+  });
+  const htmlWidget = (target: string, from: number, to: number) => {
+    if (!contextOf(view).allowHtmlExecution) return;
+    const source = sourceOf(view.state), content = htmlContents(source.model).find(entry => entry.representation === 'attachment' && entry.from === source.from + from);
+    if (!content) return;
+    const prior = htmlPrior.get(`${from}:${to}`), identity = prior?.target === target ? prior.identity : {};
+    return new HtmlAttachmentWidget(target, to - from, content, identity);
+  };
 
   // Overlap guard: two content-replacing decorations may not overlap, or CM
   // throws and the whole plugin is disabled. Track claimed replace ranges and
@@ -1676,7 +1720,8 @@ function buildDecorations(view: EditorView): DecorationSet {
   // inside them must stay raw (e.g. `![[file]]` in backticks is not an embed).
   const model = view.state.field(syntaxModel);
   const links = view.state.field(documentMetadata).linkOccurrences;
-  const referenceImages = imageEmbeds(sourceOf(view.state).model).filter(image => image.kind === 'reference');
+  const referenceImages = [...imageEmbeds(sourceOf(view.state).model), ...htmlContents(sourceOf(view.state).model).flatMap(entry => entry.attachment ? [entry.attachment] : [])]
+    .filter(image => image.kind === 'reference').sort((a, b) => a.from - b.from);
   let nextReferenceImage = 0;
   const lineExcludedRanges = [...model.html, ...model.entities];
   const codeRanges = [...model.literal, ...lineExcludedRanges, ...view.state.field(blockModel).math];
@@ -2097,7 +2142,8 @@ function buildDecorations(view: EditorView): DecorationSet {
           }
           pushReplace(s, e, Decoration.replace({ widget: new MediaWidget(attachmentUrl(href, view), href, kind, w) }));
         } else if (isEmbed && /\.html?$/i.test(href.split('#')[0]) && contextOf(view).allowHtmlExecution) {
-          pushReplace(s, e, Decoration.replace({ widget: new HtmlAttachmentWidget(href, e - s) }));
+          const widget = htmlWidget(href, s, e);
+          if (widget) { hasRenderedImage = true; pushReplace(s, e, Decoration.replace({ widget })); }
         } else if (isEmbed && (/\.(?:md|markdown)$/i.test(href.split('#')[0]) || !/\.[a-z0-9]{1,5}$/i.test(href.split('#')[0]))) {
           // `![[note]]` (no binary extension) → real transclusion like Shale.
           const formulas = equationsOf(view.state);
@@ -2139,6 +2185,11 @@ function buildDecorations(view: EditorView): DecorationSet {
         const source = sourceOf(view.state), image = imageAt(source.model, source.from + s);
         const alt = parsed?.alt ?? m[1];
         const url = parsed?.target ?? m[2].replace(/\s+"[^"]*"$/, '').trim();
+        if (isHtmlTarget(url)) {
+          const widget = htmlWidget(url, s, e);
+          if (widget) { hasRenderedImage = true; pushReplace(s, e, Decoration.replace({ widget })); }
+          continue;
+        }
         const parameters = image?.parameters ?? parseImageParameters(url, alt);
         const webLoadable = /^(https?|data|blob|file):/i.test(parameters.target);
         const src = webLoadable ? parameters.target : attachmentUrl(parameters.target, view);
@@ -2153,6 +2204,14 @@ function buildDecorations(view: EditorView): DecorationSet {
       for (let ri = nextReferenceImage; ri < referenceImages.length && referenceImages[ri].from < referenceOffset + line.to; ri++) {
         const image = referenceImages[ri], from = image.from - referenceOffset, to = image.to - referenceOffset;
         if (to > line.to || touches(from, to) || inCode(from, to)) continue;
+        if (isHtmlTarget(image.target)) {
+          const widget = htmlWidget(image.target, from, to);
+          if (widget) {
+            hasRenderedImage = true; imageSpans.push({ from: from - line.from, to: to - line.from });
+            pushReplace(from, to, Decoration.replace({ widget }));
+          }
+          continue;
+        }
         const parameters = image.parameters;
         const src = /^(https?|data|blob|file):/i.test(parameters.target) ? parameters.target : attachmentUrl(parameters.target, view);
         hasRenderedImage = true; imageSpans.push({ from: from - line.from, to: to - line.from });
@@ -2162,8 +2221,10 @@ function buildDecorations(view: EditorView): DecorationSet {
       imageSpans.sort((a, b) => a.from - b.from);
 
       let withoutImages = text;
-      for (let i = imageSpans.length - 1; i >= 0; i--) {
-        const span = imageSpans[i];
+      const rowSpans = [...imageSpans, ...view.state.field(documentMetadata).blockIds.filter(id => id.from >= line.from && id.to <= line.to)
+        .map(id => ({ from: id.from - line.from, to: id.to - line.from }))].sort((a, b) => a.from - b.from);
+      for (let i = rowSpans.length - 1; i >= 0; i--) {
+        const span = rowSpans[i];
         withoutImages = withoutImages.slice(0, span.from) + withoutImages.slice(span.to);
       }
       const imageOnly = withoutImages.replace(/^(?: {0,3}> ?)*/, '')
@@ -2371,7 +2432,8 @@ function buildHtmlBlocks(state: EditorState): DecorationSet {
     if (touched) continue;
     const depth = sourceLinePrefix(state.doc.lineAt(b.from).text).split('>').length - 1;
     const html = state.doc.sliceString(b.from, b.to).split('\n').map(line => stripQuotePrefix(line, depth)).join('\n');
-    ranges.push(sourceBlockReplacement(state, b, new HtmlBlockWidget(html, b, true)));
+    const source = sourceOf(state), content = htmlContents(source.model).find(entry => entry.from === source.from + b.from);
+    ranges.push(sourceBlockReplacement(state, b, new HtmlBlockWidget(html, b, true, content ? htmlCaption(content) : '')));
   }
   return Decoration.set(ranges, true);
 }
@@ -2402,12 +2464,38 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
       if (u.viewportChanged || u.transactions.some((tr) => decorationInputsChanged(tr) ||
         tr.effects.some(effect => effect.is(toggleCalloutFold) || effect.is(requestHtmlRender))) ||
         foldedRanges(u.startState) !== foldedRanges(u.state)) {
-        this.decorations = buildDecorations(u.view);
+        this.decorations = buildDecorations(u.view, this.decorations, u.changes);
       }
     }
     docViewUpdate(view: EditorView) { scheduleMathMeasure(view); scheduleTableCaptionMeasure(view); }
   },
-  { decorations: (v) => v.decorations },
+  { decorations: (v) => v.decorations, provide: () => EditorState.transactionFilter.of(tr => {
+    const state = tr.startState;
+    if (tr.docChanged || !tr.selection || !tr.isUserEvent('select.pointer') || state.readOnly ||
+      !state.field(livePreviewState, false) || state.field(livePreviewReadonly, false) ||
+      state.field(compositionSelection).active) return tr;
+    const model = state.field(syntaxModel), prior = state.field(compositionSelection).selection.ranges;
+    let changed = false;
+    const ranges = tr.newSelection.ranges.map(range => {
+      if (!range.empty) return range;
+      let head = range.head;
+      for (const node of model.nodes) {
+        if (!EMPHASIS_CLASS[node.name] || selectionTouches(node, prior) || sourceIsOpen(state, node)) continue;
+        const close = model.tree.resolveInner(Math.max(node.from, node.to - 1), 1);
+        if (close && /^(?:EmphasisMark|CodeMark|StrikethroughMark)$/.test(close.name) && close.from === range.head)
+          head = Math.max(head, close.to);
+      }
+      const line = state.doc.lineAt(range.head);
+      for (const match of line.text.matchAll(/==(?![\s=])(.+?)==/g)) {
+        const from = line.from + match.index!, to = from + match[0].length;
+        if (to - 2 === range.head && !selectionTouches({ from, to }, prior) &&
+          !model.literal.some(span => from < span.to && to > span.from)) head = Math.max(head, to);
+      }
+      if (head === range.head) return range;
+      changed = true; return EditorSelection.cursor(head, range.assoc, range.bidiLevel ?? undefined);
+    });
+    return changed ? [tr, { selection: EditorSelection.create(ranges, tr.newSelection.mainIndex), sequential: true }] : tr;
+  }) },
 );
 
 export const livePreviewTheme = EditorView.baseTheme({
@@ -2496,9 +2584,9 @@ export const livePreviewTheme = EditorView.baseTheme({
     userSelect: 'none',
     transition: 'opacity 0.1s',
   },
-  '.cm-table-addrow': { left: '0', bottom: '-16px', height: '14px', width: '45%', padding: '0' },
-  '.cm-table-addcol': { left: '45%', bottom: '-16px', height: '14px', width: '35%', padding: '0' },
-  '.cm-table-after': { right: '0', bottom: '-16px', height: '14px', width: '20%', padding: '0' },
+  '.cm-table-addrow': { left: '0', bottom: '-16px', height: '14px', width: 'calc(100% - 24px)', padding: '0' },
+  '.cm-table-addcol': { right: '-16px', top: '0', height: '100%', width: '14px', padding: '0' },
+  '.cm-table-after': { right: '0', bottom: '-16px', height: '14px', width: '22px', padding: '0' },
   '.cm-table-frame:not(:has(> .cm-table-addcol)) > .cm-table-after': { width: 'min(22px, 100%)' },
   '.cm-table-wrap:hover :is(.cm-table-addcol, .cm-table-addrow, .cm-table-after), .cm-table-after:focus-visible': { opacity: '1' },
   '.cm-table-addcol:hover, .cm-table-addrow:hover, .cm-table-after:hover': {

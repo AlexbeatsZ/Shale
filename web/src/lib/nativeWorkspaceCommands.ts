@@ -16,6 +16,7 @@ import { tabStrip, tabStripFor } from './workspaceTabs';
 import { isPaneId, otherPane } from './workspacePane';
 import { currentWorkspaceTarget, focusAdjacentWorkspaceView } from './workspaceTarget';
 import { paneTabKey } from './tabIdentity';
+import { deleteWorkspaceFile } from './workspaceFileActions';
 
 const activePath = () => useStore.getState().currentPath();
 function tabTargets() {
@@ -68,6 +69,9 @@ export const nativeWorkspaceCommands: NativeCommand[] = [
   { id: 'editor:focus-right', title: '聚焦右侧窗格', run: () => focusAdjacentWorkspaceView(1) },
   { id: 'editor:focus-left', title: '聚焦左侧窗格', run: () => focusAdjacentWorkspaceView(-1) },
   { id: 'workspace:edit-file-title', title: '重命名当前文件', run: () => { const path = activePath(); if (path) { useStore.getState().revealInTree(path); useStore.getState().setRenamingPath(path); } } },
+  { id: 'workspace:delete-file', title: '删除当前笔记', available: context => /\.(?:md|markdown)$/i.test(context.path), run: async () => {
+    const { path } = currentWorkspaceTarget(); if (path && /\.(?:md|markdown)$/i.test(path)) await deleteWorkspaceFile(path);
+  } },
   { id: 'workspace:export-pdf', title: '导出当前文档为 PDF…', available: context => /\.(?:md|markdown)$/i.test(context.path), run: async () => {
     const { path } = currentWorkspaceTarget(); if (!path) return;
     const snapshot = documents.get(path)?.snapshot; if (!snapshot) return;

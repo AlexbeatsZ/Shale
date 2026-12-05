@@ -11,6 +11,9 @@ type HostMessage = { type: 'export-html'; id: number } | Reply | { type: 'theme'
 
 /** This module is built into a standalone script with no host imports. */
 function connect(event: MessageEvent) {
+  if (event.source === parent && event.data?.type === 'shale-html-preview' && typeof event.data.token === 'string') {
+    window.removeEventListener('message', connect); installFramePresentation(event.data.token); return;
+  }
   if (event.source !== parent || event.data?.type !== 'shale-widget' || event.ports.length !== 1) return;
   window.removeEventListener('message', connect);
   const port = event.ports[0];
@@ -30,6 +33,7 @@ function connect(event: MessageEvent) {
   let measuring = false;
   const container = document.getElementById('widget-container')!;
   const theme = (value: 'light' | 'dark') => {
+    if (document.documentElement.dataset.theme === value) return;
     document.documentElement.dataset.theme = value;
     window.dispatchEvent(new Event('widget-theme'));
   };
@@ -124,4 +128,17 @@ function connect(event: MessageEvent) {
       .catch(error => port.postMessage({ type: 'error', error: String(error instanceof Error ? error.stack ?? error.message : error) }));
   } catch (error) { port.postMessage({ type: 'error', error: String(error) }); }
 }
-window.addEventListener('message', connect);
+const htmlBootstrap = document.getElementById('shale-html-frame-bootstrap');
+if (htmlBootstrap) {
+  try {
+    const { token, scripts, handlers } = JSON.parse(htmlBootstrap.textContent || '{}');
+    if (typeof token !== 'string' || !Array.isArray(scripts) || scripts.some(script => typeof script !== 'string')) throw new Error('无效的 HTML 预览');
+    const elements = [...document.querySelectorAll('*')];
+    installFramePresentation(token);
+    // Runs only in this opaque frame, like the existing chart compiler.
+    (0, eval)(scripts.join('\n;\n'));
+    for (const { index, type, source } of handlers) elements[index]?.addEventListener(type, new Function('event', source) as EventListener);
+  } catch (error) {
+    const message = document.createElement('pre'); message.className = 'interactive-js-error'; message.textContent = String(error); document.body.append(message);
+  }
+} else window.addEventListener('message', connect);

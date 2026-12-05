@@ -2,12 +2,14 @@ import { EditorView } from '@codemirror/view';
 import { captureImageEdit } from './imageMenu';
 import { sourceOf } from './syntaxModel';
 import { contextOf } from './renderContext';
+import { startResizeDrag } from './useResizeDrag';
 
 const directions = ['left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
 type Direction = typeof directions[number];
 /** Same preview/commit split as Tiptap's ResizableNodeView; source/history stay in Shale. */
 export function bindImageResize(view: EditorView, wrap: HTMLElement, position?: () => number | undefined): () => void {
-  const img = wrap.querySelector<HTMLImageElement>(':scope > img');
+  const html = wrap.classList.contains('cm-html-attachment');
+  const img = wrap.querySelector<HTMLElement>(html ? ':scope > .cm-html-content' : ':scope > img');
   if (!img || view.state.readOnly) return () => {};
   const resolve = () => {
     const from = position?.();
@@ -17,7 +19,7 @@ export function bindImageResize(view: EditorView, wrap: HTMLElement, position?: 
   wrap.dataset.imageResizable = 'true';
   let cancel: (() => void) | undefined;
   const start = (event: PointerEvent, direction: Direction) => {
-    if (!event.isPrimary || event.button !== 0 || !img.complete || !img.naturalWidth) return;
+    if (!event.isPrimary || event.button !== 0 || !html && (!(img as HTMLImageElement).complete || !(img as HTMLImageElement).naturalWidth)) return;
     const source = resolve(); if (!source) return;
     cancel?.(); event.preventDefault(); event.stopPropagation();
     const rect = img.getBoundingClientRect(), style = win.getComputedStyle(img);
@@ -38,13 +40,7 @@ export function bindImageResize(view: EditorView, wrap: HTMLElement, position?: 
       }
       wrap.toggleAttribute('data-image-full', oldFull);
     };
-    const drag = new AbortController();
-    const stop = () => {
-      drag.abort(); wrap.classList.remove('is-resizing');
-      cancel = undefined;
-    };
-    const abort = () => { stop(); restore(); view.requestMeasure(); };
-    cancel = abort; wrap.classList.add('is-resizing');
+    wrap.classList.add('is-resizing');
     const move = (next: PointerEvent) => {
       if (next.pointerId !== event.pointerId) return;
       next.preventDefault();
@@ -64,30 +60,27 @@ export function bindImageResize(view: EditorView, wrap: HTMLElement, position?: 
       wrap.style.setProperty('--image-fit', fill ? 'fill' : source.parameters.fit);
       wrap.style.maxWidth = 'none'; wrap.style.setProperty('--image-max-width', 'none');
       wrap.toggleAttribute('data-image-full', oldFull || currentW * factorX > maxWidth + 0.5);
-      img.style.width = currentW + 'px'; img.style.height = currentH + 'px';
-      img.width = currentW; img.height = currentH;
+      if (html) { wrap.style.width = currentW + 'px'; img.style.width = '100%'; }
+      else { img.style.width = currentW + 'px'; img.style.height = currentH + 'px'; img.setAttribute('width', String(currentW)); img.setAttribute('height', String(currentH)); }
       view.requestMeasure();
     };
-    win.addEventListener('pointermove', move, { passive: false, signal: drag.signal });
-    win.addEventListener('pointerup', next => {
-      if (next.pointerId !== event.pointerId) return;
-      move(next);
+    const stop = startResizeDrag(event, { axis: 'col', activeClass: 'active', threshold: 2, onMove: move, onEnd: next => {
+      if (next?.type === 'pointerup') move(next);
       const full = oldFull || currentW * factorX > maxWidth + 0.5;
-      stop(); restore();
-      if (moved) {
-        try { source.commit({ width: currentW, height: currentH, ...(full ? { full: true } : {}), ...(fill ? { fit: 'fill' } : {}) }); }
+      wrap.classList.remove('is-resizing'); cancel = undefined; restore();
+      if (moved && next?.type === 'pointerup') {
+        try { source.commit({ width: currentW, ...(html ? {} : { height: currentH }), ...(full ? { full: true } : {}), ...(!html && fill ? { fit: 'fill' } : {}) }); }
         catch (error) { contextOf(view).reportError?.(String(error)); }
       }
       view.requestMeasure();
-    }, { signal: drag.signal });
-    win.addEventListener('pointercancel', next => { if (next.pointerId === event.pointerId) abort(); }, { signal: drag.signal });
-    win.addEventListener('blur', abort, { signal: drag.signal });
-    win.addEventListener('keydown', key => { if (key.key === 'Escape') { key.preventDefault(); abort(); } }, { signal: drag.signal });
+    } });
+    cancel = stop;
   };
-  const handles = directions.map(direction => {
+  const activeDirections = html ? directions.filter(direction => direction === 'left' || direction === 'right') : directions;
+  const handles = activeDirections.map(direction => {
     const handle = doc.createElement('span');
     handle.className = `cm-image-resize cm-image-resize-${direction}`;
-    handle.title = '拖动缩放；Shift 自由调整宽高';
+    handle.title = html ? '拖动调整宽度，内容自动重排' : '拖动缩放；Shift 自由调整宽高';
     handle.addEventListener('pointerdown', event => start(event, direction), { signal: controller.signal });
     handle.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); }, { signal: controller.signal });
     wrap.append(handle); return handle;
@@ -101,7 +94,7 @@ export function bindImageResize(view: EditorView, wrap: HTMLElement, position?: 
     const left = (image.left - box.left) / scaleX, right = (box.right - image.right) / scaleX;
     const top = (image.top - box.top) / scaleY, bottom = (image.bottom - box.top) / scaleY;
     handles.forEach((handle, index) => {
-      const direction = directions[index];
+      const direction = activeDirections[index];
       handle.style.top = (direction.startsWith('top') ? top : direction.startsWith('bottom') ? bottom - 12 : (top + bottom) / 2) + 'px';
       if (direction.includes('left')) handle.style.left = left + (direction === 'left' ? 5 : 0) + 'px';
       else handle.style.right = right + (direction === 'right' ? 5 : 0) + 'px';

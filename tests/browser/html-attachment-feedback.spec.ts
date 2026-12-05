@@ -41,3 +41,29 @@ test('HTML content shrinks, adopts page typography and native math, and survives
   await expect.poll(height).toBe(measured);
   await page.screenshot({ path: info.outputPath('html-typography.png'), fullPage: true });
 });
+
+test('recreated interactive math reuses native output instead of requesting a new render on every operation', async ({ page }) => {
+  const math = '<math><semantics><mi>x</mi><annotation encoding="application/x-tex">x+1</annotation></semantics></math>';
+  await page.route('**/cached-math.html?*', route => {
+    const token = new URL(route.request().url()).searchParams.get('resizeToken');
+    const body = `<!doctype html><html><body><div id="math">${math}</div><button>update</button><script>let count=0;document.querySelector('button').onclick=()=>{document.querySelector('#math').innerHTML=${JSON.stringify(math)};document.querySelector('button').dataset.count=String(++count)};(${installFramePresentation.toString()})(${JSON.stringify(token)});</script></body></html>`;
+    return route.fulfill({ contentType: 'text/html', body });
+  });
+  await page.goto('/__render-test'); await page.waitForFunction(() => !!window.renderHarness);
+  await page.evaluate(async () => {
+    const { mountHtmlAttachment } = await import('/src/lib/htmlAttachment.ts');
+    (window as any).mathRequests = 0;
+    window.addEventListener('message', event => { if (event.data?.type === 'shale-frame-math') (window as any).mathRequests++; });
+    const host = document.createElement('div'); host.id = 'cached-math'; host.className = 'theme-dark'; document.body.prepend(host);
+    mountHtmlAttachment(host, '/cached-math.html', 'Math', () => {});
+  });
+  const frame = page.frameLocator('#cached-math iframe');
+  await expect(frame.locator('[data-shale-math-output] mjx-container')).toHaveCount(1);
+  const requests = await page.evaluate(() => (window as any).mathRequests);
+  for (let index = 1; index <= 5; index++) {
+    await frame.getByRole('button', { name: 'update' }).click();
+    await expect(frame.getByRole('button', { name: 'update' })).toHaveAttribute('data-count', String(index));
+    await expect(frame.locator('[data-shale-math-output] mjx-container')).toHaveCount(1);
+  }
+  expect(await page.evaluate(() => (window as any).mathRequests)).toBe(requests);
+});

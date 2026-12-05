@@ -2,7 +2,8 @@ import { BacklinksPanel, OutgoingPanel, NoteLinkSection as Section } from './Not
 import NoteProperties from './NoteProperties';
 import SidebarTabPanels from './SidebarTabPanels';
 import SidebarTabRail from './SidebarTabRail';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { SidebarPanelState, useSidebarValue, type SidebarMemory } from '../lib/sidebarPanelState';
 import { Text } from '@codemirror/state';
 import { documents } from '../lib/documents';
 import { useStore, viewKey } from '../lib/store';
@@ -90,8 +91,8 @@ function openMcpItem(item: McpContextItem, selection = item.selections?.[0]): vo
 function McpPanel() {
   const ctx = useSyncExternalStore(subscribeMcpContext, mcpContextSnapshot);
   const review = useSyncExternalStore(subscribeReview, reviewSnapshot);
-  const [openContext, setOpenContext] = useState(true);
-  const [openReview, setOpenReview] = useState(true);
+  const [openContext, setOpenContext] = useSidebarValue('mcp:context', () => true);
+  const [openReview, setOpenReview] = useSidebarValue('mcp:review', () => true);
 
   return (
     <>
@@ -188,12 +189,22 @@ function McpPanel() {
 
 export default function RightSidebar({ open }: { open: boolean; onTheme?: () => void }) {
   const { path, viewId } = useActivePage();
+  const identity = useStore(state => viewKey(state, viewId)) ?? path ?? 'empty';
+  const tabs = useStore(state => state.tabs);
+  const memory = useRef(new Map<string, SidebarMemory>());
   const pdf = usePdfSession(path, viewId);
   const virtual = useVirtualReading(path, viewId);
   const rightPanel = useStore((s) => s.rightPanel);
   const setRightPanel = useStore((s) => s.setRightPanel);
   const activeId = useStore(s => s.rightActiveId);
   const allTabs = useStore(s => s.rightTabs);
+  useEffect(() => {
+    const keys = new Set([...tabs.map(tab => `${tab.id ?? tab.path}:${tab.path}`), ...allTabs.map(tab => `sidebar:${tab.id}:${tab.state.file ?? ''}`)]);
+    for (const key of memory.current.keys()) if (!keys.has(key)) memory.current.delete(key);
+  }, [tabs, allTabs]);
+  const panelKey = identity + ':' + (path ?? '');
+  let state = memory.current.get(panelKey);
+  if (!state) { state = new Map(); memory.current.set(panelKey, state); }
   useEffect(() => {
     for (const leaf of sharedApp.workspace.custom) if (leaf.slot === 'right' && !allTabs.some(tab => tab.id === leaf.id)) void leaf.closeView();
   }, [allTabs]);
@@ -206,6 +217,7 @@ export default function RightSidebar({ open }: { open: boolean; onTheme?: () => 
   return (
     <SidebarDock side="right" open={open} rail={rail}>
     {presented => <div className="right-sidebar">
+      <SidebarPanelState key={panelKey + ':' + rightPanel} memory={state} panel={rightPanel}>
       {presented && !activeId && rightPanel === 'properties' && <NoteProperties path={path} />}
       {presented && !activeId && rightPanel === 'backlinks' && <BacklinksPanel path={path} />}
       {presented && !activeId && rightPanel === 'outgoing' && <OutgoingPanel path={path} />}
@@ -225,6 +237,7 @@ export default function RightSidebar({ open }: { open: boolean; onTheme?: () => 
         : <div className="panel-empty">打开 Markdown、PDF 或 PPT 查看缩略图</div>)}
       {presented && !activeId && rightPanel === 'variables' && <BoxedEquationsPanel path={path} viewId={viewId} reader={virtual} />}
       {presented && !activeId && rightPanel === 'mcp' && <McpPanel />}
+      </SidebarPanelState>
       <SidebarTabPanels side="right" open={presented} />
     </div>}
     </SidebarDock>

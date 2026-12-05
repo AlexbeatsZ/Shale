@@ -21,6 +21,7 @@ export * from './equations.js';
 export * from './boxedEquations.js';
 export * from './framePresentation.js';
 export * from './images.js';
+export * from './htmlContent.js';
 export * from './fragments.js';
 export * from './contentTargets.js';
 export * from './footnoteSyntax.js';

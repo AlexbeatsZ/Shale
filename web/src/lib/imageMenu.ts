@@ -1,4 +1,4 @@
-import { imageAt, imagePropertyDefinitions, rewriteImageAttribute, rewriteImageAttributes } from '@shale/markdown-core';
+import { imageAt, htmlEmbeds, imagePropertyDefinitions, rewriteImageAttributes, rewriteHtmlAttributes } from '@shale/markdown-core';
 import type { EditorView } from '@codemirror/view';
 import { contextOf } from './renderContext';
 import { sourceOf } from './syntaxModel';
@@ -14,7 +14,8 @@ export function imageMenuItems(view: EditorView, wrap: HTMLElement, sourcePositi
   if (position === undefined) {
     try { position = view.posAtDOM(wrap); } catch { return; }
   }
-  const captured = view.state, source = sourceOf(captured), image = imageAt(source.model, source.from + position);
+  const captured = view.state, source = sourceOf(captured), html = wrap.classList.contains('cm-html-attachment');
+  const image = html ? htmlEmbeds(source.model).find(embed => embed.from === source.from + position!) : imageAt(source.model, source.from + position);
   if (!image?.aliasRange) return;
   const context = contextOf(view);
   const assertCurrent = () => {
@@ -22,7 +23,7 @@ export function imageMenuItems(view: EditorView, wrap: HTMLElement, sourcePositi
   };
   const apply = (name: string, value: string | number | boolean | undefined) => {
     assertCurrent();
-    const edit = rewriteImageAttribute(source.model, image.from, name, value);
+    const edit = (html ? rewriteHtmlAttributes : rewriteImageAttributes)(source.model, image.from, { [name]: value });
     if (edit.from < source.from || edit.to > source.from + view.state.doc.length) throw new Error('图片超出当前编辑范围');
     view.dispatch({ changes: { ...edit, from: edit.from - source.from, to: edit.to - source.from }, userEvent: 'input.image-property' });
   };
@@ -31,7 +32,7 @@ export function imageMenuItems(view: EditorView, wrap: HTMLElement, sourcePositi
       if (!(error instanceof DOMException && error.name === 'AbortError')) context.reportError?.(String(error));
     });
   };
-  const items = imagePropertyDefinitions.map(definition => {
+  const items = imagePropertyDefinitions.filter(definition => !html || ['width', 'align', 'full'].includes(definition.name)).map(definition => {
     const current = image.parameters.attributes[definition.name];
     const base: RenderMenuItem = { id: 'image:property:' + definition.name, label: `${definition.label} (${definition.name})`,
       disabled: view.state.readOnly, checked: current !== undefined };
@@ -53,8 +54,8 @@ export function imageMenuItems(view: EditorView, wrap: HTMLElement, sourcePositi
       disabled: view.state.readOnly, onClick: perform(() => apply(name, current === undefined ? true : undefined)) });
   }
   return [{ id: 'image:properties', label: '添加属性', icon: 'plus', submenu: items },
-    { id: 'image:copy-embed', label: '复制图片嵌入', icon: 'clipboard', onClick: perform(() => navigator.clipboard.writeText(source.model.text.slice(image.from, image.to))) },
-    { id: 'image:copy-link', label: '复制图片引用', icon: 'link', onClick: perform(() => navigator.clipboard.writeText(`[[${image.target}]]`)) }];
+    { id: 'image:copy-embed', label: html ? '复制 HTML 嵌入' : '复制图片嵌入', icon: 'clipboard', onClick: perform(() => navigator.clipboard.writeText(source.model.text.slice(image.from, image.to))) },
+    { id: 'image:copy-link', label: html ? '复制 HTML 文件链接' : '复制图片引用', icon: 'link', onClick: perform(() => navigator.clipboard.writeText(`[[${image.target}]]`)) }];
 }
 
 /** Capture the exact source, allowing selection-only updates during a drag. */
@@ -65,7 +66,8 @@ export function captureImageEdit(view: EditorView, wrap: HTMLElement, sourcePosi
     try { position = view.posAtDOM(wrap); } catch { return; }
   }
   const captured = view.state.doc, source = sourceOf(view.state), path = contextOf(view).sourcePath;
-  const image = imageAt(source.model, source.from + position);
+  const html = wrap.classList.contains('cm-html-attachment');
+  const image = html ? htmlEmbeds(source.model).find(embed => embed.from === source.from + position!) : imageAt(source.model, source.from + position);
   if (!image?.aliasRange || image.from < source.from || image.to > source.from + captured.length) return;
   return {
     parameters: image.parameters,
@@ -74,7 +76,7 @@ export function captureImageEdit(view: EditorView, wrap: HTMLElement, sourcePosi
       if (!view.dom.isConnected || view.state.readOnly || view.state.doc !== captured
         || contextOf(view).sourcePath !== path || current.from !== source.from || current.model.text !== source.model.text)
         return false;
-      const edit = rewriteImageAttributes(source.model, image.from, values);
+      const edit = (html ? rewriteHtmlAttributes : rewriteImageAttributes)(source.model, image.from, values);
       if (edit.from < source.from || edit.to > source.from + captured.length) return false;
       if (captured.sliceString(edit.from - source.from, edit.to - source.from) === edit.insert) return true;
       view.dispatch({ changes: { ...edit, from: edit.from - source.from, to: edit.to - source.from }, userEvent: 'input.image-property' });

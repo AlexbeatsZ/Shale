@@ -13,7 +13,8 @@ import { triggerAddProperty } from './livePreview';
 import { documents } from './documents';
 import { printDocument } from './printDocument';
 import { createVaultRenderContext } from './vaultRenderContext';
-import { confirmAction, promptInput } from './shale/ui';
+import { promptInput } from './shale/ui';
+import { deleteWorkspaceFile } from './workspaceFileActions';
 
 const separator: ContextMenuItem = { label: '', separator: true };
 
@@ -99,11 +100,7 @@ export function openWorkspaceTabMenu(event: { clientX: number; clientY: number; 
     }) },
   );
   if (realPath) {
-    items.push(separator, { id: 'file:delete', label: '删除', danger: true, icon: 'trash', onClick: handle(async () => {
-      if (!await confirmAction(`删除 "${realPath.split('/').at(-1)}"？`, { confirmText: '删除', warning: true })) return;
-      const result = await state.removePath(realPath);
-      state.notify(result.deleted ? '已永久删除' : '已移至回收站');
-    }) }, ...fileManagerMenuItems(realPath, kind === 'folder' || kind === 'virtual', state.notify));
+    items.push(separator, { id: 'file:delete', label: '删除', danger: true, icon: 'trash', onClick: handle(() => deleteWorkspaceFile(realPath)) }, ...fileManagerMenuItems(realPath, kind === 'folder' || kind === 'virtual', state.notify));
     if (/\.(md|markdown)$/i.test(realPath)) items.push(...nativeBatchTagMenuItems({ kind: 'files', paths: [realPath] }));
   }
   const rect = event.currentTarget.getBoundingClientRect();

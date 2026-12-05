@@ -5,7 +5,8 @@ export function installFramePresentation(token: string) {
   const send = (type: string, extra: Record<string, unknown> = {}) => parent.postMessage({ type, token, ...extra }, '*');
   const svgImages = new Map<HTMLImageElement, { src: string; svg: SVGElement }>();
   const maths = new WeakMap<Element, { key: string; id: number; output: HTMLElement }>();
-  const pending = new Map<number, { node: Element; output: HTMLElement }>();
+  const pending = new Map<number, { node: Element; output: HTMLElement; key: string; prior?: HTMLElement }>();
+  const mathCache = new Map<string, string>();
   const fontRequests = new Set<number>();
   let sequence = 0, scheduled = false, rules = '', foreground = '', presentation = '';
   let saved: { tex: string; mathml: string }[] = [];
@@ -42,11 +43,21 @@ export function installFramePresentation(token: string) {
       })?.tex;
       if (!tex || tex.length > 20000) continue;
       const key = `${tex}:${node.getAttribute('display') === 'block'}:${presentation}`;
-      if (maths.get(node)?.key === key) continue;
-      const prior = maths.get(node); if (prior) { pending.delete(prior.id); prior.output.remove(); }
+      const prior = maths.get(node);
+      if (prior?.key === key && prior.output.isConnected) continue;
+      if (prior) pending.delete(prior.id);
       const output = doc.createElement('span'), id = ++sequence;
       output.dataset.shaleMathOutput = 'true'; node.after(output);
-      maths.set(node, { key, id, output }); pending.set(id, { node, output });
+      maths.set(node, { key, id, output });
+      const cached = mathCache.get(key);
+      if (cached) {
+        output.innerHTML = cached; (node as HTMLElement).style.setProperty('display', 'none', 'important');
+        prior?.output.remove(); continue;
+      }
+      // Portable controls recreate MathML nodes on every state update. Reuse a
+      // settled native rendering immediately; retain old output while a truly
+      // changed formula is being typeset instead of painting an empty frame.
+      pending.set(id, { node, output, key, prior: prior?.output });
       send('shale-frame-math', { id, tex, display: node.getAttribute('display') === 'block' });
     }
     measure();
@@ -67,7 +78,9 @@ export function installFramePresentation(token: string) {
       doc.documentElement.dataset.theme = value.dark ? 'dark' : 'light';
       doc.documentElement.style.colorScheme = value.dark ? 'dark' : 'light';
       foreground = String(value.foreground || '');
-      presentation = css + ':' + String(value.revision);
+      const next = css + ':' + String(value.revision);
+      if (presentation !== next) mathCache.clear();
+      presentation = next;
       // Existing SVG currentColor follows the same foreground as native text.
       doc.documentElement.style.color = foreground;
       schedule();
@@ -76,8 +89,13 @@ export function installFramePresentation(token: string) {
       void face.load().then(font => { doc.fonts.add(font); schedule(); }, () => {});
     } else if (value.type === 'shale-frame-math-result' && typeof value.html === 'string') {
       const item = pending.get(value.id); pending.delete(value.id);
+      if (item) {
+        if (mathCache.size >= 256) mathCache.delete(mathCache.keys().next().value!);
+        mathCache.set(item.key, value.html);
+      }
       if (!item?.node.isConnected || !item.output.isConnected) return;
       item.output.innerHTML = value.html;
+      item.prior?.remove();
       (item.node as HTMLElement).style.setProperty('display', 'none', 'important');
       schedule();
     }

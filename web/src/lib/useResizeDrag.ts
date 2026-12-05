@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 
-type ResizeDrag = {
+export type ResizeDrag = {
   axis: 'row' | 'col';
   activeClass: string;
   threshold?: number;
@@ -10,14 +10,10 @@ type ResizeDrag = {
 
 /** Shared lifecycle extracted from the central pane divider. Pointer capture
  * keeps a resize attached to its handle across embedded pages and window edges. */
-export function useResizeDrag() {
-  const finish = useRef<(() => void) | undefined>();
-  const cancel = useCallback(() => finish.current?.(), []);
-  useEffect(() => cancel, [cancel]);
-  const start = (event: ReactPointerEvent<HTMLElement>, options: ResizeDrag) => {
-    if (event.button !== 0 || !event.isPrimary) return;
+export function startResizeDrag(event: Pick<PointerEvent, 'button' | 'isPrimary' | 'pointerId' | 'clientX' | 'clientY' | 'preventDefault' | 'currentTarget'>,
+  options: ResizeDrag, onFinish: () => void = () => {}): () => void {
+    if (event.button !== 0 || !event.isPrimary || !(event.currentTarget instanceof HTMLElement)) return () => {};
     event.preventDefault();
-    cancel();
     const element = event.currentTarget, doc = element.ownerDocument, win = doc.defaultView!;
     const pointer = event.pointerId, startX = event.clientX, startY = event.clientY;
     const events = new AbortController(), bodyClass = `wo-${options.axis}-resizing`;
@@ -26,7 +22,7 @@ export function useResizeDrag() {
       if (ended) return;
       ended = true;
       events.abort();
-      finish.current = undefined;
+      onFinish();
       element.classList.remove(options.activeClass);
       doc.body.classList.remove(bodyClass);
       try { if (element.hasPointerCapture(pointer)) element.releasePointerCapture(pointer); }
@@ -43,7 +39,6 @@ export function useResizeDrag() {
       options.onMove(next);
     };
     const end = (next: PointerEvent) => { if (next.pointerId === pointer) stop(next); };
-    finish.current = stop;
     const listener = { capture: true, signal: events.signal };
     win.addEventListener('pointermove', move, listener);
     win.addEventListener('pointerup', end, listener);
@@ -52,11 +47,22 @@ export function useResizeDrag() {
     win.addEventListener('blur', next => { if (next.target === win) stop(); }, listener);
     win.addEventListener('pagehide', () => stop(), listener);
     win.addEventListener('contextmenu', () => stop(), listener);
+    win.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); stop(); } }, listener);
     doc.addEventListener('visibilitychange', () => { if (doc.hidden) stop(); }, listener);
     try { element.setPointerCapture(pointer); }
-    catch { stop(); return; }
+    catch { stop(); return stop; }
     element.classList.add(options.activeClass);
     doc.body.classList.add(bodyClass);
+    return stop;
+}
+
+export function useResizeDrag() {
+  const finish = useRef<(() => void) | undefined>();
+  const cancel = useCallback(() => finish.current?.(), []);
+  useEffect(() => cancel, [cancel]);
+  const start = (event: ReactPointerEvent<HTMLElement>, options: ResizeDrag) => {
+    cancel();
+    finish.current = startResizeDrag(event, options, () => { finish.current = undefined; });
   };
   return { start, cancel };
 }

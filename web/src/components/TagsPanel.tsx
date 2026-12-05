@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { useSidebarValue } from '../lib/sidebarPanelState';
 import { useIndexVersion } from '../lib/indexEvents';
 import { tagsApi } from '../lib/tags/api';
 import { openNativeTagMenu, searchNativeTag, openNativeTagPage, renameNativeTag, dropTagDestination, mergeNativeTags, deleteNativeTag } from '../lib/tags/actions';
@@ -57,8 +58,8 @@ export default function TagsPanel() {
   const version = useIndexVersion();
   const [tags, setTags] = useState<TagSummary[]>([]);
   const [preferences, setPreferences] = useState<TagPreferences>({ batchEnabled: true, wranglerEnabled: true });
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
-  const [filter, setFilter] = useState('');
+  const [collapsed, setCollapsed] = useSidebarValue<Set<string>>('tags:collapsed', () => new Set());
+  const [filter, setFilter] = useSidebarValue('tags:filter', () => '');
   const [error, setError] = useState('');
   const [hover, setHover] = useState<{ path: string; x: number; y: number } | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);

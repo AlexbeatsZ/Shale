@@ -60,7 +60,8 @@ async function fixture(page: Page, content: Record<string, string>, options: { m
     await useStore.getState().openFile(options.open ?? collection?.path ?? paths[0]);
     const h = (React.default ?? React).createElement;
     const root = (ReactDOM.createRoot ?? ReactDOM.default.createRoot)(host);
-    root.render(h('div', { className: 'app theme-dark' }, h(Workspace), h(RightSidebar, { open: true })));
+    function Sidebar() { const open = useStore(state => state.rightOpen); return h(RightSidebar, { open }); }
+    root.render(h('div', { className: 'app theme-dark' }, h(Workspace), h(Sidebar)));
     (window as any).outlineFixture = { useStore, documents, navigation, getVirtualReading };
   }, { paths: Object.keys(content), options });
   return { host: page.locator('#outline-fixture'), release, writes };
@@ -94,6 +95,38 @@ for (const mode of ['live', 'reading'] as const) test(`ordinary outline has nati
     await useStore.getState().openFile('other.md'); await useStore.getState().openFile('note.md');
   });
   await row.click(); await expect(target).toBeInViewport();
+});
+
+test('sidebar folds and scroll survive hiding, panel changes and returning to an open document', async ({ page }) => {
+  const raw = '# Chapter\n\n## Child\n\n$$\\boxed{x}$$\n\n' + Array.from({ length: 24 }, (_, index) => `# Part ${index}\n\n## Item ${index}\n\n$$\\boxed{x_${index}}$$\n\n`).join('');
+  const { host } = await fixture(page, { 'note.md': raw, 'other.md': '# Other\n\n## Child\n' });
+  const set = async (patch: Record<string, unknown>) => page.evaluate(patch => (window as any).outlineFixture.useStore.setState(patch), patch);
+  const outline = host.getByRole('navigation', { name: '文档大纲' });
+  await outline.getByRole('button', { name: '收起 Chapter', exact: true }).click();
+  await outline.evaluate(node => { node.scrollTop = 120; node.dispatchEvent(new Event('scroll')); });
+  await set({ rightOpen: false }); await expect(outline).not.toBeVisible();
+  await page.waitForTimeout(220); await set({ rightOpen: true });
+  await expect(outline.getByRole('button', { name: '展开 Chapter', exact: true })).toBeVisible();
+  await expect.poll(() => outline.evaluate(node => node.scrollTop)).toBe(120);
+  await set({ rightPanel: 'variables' });
+  const groups = host.locator('.boxed-equation-group'); await expect(groups).toHaveCount(25);
+  await groups.first().locator('summary').click();
+  await host.locator('.boxed-equation-list').evaluate(node => { node.scrollTop = 180; node.dispatchEvent(new Event('scroll')); });
+  await set({ rightPanel: 'outline' });
+  await expect(outline.getByRole('button', { name: '展开 Chapter', exact: true })).toBeVisible();
+  await set({ rightPanel: 'variables' });
+  await expect(groups.first()).not.toHaveAttribute('open');
+  await expect.poll(() => host.locator('.boxed-equation-list').evaluate(node => node.scrollTop)).toBe(180);
+  await page.evaluate(async () => {
+    const { useStore } = (window as any).outlineFixture;
+    await useStore.getState().openFile('other.md'); await useStore.getState().openFile('note.md');
+  });
+  await expect(groups.first()).not.toHaveAttribute('open');
+  await page.evaluate(async () => {
+    const { useStore } = (window as any).outlineFixture;
+    await useStore.getState().closeTab('note.md'); await useStore.getState().openFile('note.md');
+  });
+  await expect(groups.first()).toHaveAttribute('open');
 });
 
 test('continuous outline reaches the second identical H7 through folds and late predecessor growth', async ({ page }, info) => {

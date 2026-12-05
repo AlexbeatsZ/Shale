@@ -67,6 +67,7 @@ export interface ImageEmbed extends SourceSpan {
 
 export const isImageTarget = (target: string): boolean =>
   /^data:image\//i.test(target) || /\.(?:bmp|png|jpe?g|gif|svg|webp|avif|ico)(?:[?#]|$)/i.test(target);
+export const isHtmlTarget = (target: string): boolean => /\.html?(?:[?#]|$)/i.test(target);
 
 const propertyName = /^[a-z][a-z0-9-]*$/;
 const unescape = (text: string) => text.replace(/\\([#|\\])/g, '$1');
@@ -115,15 +116,25 @@ export function parseImageParameters(target: string, alias: string | null = null
 }
 
 const cache = new WeakMap<MarkdownModel, ImageEmbed[]>();
+const htmlCache = new WeakMap<MarkdownModel, ImageEmbed[]>();
 /** Full-note image instances, cached independently of selection and visible editor windows. */
 export function imageEmbeds(model: MarkdownModel): ImageEmbed[] {
-  const hit = cache.get(model);
+  return mediaEmbeds(model, false);
+}
+
+/** HTML shares the attachment grammar and attributes, with a separate identity/count. */
+export function htmlEmbeds(model: MarkdownModel): ImageEmbed[] {
+  return mediaEmbeds(model, true);
+}
+
+function mediaEmbeds(model: MarkdownModel, html: boolean): ImageEmbed[] {
+  const owner = html ? htmlCache : cache, hit = owner.get(model);
   if (hit) return hit;
   const metadata = extractMetadata(model), headings = metadata.headings.filter(heading => heading.level === 1);
   const result: ImageEmbed[] = [];
   let section = -1, chapter = 0, counter = 0, line = 0, lineFrom = 0;
   for (const link of metadata.linkOccurrences) {
-    if (!link.embed || !isImageTarget(link.target)) continue;
+    if (!link.embed || !(html ? isHtmlTarget : isImageTarget)(link.target)) continue;
     const tableCell = isTableCellRange(model, link.from, link.to);
     let rawTarget = link.target, rawAlias: string | null = link.kind === 'wiki' ? null : link.label;
     let aliasRange: SourceSpan | undefined;
@@ -150,13 +161,13 @@ export function imageEmbeds(model: MarkdownModel): ImageEmbed[] {
     while (section + 1 < headings.length && headings[section + 1].from < link.from) { section++; counter = 0; }
     chapter = section + 1;
     counter++;
-    const anchor = metadata.blockIds.find(anchor => anchor.id.startsWith('fig-') && anchor.from >= link.to &&
+    const anchor = metadata.blockIds.find(anchor => anchor.id.startsWith(html ? 'html-' : 'fig-') && anchor.from >= link.to &&
       /^[\t ]*$/.test(model.text.slice(link.to, anchor.from)));
     result.push({ ...(anchor ? { id: anchor.id, anchor } : {}), from: link.from, to: link.to, kind: link.kind === 'wiki' ? 'wiki' : link.kind === 'reference' ? 'reference' : 'markdown',
       target: parameters.target, alias: parameters.alias, parameters, rawTarget, rawAlias, aliasRange, tableCell,
       number: `${chapter}-${counter}`, heading: headings[section]?.text ?? '', line });
   }
-  cache.set(model, result);
+  owner.set(model, result);
   return result;
 }
 
@@ -191,9 +202,16 @@ export function rewriteImageAttribute(model: MarkdownModel, from: number, name: 
 
 /** Resize width/height/full together, without intermediate source states or history steps. */
 export function rewriteImageAttributes(model: MarkdownModel, from: number, values: Readonly<Record<string, string | number | boolean | undefined>>): SourceChange {
+  return rewriteMediaAttributes(model, from, values, imageAt(model, from));
+}
+
+export function rewriteHtmlAttributes(model: MarkdownModel, from: number, values: Readonly<Record<string, string | number | boolean | undefined>>): SourceChange {
+  return rewriteMediaAttributes(model, from, values, htmlEmbeds(model).find(embed => embed.from === from));
+}
+
+function rewriteMediaAttributes(model: MarkdownModel, from: number, values: Readonly<Record<string, string | number | boolean | undefined>>, image?: ImageEmbed): SourceChange {
   for (const [name, value] of Object.entries(values))
     if (!validateImageAttribute(name, value)) throw new Error(`图片属性 ${name} 的值无效`);
-  const image = imageAt(model, from);
   if (!image || !image.aliasRange) throw new Error('图片已改变，请重新打开菜单');
   const parts = aliasParts(image.rawAlias), recognized = new Set(imagePropertyDefinitions.map(item => item.name));
   const attributes = { ...image.parameters.attributes };

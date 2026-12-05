@@ -8,20 +8,26 @@ import { copyContentReference, copyKnownReference } from './contentReferenceComm
 // navigation path imports sourceControls.
 export interface ReferenceTarget { range: () => SourceSpan; kind: ContentTarget['kind'] }
 
-function referenceButton(view: EditorView | null, target: ReferenceTarget | string, embed: boolean): HTMLButtonElement {
+/** Shared host action: same focus, pointer and visual behavior as block references. */
+export function blockActionButton(title: string, icon: string, action: () => void): HTMLButtonElement {
   const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'cm-reference-button';
-  button.title = embed ? '复制显式引用' : '复制隐式引用';
-  button.setAttribute('aria-label', button.title);
-  setIcon(button, embed ? 'clipboard' : 'link');
-  button.addEventListener('mousedown', (event) => { event.preventDefault(); event.stopPropagation(); });
-  button.addEventListener('click', (event) => {
+  button.type = 'button'; button.className = 'cm-reference-button';
+  button.title = title; button.setAttribute('aria-label', title); setIcon(button, icon);
+  button.addEventListener('mousedown', event => { event.preventDefault(); event.stopPropagation(); });
+  button.addEventListener('click', event => {
     event.preventDefault(); event.stopPropagation();
+    // A chart's opaque iframe may own focus. Clipboard actions belong to the
+    // host button; focusing it does not move the document's source selection.
+    button.focus({ preventScroll: true }); action();
+  });
+  return button;
+}
+
+function referenceButton(view: EditorView | null, target: ReferenceTarget | string, embed: boolean): HTMLButtonElement {
+  return blockActionButton(embed ? '复制显式引用' : '复制隐式引用', embed ? 'clipboard' : 'link', () => {
     if (typeof target === 'string') void copyKnownReference(target, embed);
     else if (view) void copyContentReference(view, target.range(), embed, target.kind);
   });
-  return button;
 }
 
 /** Copy buttons for an already identified target, e.g. the original of an embed. */

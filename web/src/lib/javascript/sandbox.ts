@@ -1,4 +1,4 @@
-import { setIcon } from '../icons';
+import { blockActionButton } from '../blockControls';
 import { isMacOS } from '../platform';
 import { bindFramePresentation } from '../framePresentation';
 import { css, scriptPath } from 'virtual:javascript-frame';
@@ -30,7 +30,7 @@ async function request(run: JavascriptRun, native: HTMLElement, widgets: WidgetL
 }
 
 export function renderJavascriptFrame(source: string, output: HTMLElement, run: JavascriptRun,
-  measure: () => void, convertToHtml?: (html: string, filename: string) => Promise<string>): Promise<void> {
+  measure: () => void, convertToHtml?: (html: string, filename: string) => Promise<string>, addControl?: (button: HTMLButtonElement) => void): Promise<void> {
   const doc = output.ownerDocument;
   const frame = doc.createElement('iframe');
   frame.className = 'interactive-js-frame';
@@ -56,24 +56,25 @@ export function renderJavascriptFrame(source: string, output: HTMLElement, run: 
     targetContext: run.targetContext.bind(run),
   });
   const channel = new MessageChannel();
-  const exportButton = doc.createElement('button'); exportButton.type = 'button';
-  exportButton.className = 'interactive-js-export';
-  exportButton.title = '转为 HTML 附件并保留显式引用'; exportButton.setAttribute('aria-label', exportButton.title);
-  setIcon(exportButton, 'file-code');
+  const exportButton = blockActionButton('转为 HTML 附件并保留显式引用', 'file-code', () => {
+    if (pendingExport !== undefined || run.signal.aborted) return;
+    exportButton.disabled = true; exportError.textContent = ''; pendingExport = ++exportId;
+    exportTimeout = window.setTimeout(() => finishExport('获取交互图 HTML 超时，请重试'), 15000);
+    channel.port1.postMessage({ type: 'export-html', id: pendingExport });
+  });
+  exportButton.dataset.action = 'convert-html';
   const exportError = doc.createElement('div'); exportError.className = 'interactive-js-error'; exportError.setAttribute('role', 'status');
   let exportId = 0, pendingExport: number | undefined, exportTimeout: number | undefined;
   const finishExport = (error?: string) => {
     window.clearTimeout(exportTimeout); pendingExport = undefined; exportButton.disabled = false;
     exportError.textContent = error || ''; if (error && !exportError.isConnected) output.append(exportError); measure();
   };
-  exportButton.addEventListener('click', () => {
-    if (pendingExport !== undefined || run.signal.aborted) return;
-    exportButton.disabled = true; exportError.textContent = ''; pendingExport = ++exportId;
-    exportTimeout = window.setTimeout(() => finishExport('获取交互图 HTML 超时，请重试'), 15000);
-    channel.port1.postMessage({ type: 'export-html', id: pendingExport });
-  });
   const theme = () => output.closest('.theme-dark, .theme-light')?.classList.contains('theme-dark') ? 'dark' : 'light';
-  const observer = new MutationObserver(() => channel.port1.postMessage({ type: 'theme', theme: theme() }));
+  let lastTheme = theme();
+  const observer = new MutationObserver(() => {
+    const current = theme();
+    if (current !== lastTheme) { lastTheme = current; channel.port1.postMessage({ type: 'theme', theme: current }); }
+  });
   for (let ancestor = output.parentElement; ancestor; ancestor = ancestor.parentElement)
     observer.observe(ancestor, { attributes: true, attributeFilter: ['class'] });
 
@@ -97,7 +98,7 @@ export function renderJavascriptFrame(source: string, output: HTMLElement, run: 
       if (run.signal.aborted || !event.data || typeof event.data !== 'object') return;
       const value = event.data;
       if (value.type === 'html-export-ready') {
-        if (convertToHtml && !exportButton.isConnected) output.prepend(exportButton);
+        if (convertToHtml && addControl && !exportButton.isConnected) addControl(exportButton);
       } else if (value.type === 'html-export' && value.id === pendingExport && pendingExport !== undefined) {
         window.clearTimeout(exportTimeout);
         if (value.error) { finishExport(value.error); return; }

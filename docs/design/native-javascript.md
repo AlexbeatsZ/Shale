@@ -1,5 +1,13 @@
 # Native JavaScript blocks
 
+## PRD1.115（2026-12-05）
+
+HTML是独立内容类型：附件、HTML围栏及原生HTML使用html身份、HTML编号与引用名称，不使用fig。既有属性语法控制附件容器宽度与同行排列，不缩放正文文字，高度始终随内容；框内正文、标题与控件采用宿主正文/标题预设。源程序或明确watch依赖变化才重执行；主题/尺寸/控件操作更新现有实例，不因无关祖先class变化重发主题或销毁图表。转换动作保留现有异步上传、来源映射、并发保护及单次撤销，只在宿主已有块控件组注册入口，不由iframe运行时另造悬浮按钮。
+
+CodeMirror6.43.0的边界WidgetBuffer按LIFO复用，会在LineTile.sync中先removeChild仍需保留的HTML节点，再插回同一节点，iframe因断连重新加载。仅WidgetType.eq/updateDOM保留同一节点不足。scripts/patch-codemirror-view.mjs在npm postinstall精确校验版本/源码后让边界缓冲节点新建，保留原有光标边界语义和实际框架连接；不修改用户笔记或全局DOM原型。升级CodeMirror须重新审查补丁，不能静默跳过。HTML附件实例按映射后的源码身份复用，不能仅凭同附件路径交换两个框架。
+
+复用其他项目代码前重新审查本项目docs/design，不直接复制外部引用、能力或字体约定。
+
 ## Source protection (2026-12-02, PRD 1.100)
 
 Paste prose rules preserve fenced/indented code, inline code, HTML and YAML.

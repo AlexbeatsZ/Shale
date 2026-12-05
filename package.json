@@ -12,6 +12,7 @@
     "packages/search-core"
   ],
   "scripts": {
+    "postinstall": "node scripts/patch-codemirror-view.mjs",
     "dev": "npm run desktop",
     "preview:material": "node scripts/preview-material.mjs",
     "build": "npm run build:core && npm --workspace web run build && npm --workspace server run build",

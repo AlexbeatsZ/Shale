@@ -736,17 +736,12 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
 .cm-mermaid.mod-error { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--font-smaller); }
 /* Fenced HTML execution stays opt-in; editing uses the common source entry. */
 .cm-html-preview { white-space: normal; margin: 4px 0 8px; }
-/* When rendered, break out of the readable-line-width column to full editor width.
-   Content is centred on the scroller, so left:50% + translateX(-50%) re-centres a
-   scroller-width box (its px width is set in JS) regardless of column padding. */
-.cm-html-preview.is-rendered { position: relative; left: 50%; transform: translateX(-50%); }
+.cm-html-preview.is-rendered { position: relative; width: 100%; }
+.cm-html-caption { margin-top: .5rem; font-size: .65rem; line-height: 1.2; color: var(--text-muted); text-align: center; }
 .cm-html-render-btn { font-family: var(--font-ui); font-size: var(--font-ui-smaller); line-height: 1;
   padding: 5px 12px; border-radius: var(--radius-s); cursor: pointer; border: none;
   background: var(--interactive-accent); color: var(--text-on-accent); }
 .cm-html-render-btn:hover { background: var(--interactive-accent-hover); }
-.cm-html-render-frame { display: block; width: 100%; height: 80vh; margin-top: 8px;
-  border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s);
-  background: #fff; resize: vertical; overflow: auto; }
 /* Callout fold chevron */
 .cm-callout-fold { display: inline-flex; align-items: center; height: 1lh; vertical-align: top; margin-left: 6px; padding: 0; border: 0; background: transparent; cursor: pointer;
   color: rgb(var(--callout-color, var(--callout-default))); transition: transform var(--transition); }
@@ -810,7 +805,7 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
 .cm-block-controls { position: absolute; right: 4px; top: 2px; z-index: 2; display: inline-flex; align-items: center; gap: 2px; opacity: 0;
   background: transparent; border: 0; box-shadow: none; color: var(--text-normal); }
 .cm-block-controls > .cm-source-toggle { position: static; opacity: 1; }
-.cm-table-wrap:hover > .cm-table-layout > .cm-table-toolbar > .cm-block-controls,
+.cm-table-wrap:hover .cm-table-caption > .cm-block-controls,
 .cm-table-frame:hover > .cm-block-controls, .cm-html-block:hover > .cm-block-controls, .cm-html-preview:hover > .cm-block-controls,
 .cm-math-rendered:hover > .cm-block-controls, .cm-mermaid:hover > .cm-block-controls, .cm-image-wrap:hover > .cm-block-controls, .cm-html-attachment:hover > .cm-block-controls, .md-code:hover .cm-block-controls,
 .cm-block-controls:focus-within { opacity: 1; }
@@ -1811,27 +1806,31 @@ html[data-desktop-titlebar] .app.mobile .drawer-backdrop { top: 32px; }
 }
 
 /* ---- Embedded images: drag-to-resize (Live Preview) + click-to-zoom (FR-2) ---- */
-.cm-image-row { display: flex; align-items: flex-end; width: fit-content; }
+.cm-editor .cm-line.cm-image-row { display: flex; align-items: flex-end; width: fit-content; }
 .cm-image-row > .cm-image-wrap { flex: none; }
+.cm-editor .cm-line.cm-image-row:has(> .cm-html-attachment) { align-items: flex-start; }
 .cm-image-wrap { position: relative; display: inline-block; max-width: 100%; line-height: 0; vertical-align: bottom; }
 .cm-image-caption { display: block; margin: 0.5rem 0 0; font-size: 0.65rem; line-height: 1.2; color: var(--text-muted); text-align: center; overflow-wrap: anywhere; white-space: normal; }
 .cm-image-wrap > img { filter: var(--embed-filter, none); zoom: var(--image-scale, 1); object-fit: var(--image-fit, contain); }
 .cm-image-wrap[data-image-full] { max-width: none; --image-max-width: none; }
 .cm-image-wrap[data-image-center] { display: block; width: fit-content; margin-inline: auto; }
 .cm-image-wrap[data-image-align="right"] { display: block; width: fit-content; margin-inline-start: auto; }
-.cm-image-row:has(> :is([data-image-center],[data-image-align="right"])) { display: block; width: auto; }
+.cm-editor .cm-line.cm-image-row:has(> :is([data-image-center],[data-image-align="right"])) { display: block; width: auto; }
+.cm-html-attachment.cm-image-wrap { position: relative; width: 100%; min-width: 0; line-height: var(--line-height-normal); vertical-align: top; }
+.cm-html-content { width: 100%; min-width: 0; }
+.html-file-view { width: 100%; height: 100%; overflow: auto; }
 .cm-image-wrap img.cm-embed-image { max-width: var(--image-max-width, 100%); height: auto; border-radius: var(--radius); cursor: zoom-in; display: block; margin: 6px 0; }
 .cm-table .cm-image-wrap:has(> img[width]) { max-width: none; --image-max-width: none; }
-.cm-table-wrap { --table-column-handle-offset: 19px; display: block; width: fit-content; min-width: 100%; max-width: none; padding: 8px 0 18px; }
-.cm-table-layout { width: fit-content; }
-.cm-table-toolbar { display: flex; justify-content: flex-end; padding-bottom: var(--table-column-handle-offset); }
-.cm-table-toolbar > .cm-block-controls { position: static; }
+.cm-table-wrap { --table-column-handle-offset: 0px; display: block; width: fit-content; min-width: 100%; max-width: none; padding: 4px 18px 18px 0; }
 .cm-table-frame { position: relative; width: fit-content; }
-caption.cm-table-caption { width: max-content; white-space: normal; overflow-wrap: anywhere; }
+.sidebar-panel-state { display: contents; }
+caption.cm-table-caption { box-sizing: border-box; position: relative; width: max-content; padding-inline-end: 88px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.cm-table-caption > .cm-block-controls { right: 0; top: 0; }
 .cm-table .cm-col-handle, .cm-table .cm-row-handle { position: absolute; z-index: 3; display: grid; place-items: center;
   padding: 0; width: 16px; height: 22px; color: var(--text-faint); background: transparent; border: 0; border-radius: 3px;
   font: 16px/1 var(--font-ui); opacity: 0; cursor: grab; touch-action: none; user-select: none; }
-.cm-table .cm-col-handle { top: calc(-1 * var(--table-column-handle-offset)); left: calc(50% - 11px); width: 22px; height: 16px; }
+.cm-table .cm-col-handle { top: 1px; right: 1px; width: 16px; height: 16px; }
+.cm-table th:has(> .cm-col-handle) { padding-inline-end: 20px; }
 .cm-table .cm-row-handle { left: 1px; top: calc(50% - 11px); }
 .cm-table td:has(> .cm-row-handle) { padding-inline-start: 20px; }
 .cm-table-frame:focus { outline: none; }

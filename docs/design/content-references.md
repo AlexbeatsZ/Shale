@@ -1,5 +1,13 @@
 # PRD1.85 当前核心合同（2026-11-29）
 
+## PRD1.115补充（2026-12-05）
+
+所有HTML内容独立使用html类型及HTML章内编号：HTML附件引用、HTML围栏、原生HTML不参与图片计数，引用显示HTML n-m。创建/复用身份仍由现有createContentTarget与copyContentReference拥有。HTML附件的别名/宽度沿用既有嵌入参数，身份附在嵌入末尾；其他HTML结构沿用其语法合法的身份位置。复制/链接/源码/转换只使用同一块工具组。
+
+表格复制/链接/源码控件与Table标题同行靠右，不额外保留空工具行；无标题时紧凑靠右。加列位于右侧，加行位于底部，列拖动手柄不再要求为整表预留额外高空行。
+
+复用其他项目代码前须重新审查本项目docs/design，不直接复制外部样式或写入约定。
+
 固定结构ID前缀为fig/eq/table/heading/code/html/range；Callout使用实际原始type，非显示label。
 类型配置可含连字符/中文，结构识别从实际块校验；名称总是第一个连字符后全部文字。
 编号和caption由academicBlocks/imageEmbeds/equations消费同一源码模型，类型与号不写入真实标题。

@@ -244,3 +244,6 @@ still the sole expansion state; the short retention is presentation lifetime onl
 The same shell works for floating desktop and narrow overlay layouts. Existing
 retained note/guest views keep their previous close lifecycle. Source/diff review
 only; no animation/UI/runtime acceptance or performance measurement.
+# PRD1.115 侧栏临时状态（2026-12-05）
+
+同一文档标签未关闭期间，各固定侧栏面板保留折叠/展开和滚动位置；隐藏/弹出侧栏、切换面板或切回仍打开的标签均恢复。关闭标签后允许丢弃，不写磁盘或用户配置。状态属于具体标签，重复同路径标签互不串扰；沿用工作区标签身份和已有文档生命周期，不增加长期索引。PDF/连续文档现有导航会话继续作为状态所有者。复用其他项目代码前重新审查本项目docs/design，不直接复制状态生命周期。

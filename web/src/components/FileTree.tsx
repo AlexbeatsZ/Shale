@@ -1,4 +1,5 @@
 import { confirmAction } from '../lib/shale/ui';
+import { deleteWorkspaceFile } from '../lib/workspaceFileActions';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, type TreeSort, type ContextMenuItem } from '../lib/store';
 import { extendFileMenu } from '../lib/shale/menus';
@@ -212,12 +213,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
   };
 
   const doRename = () => setRenamingPath(node.path);
-  const doDelete = async () => {
-    if (await confirmAction(`删除 "${node.name}"？`, { confirmText: '删除', warning: true })) {
-      const r = await removePath(node.path);
-      notify(r.deleted ? "已永久删除" : "已移至回收站");
-    }
-  };
+  const doDelete = () => deleteWorkspaceFile(node.path);
 
   const doCopy = async () => {
     const r = await api.read(node.path).catch(() => null);

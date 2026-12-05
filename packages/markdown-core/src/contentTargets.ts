@@ -4,6 +4,7 @@ import { extractMetadata } from './metadata.js';
 import { blockContainers, sourceLinePrefix, type BlockContainer } from './blocks.js';
 import { academicBlocks } from './academicBlocks.js';
 import { imageEmbeds } from './images.js';
+import { htmlContents } from './htmlContent.js';
 import { contentTargetName } from './numbering.js';
 import { calloutTypeDefinition, emptyCalloutConfiguration, type CalloutConfiguration } from './calloutConfiguration.js';
 import { equations } from './equations.js';
@@ -76,6 +77,12 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
     add({ id: image.id, kind: 'figure', from: image.from, to: image.anchor.to, focus: { from: image.from, to: image.to },
       label: `Fig. ${image.number}`, number: image.number, caption: image.alias ?? '', anchor: image.anchor });
   }
+  for (const content of htmlContents(model)) {
+    const embed = content.attachment;
+    if (!embed?.id || !embed.anchor || !validContentTargetId(embed.id)) continue;
+    add({ id: embed.id, kind: 'html', from: embed.from, to: embed.anchor.to, focus: { from: embed.from, to: embed.to },
+      label: `HTML ${content.number}`, number: content.number, caption: embed.alias ?? '', anchor: embed.anchor });
+  }
   for (const equation of equations(model)) {
     if (!equation.id?.startsWith('eq-') || !equation.anchor || !validContentTargetId(equation.id)) continue;
     if (!equation.referenceable || equation.ambiguous) { issue(equation.id, 'Equation is not a unique referenceable target'); continue; }
@@ -86,7 +93,8 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
   }
   for (const block of blockContainers(model)) {
     if (block.kind === 'quote' || (block.kind === 'code' && !block.closed)) continue;
-    const namespace = (block.kind === 'callout' ? block.type : block.kind) + '-';
+    const html = block.kind === 'code' && block.language.toLowerCase() === 'html' ? htmlContents(model).find(entry => entry.from === block.from) : undefined;
+    const namespace = (html ? 'html' : block.kind === 'callout' ? block.type : block.kind) + '-';
     const anchor = typed.find(candidate => {
       if (!candidate.id.startsWith(namespace) || !validContentTargetId(candidate.id)) return false;
       if (block.kind === 'callout' && candidate.from >= block.bodyFrom && candidate.to === block.to) {
@@ -100,8 +108,9 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
     });
     if (!anchor) continue;
     const academic = academicBlocks(model).find(item => item.kind === 'callout' && item.from === block.from);
-    add({ id: anchor.id, kind: block.kind, from: block.from, to: Math.max(block.to, anchor.to),
+    add({ id: anchor.id, kind: html ? 'html' : block.kind, from: block.from, to: Math.max(block.to, anchor.to),
       focus: { from: block.from, to: block.to }, label: block.kind === 'code' ? block.language || 'Code' : block.title || block.type,
+      ...(html ? { number: html.number, label: `HTML ${html.number}` } : {}),
       ...(academic ? { type: block.type, number: academic.number } : {}), anchor });
   }
   for (const block of separatedBlocks(model)) {
@@ -111,9 +120,11 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
       lineStart(candidate.from) === lineEnd(blank) + 1 && text.slice(lineStart(candidate.from), candidate.from) === prefix(block.from));
     if (anchor) {
       const academic = block.kind === 'table' ? academicBlocks(model).find(item => item.kind === 'table' && item.from === block.from) : undefined;
+      const html = block.kind === 'html' ? htmlContents(model).find(entry => entry.from === block.from && entry.representation === 'block') : undefined;
       add({ id: anchor.id, kind: block.kind, from: academic?.captionRange?.from ?? block.from, to: anchor.to,
         focus: { from: block.from, to: block.to }, label: academic ? `Table ${academic.number}` : block.label,
-        ...(academic ? { number: academic.number, caption: academic.caption, captionRange: academic.captionRange } : {}), anchor });
+        ...(academic ? { number: academic.number, caption: academic.caption, captionRange: academic.captionRange } : {}),
+        ...(html ? { number: html.number, label: `HTML ${html.number}` } : {}), anchor });
     }
   }
   const forbidden = [...model.literal, ...model.html, ...model.htmlBlocks, ...markdownComments(model), ...mathRegions(model), ...(model.frontmatter ? [model.frontmatter] : [])];
@@ -171,16 +182,17 @@ export function createContentTarget(model: MarkdownModel, selection: SourceSpan,
   const heading = meta.headings.find(contains);
   const equation = equations(model).find(contains);
   const image = imageEmbeds(model).find(contains);
+  const html = htmlContents(model).find(contains);
   const smallest = <T extends SourceSpan>(spans: readonly T[]) => spans.filter(contains)
     .sort((left, right) => left.to - left.from - (right.to - right.from))[0] as T | undefined;
   const block = smallest(blockContainers(model).filter((candidate): candidate is BlockContainer & { kind: 'code' | 'callout' } => candidate.kind !== 'quote'));
   const separated = smallest(separatedBlocks(model));
   const structure = smallest([...(block ? [block] : []), ...(separated ? [separated] : [])]);
-  const inferred = kind ?? (heading ? 'heading' : equation ? 'equation' : image ? 'figure' : structure?.kind ?? 'range');
+  const inferred = kind ?? (heading ? 'heading' : equation ? 'equation' : image ? 'figure' : html ? 'html' : structure?.kind ?? 'range');
   // Resolve the selected structural owner before looking for its identity. An anchored
   // parent must not hide an unanchored (or invalid) formula, heading or nested block.
   const selectedOwner = inferred === 'heading' ? heading : inferred === 'equation' ? equation : inferred === 'figure' ? image
-    : inferred === 'code' || inferred === 'callout' ? block : inferred === 'table' || inferred === 'html' ? separated : undefined;
+    : inferred === 'html' ? html : inferred === 'code' || inferred === 'callout' ? block : inferred === 'table' ? separated : undefined;
   const existing = contentTargets(model).targets.find(target => target.kind === inferred &&
     (inferred === 'range' ? requested.from === target.from && requested.to === target.to
       : selectedOwner && target.focus.from === selectedOwner.from && target.focus.to === selectedOwner.to));
@@ -201,12 +213,17 @@ export function createContentTarget(model: MarkdownModel, selection: SourceSpan,
     const raw = text.slice(heading.from, heading.to);
     const suffix = raw.match(/\n[\t ]*[=-]+[\t ]*$/);
     append(heading.to - (suffix?.[0].length ?? 0), ` ^${name}`);
-  } else if (inferred === 'figure') {
-    if (!image || image.id) throw new Error('Select an unanchored image');
-    const end = text.indexOf('\n', image.to);
-    if (text.slice(image.to, end < 0 ? text.length : end).trim()) throw new Error('Put the image on its own line before creating an ID');
-    owner = image;
-    append(image.to, ` ^${name}`);
+  } else if (inferred === 'figure' || inferred === 'html' && html?.attachment) {
+    const media = inferred === 'figure' ? image : html?.attachment;
+    if (!media || media.id) throw new Error('Select an unanchored attachment');
+    const end = text.indexOf('\n', media.to);
+    if (text.slice(media.to, end < 0 ? text.length : end).trim()) throw new Error('Put the attachment on its own line before creating an ID');
+    owner = media;
+    append(media.to, ` ^${name}`);
+  } else if (inferred === 'html' && html?.representation === 'code') {
+    owner = html;
+    const end = text.indexOf('\n', html.from);
+    append(html.to, `\n${sourceLinePrefix(text.slice(html.from, end < 0 ? text.length : end))}^${name}`);
   } else if (inferred === 'equation') {
     if (!equation?.referenceable || equation.id) throw new Error('Select an unanchored referenceable display equation');
     owner = equation;
@@ -276,6 +293,7 @@ export function createContentTarget(model: MarkdownModel, selection: SourceSpan,
 export function contentReferenceLabel(target: ContentTarget, alias: string | null, configuration: CalloutConfiguration = emptyCalloutConfiguration()): string {
   if (alias !== null) return !alias.trim() || alias.trim() === '~' ? contentTargetName(target.id) : alias;
   if (target.kind === 'figure') return `Fig. ${target.number}`;
+  if (target.kind === 'html') return `HTML ${target.number}`;
   if (target.kind === 'equation') return target.number === null ? contentTargetName(target.id) : `Eq. (${target.number})`;
   if (target.kind === 'table') return `Table ${target.number}`;
   if (target.kind === 'callout') return `${calloutTypeDefinition(configuration, target.type ?? target.id.split('-')[0]).label} ${target.number}`;

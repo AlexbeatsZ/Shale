@@ -206,6 +206,10 @@ test('dark also maps white to a colored paper without changing image source byte
   await page.evaluate(() => {
     const theme = document.querySelector('[data-slot="0"]')!.parentElement as HTMLElement;
     theme.className = 'theme-dark'; theme.style.setProperty('--background-primary', 'rgb(30, 40, 50)');
+    // PRD1.108 isolates document paper from theme roles. Apply this deliberately
+    // colored test paper to the actual document hosts, where it is painted.
+    theme.querySelectorAll<HTMLElement>('.markdown-source-view,.markdown-preview')
+      .forEach(host => host.style.setProperty('--background-primary', 'rgb(30, 40, 50)'));
   });
   const image = slot(page, 1).locator('[data-image-dark] > img');
   await expect(image).toHaveCSS('filter', /url\(/);

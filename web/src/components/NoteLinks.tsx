@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSidebarValue } from '../lib/sidebarPanelState';
 import { extractMetadata } from '@shale/markdown-core';
 import { useStore } from '../lib/store';
 import { api, type NoteMatches } from '../lib/api';
@@ -43,7 +44,7 @@ export function NoteLinkSection({
 }
 
 function LinkedMention({ path, target }: { path: string; target: string }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useSidebarValue(`mention:${target}:${path}`, () => false);
   const { session, snapshot, error } = useDocumentSession(expanded ? path : null);
   const preview = useLinkPreview(path);
   const occurrences = useMemo(() => {
@@ -72,8 +73,8 @@ export function BacklinksPanel({ path: activePath }: { path: string | null }) {
   const [unlinkedResult, setUnlinked] = useState({ key: '', matches: [] as NoteMatches[] });
   const linked = linkedResult.key === key ? linkedResult.paths : [];
   const unlinked = unlinkedResult.key === key ? unlinkedResult.matches : [];
-  const [openLinked, setOpenLinked] = useState(true);
-  const [openUnlinked, setOpenUnlinked] = useState(true);
+  const [openLinked, setOpenLinked] = useSidebarValue('backlinks:linked', () => true);
+  const [openUnlinked, setOpenUnlinked] = useSidebarValue('backlinks:unlinked', () => true);
 
   useEffect(() => {
     if (!activePath || !MD_RE.test(activePath)) return;

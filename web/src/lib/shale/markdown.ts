@@ -45,6 +45,7 @@ export interface CodeBlockContext {
   signal: AbortSignal;
   requestMeasure: () => void;
   convertToHtml?: (html: string, filename: string) => Promise<string>;
+  addControl?: (button: HTMLButtonElement) => void;
   addChild: <T extends Component>(child: T) => T;
   getSectionInfo: (el?: HTMLElement) => { lineStart: number; lineEnd: number; text: string };
 }
@@ -110,10 +111,13 @@ class CodeWidget extends WidgetType {
     child.register(() => { delete host.dataset.renderPending; pending.remove(); });
     mounts.set(host, child);
     void child.load();
+    const controls = blockControls(view, { range: () => this.identity.range, kind: 'code' },
+      view.state.readOnly ? undefined : sourceButton(view, () => this.identity.range, '代码块'));
     const ctx = {
       ...markdownContext(this.sourcePath, child),
       source: this.source,
       convertToHtml: (html: string, filename: string) => convertCodeToHtml(view, this.identity.range, html, filename),
+      addControl: (button: HTMLButtonElement) => { if (!child.signal.aborted) controls.insertBefore(button, controls.querySelector('.cm-source-toggle')); },
       get renderContext() { return contextOf(view); },
       signal: child.signal,
       requestMeasure: () => { if (!child.signal.aborted) view.requestMeasure(); },
@@ -140,8 +144,7 @@ class CodeWidget extends WidgetType {
         if (!child.signal.aborted) { delete host.dataset.renderPending; view.requestMeasure(); }
       });
     // Code processors receive their fenced body, matching Shale's contract.
-    host.append(blockControls(view, { range: () => this.identity.range, kind: 'code' },
-      view.state.readOnly ? undefined : sourceButton(view, () => this.identity.range, '代码块')));
+    host.append(controls);
     return host;
   }
   destroy(dom: HTMLElement) {

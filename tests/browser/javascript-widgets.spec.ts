@@ -130,6 +130,18 @@ ui.segmented({ label: '横轴', value: 'linear', options: [{label:'线性',value
   await page.screenshot({ path: info.outputPath('openai-controls-dark.png') });
 });
 
+test('unrelated host class changes keep the same interactive frame and emit no theme refresh', async ({ page }) => {
+  await mount(page, fence(`window.themeRefreshes=0;window.addEventListener('widget-theme',()=>window.themeRefreshes++);
+const button=document.createElement('button');button.textContent='0';button.onclick=()=>button.textContent=String(Number(button.textContent)+1);container.append(button);`));
+  await frame(page).getByRole('button', { name: '0', exact: true }).click();
+  await page.locator('#javascript-fixture iframe').evaluate(element => (window as any).retainedChart = element);
+  const before = await frame(page).locator('body').evaluate(() => (window as any).themeRefreshes);
+  await page.locator('#javascript-fixture').evaluate(host => { host.classList.add('is-operating'); host.classList.add('is-hovered'); host.classList.remove('is-operating'); });
+  await expect(frame(page).getByRole('button', { name: '1', exact: true })).toBeVisible();
+  expect(await frame(page).locator('body').evaluate(() => (window as any).themeRefreshes)).toBe(before);
+  expect(await page.locator('#javascript-fixture iframe').evaluate(element => element === (window as any).retainedChart)).toBe(true);
+});
+
 test('explicit source keeps its background and highlighting and remounts a fresh frame', async ({ page }) => {
   await mount(page, fence('const label = "hello"; container.textContent = label;'));
   await expect(frame(page).locator('#widget-container')).toHaveText('hello');

@@ -1,6 +1,6 @@
 import { ChangeSet } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
-import { sourceLinePrefix, type SourceSpan } from '@shale/markdown-core';
+import { contentTargets, sourceLinePrefix, type SourceSpan } from '@shale/markdown-core';
 import { api } from './api';
 import { documents } from './documents';
 import { contextOf } from './renderContext';
@@ -19,6 +19,9 @@ export async function convertCodeToHtml(view: EditorView, range: SourceSpan, htm
   if (!context.allowScriptExecution || context.sourceFragment || !session || session.snapshot.locked || session.snapshot.conflict
     || session.snapshot.text !== source.model.text) throw new Error('原笔记当前无法转换');
   let from = source.from + range.from, to = source.from + range.to, length = session.snapshot.text.length, touched = false;
+  const target = contentTargets(source.model).targets.find(target => target.focus.from === from && target.focus.to === to);
+  if (target && target.kind !== 'html') throw new Error('请先处理此代码块的稳定引用，再转换为 HTML');
+  if (target?.kind === 'html') to = target.to;
   const expected = session.snapshot.text.slice(from, to), line = view.state.doc.lineAt(range.from);
   const prefix = range.from === line.from ? sourceLinePrefix(line.text) : '';
   const release = session.subscribeChanges(edits => {
@@ -32,7 +35,7 @@ export async function convertCodeToHtml(view: EditorView, range: SourceSpan, htm
     const current = session.snapshot;
     if (touched || documents.get(context.sourcePath) !== session || session.id !== context.sourcePath || current.locked || current.conflict || current.text.slice(from, to) !== expected)
       throw new Error('原代码块在转换期间发生变化');
-    const insert = `${prefix}![[${attachment}]]`;
+    const insert = `${prefix}![[${attachment}]]${target ? ` ^${target.id}` : ''}`;
     const active = sourceOf(view.state);
     if (view.dom.isConnected && !view.state.readOnly && contextOf(view).sourcePath === session.id
       && current.text.slice(active.from, active.from + view.state.doc.length) === view.state.doc.toString()

@@ -82,6 +82,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-12-05 PRD1.115进行中：用户确认HTML全部独立html类型/编号，调整宽度后重排、正文与标题沿用预设；表格按钮与标题同行靠右。排查交互图闪烁/连续撤销白屏，修复粗体回车、删除命令与侧栏临时折叠/滚动；语法文档交付STEM笔记库00管理。公式增加行内/跨行切换，已有eq身份者禁止转行内。文档关闭可丢弃面板状态，隐藏/切面板/切回未关闭文档须恢复。本批不更新平板（独立任务已更新0.2.7）。
 - 2026-12-04 本批K70更新待ADB恢复：0.2.6/code139 APK已公开，Mac与OMEN均显示手机离线；连接后按adb install -r --user current原位更新并核对数据/版本/健康。平板0.2.1按原要求保留，不随手机更新。块ID按所属对象激活显隐仍仅讨论，未实现。
 - 2026-12-02 PRD1.100：JS 图报错已定位为粘贴省略号/脚注清理误改内嵌运行资源；代码/HTML保护、同步正文全选和Mac图表Command+O/P已修。842单元/40Chromium/类型/生产构建、Mac128验证包正文/系统剪贴板/图表及完整后台WebViewer通过。恢复候选cf7be789-5764-47a1-8823-de86ad217f30待本地审阅。已合入TeX补全128；与脚注/括号对话统一发129，不分别发布。报告tests/reports/js-body-selection-20261202.md。
 - 2026-12-01 钥匙串重复提示：当前Mac128固定证书/identifier/certificate leaf及deep/strict通过；Shale Safe Storage的应用ACL匹配，但partition_id包含多个版本cdhash（无TeamIdentifier）。可能为升级后的hash访问检查，尚未复现证实；不可删密钥或把访问改成所有应用。

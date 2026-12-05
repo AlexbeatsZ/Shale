@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import type { PdfOutlineEntry } from '../lib/pdf/types';
 import Icon from './Icon';
+import { useSidebarValue } from '../lib/sidebarPanelState';
 import '../styles/virtual-navigation.css';
 
 export interface OutlineNode<T> {
@@ -44,8 +45,8 @@ const folds = new WeakMap<object, ReadonlySet<string>>();
 export default function OutlineTree<T>({ nodes, label, onNavigate, owner, className = '', heading }: {
   nodes: OutlineNode<T>[]; label: string; onNavigate: (target: T) => void; owner?: object; className?: string; heading?: string;
 }) {
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => (owner && folds.get(owner)) ?? new Set());
-  const [selected, setSelected] = useState<string>();
+  const [collapsed, setCollapsed] = useSidebarValue<ReadonlySet<string>>(`outline:${label}:collapsed`, () => (owner && folds.get(owner)) ?? new Set());
+  const [selected, setSelected] = useSidebarValue<string | undefined>(`outline:${label}:selected`, () => undefined);
   const toggle = (id: string) => setCollapsed(previous => {
     const next = new Set(previous);
     if (next.has(id)) next.delete(id); else next.add(id);
