@@ -20,6 +20,6 @@
 
 ## 交付
 
-Android预发布android-v0.2.7提供原证书签名、非调试arm64 APK。桌面latest保持既有版本。
+Android预发布android-v0.2.7已公开（Release470489775），唯一资产Shale-0.2.7-android-arm64.apk为133278345字节，uploaded/公开状态及标签源码目标已回读；原证书签名、非调试arm64。桌面latest保持既有版本。本机首轮上传停滞已中止；本次CLI改用HTTP/1限时重试成功，未改代理配置。
 
 证据位于Mac /tmp/.agents/shale-sync-indicator-20261205/：browser-results-fine.json、browser-results-coarse.json、tablet-final-preservation.json、tablet-health.json、tablet-before-sync-0.png、tablet-final-sync-0.png。临时签名材料构建后删除，隔离源码/依赖及重复构建目录交付后清理。

@@ -16,7 +16,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
-- 2026-12-05 Android0.2.7/code140：底部同步动画内部容器固定16px并同比缩放，修复自定义元素display:contents造成的48px图形溢出；16组主题/屏宽/指针浏览器检查及Android release/lintVital/原签名非调试通过。用户本次明确允许平板更新，已由0.2.1原位更新0.2.7，8份配置/工作区逐字节保持、首装时间与当前进程health通过；实际竖屏同步截图通过。独立APK仅稳定主线加本修复，PRD1.115编辑器改动仍进行中。见tests/reports/tablet-sync-indicator-20261205.md。
+- 2026-12-05 Android0.2.7/code140：底部同步动画内部容器固定16px并同比缩放，修复自定义元素display:contents造成的48px图形溢出；16组主题/屏宽/指针浏览器检查及Android release/lintVital/原签名非调试通过。用户本次明确允许平板更新，已由0.2.1原位更新0.2.7，8份配置/工作区逐字节保持、首装时间与当前进程health通过；实际竖屏同步截图通过，android-v0.2.7/Release470489775公开一APK。独立APK仅稳定主线加本修复，PRD1.115编辑器改动仍进行中。见tests/reports/tablet-sync-indicator-20261205.md。
 - 2026-12-04 PRD1.114/0.2.6/code139：多行行内公式、无ID完整编号搜索、H1折叠变量表/解除全部boxed、H7竖线、透明角落按钮及图片/代码引用、HTML页面字体/前景/透明底色/测高和未引用HTML清理已交付。867单元、45浏览器、Mac/Windows各12正式包专项及完整WebViewer/生命周期通过；桌面latest七资产/Android签名非调试APK已公开，Mac/OMEN/ROG原位0.2.6、配置保持（12/12/2文件），Machealth通过，Windows保持关闭。Mac整合Renderer0.3.10经原更新器安装；K70ADB离线未更新，平板按原要求保留0.2.1。主线前序PRD1.111/1.113包含本版；块ID按对象激活显隐仍仅讨论。见tests/reports/editor-html-feedback-20261204.md。
 - 2026-12-04 PRD1.112/桌面0.2.5：侧栏复用中央分屏拖拽，修复主题宽度遮蔽、边框抓取与漏松手/失焦清理，吸附保留。855单元、Mac/Windows正式包各24专项及完整WebViewer/生命周期通过；桌面latest七资产已公开，Mac/OMEN/ROG原位0.2.5，分别12/5/2项配置/工作区/脚本逐字节保持，Mac启动health通过，Windows原关闭状态保持。Android本批未发布；见tests/reports/sidebar-resize-20261204.md。
 - 2026-12-04 PRD1.109–1.110/0.2.4/code138：操作提示随主题、Vim层级低于侧栏、变量表图标/编辑后跳转及标签拖动残留已修。855单元、18同Electron标签集成、Mac/Windows各14项正式包专项和完整WebViewer通过；静止「+」间距2px/垂直0。桌面latest七资产/Android生产APK已公开；Mac/OMEN/ROG/K70均原位0.2.4，Mac/K70启动health及配置保持，Windows保持关闭（配置JSON/原修改时间回读）。平板按原要求保留0.2.1，Android逐项触屏未复测。见tests/reports/ui-feedback-20261204.md。
