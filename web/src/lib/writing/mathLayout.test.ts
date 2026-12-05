@@ -1,7 +1,21 @@
 import { expect, it } from 'vitest';
 import { analyzeMarkdown, mathRegions } from '@shale/markdown-core';
 import { splitMatrix, oneLineMatrix } from '../../../../tests/fixtures/split-display-matrix.json';
-import { collapseDisplayMath, normalizeMathLayout, normalizeMathPasteLayout } from './mathLayout';
+import { collapseDisplayMath, collapseInlineMath, normalizeMathLayout, normalizeMathPasteLayout } from './mathLayout';
+
+it('joins the reported inline equation across blank lines, preserving delimiter family and TeX', () => {
+  const body = '\\eta_{\\mathrm{conc}}\n\n\n=\\varphi_{\\mathrm{eq}}^{\\mathrm s}\n\n\n-\\varphi_{\\mathrm{eq}}^{\\mathrm b}';
+  for (const [open, close] of [['\\(', '\\)'], ['$', '$']]) {
+    const source = 'Before ' + open + body + close + ' after';
+    const expected = 'Before ' + open + body.replace(/\n+/g, ' ') + close + ' after';
+    expect(collapseInlineMath(source)).toBe(expected);
+    expect(collapseInlineMath(expected)).toBe(expected);
+  }
+});
+
+it.each(['`\\(a\n=b\\)`', '```tex\n\\(a\n=b\\)\n```', '\\(a% comment\n=b\\)', '\\(\\verb|a b|\n=c\\)', '\\(a\n=b'])('leaves protected or incomplete inline math unchanged: %s', source => {
+  expect(collapseInlineMath(source)).toBe(source);
+});
 
 const tex = String.raw`\begin{aligned}
 \Delta G=t_-\big[

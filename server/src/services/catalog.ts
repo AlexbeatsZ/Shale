@@ -8,10 +8,11 @@ export interface NoteRecord extends CatalogEntry {
   properties: Record<string, string>;
   snippet: string;
   contentTargets: ParsedNote['contentTargets'];
+  unidentifiedEquations: ParsedNote['unidentifiedEquations'];
 }
 export const CORE_LIST_PROPS = new Set(['tags', 'aliases', 'cssclasses']);
 /** Metadata normalization is part of persisted cache compatibility. */
-export const CATALOG_SCHEMA_VERSION = 9;
+export const CATALOG_SCHEMA_VERSION = 10;
 function propertyType(key: string, value: unknown): string {
   if (CORE_LIST_PROPS.has(key) || Array.isArray(value)) return 'list';
   if (typeof value === 'number') return 'number';
@@ -79,6 +80,7 @@ export class VaultCatalog {
       outline: note.outline,
       links: note.links,
       contentTargets: note.contentTargets,
+      unidentifiedEquations: note.unidentifiedEquations,
       properties: Object.fromEntries(
         Object.entries(note.frontmatter).map(([k, v]) => [k, propertyType(k, v)]),
       ),
@@ -137,6 +139,22 @@ export class VaultCatalog {
         if (needle && !`${target.id}\n${label}\n${target.label}\n${target.detail ?? ''}\n${path}`.toLocaleLowerCase().includes(needle)) continue;
         if (this.resolve(`^${target.id}`).status !== 'resolved') continue;
         results.push({ id: target.id, kind: target.kind, label, ...(target.detail ? { detail: target.detail } : {}), path });
+        if (results.length >= bound) return results;
+      }
+    }
+    return results;
+  }
+  suggestUnidentifiedEquations(query = '', limit = 50, sourceFile?: string) {
+    const needle = query.trim().replace(/^eq-?/, '').toLocaleLowerCase();
+    const numeric = /^\(?\d+-\d+\)?$/.test(needle) ? needle.replace(/[()]/g, '') : undefined;
+    const bound = Number.isFinite(limit) ? Math.min(100, Math.max(1, Math.floor(limit))) : 50;
+    const results: (ParsedNote['unidentifiedEquations'][number] & { path: string })[] = [];
+    for (const [path, note] of this.notes) {
+      if (sourceFile !== undefined && sourceFile !== path) continue;
+      for (const equation of note.unidentifiedEquations) {
+        if (numeric ? equation.number !== numeric && equation.tag !== numeric
+          : needle && !`${equation.number ?? ''}\n${equation.tag ?? ''}\n${equation.heading}\n${equation.tex}\n${path}`.toLocaleLowerCase().includes(needle)) continue;
+        results.push({ ...equation, path });
         if (results.length >= bound) return results;
       }
     }

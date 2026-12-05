@@ -542,6 +542,10 @@ export default {
       'name': '转换 TeX 公式定界符',
       'description': '把 <code>\\( … \\)</code> 转为 <code>$…$</code>,<code>\\[ … \\]</code> 转为 <code>$$ … $$</code>(常见于 AI 输出)。转义的字面方括号和代码不受影响。',
     },
+    'collapse-inline-math': {
+      'name': '行内公式压成单行',
+      'description': '格式化和粘贴时合并已闭合行内公式中的换行和空行；含 TeX 注释或原样文本命令的公式保留物理换行。',
+    },
     'collapse-display-math': {
       'name': '展示公式压成单行',
       'description': '将已闭合的独立展示公式压成一行，保留 TeX 矩阵换行和块 ID。适用于格式化和粘贴。含 TeX 注释的公式保持物理换行。',

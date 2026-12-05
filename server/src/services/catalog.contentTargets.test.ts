@@ -150,7 +150,7 @@ it('serves global occurrences and bounded unique suggestions using existing reso
     const resolved = await fetch(`${base}/resolve?target=%5Eheading-id&sourcePath=one.md`).then(response => response.json());
     expect(resolved).toMatchObject({ path: null, fragment: '^heading-id', status: 'ambiguous', candidates: ['one.md', 'two.md'], targetOccurrences: [{ path: 'one.md', valid: true }, { path: 'two.md', valid: true }] });
     const suggested = await fetch(`${base}/content-targets?query=heading&limit=1000`).then(response => response.json());
-    expect(suggested).toEqual({ targets: [{ id: 'heading-unique', kind: 'heading', label: 'Unique', path: 'one.md' }] });
+    expect(suggested).toEqual({ targets: [{ id: 'heading-unique', kind: 'heading', label: 'Unique', path: 'one.md' }], equations: [] });
     const local = await fetch(`${base}/resolve?target=%23%5Eheading-id&sourcePath=one.md`).then(response => response.json()) as { path: string };
     expect(local.path).toBeNull();
     expect(local).toMatchObject({ status: 'denied' });
@@ -169,4 +169,16 @@ it('filters by kind before the limit and searches numbered equation TeX', () => 
   ]);
   expect(catalog.suggestContentTargets('', 1, undefined, 'equation').map(target => target.id)).toEqual(['eq-mass-energy']);
   expect(catalog.suggestContentTargets('mc^2', 10, undefined, 'heading')).toEqual([]);
+});
+
+it('finds unidentified equations by complete display number in the existing catalog and after restore', () => {
+  const catalog = new VaultCatalog();
+  const raw = Array.from({length: 8}, (_, n) => '# Chapter ' + (n + 1)).join('\n\n') + '\n\n'
+    + Array.from({length: 27}, (_, n) => '$$x=' + (n + 1) + '$$' + (n === 1 ? ' ^eq-only-two' : '')).join('\n\n');
+  catalog.putNote('formulas.md', parseNote('formulas.md', raw));
+  catalog.putNote('other.md', parseNote('other.md', '# Other\n\n$$z$$'));
+  expect(catalog.suggestUnidentifiedEquations('8-27').map(value => [value.path, value.number, value.tex])).toEqual([['formulas.md', '8-27', 'x=27']]);
+  expect(catalog.suggestUnidentifiedEquations('eq-8-27', 50, 'formulas.md')).toHaveLength(1);
+  expect(catalog.suggestUnidentifiedEquations('8-27', 50, 'other.md')).toEqual([]);
+  expect(VaultCatalog.restore(JSON.parse(JSON.stringify(catalog.serialize()))).suggestUnidentifiedEquations('8-27')).toHaveLength(1);
 });

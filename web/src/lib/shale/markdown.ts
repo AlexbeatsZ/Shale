@@ -17,6 +17,7 @@ import { blockModel } from '../syntaxModel';
 import { livePreviewState, livePreviewReadonly } from '../renderState';
 import { selectionTouches, type SourceSpan } from '@shale/markdown-core';
 import { forceRendered, sourceIsOpen, sourceButton } from '../sourceControls';
+import { blockControls } from '../blockControls';
 import { compositionSelection } from '../editorSelection';
 import { contextOf, renderContext, type RenderContext } from '../renderContext';
 import { Component } from './events';
@@ -139,8 +140,8 @@ class CodeWidget extends WidgetType {
         if (!child.signal.aborted) { delete host.dataset.renderPending; view.requestMeasure(); }
       });
     // Code processors receive their fenced body, matching Shale's contract.
-    if (!view.state.readOnly)
-      host.append(sourceButton(view, () => this.identity.range, '代码块'));
+    host.append(blockControls(view, { range: () => this.identity.range, kind: 'code' },
+      view.state.readOnly ? undefined : sourceButton(view, () => this.identity.range, '代码块')));
     return host;
   }
   destroy(dom: HTMLElement) {

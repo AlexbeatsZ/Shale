@@ -27,6 +27,7 @@ import BlockquoteStyle from './rules/blockquote-style';
 import {IgnoreTypes, ignoreListOfTypes} from './utils/ignore-types';
 import {protectFormulaDollars} from '../analysis';
 import CollapseDisplayMath from './rules/collapse-display-math';
+import CollapseInlineMath from './rules/collapse-inline-math';
 import MoveMathBlockIndicatorsToOwnLine from './rules/move-math-block-indicators-to-own-line';
 import ConvertTexMathDelimiters from './rules/convert-tex-math-delimiters';
 import { RemoveMathTagsOnPaste } from './rules/remove-math-tags';
@@ -139,6 +140,7 @@ export class RulesRunner {
       defaultEscapeCharacter: runOptions.settings.commonStyles.escapeCharacter,
     });
 
+    [newText] = CollapseInlineMath.applyIfEnabled(newText, runOptions.settings, this.disabledRules);
     // Before block-indicator layout so converted `$$` blocks get the same treatment.
     [newText] = ConvertTexMathDelimiters.applyIfEnabled(newText, runOptions.settings, this.disabledRules);
 

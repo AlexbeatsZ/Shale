@@ -445,3 +445,7 @@ name. Multiple adapted YAML rules use `RuleTemplate`, and production minificatio
 can reuse class names. A name-keyed cache made format/sort YAML arrays resolve to
 the deduplication rule and rendered duplicate preferences. The formatter inventory
 must have unique aliases, including dedupe, format and sort array rules.
+
+## PRD1.114 多行行内公式（2026-12-04）
+
+默认开启独立的collapse-inline-math规则，格式化/粘贴共用现有mathRegions的multilineInline候选模式，合并已闭合行内公式中的换行与空行。普通实时解析仍按原单行边界，避免未完成公式吞入后文；格式化候选不能越过代码/HTML/注释/YAML保护区。保留定界符家族、TeX显式换行与分组；注释/verb保留物理行，显式禁用与文档排除仍生效。引用前缀由共享segments剔除。复用其他项目代码前重新审查docs/design，不直接复制格式化规则。

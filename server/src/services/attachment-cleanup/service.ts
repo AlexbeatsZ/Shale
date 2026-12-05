@@ -9,10 +9,11 @@ import { readKnownPluginReferences } from './pluginReaders.js';
 import type { Candidate, CleanupHost, CleanupIssue, CleanupPreview, CleanupResult, CleanupState } from './types.js';
 
 const SOURCE_EXTENSIONS = new Set(['md', 'markdown', 'canvas', 'json', 'yaml', 'yml', 'base', 'css', 'html', 'htm', 'txt', 'svg', 'tex', 'sty', 'cls', 'bib']);
-/** Only image files may be selected for unused-image cleanup. */
+/** Public image classification remains separate from the authorized cleanup allowlist. */
 export const IMAGE_EXTENSIONS = new Set([
   'avif', 'bmp', 'gif', 'jpeg', 'jpg', 'png', 'svg', 'webp', 'ico', 'tif', 'tiff', 'heic',
 ]);
+export const CLEANUP_EXTENSIONS = new Set([...IMAGE_EXTENSIONS, 'html', 'htm']);
 /** Other known media are protected documents, never deletion candidates. */
 const NON_IMAGE_EXTENSIONS = new Set([
   'pdf', 'mp3', 'wav', 'm4a', '3gp', 'flac', 'ogg', 'oga', 'opus', 'aac',
@@ -68,9 +69,9 @@ export class AttachmentCleanupService {
       if (!ticket || ticket.owner !== owner || ticket.scan.preview.expiresAt <= Date.now()) reject('扫描已过期或不属于此会话，请重新扫描');
       this.tickets.delete(token); // One attempt, including failure; never replay a partial result.
       const prior = ticket.scan;
-      if (!selected.length || new Set(selected).size !== selected.length) reject('请选择图片，且不要重复选择', 400);
-      if (selected.some(p => !IMAGE_EXTENSIONS.has(extOf(p))))
-        reject('清理范围仅限图片，拒绝处理 PDF、其他文档或非图片文件', 400);
+      if (!selected.length || new Set(selected).size !== selected.length) reject('请选择附件，且不要重复选择', 400);
+      if (selected.some(p => !CLEANUP_EXTENSIONS.has(extOf(p))))
+        reject('清理范围仅限图片和 HTML，拒绝处理 PDF 或其他文件', 400);
       const originals = new Map(prior.preview.candidates.map((item) => [item.path, item]));
       if (selected.some((p) => !originals.has(p))) reject('所选路径不属于本次扫描', 400);
       return this.host.withExclusiveMutation(async () => {
@@ -138,7 +139,7 @@ export class AttachmentCleanupService {
     return stat;
   }
   private async candidate(p: string): Promise<Candidate> {
-    if (!IMAGE_EXTENSIONS.has(extOf(p))) reject('仅允许清理图片：' + p, 400);
+    if (!CLEANUP_EXTENSIONS.has(extOf(p))) reject('仅允许清理图片和 HTML：' + p, 400);
     const before = await this.fileStat(p);
     // Binary files have no textFile revision; stream a concurrency token, never retain bytes.
     const digest = createHash('sha256');
@@ -173,7 +174,8 @@ export class AttachmentCleanupService {
     await resolveInVault(trashDirectory);
     const issues: CleanupIssue[] = [], protectedItems: CleanupPreview['protected'] = [];
     const stamps = new Map<string, string>(), directories = new Map<string, Set<string>>(), referenced = new Set<string>();
-    const protectedExtensions = new Set<string>();
+    const protectedExtensions = new Set<string>(), htmlCandidates = new Set<string>();
+    const links = new Map<string, Set<string>>();
     const pluginData = new Map<string, string>();
     const sources = new Set<string>(), possible: string[] = [];
     const issue = (p: string, code: string, message: string, blocking = true) => issues.push({ path: p, code, message, blocking });
@@ -183,8 +185,9 @@ export class AttachmentCleanupService {
       if (entry.kind !== 'file' || ignored(p)) continue;
       const ext = extOf(p);
       if (SOURCE_EXTENSIONS.has(ext)) sources.add(p);
-      if (IMAGE_EXTENSIONS.has(ext)) {
+      if (CLEANUP_EXTENSIONS.has(ext)) {
         possible.push(p);
+        if (ext === 'html' || ext === 'htm') htmlCandidates.add(p);
       } else {
         protectedItems.push({ path: p, reason: SOURCE_EXTENSIONS.has(ext) ? '引用源文档或配置' : NON_IMAGE_EXTENSIONS.has(ext) ? '非图片文件，永不清理' : '未知格式或插件数据' });
         if (!SOURCE_EXTENSIONS.has(ext) && !NON_IMAGE_EXTENSIONS.has(ext))
@@ -275,9 +278,17 @@ export class AttachmentCleanupService {
           if (ref.relative && !/^(?:\/|\.\.?\/)/.test(ref.target)) variants.push('./' + ref.target);
           for (const target of variants) {
             const resolved = catalog.resolve(target, p, 'allFiles');
-            if (resolved.status === 'resolved') referenced.add(resolved.path);
+            if (resolved.status === 'resolved') {
+              referenced.add(resolved.path);
+              if (!links.has(p)) links.set(p, new Set());
+              links.get(p)!.add(resolved.path);
+            }
             else if (resolved.status === 'ambiguous') {
-              for (const item of resolved.candidates) referenced.add(item);
+              for (const item of resolved.candidates) {
+                referenced.add(item);
+                if (!links.has(p)) links.set(p, new Set());
+                links.get(p)!.add(item);
+              }
               issue(p, 'ambiguous', '同名引用的所有候选均受保护：' + target, false);
             } else if (resolved.status === 'denied') issue(p, 'unresolved-local', '本地引用无法安全解析：' + target);
             else if (resolved.status === 'missing') issue(p, 'missing', '未找到引用目标：' + target, false);
@@ -285,10 +296,17 @@ export class AttachmentCleanupService {
         }
       } catch (error) { issue(p, 'source-read', '引用扫描失败：' + errorMessage(error)); }
     }
+    // Candidate HTML is also a reference source. Its own scripts/self-links must
+    // not protect an orphan forever; only paths reachable from retained sources do.
+    const reachableHtml = new Set<string>(), queue = [...sources].filter(p => !htmlCandidates.has(p));
+    for (let index = 0; index < queue.length; index++) for (const target of links.get(queue[index]) ?? []) {
+      if (htmlCandidates.has(target) && !reachableHtml.has(target)) { reachableHtml.add(target); queue.push(target); }
+    }
+    for (const item of issues) if (item.code === 'dynamic-reference' && htmlCandidates.has(item.path) && !reachableHtml.has(item.path)) item.blocking = false;
     const candidates: Candidate[] = [];
     for (const p of possible) {
       if (protectedExtensions.has(extOf(p))) { protectedItems.push({ path: p, reason: '动态引用的扩展名保护范围' }); continue; }
-      if (referenced.has(p)) { protectedItems.push({ path: p, reason: '已有引用或同名歧义' }); continue; }
+      if (htmlCandidates.has(p) ? reachableHtml.has(p) : referenced.has(p)) { protectedItems.push({ path: p, reason: '已有引用或同名歧义' }); continue; }
       try {
         const item = await this.candidate(p);
         stamps.set(p, item.revision.split(':').slice(0, 5).join(':'));

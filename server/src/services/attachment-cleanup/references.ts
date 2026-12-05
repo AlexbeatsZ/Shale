@@ -37,6 +37,13 @@ export function collectReferences(path: string, raw: string, options: { literalD
     references.push({ target, relative });
   };
   const textTargets = (text: string) => {
+    const htmlFile = /\.html?$/i.test(path);
+    // JavaScript source strings are not HTML attributes or CSS. In particular,
+    // the portable player's own embedded CSS must not be parsed a second time.
+    const markup = htmlFile ? text.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '') : text;
+    const offlinePortable = htmlFile && /<script\b[^>]*\bid=["']cgpt-interactive-payload["']/i.test(text)
+      && /<meta\s+http-equiv="Content-Security-Policy"\s+content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">/i.test(text)
+      && !/<(?:script|base)\b/i.test(text.slice(0, text.search(/<meta\s+http-equiv="Content-Security-Policy"/i)));
     // Include examples/comments/code as positive evidence too: false protection is safe.
     for (const m of text.matchAll(/!?\[\[([^\]\n]+)\]\]/g)) add(m[1], false, true);
     const texMedia = [...text.matchAll(/\\(includegraphics|includepdf)(?:\[[^\]]*\])?\{([^{}]+)\}/g)];
@@ -62,30 +69,30 @@ export function collectReferences(path: string, raw: string, options: { literalD
       for (const node of model.nodes) if (node.name === 'URL') add(text.slice(node.from, node.to), true);
     }
     // HTML attributes, quoted/unquoted, including media posters and object embeds.
-    for (const m of text.matchAll(/\b(?:src|href|poster|data|xlink:href|data-src|data-href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s'"=<>`]+))/gi))
+    for (const m of markup.matchAll(/\b(?:src|href|poster|data|xlink:href|data-src|data-href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s'"=<>`]+))/gi))
       add(decodeHtmlEntity(m[1] ?? m[2] ?? m[3]), true);
-    const srcsets = [...text.matchAll(/\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)];
-    if ((text.match(/\bsrcset\s*=/gi)?.length ?? 0) !== srcsets.length) fail('srcset-syntax', '无法完整解析 srcset 属性');
+    const srcsets = [...markup.matchAll(/\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)];
+    if ((markup.match(/\bsrcset\s*=/gi)?.length ?? 0) !== srcsets.length) fail('srcset-syntax', '无法完整解析 srcset 属性');
     for (const m of srcsets) {
       const value = decodeHtmlEntity(m[1] ?? m[2]);
       // Data-URI commas and encoded spaces make naive splitting unsafe.
       if (/data:|\([^)]*,|\\/i.test(value)) fail('srcset', '复杂 srcset 无法完整判定');
       else for (const item of value.split(',')) add(item.trim().split(/\s+/)[0], true);
     }
-    for (const m of text.matchAll(/\burl\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|((?:\\.|[^)\\])*))\s*\)/gi)) {
+    for (const m of markup.matchAll(/\burl\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|((?:\\.|[^)\\])*))\s*\)/gi)) {
       const value = m[1] ?? m[2] ?? m[3];
       if (/^(?:var|attr)\s*\(/i.test(value.trim())) { fail('dynamic-css', 'CSS 资源由变量生成，无法界定依赖'); continue; }
       if (/\\(?:[\da-f]{1,6}\s?|\r?\n)/i.test(value)) fail('css-escape', 'CSS 十六进制或续行转义需要人工检查');
       else add(decodeHtmlEntity(value), true);
     }
-    for (const m of text.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi)) add(m[1] ?? m[2], true);
+    for (const m of markup.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi)) add(m[1] ?? m[2], true);
     // The native `query` fence only lists other notes' text; any image it shows is referenced by those notes already.
-    if (!options.literalData && /<(?:script|base)\b|\bon\w+\s*=|\b(?:eval|dv\.io|app\.vault)\s*\(|(?:`{3,}|~{3,})\s*(?:dataview|dataviewjs|templater)\b/i.test(text))
+    if (!options.literalData && !offlinePortable && /<(?:script|base)\b|\bon\w+\s*=|\b(?:eval|dv\.io|app\.vault)\s*\(|(?:`{3,}|~{3,})\s*(?:dataview|dataviewjs|templater)\b/i.test(text))
       fail('dynamic-reference', '存在动态脚本、查询或 HTML base，无法证明附件未被间接引用');
     // A missing CSS close/unsupported image-set must not silently drop dependencies.
-    if ((text.match(/\burl\s*\(/gi)?.length ?? 0) !==
-      (text.match(/\burl\(\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:\\.|[^)\\])*)\s*\)/gi)?.length ?? 0) ||
-      /(?:image-set|(?:-webkit-)?image)\s*\(/i.test(text))
+    if ((markup.match(/\burl\s*\(/gi)?.length ?? 0) !==
+      (markup.match(/\burl\(\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:\\.|[^)\\])*)\s*\)/gi)?.length ?? 0) ||
+      /(?:image-set|(?:-webkit-)?image)\s*\(/i.test(markup))
       fail('css-syntax', '存在无法完整解析的 CSS 资源表达式');
   };
   const strings = (value: unknown, depth = 0) => {

@@ -24,8 +24,8 @@ export function isEscaped(text: string, at: number): boolean {
 }
 
 /** Formula boundaries belong to the source model, never to visible DOM. */
-export function mathRegions(model: MarkdownModel, languages: readonly string[] = ['math']): MathRegion[] {
-  const key = languages.join('\0');
+export function mathRegions(model: MarkdownModel, languages: readonly string[] = ['math'], options: { multilineInline?: boolean } = {}): MathRegion[] {
+  const key = languages.join('\0') + (options.multilineInline ? '\0multiline-inline' : '');
   let configurations = cache.get(model);
   if (!configurations) {
     configurations = new Map();
@@ -169,15 +169,16 @@ export function mathRegions(model: MarkdownModel, languages: readonly string[] =
     let end = bodyFrom;
     for (; end < text.length; end++) {
       if (text[end] === '\n') {
-        if (!display) return;
+        if (!display && !options.multilineInline) return;
         const blankLine = text.slice(end).match(/^\n(?: {0,3}> ?)*[ \t]*\n/);
         // The display snippet has one empty input line before its closing marker.
-        if (blankLine && (!/^[ \t]*$/.test(text.slice(bodyFrom, end)) ||
+        if (display && blankLine && (!/^[ \t]*$/.test(text.slice(bodyFrom, end)) ||
           !/^(?: {0,3}> ?)*[ \t]*\\\]/.test(text.slice(end + blankLine[0].length)))) return;
       }
       if (text.startsWith(closer, end) && !isEscaped(text, end)) break;
     }
     if (end >= text.length) return;
+    if (options.multilineInline && excluded.some(range => range.from > from && range.from < end)) return;
     const body = text.slice(bodyFrom, end);
     const to = end + 2, lineFrom = text.lastIndexOf('\n', from - 1) + 1;
     const lineEnd = text.indexOf('\n', to);
@@ -229,7 +230,8 @@ export function mathRegions(model: MarkdownModel, languages: readonly string[] =
       // back to the first valid closer so a stray `{` cannot swallow text.
       fallback = -1;
     for (; end < text.length; end++) {
-      if (!display && text[end] === '\n') break;
+      if (!display && text[end] === '\n' && !options.multilineInline) break;
+      if (!display && options.multilineInline && excluded.some(range => range.from === end && range.from > from)) break;
       if ((text[end] === '{' || text[end] === '}') && !isEscaped(text, end)) {
         depth = Math.max(0, depth + (text[end] === '{' ? 1 : -1));
         continue;

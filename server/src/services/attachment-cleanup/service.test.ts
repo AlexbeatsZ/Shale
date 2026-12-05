@@ -113,3 +113,18 @@ it('a hidden manifest that names an image protects it, and Dataview fences still
   expect(dynamic.canExecute).toBe(false);
   expect(dynamic.issues.some(issue => issue.code === 'dynamic-reference' && issue.blocking)).toBe(true);
 });
+
+it('includes orphan HTML and orphan HTML cycles but protects referenced HTML and their dependencies', async () => {
+  const preview = await previewOf({
+    'note.md': '![[used.html]]',
+    'used.html': '<img src="used.png"><a href="nested.htm">Nested</a>',
+    'nested.htm': '<p>nested</p>',
+    'used.png': 'image',
+    'unused.html': '<script>console.log("offline")</script><a href="orphan.htm">Next</a>',
+    'orphan.htm': '<a href="unused.html">Back</a>',
+    'document.pdf': 'pdf',
+  });
+  expect(preview.issues.filter(issue => issue.blocking)).toEqual([]);
+  expect(preview.canExecute).toBe(true);
+  expect(preview.candidates.map(value => value.path).sort()).toEqual(['orphan.htm', 'unused.html']);
+});

@@ -12,6 +12,7 @@ export interface OutlineNode<T> {
   current?: boolean;
   source?: string;
   cover?: boolean;
+  level?: number;
 }
 
 export function markdownOutline<H extends { text: string; level: number }, T>(headings: readonly H[], prefix: string,
@@ -21,7 +22,7 @@ export function markdownOutline<H extends { text: string; level: number }, T>(he
   headings.forEach((heading, index) => {
     const occurrence = occurrences.get(heading.text) ?? 0;
     occurrences.set(heading.text, occurrence + 1);
-    const node = { id: prefix + ':' + index, title: heading.text, target: target(heading, occurrence), children: [] };
+    const node = { id: prefix + ':' + index, title: heading.text, level: heading.level, target: target(heading, occurrence), children: [] };
     while (stack.length && stack.at(-1)!.level >= heading.level) stack.pop();
     (stack.at(-1)?.node.children ?? roots).push(node);
     stack.push({ node, level: heading.level });
@@ -80,7 +81,7 @@ export default function OutlineTree<T>({ nodes, label, onNavigate, owner, classN
   };
   const renderNodes = (branches: OutlineNode<T>[]) => <ul>{branches.map(node => {
     const branch = node.children.length > 0, open = branch && !collapsed.has(node.id);
-    const row = <div className="outline-tree-row" data-outline-id={node.id} data-branch={branch}>
+    const row = <div className="outline-tree-row" data-outline-id={node.id} data-branch={branch} data-heading-level={node.level}>
       {branch ? <button type="button" className="outline-tree-toggle" aria-label={`${open ? '收起' : '展开'} ${node.title}`}
         aria-expanded={open} onClick={() => toggle(node.id)}><Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} /></button>
         : <span className="outline-tree-spacer" />}

@@ -1,4 +1,10 @@
-# Native unused image cleanup
+# Native unused image and HTML cleanup
+
+## PRD1.114 confirmed extension (2026-12-04)
+
+The owner explicitly extends the existing shortcut/action to HTML and HTM, with the same full-Vault recheck and recoverable Trash. No format/save/startup trigger is added. IMAGE_EXTENSIONS remains the image classification; CLEANUP_EXTENSIONS is images plus html/htm and is checked in discovery, selection validation and immediately before moving. All other file types retain their existing protection.
+
+HTML remains a dependency source. HTML reachable from retained source documents protects linked HTML recursively. Orphan cycles and self-links do not make orphan HTML permanent. Literal resource dependencies are conservatively protected even by orphan HTML; an orphan HTML script alone does not block its own removal, while unreadable/invalid sources still block the operation. The historical image-only boundary below is superseded only for these two explicit extensions. Re-review docs/design before reusing another project's implementation.
 
 ## User-facing behavior and scope
 

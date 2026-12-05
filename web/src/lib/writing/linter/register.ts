@@ -30,6 +30,7 @@ import './rules/line-break-at-document-end';
 import './rules/move-footnotes-to-the-bottom';
 import './rules/move-math-block-indicators-to-own-line';
 import './rules/collapse-display-math';
+import './rules/collapse-inline-math';
 import './rules/move-tags-to-yaml';
 import './rules/no-bare-urls';
 import './rules/ordered-list-style';

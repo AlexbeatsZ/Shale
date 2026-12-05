@@ -32,7 +32,10 @@ searchRouter.get('/content-reference-files', asyncHandler(async (req,res) => {
 searchRouter.get(
   '/content-targets',
   asyncHandler(async (req, res) => {
-    res.json({ targets: catalog.suggestContentTargets(String(req.query.query ?? ''), Number(req.query.limit ?? 50), typeof req.query.path === 'string' ? req.query.path : undefined, undefined, (await readCalloutConfiguration()).configuration) });
+    const query = String(req.query.query ?? ''), limit = Number(req.query.limit ?? 50);
+    const path = typeof req.query.path === 'string' ? req.query.path : undefined;
+    res.json({ targets: catalog.suggestContentTargets(query, limit, path, undefined, (await readCalloutConfiguration()).configuration),
+      equations: catalog.suggestUnidentifiedEquations(query, limit, path) });
   }),
 );
 

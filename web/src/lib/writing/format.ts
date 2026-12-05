@@ -19,7 +19,7 @@ import {
 import { documents } from '../documents';
 import { getEditorForPath } from '../activeEditor';
 import { writingOperation, snippetChangeEffects } from './editing';
-import { normalizeMathPasteLayout } from './mathLayout';
+import { collapseInlineMath, normalizeMathPasteLayout } from './mathLayout';
 
 export const formatRules = rules;
 let compiledSource: unknown, compiled: any;
@@ -45,7 +45,7 @@ export function compileFormattingSettings(raw: Record<string, any>) {
   const ruleConfigs = Object.fromEntries(
     rules.map((rule) => [rule.alias, {
       ...rule.getDefaultOptions(),
-      ...(['remove-math-tags', 'remove-math-tags-on-paste', 'collapse-display-math'].includes(rule.alias) ? { enabled: true } : {}),
+      ...(['remove-math-tags', 'remove-math-tags-on-paste', 'collapse-display-math', 'collapse-inline-math'].includes(rule.alias) ? { enabled: true } : {}),
       ...raw.ruleConfigs?.[rule.alias],
     }]),
   );
@@ -132,6 +132,7 @@ export function formatMathPaste(text: string, path: string, before = '') {
   return formatIncomingMathLayout(formatted, before, settings.ruleConfigs);
 }
 function formatIncomingMathLayout(text: string, before: string, rules: Record<string, { enabled: boolean }>) {
+  if (rules['collapse-inline-math'].enabled) text = collapseInlineMath(text);
   if (rules['move-math-block-indicators-to-their-own-line'].enabled)
     return normalizeMathPasteLayout(text, before, 'own-line');
   return rules['collapse-display-math'].enabled ? normalizeMathPasteLayout(text, before) : text;

@@ -247,3 +247,20 @@ test('late offscreen chapter reads cannot replace a newer group and source error
   await expect(panel(page).getByRole('alert')).toContainText('来源文件已不存在');
   expect(state.reads).not.toContain('Book/missing.md');
 });
+
+test('H1 groups fold independently and the row action unboxes all commands with one undo', async ({ page }) => {
+  const raw = '$$\\boxed{a}$$\n\n# First\n\n$$\\boxed{b+\\boxed{c}}$$ ^eq-keep\n\n# Second\n\n$$\\boxed{d}$$\n\nend';
+  await fixture(page, { 'note.md': raw });
+  const groups = panel(page).locator('.boxed-equation-group');
+  await expect(groups.locator('summary')).toHaveText(['无标题', 'First', 'Second']);
+  await groups.nth(1).locator('summary').click();
+  await expect(groups.nth(1).locator('.boxed-equation-entry')).not.toBeVisible();
+  await expect(groups.nth(0).locator('.boxed-equation-entry')).toBeVisible();
+  await groups.nth(1).locator('summary').click();
+  await groups.nth(1).getByRole('button', {name: '解除 boxed', exact: true}).click();
+  await expect(groups.locator('summary')).toHaveText(['无标题', 'Second']);
+  expect(await read(page, 'note.md')).toContain('$${b+{c}}$$ ^eq-keep');
+  await page.evaluate(() => (window as any).boxedFixture.documents.get('note.md').undo());
+  await expect(groups.locator('summary')).toHaveText(['无标题', 'First', 'Second']);
+  expect(await read(page, 'note.md')).toBe(raw);
+});

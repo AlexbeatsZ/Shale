@@ -1,0 +1,43 @@
+import { test, expect } from './test';
+import { installFramePresentation } from '../../packages/markdown-core/src/framePresentation';
+
+test('HTML content shrinks, adopts page typography and native math, and survives preceding layout changes', async ({ page }, info) => {
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;padding:20px;background:black;min-height:640px}.dil-root{font-family:system-ui;color:black;--dil-text:black}</style></head><body>
+    <main class="dil-root"><h3>电极附近的浓度梯度与通量方向</h3>
+    <img data-d-component="svg" src="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 180"><text x="20" y="40" fill="currentColor">电极 c(x)</text><path stroke="currentColor" d="M20 150H580"/><path stroke="#1296a2" d="M20 150L300 60H580"/></svg>')}">
+    <math><semantics><mi>x</mi><annotation encoding="application/x-tex">\\alpha+\\text{电极}</annotation></semantics></math>
+    <div id="extra" style="height:240px"></div><button onclick="document.querySelector('#extra').remove();this.remove()">收起</button></main></body></html>`;
+  await page.route('**/preview.html?*', route => {
+    const token = new URL(route.request().url()).searchParams.get('resizeToken');
+    return route.fulfill({ contentType: 'text/html', body: html.replace('</body>', `<script>(${installFramePresentation.toString()})(${JSON.stringify(token)});</script></body>`) });
+  });
+  await page.goto('/__render-test'); await page.waitForFunction(() => !!window.renderHarness);
+  await page.evaluate(async () => {
+    const { mountHtmlAttachment } = await import('/src/lib/htmlAttachment.ts');
+    const host = document.createElement('div'); host.id = 'html-feedback'; host.className = 'theme-dark';
+    host.style.cssText = 'width:700px;color:rgb(221,221,221);font:18px "MathJax_Main","MathJax_Math","Noto Serif SC",serif;--text-normal:#ddd;--text-muted:#aaa;--background-primary:#1e1e1e;--background-primary-alt:#252525;background:#1e1e1e';
+    document.body.prepend(host); mountHtmlAttachment(host, '/preview.html', '图示', () => {});
+  });
+  const frame = page.frameLocator('#html-feedback iframe');
+  await expect(frame.locator('[data-shale-svg]')).toBeVisible();
+  await expect(frame.locator('[data-shale-math-output] mjx-container')).toHaveCount(1);
+  await expect.poll(() => frame.locator('body').evaluate(body => getComputedStyle(body).color)).toBe('rgb(221, 221, 221)');
+  expect(await frame.locator('body').evaluate(body => getComputedStyle(body).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  expect(await frame.locator('svg[data-shale-svg] text').evaluate(text => getComputedStyle(text).fill)).toBe('rgb(221, 221, 221)');
+  expect(await frame.locator('svg[data-shale-svg] text').evaluate(text => getComputedStyle(text).fontFamily)).toContain('MathJax_Main');
+  expect(await frame.locator('svg[data-shale-svg] path').last().getAttribute('stroke')).toBe('#1296a2');
+  const height = () => page.locator('#html-feedback iframe').evaluate(frame => frame.getBoundingClientRect().height);
+  await expect.poll(height).toBeLessThan(640);
+  const before = await height();
+  await frame.getByRole('button', { name: '收起' }).click();
+  await expect.poll(height).toBeLessThan(before - 200);
+  await page.evaluate(() => {
+    const host = document.querySelector('#html-feedback')!;
+    const space = document.createElement('div'); space.style.height = '150px'; host.before(space); (host as HTMLElement).style.width = '480px';
+  });
+  await expect(frame.locator('h3')).toBeVisible();
+  await expect(frame.locator('[data-shale-math-output] mjx-container')).toHaveCount(1);
+  const measured = await frame.locator('body').evaluate(body => Math.ceil(body.getBoundingClientRect().height));
+  await expect.poll(height).toBe(measured);
+  await page.screenshot({ path: info.outputPath('html-typography.png'), fullPage: true });
+});

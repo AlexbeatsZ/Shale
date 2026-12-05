@@ -214,3 +214,11 @@ passed. ECharts is emitted as its own dynamically loaded chunk, with no CDN.
 Vite reports its usual large-chunk warning (the full ECharts chunk is about
 1.14 MB uncompressed); preserving the complete synchronous echarts interface is
 intentional. No measured speedup or runtime compatibility is claimed.
+
+## PRD1.114 嵌入排版与尺寸（2026-12-04）
+
+HTML附件与原生JS隔离框共用framePresentation：宿主仅提供实际容器的字体/前景、既有页面角色、固定打包字体的二进制和有界原生公式排版。隔离框以FontFace(ArrayBuffer)加载，避免opaque-origin向loopback读取字体被Chromium地址空间策略拦截；不新增HTTP资产豁免或CSP网络能力。数学请求携带原始TeX，消费现有renderMath，不建立另一引擎。
+
+外层html/body透明、height:auto/min-height:0，ResizeObserver以body真实边界测高，可缩小，不使用documentElement.scrollHeight（它至少等于iframe旧高度，会留下尾部）。父级只在高度变化时requestMeasure。样式/宽度/主题/数学配置/字体就绪更新走已有实例，不因上方插空行重建源程序。
+
+旧导出播放器仍产生SVG data图片时，在保留播放器拥有的原img节点旁投影原生SVG；src改变移除旧投影，保留currentColor和字体继承。新便携播放器直接输出原生SVG；不能重写真实笔记内已保存程序。默认文字/轴线使用前景，明确的青色/橙色等图形语义色保留。复用到其他项目时重新审查docs/design，不直接复制此消息协议与能力边界。

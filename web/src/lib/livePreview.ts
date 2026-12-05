@@ -272,6 +272,15 @@ class ImageWidget extends WidgetType {
     }, { signal: lifetime.signal });
     wrap.prepend(img);
 
+    if (this.image && !contextOf(view).sourceFragment) wrap.append(blockControls(view, {
+      range: () => {
+        const from = view.posAtDOM(wrap), model = view.state.field(syntaxModel);
+        const image = imageEmbeds(model).find(image => image.from === from);
+        if (!image) throw new Error('原图片已变化，请重试');
+        return image;
+      }, kind: 'figure',
+    }));
+
     lifetime.register(bindImageResize(view, wrap));
     return wrap;
   }

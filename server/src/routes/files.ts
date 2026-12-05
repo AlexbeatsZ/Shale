@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import { Router } from 'express';
+import { installFramePresentation } from '@shale/markdown-core';
 import multer from 'multer';
 import path from 'node:path';
 import { asyncHandler } from '../middleware/error.js';
@@ -75,7 +76,7 @@ filesRouter.get(
       // policy. Its own opaque sandbox and offline CSP are strictly scoped here.
       res.setHeader('Content-Security-Policy', "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
       res.setHeader('X-Frame-Options', 'SAMEORIGIN'); res.setHeader('Cache-Control', 'no-store');
-      const sizing = '<script>new ResizeObserver(()=>parent.postMessage({type:"shale-html-height",token:' + JSON.stringify(token) + ',height:Math.ceil(document.documentElement.scrollHeight)},"*")).observe(document.body);</script>';
+      const sizing = '<script>(' + installFramePresentation.toString() + ')(' + JSON.stringify(token) + ');</script>';
       res.type('html').send(/<\/body\s*>/i.test(html) ? html.replace(/<\/body\s*>/i, () => sizing + '</body>') : html + sizing);
     } else if (isTextFile(rel) && req.query.raw !== '1') {
       res.json({ path: rel, ...(await readFileSnapshot(rel)), encoding: 'utf8', vault: (await vaultConfigurationIdentity()).vault });

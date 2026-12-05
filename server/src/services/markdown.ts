@@ -1,6 +1,6 @@
 import matter from 'gray-matter';
 import path from 'node:path';
-import { analyzeMarkdown, contentTargets, extractMetadata, isGlobalContentTarget, parseLinkTarget } from '@shale/markdown-core';
+import { analyzeMarkdown, contentTargets, equations, extractMetadata, isGlobalContentTarget, parseLinkTarget, type Equation } from '@shale/markdown-core';
 import { normalizeStoredTags } from '@shale/search-core';
 
 export interface ParsedNote {
@@ -13,6 +13,7 @@ export interface ParsedNote {
   headings: string[];
   outline?: { text: string; level: number }[];
   contentTargets: ReturnType<typeof contentTargets>;
+  unidentifiedEquations: Pick<Equation, 'from' | 'tex' | 'number' | 'tag' | 'heading'>[];
 }
 
 /** Parse a markdown document into structured fields used for search & links. */
@@ -40,7 +41,9 @@ export function parseNote(rel: string, raw: string): ParsedNote {
   const title = fmTitle || path.basename(rel).replace(/\.(md|markdown)$/i, '');
 
   return { title, frontmatter, body, tags: [...tags], links: [...links], headings,
-    outline: metadata.headings.map(({ text, level }) => ({ text, level })), contentTargets: contentTargets(model) };
+    outline: metadata.headings.map(({ text, level }) => ({ text, level })), contentTargets: contentTargets(model),
+    unidentifiedEquations: equations(model).filter(value => !value.id && value.referenceable && !value.ambiguous)
+      .map(({ from, tex, number, tag, heading }) => ({ from, tex, number, tag, heading })) };
 }
 
 /** Normalize a wikilink target to a comparable key (basename, no ext, lower). */

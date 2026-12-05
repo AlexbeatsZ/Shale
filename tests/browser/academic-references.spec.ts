@@ -106,3 +106,36 @@ test('a Callout raw type matching a structural namespace uses its concrete kind'
  await expect(link).toHaveText('Eq 0-1');await expect(link).not.toHaveAttribute('data-equation-reference');
  await expect(link).not.toHaveClass(/is-unresolved/);
 });
+
+for (const scope of ['~', 'target.md', '']) test(`number search includes unidentified equation 8-27: ${scope || 'global'}`, async ({ page }) => {
+  const formulaSource = Array.from({ length: 8 }, (_, n) => '# Chapter ' + (n + 1)).join('\n\n') + '\n\n'
+    + Array.from({ length: 27 }, (_, n) => '$$x=' + (n + 1) + '$$' + (n === 1 ? ' ^eq-only-two' : '')).join('\n\n');
+  let source = scope === '~' ? formulaSource + '\n\nend\n\n' : 'end\n\n';
+  await page.route('**/api/content-targets?**', route => route.fulfill({ json: { targets: [{ id: 'eq-only-two', kind: 'equation', label: 'Eq. (8-2)', path: 'target.md' }],
+    equations: [{ from: formulaSource.lastIndexOf('$$x=27$$'), tex: 'x=27', number: '8-27', heading: 'Chapter 8', path: 'target.md' }] } }));
+  await page.route('**/api/resolve?**', route => route.fulfill({ json: { status: 'resolved', path: 'target.md' } }));
+  await page.route('**/api/files/content?**', route => route.fulfill({ json: { path: 'target.md', content: formulaSource, revision: 'fixture', vault: 'browser-fixture', encoding: 'utf8' } }));
+  await page.route('**/api/files/content', route => route.fulfill({ json: { ok: true, revision: 'saved' } }));
+  await page.evaluate(source => window.renderHarness.reset(source), source);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  await page.evaluate(() => { window.renderHarness.cursor(0, window.renderHarness.source(0).length); window.renderHarness.focus(0); });
+  await page.locator('[data-slot="0"] .cm-content').press(process.platform === 'darwin' ? 'Meta+End' : 'Control+End');
+  if (scope !== '~') {
+    const values = await page.evaluate(async () => {
+      const { documents } = await import('/src/lib/documents.ts');
+      const { equations } = await import('/@fs/Users/meta/Developer/Shale/packages/markdown-core/dist/index.js');
+      const session = await documents.open('target.md');
+      return equations(session.analysis).map(value => [value.number, value.tex, value.referenceable]);
+    });
+    expect(values.at(-1)).toEqual(['8-27', 'x=27', true]);
+  }
+  await page.keyboard.type('[[' + scope + '^8-27');
+  await expect(page.locator('.suggestion-title')).toHaveCount(1);
+  await expect(page.locator('.suggestion-title')).toContainText('8-27');
+  await expect(page.locator('.suggestion-equation-preview mjx-container')).toHaveAttribute('aria-label', 'x=27');
+  expect(await page.evaluate(() => window.renderHarness.source(0))).not.toMatch(/\^eq-(?!only-two)/);
+  await page.keyboard.press('Enter');
+  source = await page.evaluate(() => window.renderHarness.source(0));
+  expect(source).toMatch(/\[\[\^eq-[\w-]+\]\]/);
+  if (scope === '~') expect(source).toMatch(/\$\$x=27\$\$ \^eq-/);
+});

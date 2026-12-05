@@ -250,7 +250,7 @@ class SuggestState {
     this.ctx = ctx;
     if (ctx.mode === 'link' && ctx.query.includes('^') && !/[#|]/.test(ctx.query)) {
       const [file, query] = ctx.query.split('^');
-      if (file && (query === 'eq' || query.startsWith('eq-'))) {
+      if (file && (query === 'eq' || query.startsWith('eq-') || /^\(?\d+-\d+\)?$/.test(query.trim()))) {
         void this.formulaItems(ctx, true); return;
       }
       void this.contentItems(ctx); return;
@@ -271,16 +271,31 @@ class SuggestState {
       const caret = ctx.query.indexOf('^');
       const file = ctx.query.slice(0, caret).trim(), query = ctx.query.slice(caret + 1);
       const targets = await contentReferenceSuggestions(query, file, contextOf(this.view).sourcePath);
+      const numberQuery = /^\(?\d+-\d+\)?$/.test(query.trim()) ? query.trim().replace(/[()]/g, '') : undefined;
+      const search = query.replace(/^eq-?/, '');
       const ranked = targets.flatMap(target => {
-        const match = matchName(query, `${target.id} ${target.label} ${target.detail ?? ''} ${target.path}`);
+        if (numberQuery && target.kind === 'equation' && !target.label.includes(`(${numberQuery})`)) return [];
+        const match = matchName(target.equation ? search : query, `${target.id ?? ''} ${target.label} ${target.detail ?? ''} ${target.path}`);
         return match ? [{ target, match }] : [];
       }).sort((left, right) => right.match.score - left.match.score).slice(0, 20);
-      const resolved = await Promise.all(ranked.map(async item => ({ ...item,
-        resolved: await resolveContentLink('^' + item.target.id, contextOf(this.view).sourcePath) })));
+      const loads = new Map<string, Promise<MarkdownModel>>();
+      const local = contextOf(this.view).sourcePath;
+      const resolved = await Promise.all(ranked.map(async ({ target, match }): Promise<Item | undefined> => {
+        if (target.equation) {
+          let load = loads.get(target.path);
+          if (!load) { load = target.path === local ? Promise.resolve(captured.field(syntaxModel)) : documents.open(target.path).then(session => session.analysis); loads.set(target.path, load); }
+          const model = await load;
+          const value = equations(model).find(value => value.from === target.equation!.from && value.tex === target.equation!.tex && value.number === target.equation!.number && !value.id && value.referenceable && !value.ambiguous);
+          if (!value) return;
+          return { label: target.label, note: `${value.heading} · ${target.path}`, insert: '', match: { score: match.score, matches: [] },
+            equation: { value, model, path: target.path, target: file } };
+        }
+        const resolved = await resolveContentLink('^' + target.id, local);
+        if (resolved.status === 'resolved' && resolved.path === target.path)
+          return { label: target.label || target.id!, note: `${target.kind} · ${target.path}`, insert: '^' + target.id, match: { score: match.score, matches: [] } };
+      }));
       if (this.destroyed || generation !== this.generation || this.view.state !== captured || this.ctx?.query !== ctx.query) return;
-      this.items = resolved.filter(item => item.resolved.status === 'resolved' && item.resolved.path === item.target.path)
-        .map(({ target, match }) => ({ label: target.label || target.id, note: `${target.kind} · ${target.path}`,
-          insert: '^' + target.id, match: { score: match.score, matches: [] } }));
+      this.items = resolved.filter((item): item is Item => !!item);
       this.selected = 0;
       if (this.items.length) this.show(); else this.hide();
     } catch (error) {
@@ -309,11 +324,13 @@ class SuggestState {
         model = path === contextOf(this.view).sourcePath ? captured.field(syntaxModel) : session.analysis;
       }
       if (this.destroyed || generation !== this.generation || this.view.state !== captured || this.ctx?.query !== ctx.query) return;
-      const search = formulaMode ? query.slice(2).replace(/^-/, '').trim() : query;
+      const search = formulaMode ? query.replace(/^eq-?/, '').trim() : query;
+      const numberQuery = /^\(?\d+-\d+\)?$/.test(search) ? search.replace(/[()]/g, '') : undefined;
       const formulas = equations(model);
       const blocks = extractMetadata(model).blockIds, counts = new Map<string, number>();
       for (const block of blocks) counts.set(block.id, (counts.get(block.id) ?? 0) + 1);
       this.items = formulaMode ? formulas.filter(e => !e.ambiguous && e.referenceable &&
+        (!numberQuery || e.number === numberQuery) &&
         (!e.id || equationReferenceName('^' + e.id) !== undefined)).flatMap(value => {
         const label = `${equationLabel(value) ?? '未编号'} ${value.id ?? value.tex.replace(/\s+/g, ' ').slice(0, 80)}`;
         const match = matchName(search, `${label} ${value.heading} ${value.tex}`);

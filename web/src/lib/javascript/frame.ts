@@ -3,6 +3,7 @@ import { chart, echarts, type ChartOptions } from './charts';
 import type { EChartsOption } from 'echarts';
 import { createUI } from './ui';
 import { compileJavascript } from './execute';
+import { installFramePresentation } from '@shale/markdown-core';
 
 type Reply = { type: 'reply'; id: number; error?: string };
 type HtmlExport = { html: string; filename: string };
@@ -16,6 +17,7 @@ function connect(event: MessageEvent) {
   const source = String(event.data.source);
   const sourcePath = String(event.data.sourcePath);
   const mac = event.data.mac === true;
+  installFramePresentation(String(event.data.token));
   const controller = new AbortController();
   const cleanups: (() => void)[] = [];
   const pending = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();

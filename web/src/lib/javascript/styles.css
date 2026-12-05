@@ -1,6 +1,6 @@
 .interactive-js-output { position: relative; }
-.interactive-js-export { position: absolute; right: 4px; top: 4px; z-index: 2; width: 24px; height: 24px; padding: 4px; border: 0; border-radius: 4px; background: var(--bg-primary); color: var(--text-muted); cursor: pointer; }
-.interactive-js-export:hover, .interactive-js-export:focus-visible { color: var(--text-normal); background: var(--bg-secondary); }
+.interactive-js-export { position: absolute; right: 86px; top: 2px; z-index: 2; width: 24px; height: 24px; padding: 4px; border: 0; background: transparent; color: var(--text-normal); cursor: pointer; box-shadow: none; }
+.interactive-js-export:hover, .interactive-js-export:focus-visible { color: var(--text-normal); background: transparent; }
 .interactive-js-export svg { width: 16px; height: 16px; }
 
 .interactive-js-chart {

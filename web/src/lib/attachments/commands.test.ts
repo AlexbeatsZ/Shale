@@ -27,7 +27,7 @@ it('the existing shortcut invokes scan and execute without any modal or exclusio
     method: 'POST', body: JSON.stringify({ token: 'ticket', paths: ['unused.png'], confirm: true }),
   });
   expect(mock.loadTree).toHaveBeenCalledOnce();
-  expect(mock.notify.mock.lastCall?.[0]).toContain('1 张');
+  expect(mock.notify.mock.lastCall?.[0]).toContain('1 个');
 });
 
 it('a write that is merely in flight is waited out, then the scan retried, instead of failing the cleanup', async () => {

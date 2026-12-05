@@ -2,6 +2,21 @@ import { analyzeMarkdown, isEscaped, mathRegions, sourceLinePrefix } from '@shal
 
 const listPrefix = /^(.*?)([-+*]|\d+[.)])([ \t]+)$/;
 
+/** Inline math can span pasted blank lines; its delimiters still own one formula. */
+export function collapseInlineMath(text: string): string {
+  let result = '', from = 0;
+  for (const region of mathRegions(analyzeMarkdown(text), ['math'], { multilineInline: true })) {
+    if (region.kind !== 'dollar' || !region.closed || region.display || !region.tex.includes('\n')) continue;
+    const tex = region.tex;
+    if ([...tex.matchAll(/%|\\[vV]erb\b/g)].some(match => !isEscaped(tex, match.index))) continue;
+    const body = tex.split(/\r?\n/).map(line => line.trim()).filter(Boolean).join(' ');
+    if (!body) continue;
+    result += text.slice(from, region.bodyFrom) + body + (isEscaped(body, body.length) ? ' ' : '');
+    from = region.bodyTo;
+  }
+  return result + text.slice(from);
+}
+
 /** Format standalone display formula source while retaining TeX's explicit row breaks. */
 export function collapseDisplayMath(text: string): string {
   let result = '', from = 0;

@@ -550,6 +550,10 @@ export default {
       'name': 'Convert TeX Math Delimiters',
       'description': 'Convert <code>\\( … \\)</code> to <code>$…$</code> and <code>\\[ … \\]</code> to <code>$$ … $$</code> (common in AI output). Escaped literal brackets and code are left alone.',
     },
+    'collapse-inline-math': {
+      'name': 'Keep Inline Math on One Line',
+      'description': 'Join source line breaks inside closed inline formulas when formatting or pasting. TeX comments and verbatim arguments retain physical lines.',
+    },
     'collapse-display-math': {
       'name': 'Keep Display Math on One Line',
       'description': 'Use one source line for standalone display formulas when formatting or pasting, preserving TeX row separators and block IDs. Formulas with TeX comments keep their source line breaks.',

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ChangeSet, MapMode } from '@codemirror/state';
-import { boxedEquations, equationLabel, type DocumentSession, type Equation, type MarkdownModel } from '@shale/markdown-core';
+import { boxedEquations, equationLabel, extractMetadata, unboxEquation, type DocumentSession, type Equation, type MarkdownModel } from '@shale/markdown-core';
 import { documents } from '../lib/documents';
 import { copySourceContentReference, isCurrentSourceModel } from '../lib/contentReferenceCommands';
 import { mathConfigurationRevision, mathDefinitionContext, renderMath, subscribeMathConfiguration } from '../lib/mathjax';
@@ -117,14 +117,27 @@ function EquationEntry({ session, equation, model, viewId, reader }: {
     } catch (error) { report('复制公式引用失败：' + (error instanceof Error ? error.message : String(error))); }
     finally { if (alive.current) setBusy(false); }
   };
+  const unbox = async () => {
+    if (busy) return;
+    setBusy(true); setMessage('');
+    try {
+      if (!isCurrentSourceModel(session, model) || session.snapshot.conflict || session.snapshot.locked)
+        throw new Error('来源文档已变化或存在冲突，请刷新后重试');
+      const changes = unboxEquation(model, equation.from);
+      if (changes.length) session.edit(session.snapshot.version, changes, 'input.unbox');
+      await session.save();
+      report('已解除全部 boxed');
+    } catch (error) { report('解除 boxed 失败：' + (error instanceof Error ? error.message : String(error))); }
+    finally { if (alive.current) setBusy(false); }
+  };
   return <article className="boxed-equation-entry" data-equation-from={equation.from} data-equation-id={equation.id ?? ''} aria-label={equationLabel(equation) ? `Eq. ${equationLabel(equation)}` : 'Eq. 未编号'}>
-    <div className="boxed-equation-heading"><strong>{equationLabel(equation) ? `Eq. ${equationLabel(equation)}` : 'Eq. 未编号'}</strong>
-      {equation.heading && <span>{equation.heading}</span>}</div>
+    <div className="boxed-equation-heading"><strong>{equationLabel(equation) ? `Eq. ${equationLabel(equation)}` : 'Eq. 未编号'}</strong></div>
     <EquationPreview equation={equation} model={model} path={session.id} />
     <div className="boxed-equation-actions" aria-label="公式操作">
       <button type="button" aria-label="跳转" title="跳转到原公式" onClick={navigate}><Icon name="external-link" /></button>
       <button type="button" aria-label="显式引用" title="复制显式引用" disabled={busy || !!issue} onClick={() => void copy(true)}><Icon name="clipboard" /></button>
       <button type="button" aria-label="隐式引用" title="复制隐式引用" disabled={busy || !!issue} onClick={() => void copy(false)}><Icon name="link" /></button>
+      <button type="button" aria-label="解除 boxed" title="解除此公式的全部 boxed" disabled={busy || !!session.snapshot.conflict || !!session.snapshot.locked} onClick={() => void unbox()}><Icon name="trash" /></button>
     </div>
     {(issue || message) && <p className="boxed-equation-status" role="status">{issue || message}</p>}
   </article>;
@@ -143,8 +156,21 @@ function SourceList({ sources, scope, viewId, reader }: { sources: readonly Sour
     {rows.flatMap(({ source, loaded }) => loaded?.error ? [<p key={source.path} className="boxed-equation-status" role="alert">{source.path}：{loaded.error}</p>] : [])}
     {!pending && !groups.length && !rows.some(row => row.loaded?.error) && <p className="panel-empty">暂无 boxed 展示公式</p>}
     {groups.map(({ source, session, model, entries }) => <section key={source.path} className="boxed-equation-source" data-boxed-source={source.path} aria-label={source.title}>
-      {reader && <h3 className="boxed-equation-source-title">{source.title}</h3>}
-      {entries.map(({ equation, identity }) => <EquationEntry key={identity} session={session} equation={equation} model={model} viewId={viewId} reader={reader} />)}
+      {(() => {
+        const headings = extractMetadata(model).headings.filter(heading => heading.level === 1);
+        const sections = new Map<number, { title: string; entries: EquationRow[] }>();
+        let index = -1;
+        for (const row of entries) {
+          while (index + 1 < headings.length && headings[index + 1].from < row.equation.from) index++;
+          let section = sections.get(index);
+          if (!section) { section = { title: headings[index]?.text || '无标题', entries: [] }; sections.set(index, section); }
+          section.entries.push(row);
+        }
+        return [...sections].map(([index, section]) => <details key={index} open className="boxed-equation-group">
+          <summary><Icon name="chevron-right" size={14} /><span>{section.title}</span></summary>
+          <div>{section.entries.map(({ equation, identity }) => <EquationEntry key={identity} session={session} equation={equation} model={model} viewId={viewId} reader={reader} />)}</div>
+        </details>);
+      })()}
     </section>)}
   </div>;
 }

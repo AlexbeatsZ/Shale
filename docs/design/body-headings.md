@@ -87,3 +87,7 @@ focused unit cases, 27 distinct browser cases and renderer/server typechecks pas
 Actual typing, source/reading, undo/redo, save/reopen, folded sections, duplicate
 H7 targets and late predecessor layout are covered; native package/device testing
 remains with the coordinated release. See `tests/reports/outline-reliability-20261129.md`.
+
+## PRD1.114 大纲视觉（2026-12-04）
+
+共享OutlineNode保留Markdown标题level；level7标题文字前绘制2px正文前景竖线及短间距。只改变大纲外观，普通/连续文档共用，不增加编号或改变叶子层级、折叠及导航。跨项目复用前重新审查docs/design。

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeMarkdown, boxedEquations, hasBoxedCommand } from './index.js';
+import { analyzeMarkdown, boxedEquations, hasBoxedCommand, unboxEquation } from './index.js';
+
+it('unboxes every actual command while retaining arguments, grouping, identity and literal commands', () => {
+  const raw = '> $$\\boxed{a+\\boxed{b}}+\\boxed {c}+\\verb|\\boxed{x}|+\\\\boxed{literal}$$ ^eq-keep';
+  const model = analyzeMarkdown(raw), [equation] = boxedEquations(model);
+  let next = raw;
+  for (const change of unboxEquation(model, equation.from).reverse()) next = next.slice(0, change.from) + change.insert + next.slice(change.to);
+  expect(next).toBe('> $${a+{b}}+ {c}+\\verb|\\boxed{x}|+\\\\boxed{literal}$$ ^eq-keep');
+  expect(boxedEquations(analyzeMarkdown(next))).toEqual([]);
+});
 
 describe('boxed display formula selection', () => {
   it.each([

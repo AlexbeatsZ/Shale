@@ -37,8 +37,8 @@ describe('native formatting compatibility', () => {
     expect(output).toBe(input.replace('Wait...', 'Wait…'));
   });
   it('retains the installed rule inventory and ordered custom replacements', () => {
-    expect(formatRules).toHaveLength(69);
-    expect(new Set(formatRules.map(rule => rule.alias)).size).toBe(69);
+    expect(formatRules).toHaveLength(70);
+    expect(new Set(formatRules.map(rule => rule.alias)).size).toBe(70);
     for (const alias of ['dedupe-yaml-array-values', 'format-yaml-array', 'sort-yaml-array-values']) {
       expect(formatRules.filter(rule => rule.alias === alias)).toHaveLength(1);
     }

@@ -133,7 +133,7 @@ ui.segmented({ label: '横轴', value: 'linear', options: [{label:'线性',value
 test('explicit source keeps its background and highlighting and remounts a fresh frame', async ({ page }) => {
   await mount(page, fence('const label = "hello"; container.textContent = label;'));
   await expect(frame(page).locator('#widget-container')).toHaveText('hello');
-  await page.locator('#javascript-fixture .native-js-code-block > .cm-source-toggle').click({ force: true });
+  await page.locator('#javascript-fixture .native-js-code-block > .cm-block-controls > .cm-source-toggle').click({ force: true });
   await expect(page.locator('#javascript-fixture iframe')).toHaveCount(0);
   const source = page.locator('#javascript-fixture .HyperMD-codeblock-bg', { hasText: 'const label' });
   await expect(source.locator('span')).not.toHaveCount(0);

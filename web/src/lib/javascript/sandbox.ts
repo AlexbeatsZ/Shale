@@ -1,5 +1,6 @@
 import { setIcon } from '../icons';
 import { isMacOS } from '../platform';
+import { bindFramePresentation } from '../framePresentation';
 import { css, scriptPath } from 'virtual:javascript-frame';
 import type { JavascriptRun } from './lifetime';
 import { createWidgets, type WidgetLibrary, type OutlineOptions, type UptimerOptions, type FolderTagOverviewOptions, type CalloutOptions } from './widgets';
@@ -45,6 +46,8 @@ export function renderJavascriptFrame(source: string, output: HTMLElement, run: 
   const native = doc.createElement('div');
   native.className = 'interactive-js-native-output';
   output.append(frame, native);
+  const presentationToken = crypto.randomUUID();
+  run.onCleanup(bindFramePresentation(frame, output, presentationToken));
   // Existing native widgets render into their own host-owned output.
   const widgets = createWidgets({
     app: run.app, container: native, context: run.context, sourcePath: run.sourcePath,
@@ -113,7 +116,7 @@ export function renderJavascriptFrame(source: string, output: HTMLElement, run: 
       }
     };
     frame.addEventListener('load', () => {
-      if (!run.signal.aborted) frame.contentWindow?.postMessage({ type: 'shale-widget', source, sourcePath: run.sourcePath, theme: theme(), mac: isMacOS() }, '*', [channel.port2]);
+      if (!run.signal.aborted) frame.contentWindow?.postMessage({ type: 'shale-widget', token: presentationToken, source, sourcePath: run.sourcePath, theme: theme(), mac: isMacOS() }, '*', [channel.port2]);
     }, { once: true });
   });
 }
