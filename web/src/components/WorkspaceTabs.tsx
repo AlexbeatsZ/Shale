@@ -1,6 +1,5 @@
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore, toolbarOpenFor, GRAPH_PATH, isHomepagePath, isWebViewerPath, type ContextMenuItem, type Tab } from '../lib/store';
-import { getActiveNavigationId, subscribeActiveNavigation } from '../lib/activeEditor';
 import { TAB_DRAG_TYPE, TAB_INSERT_DWELL_MS, TAB_TOUCH_LIFT_MS, tabDrag } from '../lib/tabDrag';
 import { useIsMobile } from '../lib/useIsMobile';
 import { useCurrentPdf } from '../lib/pdf/react';
@@ -47,7 +46,6 @@ export default function WorkspaceTabs() {
   const closePane = useStore((s) => s.closePane);
   const splitWithHomepage = useStore((s) => s.splitWithHomepage);
   const parkedSplits = useStore((s) => s.parkedSplits);
-  const focusedView = useSyncExternalStore(subscribeActiveNavigation, getActiveNavigationId);
   const isMobile = useIsMobile();
   const scroll = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState<DragSource | null>(null);
@@ -74,7 +72,6 @@ export default function WorkspaceTabs() {
     scroll.current?.querySelector('.tab-split-group:not(.is-parked), .tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [activePath, tabs.length, splitPath]);
 
-  const focusedPane: Pane = splitPath && focusedView === 'split' ? 'split' : 'main';
   const selectTab = async (key: string) => {
     await useStore.getState().showTab(key);
     const s = useStore.getState();
@@ -286,14 +283,14 @@ export default function WorkspaceTabs() {
 
   const tabNode = (tab: Tab, view?: Pane, unitKey?: string) => {
     const key = tabKey(tab);
-    const selected = view ? focusedPane === view : activePath === key;
+    const selected = view ? viewId === view : viewId === 'main' && activePath === key;
     const close = () => void (view ? closePane(view) : closeTab(key));
     const asUnit = unitKey !== undefined;
     return (
       <div key={view ? `${view}:${key}` : key} data-tab-path={tab.path} data-tab-id={key} data-tab-group={tab.groupColor} data-pane={view}
         // Group members are draggable themselves so dragstart names the member; the group handles it.
         {...(asUnit ? unitDragProps(unitKey) : { draggable: !isMobile })}
-        className={`tab${view || activePath === key ? ' active' : ''}${view && selected ? ' is-focused' : ''}`
+        className={`tab${selected ? ' active is-focused' : ''}`
           + `${view && hint?.mode === 'pane' && hint.view === view ? ' is-drop-target' : ''}`
           + `${hint?.mode === 'swap' && hint.path === key ? ' is-drop-swap' : ''}`
           + `${asUnit && dragging?.key === unitKey ? ' is-drag-source' : ''}`

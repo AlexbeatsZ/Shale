@@ -111,7 +111,6 @@ body { font: 400 13px/20px var(--font-ui); }
 .tab .close { width: 20px; height: 20px; border-radius: 50%; }
 .tab-split-group { align-items: center; border-radius: 9px; padding: 0 2px; height: 30px; }
 .tab-split-group > .tab { height: 26px; border-radius: 7px; }
-.tab-split-group > .tab.is-focused { background: var(--md-sys-color-surface); }
 .tab-ctl, .tab-new { width: var(--ui-tool-size); height: var(--ui-tool-size); border-radius: 50%; }
 .tool-btn { min-width: var(--ui-tool-size); width: var(--ui-tool-size); height: var(--ui-tool-size); border-radius: 50%; }
 .tool-btn svg, .tab-ctl svg { width: 18px; height: 18px; }

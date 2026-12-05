@@ -14,6 +14,7 @@ const fixtures = {
   Mermaid: 'Above abc\n```mermaid\ngraph TD\nA-->B\n```\n\nBelow xyz',
   Html: 'Above abc\n<div>Rendered</div>\n\nBelow xyz',
   Ids: 'Above abc\n\nContent ^eq-example\n\nBelow xyz',
+  Heading: 'Above abc\n\n## Heading words\n\nBelow xyz',
 };
 for (const [name, source] of Object.entries(fixtures)) await fs.writeFile(path.join(vault, name + '.md'), source);
 await fs.writeFile(path.join(vault, '.shale/writing.jsonc'), JSON.stringify({ version: 1, latex: {}, linter: { lintOnSave: false }, hotkeys: {} }));
@@ -64,6 +65,27 @@ try {
       assert.equal(selected.source, source); return { line: selected.line, selection: selected.selected };
     });
   }
+  await open('Heading');
+  await check('heading text selection and Shift retain the same hashes as a caret', async () => {
+    const start = fixtures.Heading.indexOf('Heading');
+    for (const [from, to] of [[start, start], [start, start + 7], [start + 7, start], [0, start + 7]]) {
+      await cursor(from, to); await expect(editor.locator('.cm-formatting-header')).toHaveText('## ');
+      const selected = fixtures.Heading.slice(Math.min(from, to), Math.max(from, to));
+      assert.equal((await state()).selected, selected);
+      if (from !== to) {
+        // Cross-line DOM selection may include the H2 gutter label. The native
+        // clipboard must still contain only the selected Markdown source.
+        await page.keyboard.press(primary + '+c');
+        await expect.poll(() => readClipboardText(app)).toBe(selected);
+      }
+    }
+    await cursor(start + 1); await page.keyboard.press('Shift+ArrowRight');
+    await expect(editor.locator('.cm-formatting-header')).toHaveText('## ');
+    assert.equal((await state()).selected, 'e'); assert.equal((await state()).dom, 'e');
+    assert.equal((await state()).source, fixtures.Heading);
+    await page.screenshot({ path: path.join(directory, 'native-heading-selection.png') });
+    return { selected: (await state()).selected, source: (await state()).source };
+  });
   await open('Ids');
   await check('visible block ID supports partial native selection and system clipboard', async () => {
     await expect(editor.locator('.cm-blockid')).toHaveText('^eq-example');
@@ -110,6 +132,27 @@ try {
     await expect(editor.locator('.cm-blockid')).toHaveText('^eq-example');
     assert.equal((await state()).source, fixtures.Ids); return true;
   });
+  await page.evaluate(async () => window.app.workspace.getLeaf('split').openFile(window.app.vault.getAbstractFileByPath('Math.md')));
+  for (const side of ['left', 'right']) if (await page.locator(`.dock-${side}`).evaluate(dock => dock.classList.contains('is-open')))
+    await page.getByRole('button', { name: `折叠/展开${side === 'left' ? '左' : '右'}侧边栏`, exact: true }).click();
+  for (const theme of ['shale-dark', 'shale-light']) {
+    await settings({ theme });
+    for (const [pane, file] of [['main', 'Ids.md'], ['split', 'Math.md']]) await check(`${theme}: only ${pane} concrete tab is highlighted`, async () => {
+      await page.locator(`.workspace .${pane}-pane .cm-content:visible`).first().click();
+      await page.mouse.move(1250, 850);
+      await expect(page.locator('.tab.active')).toHaveCount(1);
+      await expect(page.locator('.tab.active')).toHaveAttribute('data-tab-path', file);
+      await expect(page.locator('.tab.active')).toHaveAttribute('aria-selected', 'true');
+      const colors = await page.locator('.tab-split-group:not(.is-parked)').evaluate(group => ({
+        shell: getComputedStyle(group).backgroundColor, shadow: getComputedStyle(group).boxShadow,
+        active: getComputedStyle(group.querySelector('.tab.active')).backgroundColor,
+        other: getComputedStyle(group.querySelector('.tab:not(.active)')).backgroundColor,
+      }));
+      assert.equal(colors.shell, 'rgba(0, 0, 0, 0)'); assert.equal(colors.shadow, 'none'); assert.notEqual(colors.active, colors.other);
+      await page.locator('.tab-bar').screenshot({ path: path.join(directory, `${theme}-${pane}-focused.png`) });
+      return colors;
+    });
+  }
   console.log('EVIDENCE', directory);
 } finally {
   await fs.writeFile(path.join(directory, 'results.json'), JSON.stringify({ platform: process.platform, executablePath, checks }, null, 2));

@@ -268,6 +268,50 @@ test('Mac uses physical Control, Windows has no group binding, and Option focus 
   }
 });
 
+test('only the focused concrete tab is highlighted and split shells stay neutral', async ({ page }, info) => {
+  await page.evaluate(async () => {
+    const s = (window as any).groupFixture.store.getState();
+    await s.showTab('a.md'); await s.openToSide('b.md');
+  });
+  const tab = (key: string) => page.locator(`.tab[data-tab-id="${key}"]`);
+  for (const theme of ['theme-dark', 'theme-light']) {
+    await page.locator('.app').evaluate((app, theme) => app.className = 'app ' + theme, theme);
+    for (const [pane, key] of [['main', 'a.md'], ['split', 'b.md']] as const) {
+      await page.locator(`.workspace .${pane}-pane .cm-content:visible`).click();
+      await page.mouse.move(1400, 750);
+      await expect(page.locator('.tab.active')).toHaveCount(1);
+      await expect(tab(key)).toHaveClass(/active/);
+      await expect(tab(key)).toHaveAttribute('aria-selected', 'true');
+      const colors = await page.locator('.tab-split-group').evaluate(group => {
+        const active = group.querySelector('.tab.active')!, other = group.querySelector('.tab:not(.active)')!;
+        return { shell: getComputedStyle(group).backgroundColor, shadow: getComputedStyle(group).boxShadow,
+          active: getComputedStyle(active).backgroundColor, other: getComputedStyle(other).backgroundColor };
+      });
+      expect(colors.shell).toBe('rgba(0, 0, 0, 0)');
+      expect(colors.shadow).toBe('none');
+      expect(colors.active).not.toBe(colors.other);
+      await page.locator('.tab-bar').screenshot({ path: info.outputPath(`${theme}-${pane}-focused.png`) });
+    }
+  }
+  await tab('c.md').click();
+  await expect(page.locator('.tab.active')).toHaveCount(1);
+  await expect(tab('c.md')).toHaveClass(/active/);
+  await expect(page.locator('.tab-split-group .tab.active')).toHaveCount(0);
+  await tab('a.md').click();
+  await expect(tab('a.md')).toHaveClass(/active/);
+  await expect(page.locator('.tab.active')).toHaveCount(1);
+  // A sidebar page owns focus as well; it must not leave a central member highlighted.
+  await page.evaluate(async () => {
+    const store = (window as any).groupFixture.store;
+    await store.getState().openSidebarTab('right', 'markdown', { file: 'c.md' }, 'C');
+  });
+  await page.locator('.group-side-body .cm-content:visible').click();
+  await expect(page.locator('.tab.active')).toHaveCount(0);
+  await tab('b.md').click();
+  await expect(page.locator('.tab.active')).toHaveCount(1);
+  await expect(tab('b.md')).toHaveClass(/active/);
+});
+
 test('split tab shells contain both members and keep the new-tab button after the scrolling strip', async ({ page }, info) => {
   await page.evaluate(async () => {
     const s = (window as any).groupFixture.store.getState();

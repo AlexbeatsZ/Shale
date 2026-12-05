@@ -80,6 +80,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-12-04 PRD1.113：具体标签页按实际页面焦点高亮，分屏外壳保持中性；标题行选区沿用上一批未发布的selectionTouches并补齐9项真实选择回归。61浏览器/Web类型/隔离生产构建、Mac固定签名包13专项及完整后台WebViewer通过。本批按用户要求仅源码交付，未发布或部署；块ID按所属对象激活显隐仅讨论，未修改。见tests/reports/tab-focus-heading-selection-20261204.md。
 - 2026-12-04 PRD1.111实时预览导航/源码选择已实现：普通与Vim共用相邻源码行候选；公式/Mermaid/HTML/代码处理器/多行注释可进入源码，非空选区保持可见，全部块ID在编辑态淡色可选、阅读隐藏。858单元与相关浏览器、Mac固定签名隔离包8项/完整后台WebViewer通过；本批提交代码，尚未发布或更新日用。扩展检查6条字体/主题/图片/像素旧断言在修复前同样失败，详见`tests/reports/source-navigation-20261204.md`。
 - 2026-12-02 PRD1.100：JS 图报错已定位为粘贴省略号/脚注清理误改内嵌运行资源；代码/HTML保护、同步正文全选和Mac图表Command+O/P已修。842单元/40Chromium/类型/生产构建、Mac128验证包正文/系统剪贴板/图表及完整后台WebViewer通过。恢复候选cf7be789-5764-47a1-8823-de86ad217f30待本地审阅。已合入TeX补全128；与脚注/括号对话统一发129，不分别发布。报告tests/reports/js-body-selection-20261202.md。
 - 2026-12-01 钥匙串重复提示：当前Mac128固定证书/identifier/certificate leaf及deep/strict通过；Shale Safe Storage的应用ACL匹配，但partition_id包含多个版本cdhash（无TeamIdentifier）。可能为升级后的hash访问检查，尚未复现证实；不可删密钥或把访问改成所有应用。

@@ -1,0 +1,95 @@
+{
+  "platform": "darwin",
+  "executablePath": "/tmp/.agents/shale-tab-focus-20261204/package/mac-arm64/Shale.app/Contents/MacOS/Shale",
+  "checks": [
+    {
+      "name": "Math down/up and Shift enter source",
+      "result": {
+        "line": 2,
+        "selection": "ve abc\n$$"
+      }
+    },
+    {
+      "name": "Mermaid down/up and Shift enter source",
+      "result": {
+        "line": 2,
+        "selection": "ve abc\n```"
+      }
+    },
+    {
+      "name": "Html down/up and Shift enter source",
+      "result": {
+        "line": 2,
+        "selection": "ve abc\n<di"
+      }
+    },
+    {
+      "name": "heading text selection and Shift retain the same hashes as a caret",
+      "result": {
+        "selected": "e",
+        "source": "Above abc\n\n## Heading words\n\nBelow xyz"
+      }
+    },
+    {
+      "name": "visible block ID supports partial native selection and system clipboard",
+      "result": {
+        "selected": "^eq-example",
+        "copied": "^eq-example"
+      }
+    },
+    {
+      "name": "block ID edit, native undo and save preserve exact source",
+      "result": {
+        "source": "Above abc\n\nContent ^eq-example\n\nBelow xyz"
+      }
+    },
+    {
+      "name": "reading hides block IDs; live preview restores them",
+      "result": true
+    },
+    {
+      "name": "Vim counted motions and Visual selection share source navigation",
+      "result": true
+    },
+    {
+      "name": "restart reopens the saved source and visible ID",
+      "result": true
+    },
+    {
+      "name": "shale-dark: only main concrete tab is highlighted",
+      "result": {
+        "shell": "rgba(0, 0, 0, 0)",
+        "shadow": "none",
+        "active": "rgb(54, 75, 62)",
+        "other": "rgba(0, 0, 0, 0)"
+      }
+    },
+    {
+      "name": "shale-dark: only split concrete tab is highlighted",
+      "result": {
+        "shell": "rgba(0, 0, 0, 0)",
+        "shadow": "none",
+        "active": "rgb(54, 75, 62)",
+        "other": "rgba(0, 0, 0, 0)"
+      }
+    },
+    {
+      "name": "shale-light: only main concrete tab is highlighted",
+      "result": {
+        "shell": "rgba(0, 0, 0, 0)",
+        "shadow": "none",
+        "active": "rgb(208, 232, 215)",
+        "other": "rgba(0, 0, 0, 0)"
+      }
+    },
+    {
+      "name": "shale-light: only split concrete tab is highlighted",
+      "result": {
+        "shell": "rgba(0, 0, 0, 0)",
+        "shadow": "none",
+        "active": "rgb(208, 232, 215)",
+        "other": "rgba(0, 0, 0, 0)"
+      }
+    }
+  ]
+}

@@ -58,6 +58,56 @@ for (const [name, block, rendered] of blocks) {
   });
 }
 
+for (const prefix of ['# ', '## ', '### ', '#### ', '##### ', '###### ', '####### ', '> ## ']) {
+  test(`${prefix.trim()}: selecting heading text reveals the same markers as a caret`, async ({ page }) => {
+    const source = `Above abc\n\n${prefix}Heading words\n\nBelow xyz`;
+    await open(page, source);
+    const live = page.locator('[data-slot="0"]'), reading = page.locator('[data-slot="1"]');
+    const marker = live.locator('.cm-formatting-header');
+    const start = source.indexOf('Heading'), end = start + 'Heading words'.length;
+    await expect(marker).toHaveCount(0);
+    for (const [anchor, head] of [[start + 2, start + 2], [start, end], [end, start], [0, end + 2]]) {
+      await page.evaluate(({ anchor, head }) => window.renderHarness.cursor(0, anchor, head), { anchor, head });
+      await expect(marker).toHaveText(prefix.replace(/^> /, ''));
+      await expect(reading.locator('.cm-formatting-header')).toHaveCount(0);
+    }
+    await page.evaluate(start => { window.renderHarness.cursor(0, start + 1); window.renderHarness.focus(0); }, start);
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect(marker).toHaveCount(1);
+    expect((await position(page)).selected).toBe('e');
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('e');
+    // An adjacent selection ending at the heading's start does not select that line.
+    const lineFrom = source.indexOf(prefix);
+    await page.evaluate(lineFrom => window.renderHarness.cursor(0, 0, lineFrom), lineFrom);
+    await expect(marker).toHaveCount(0);
+    expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  });
+}
+
+test('mouse selection inside a rendered heading reveals its hashes without changing selected source', async ({ page }) => {
+  const source = 'Above abc\n\n## Heading words for mouse selection\n\nBelow xyz';
+  await open(page, source);
+  const line = page.locator('[data-slot="0"] .cm-h2');
+  const points = await line.evaluate(line => {
+    const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    let node: Node | null;
+    while ((node = walker.nextNode())) if (node.textContent?.includes('Heading words')) {
+      const range = document.createRange();
+      range.setStart(node, 9); range.setEnd(node, 9); const start = range.getBoundingClientRect();
+      range.setStart(node, 22); range.setEnd(node, 22); const end = range.getBoundingClientRect();
+      return { x: start.x, y: start.y + start.height / 2, toX: end.x };
+    }
+    throw new Error('No rendered heading text');
+  });
+  await page.mouse.move(points.x, points.y); await page.mouse.down();
+  await page.mouse.move(points.toX, points.y, { steps: 12 }); await page.mouse.up();
+  const selection = await position(page);
+  expect(selection.selected.length).toBeGreaterThan(2);
+  await expect(line.locator('.cm-formatting-header')).toHaveText('## ');
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(selection.selected);
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+});
+
 test('block IDs remain visible/selectable in live preview and hidden in reading', async ({ page }) => {
   await page.route('**/pixel.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24"/></svg>' }));
   const ids = ['^heading-sample', '^eq-sample', '^fig-sample', '^table-sample', '^proof-sample', '^code-sample'];
