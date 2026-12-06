@@ -17,6 +17,7 @@ type VimKeyMap = string;
 export interface LatexSuiteBasicSettings {
 	snippetsEnabled: boolean;
 	texCompletionEnabled: boolean;
+	pairedMathDelimiters: boolean;
 	suppressSnippetTriggerOnIME: boolean;
 	suppressIMEWarning: boolean;
 	removeSnippetWhitespace: boolean;
@@ -139,6 +140,7 @@ export const DEFAULT_SETTINGS: LatexSuitePluginSettings = {
 	// Basic settings
 	snippetsEnabled: true,
 	texCompletionEnabled: true,
+	pairedMathDelimiters: true,
 	snippetsTrigger: "Tab",
 	snippetNextTabstopTrigger: "Tab",
 	snippetPreviousTabstopTrigger: "Shift-Tab",

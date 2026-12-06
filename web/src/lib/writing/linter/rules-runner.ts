@@ -38,6 +38,7 @@ import AutoCorrectCommonMisspellings from './rules/auto-correct-common-misspelli
 import {yamlRegex} from './utils/regex';
 import AddBlankLineAfterYAML from './rules/add-blank-line-after-yaml';
 import ConsecutiveBlankLines from './rules/consecutive-blank-lines';
+import LineBreakAtDocumentEnd from './rules/line-break-at-document-end';
 
 export type RunLinterRulesOptions = {
   oldText: string,
@@ -219,6 +220,7 @@ export class RulesRunner {
       dateModifiedKey: yamlTimestampOptions.dateModifiedKey,
     });
 
+    [newText] = LineBreakAtDocumentEnd.applyIfEnabled(newText, runOptions.settings, this.disabledRules);
     timingEnd(postRuleLogText);
     timingEnd(getTextInLanguage('logs.rule-running'));
     return newText;
@@ -249,7 +251,7 @@ export class RulesRunner {
   }
 
   runCustomRegexReplacement(customRegexes: CustomReplace[], oldText: string): string {
-    return ignoreListOfTypes([IgnoreTypes.customIgnore, IgnoreTypes.code, IgnoreTypes.inlineCode, IgnoreTypes.html], oldText, (text: string) => {
+    return ignoreListOfTypes([IgnoreTypes.customIgnore, IgnoreTypes.code, IgnoreTypes.inlineCode, IgnoreTypes.html, IgnoreTypes.wikiLink, IgnoreTypes.link], oldText, (text: string) => {
       logDebug(getTextInLanguage('logs.running-custom-regex'));
 
       const formulas = protectFormulaDollars(text);

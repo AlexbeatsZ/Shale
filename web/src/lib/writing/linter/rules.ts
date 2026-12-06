@@ -9,7 +9,7 @@ import {
 } from './option';
 import {LinterError} from './linter-error';
 import {getTextInLanguage, LanguageStringKey} from './lang/helpers';
-import {ignoreListOfTypes, IgnoreType} from './utils/ignore-types';
+import {ignoreListOfTypes, IgnoreType, IgnoreTypes} from './utils/ignore-types';
 import {LinterSettings} from './settings-data';
 type App = any;
 import {YAMLParseError} from 'yaml';
@@ -111,7 +111,7 @@ export class Rule {
   }
 
   public apply(text: string, options?: Options): string {
-    return ignoreListOfTypes(this.ignoreTypes, text, (textAfterIgnore: string) => {
+    return ignoreListOfTypes([IgnoreTypes.html, IgnoreTypes.wikiLink, IgnoreTypes.link, ...this.ignoreTypes], text, (textAfterIgnore: string) => {
       return this.applyAfterIgnore(textAfterIgnore, options);
     });
   }

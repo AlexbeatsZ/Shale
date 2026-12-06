@@ -12,6 +12,7 @@ export default class LineBreakAtDocumentEnd extends RuleBuilder<LineBreakAtDocum
       nameKey: 'rules.line-break-at-document-end.name',
       descriptionKey: 'rules.line-break-at-document-end.description',
       type: RuleType.SPACING,
+      hasSpecialExecutionOrder: true,
     });
   }
   get OptionsClass(): new () => LineBreakAtDocumentEndOptions {
@@ -22,8 +23,8 @@ export default class LineBreakAtDocumentEnd extends RuleBuilder<LineBreakAtDocum
       return text;
     }
 
-    text = text.replace(/\n+$/g, '');
-    text += '\n';
+    text = text.replace(/\n[ \t\n]*$/g, '');
+    text += '\n\n';
     return text;
   }
   get exampleBuilders(): ExampleBuilder<LineBreakAtDocumentEndOptions>[] {

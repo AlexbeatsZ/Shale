@@ -4,7 +4,7 @@ import { sourceOf } from './syntaxModel';
 import { contextOf } from './renderContext';
 import { startResizeDrag } from './useResizeDrag';
 
-const directions = ['left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
+const directions = ['left', 'right', 'top', 'bottom', 'top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
 type Direction = typeof directions[number];
 /** Same preview/commit split as Tiptap's ResizableNodeView; source/history stay in Shale. */
 export function bindImageResize(view: EditorView, wrap: HTMLElement, position?: () => number | undefined): () => void {
@@ -48,9 +48,11 @@ export function bindImageResize(view: EditorView, wrap: HTMLElement, position?: 
       const dy = (next.clientY - startY) / factorY * (direction.startsWith('top') ? -1 : 1);
       if (Math.abs(next.clientX - startX) < 2 && Math.abs(next.clientY - startY) < 2 && !moved) return;
       moved = true;
-      let w = Math.max(1, width + dx), h = direction.includes('-') ? Math.max(1, height + dy) : height;
+      const horizontal = direction.includes('left') || direction.includes('right');
+      const vertical = direction.includes('top') || direction.includes('bottom');
+      let w = horizontal ? Math.max(1, width + dx) : width, h = vertical ? Math.max(1, height + dy) : height;
       if (!next.shiftKey) {
-        if (direction.includes('-') && Math.abs(dy / height) > Math.abs(dx / width)) w = h * ratio;
+        if (!horizontal || vertical && Math.abs(dy / height) > Math.abs(dx / width)) w = h * ratio;
         else h = w / ratio;
       }
       currentW = Math.max(1, Math.round(w)); currentH = Math.max(1, Math.round(h));
@@ -60,27 +62,27 @@ export function bindImageResize(view: EditorView, wrap: HTMLElement, position?: 
       wrap.style.setProperty('--image-fit', fill ? 'fill' : source.parameters.fit);
       wrap.style.maxWidth = 'none'; wrap.style.setProperty('--image-max-width', 'none');
       wrap.toggleAttribute('data-image-full', oldFull || currentW * factorX > maxWidth + 0.5);
-      if (html) { wrap.style.width = currentW + 'px'; img.style.width = '100%'; }
+      if (html) { wrap.style.width = currentW + 'px'; img.style.width = '100%'; img.style.height = currentH + 'px'; img.style.overflow = 'auto'; }
       else { img.style.width = currentW + 'px'; img.style.height = currentH + 'px'; img.setAttribute('width', String(currentW)); img.setAttribute('height', String(currentH)); }
       view.requestMeasure();
     };
-    const stop = startResizeDrag(event, { axis: 'col', activeClass: 'active', threshold: 2, onMove: move, onEnd: next => {
+    const stop = startResizeDrag(event, { axis: direction === 'top' || direction === 'bottom' ? 'row' : 'col', activeClass: 'active', threshold: 2, onMove: move, onEnd: next => {
       if (next?.type === 'pointerup') move(next);
       const full = oldFull || currentW * factorX > maxWidth + 0.5;
       wrap.classList.remove('is-resizing'); cancel = undefined; restore();
       if (moved && next?.type === 'pointerup') {
-        try { source.commit({ width: currentW, ...(html ? {} : { height: currentH }), ...(full ? { full: true } : {}), ...(!html && fill ? { fit: 'fill' } : {}) }); }
+        try { source.commit({ width: currentW, height: currentH, ...(full ? { full: true } : {}), ...(!html && fill ? { fit: 'fill' } : {}) }); }
         catch (error) { contextOf(view).reportError?.(String(error)); }
       }
       view.requestMeasure();
     } });
     cancel = stop;
   };
-  const activeDirections = html ? directions.filter(direction => direction === 'left' || direction === 'right') : directions;
+  const activeDirections = directions;
   const handles = activeDirections.map(direction => {
     const handle = doc.createElement('span');
     handle.className = `cm-image-resize cm-image-resize-${direction}`;
-    handle.title = html ? '拖动调整宽度，内容自动重排' : '拖动缩放；Shift 自由调整宽高';
+    handle.title = '拖动等比缩放；Shift 自由调整宽高';
     handle.addEventListener('pointerdown', event => start(event, direction), { signal: controller.signal });
     handle.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); }, { signal: controller.signal });
     wrap.append(handle); return handle;
@@ -91,13 +93,16 @@ export function bindImageResize(view: EditorView, wrap: HTMLElement, position?: 
     if (!wrap.isConnected || !wrap.offsetWidth || !wrap.offsetHeight) return;
     const box = wrap.getBoundingClientRect(), image = img.getBoundingClientRect();
     const scaleX = box.width / wrap.offsetWidth, scaleY = box.height / wrap.offsetHeight;
-    const left = (image.left - box.left) / scaleX, right = (box.right - image.right) / scaleX;
+    const left = (image.left - box.left) / scaleX, right = (image.right - box.left) / scaleX;
     const top = (image.top - box.top) / scaleY, bottom = (image.bottom - box.top) / scaleY;
     handles.forEach((handle, index) => {
       const direction = activeDirections[index];
-      handle.style.top = (direction.startsWith('top') ? top : direction.startsWith('bottom') ? bottom - 12 : (top + bottom) / 2) + 'px';
-      if (direction.includes('left')) handle.style.left = left + (direction === 'left' ? 5 : 0) + 'px';
-      else handle.style.right = right + (direction === 'right' ? 5 : 0) + 'px';
+      const edge = !direction.includes('-');
+      const verticalEdge = direction === 'left' || direction === 'right';
+      handle.style.top = (direction.startsWith('bottom') ? bottom - 10 : top + (edge && verticalEdge ? 10 : 0)) + 'px';
+      handle.style.left = (direction.includes('right') ? right - 10 : left + (edge && !verticalEdge ? 10 : 0)) + 'px';
+      handle.style.width = edge && !verticalEdge ? Math.max(1, right - left - 20) + 'px' : '10px';
+      handle.style.height = edge && verticalEdge ? Math.max(1, bottom - top - 20) + 'px' : '10px';
     });
   };
   const observer = new ResizeObserver(placeHandles); observer.observe(img); observer.observe(wrap);

@@ -6,6 +6,9 @@ import { paneIds } from '../workspacePane';
 import { ensureWriting, writingSettings, writingCMSettings, updateWriting } from './config';
 import { getContextPlugin } from './latex/editor_context/context';
 import { writingOperation } from './editing';
+import { mathModeChange } from '../mathMode';
+import { sourceOf } from '../syntaxModel';
+import { mathRegions } from '@shale/markdown-core';
 
 async function formatCurrent() {
   const { editor, path } = currentWorkspaceTarget();
@@ -147,6 +150,18 @@ export const writingCommands = [
     },
   },
   { id: 'formula-select', title: '选择当前公式', run: () => equation(false) },
+  { id: 'formula-toggle-display', title: '切换光标所在公式的行内／独立行形式', run: () => {
+    const view = getActiveEditor();
+    if (!view || view.state.readOnly) return;
+    const source = sourceOf(view.state), head = source.from + view.state.selection.main.head;
+    const formula = mathRegions(source.model).find(region => region.from <= head && head <= region.to);
+    if (!formula) return;
+    try {
+      const change = mathModeChange(source.model, formula.from);
+      if (change.from < source.from || change.to > source.from + view.state.doc.length) return;
+      view.dispatch({ changes: { ...change, from: change.from - source.from, to: change.to - source.from }, userEvent: 'input.math-mode' });
+    } catch (error) { useStore.getState().notify(String(error)); }
+  } },
   { id: 'formula-box', title: '为当前公式加方框', run: () => equation(true) },
   { id: 'formula-input-enable', title: '开启公式输入辅助', run: () => inputFeatures(true) },
   { id: 'formula-input-disable', title: '关闭公式输入辅助', run: () => inputFeatures(false) },

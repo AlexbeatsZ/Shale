@@ -15,6 +15,9 @@ const output = process.env.SHALE_INTERACTIONS_OUTPUT || scratch; await fs.mkdir(
 const html = '<!doctype html><html><head><meta charset="utf-8"></head><body style="color:black;background:black;font-size:9px"><h1>标题</h1><p>'
   + '正文内容 '.repeat(20) + '</p><button onclick="this.textContent=\'changed\'">change</button></body></html>';
 const sources = {
+  'TableTail.md': '| Head |\n| --- |\n| row |',
+  'Resize.md': '![[pixel.svg|#width=300#height=180]]\n\n![[diagram.html|#width=300#height=180]]\n\nend',
+  'pixel.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="180"><rect width="300" height="180" fill="red"/></svg>',
   'Bold.md': '**a**\n\nend',
   'Table.md': '# Chapter\n\n[|]\n| 类型 | 判断依据 | 实例 |\n| --- | --- | --- |\n| 总电子数等电子 | 原子数,总电子数相同 | CO,N₂ |\n\nend',
   'Formula.md': 'start\n\n$x+1$\n\n$$y$$ ^eq-protected\n\nend',
@@ -63,6 +66,16 @@ try {
     await expect.poll(raw).toBe('**a**\n\n\nend'); await page.keyboard.press(primary + '+z'); await expect.poll(raw).toBe(sources['Bold.md']);
     return { exactSource: true };
   });
+  await open('TableTail');
+  await check('Formatting leaves exactly one final empty line and typing stays outside the table', async () => {
+    await editor.locator('.cm-content').first().focus(); await command('格式化当前文档');
+    await expect.poll(raw).toBe(sources['TableTail.md'] + '\n\n');
+    await editor.locator('.cm-content').first().evaluate(element => { const view = element.cmTile.root.view; view.dispatch({ selection: { anchor: view.state.doc.length } }); view.focus(); });
+    await page.keyboard.type('Below');
+    await expect.poll(raw).toBe(sources['TableTail.md'] + '\n\nBelow');
+    await expect(editor.locator('tbody tr')).toHaveCount(1); await expect(editor.locator('.cm-table-after')).toHaveCount(0);
+    return { exactFinalEmptyLine: true, proseOutsideTable: true, continuationButtons: 0 };
+  });
   await open('Table');
   await check('Table controls share its caption and add-column stays on the right', async () => {
     const wrap = editor.locator('.cm-table-wrap'); await wrap.hover();
@@ -78,12 +91,16 @@ try {
     return result;
   });
   await open('Formula');
-  await check('Formula mode toggle and stable-ID protection share existing controls/history', async () => {
-    const inline = editor.locator('.math-inline'); await inline.hover(); await inline.getByRole('button', { name: '切换为独立行公式' }).click();
+  await check('Formula command replaces inline buttons and keeps shared Undo', async () => {
+    await expect(editor.locator('.math-inline button')).toHaveCount(0);
+    await editor.locator('.cm-content').first().evaluate(element => {
+      const view = element.cmTile.root.view; view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf('x+1') } }); view.focus();
+    });
+    await command('切换光标所在公式的行内／独立行形式');
     await expect.poll(raw).toContain('$$x+1$$'); await editor.locator('.cm-content').first().focus(); await page.keyboard.press(primary + '+z');
     await expect.poll(raw).toBe(sources['Formula.md']);
-    const protectedFormula = editor.locator('[data-equation-id="eq-protected"]'); await protectedFormula.hover();
-    await expect(protectedFormula.getByRole('button', { name: '切换为行内公式' })).toBeDisabled(); return { switchedAndUndone: true, protected: true };
+    await expect(editor.getByRole('button', { name: '切换为行内公式' })).toHaveCount(0);
+    return { switchedAndUndone: true, inlineButtons: 0 };
   });
   await open('Html');
   const attachments = editor.locator('.cm-html-attachment'), frame = editor.frameLocator('.cm-html-attachment:first-of-type iframe');
@@ -149,6 +166,29 @@ try {
     await editor.locator('.cm-content').first().focus();
     for (const source of [...edits].reverse().slice(1).concat('sentinel')) { await page.keyboard.press(primary + '+z'); await expect.poll(raw).toBe(source); }
     await expect(editor.locator('.cm-editor').first()).toBeVisible(); return { undoSteps: edits.length, reproducedWhiteScreen: false };
+  });
+  await open('Resize');
+  await check('Image and HTML expose every edge and corner, with ratio and Shift geometry saved in history', async () => {
+    const results = [];
+    for (const html of [false, true]) for (const direction of ['left', 'right', 'top', 'bottom', 'top-left', 'top-right', 'bottom-left', 'bottom-right']) {
+      const wrap = editor.locator(html ? '.cm-html-attachment' : '.cm-image-wrap:not(.cm-html-attachment)');
+      const media = wrap.locator(html ? ':scope > .cm-html-content' : ':scope > img');
+      await expect.poll(() => media.evaluate(node => Math.round(node.getBoundingClientRect().height))).toBe(180);
+      await wrap.hover(); const handle = wrap.locator('.cm-image-resize-' + direction); const box = await handle.boundingBox(); assert.ok(box);
+      const before = await raw(), w = await media.evaluate(node => node.getBoundingClientRect().width);
+      const x = box.x + box.width / 3, y = box.y + box.height / 3;
+      const vertical = direction.includes('top') || direction.includes('bottom'), horizontal = direction.includes('left') || direction.includes('right');
+      const shift = direction.includes('-'); if (shift) await page.keyboard.down('Shift');
+      await page.mouse.move(x, y); await page.mouse.down();
+      await page.mouse.move(x + (horizontal ? direction.includes('left') ? -40 : 40 : 0), y + (vertical ? direction.includes('top') ? -20 : 20 : 0), { steps: 4 });
+      await page.mouse.up(); if (shift) await page.keyboard.up('Shift');
+      await expect.poll(raw).not.toBe(before);
+      const size = await media.evaluate(node => ({ width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height }));
+      if (!shift) assert.ok(Math.abs(size.width / size.height - w / 180) < .025);
+      results.push({ html, direction, shift, size });
+      await editor.locator('.cm-content').first().focus(); await page.keyboard.press(primary + '+z'); await expect.poll(raw).toBe(before);
+    }
+    return results;
   });
   await open('Delete');
   await check('Delete current note command uses the existing confirmation and trash', async () => {

@@ -7,6 +7,24 @@ import { RulesRunner, createRunLinterRulesOptions } from './linter/rules-runner'
 import type { LinterSettings } from './linter/settings-data';
 const now = Date.UTC(2026, 9, 22, 12, 0);
 describe('native formatting compatibility', () => {
+  it('preserves attachment paths and attributes through installed full-note and paste replacements', () => {
+    const settings = compileFormattingSettings({ ...native, customRegexes: [
+      { enabled: true, find: '\\.\\.\\.', replace: '…', flags: 'g' },
+      { enabled: true, find: 'width=235', replace: 'width=1', flags: 'g' },
+    ] });
+    const reference = '![[05附件/Wait...html|#width=235#height=300]]';
+    const markdown = '[HTML](<05附件/Wait...html>)';
+    const source = `Wait...\n\n${reference} ^html-example\n\n${markdown}\n`;
+    const output = formatText(source, 'example.md', {}, settings, now);
+    expect(output).toContain(reference);
+    expect(output).toContain(markdown);
+    const options = createRunLinterRulesOptions(source, null, 'en', settings as LinterSettings, new Map());
+    expect(new RulesRunner().runPasteLint('', '', options)).toContain(reference);
+  });
+  it('never applies Markdown formatting to HTML attachments even as an additional extension', () => {
+    const source = '<!doctype html>\n<html><body><script>const n={...data};</script></body></html>';
+    expect(formatText(source, 'diagram.html', {}, compileFormattingSettings({ ...native, additionalFileExtensions: ['html'] }), now)).toBe(source);
+  });
   it('preserves executable payloads through every enabled paste prose rule', () => {
     const settings = compileFormattingSettings({ ruleConfigs: Object.fromEntries(formatRules
       .filter(rule => rule.type === 'Paste').map(rule => [rule.alias, { enabled: true }])) }) as LinterSettings;
@@ -34,7 +52,7 @@ describe('native formatting compatibility', () => {
     const code = '```js-widget\nconst value={...data,n:.52};\n```';
     const input = 'Wait...\n\n' + code + '\n\n`[...value]`\n\n<script>let n=.52;</script>';
     const output = formatText(input, 'x.md', {}, settings, now);
-    expect(output).toBe(input.replace('Wait...', 'Wait…'));
+    expect(output).toBe(input.replace('Wait...', 'Wait…') + '\n\n');
   });
   it('retains the installed rule inventory and ordered custom replacements', () => {
     expect(formatRules).toHaveLength(70);
@@ -50,21 +68,21 @@ describe('native formatting compatibility', () => {
   });
   it('compacts the reported matrix with default and installed-format settings', () => {
     const defaults = compileFormattingSettings({});
-    expect(formatText(splitMatrix, 'x.md', {}, defaults, now)).toBe(oneLineMatrix);
-    expect(formatText(oneLineMatrix, 'x.md', {}, defaults, now)).toBe(oneLineMatrix);
+    expect(formatText(splitMatrix, 'x.md', {}, defaults, now)).toBe(oneLineMatrix + '\n\n');
+    expect(formatText(oneLineMatrix, 'x.md', {}, defaults, now)).toBe(oneLineMatrix + '\n\n');
     expect(formatText('# Test\n\n' + splitMatrix, 'notes/example.md', {}, compileFormattingSettings(native), now)).toContain(oneLineMatrix);
     const disabled = compileFormattingSettings({ ruleConfigs: { 'collapse-display-math': { enabled: false } } });
-    expect(formatText(splitMatrix, 'x.md', {}, disabled, now)).toBe(splitMatrix);
+    expect(formatText(splitMatrix, 'x.md', {}, disabled, now)).toBe(splitMatrix + '\n\n');
     const frontmatter = '---\ndisabled rules: [collapse-display-math]\n---\n';
-    expect(formatText(frontmatter + splitMatrix, 'x.md', {}, defaults, now)).toBe(frontmatter + splitMatrix);
+    expect(formatText(frontmatter + splitMatrix, 'x.md', {}, defaults, now)).toBe(frontmatter + splitMatrix + '\n\n');
   });
   it('removes math tags by default and honors rule and per-document opt-outs', () => {
     const source = String.raw`$$x \tag{manual} \label{eq:x}$$`;
     const defaults = compileFormattingSettings({});
     expect(defaults.ruleConfigs['remove-math-tags-on-paste'].enabled).toBe(true);
-    expect(formatText(source, 'x.md', {}, defaults, now)).toBe(String.raw`$$x \label{eq:x}$$`);
+    expect(formatText(source, 'x.md', {}, defaults, now)).toBe(String.raw`$$x \label{eq:x}$$` + '\n\n');
     const disabled = compileFormattingSettings({ ruleConfigs: { 'remove-math-tags': { enabled: false } } });
-    expect(formatText(source, 'x.md', {}, disabled, now)).toBe(source);
+    expect(formatText(source, 'x.md', {}, disabled, now)).toBe(source + '\n\n');
     expect(formatText('---\ndisabled rules: [remove-math-tags]\n---\n' + source, 'x.md', {}, defaults, now)).toContain(source);
   });
   it('preserves TeX delimiters by default and converts with the explicit rule enabled', () => {
@@ -109,14 +127,14 @@ describe('native formatting compatibility', () => {
     const settings = compileFormattingSettings({
       customRegexes: [{ enabled: true, find: '(x)', replace: '[[0]]\n\\${1:default}$0', flags: 'g' }],
     });
-    expect(formatText('x', 'x.md', {}, settings, now)).toBe('x\n\\default');
+    expect(formatText('x', 'x.md', {}, settings, now)).toBe('x\n\\default\n\n');
   });
   it('formats quoted multiline delimiters through native ranges without dropping quote prefixes or IDs', () => {
     const settings = compileFormattingSettings({ ruleConfigs: { 'move-math-block-indicators-to-their-own-line': { enabled: true } } });
     const source = '> [!tip]\n> $$\\begin{aligned}\n> x&=1\\\\\n> y&=2\n> \\end{aligned}$$ ^eq-test';
     const expected = '> [!tip]\n> $$\n> \\begin{aligned}\n> x&=1\\\\\n> y&=2\n> \\end{aligned}\n> $$ ^eq-test';
-    expect(formatText(source, 'x.md', {}, settings, now)).toBe(expected);
-    expect(formatText(expected, 'x.md', {}, settings, now)).toBe(expected);
+    expect(formatText(source, 'x.md', {}, settings, now)).toBe(expected + '\n\n');
+    expect(formatText(expected, 'x.md', {}, settings, now)).toBe(expected + '\n\n');
   });
   it('does not rewrite documents explicitly excluded by frontmatter', () => {
     const settings = compileFormattingSettings(native);
@@ -128,7 +146,7 @@ describe('native formatting compatibility', () => {
       ruleConfigs: { 'strong-style': { enabled: true, style: 'asterisk' } },
     });
     const source = '__bold__\n\n```js\n__code__\n```';
-    expect(formatText(source, 'x.md', {}, settings, now)).toBe('**bold**\n\n```js\n__code__\n```');
+    expect(formatText(source, 'x.md', {}, settings, now)).toBe('**bold**\n\n```js\n__code__\n```\n\n');
   });
 });
 

@@ -114,19 +114,20 @@ test('command dropdown accepts by keyboard and undo restores the prefix', async 
   await expect.poll(() => source(page)).toBe('$$\n\\alpha\n$$');
 });
 
-test('string snippet dropdown uses native placeholders and a single undo group', async ({ page }) => {
+test('string snippets stay outside the command dropdown and Tab preserves placeholders and undo', async ({ page }) => {
   await editor(page, '$$\n\n$$');
   await page.evaluate(() => window.renderHarness.cursor(0, 3));
   await page.keyboard.type('f');
-  await expect(page.getByRole('option', { name: /ff/ })).toBeVisible();
-  await page.keyboard.press('Enter');
+  await expect(page.locator('.cm-tooltip-autocomplete')).toHaveCount(0);
+  await page.keyboard.type('f');
+  await page.keyboard.press('Tab');
   await expect.poll(() => source(page)).toBe('$$\n\\frac{}{}\n$$');
   await page.keyboard.type('a'); await page.keyboard.press('Tab'); await page.keyboard.type('b');
   await expect.poll(() => source(page)).toBe('$$\n\\frac{a}{b}\n$$');
-  await page.keyboard.press('Control+z');
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
   await expect.poll(() => source(page)).toBe('$$\n\\frac{}{}\n$$');
-  await page.keyboard.press('Control+z');
-  await expect.poll(() => source(page)).toBe('$$\nf\n$$');
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+  await expect.poll(() => source(page)).toBe('$$\nff\n$$');
 });
 
 test('dropdown Escape preserves input, Ctrl+Space reopens, mouse accepts', async ({ page }) => {

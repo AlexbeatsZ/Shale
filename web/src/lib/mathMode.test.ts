@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { analyzeMarkdown, mathRegions } from '@shale/markdown-core';
-import { mathModeChange } from './mathMode';
+import { mathModeChange, pairedMathDelimiterChange } from './mathMode';
 
 for (const source of ['before $a+\\alpha$ after', '> $x$ next', '$$a+\\alpha$$', '> $$\n> a+\\alpha\n> $$', '\\[a+\\alpha\\]']) {
   it(`switches formula mode without losing TeX or its quote container: ${source}`, () => {
@@ -18,4 +18,12 @@ it('refuses to break a stable equation identity', () => {
 });
 it('preserves physical TeX comment boundaries by refusing unsafe inline conversion', () => {
   expect(() => mathModeChange(analyzeMarkdown('$$\nx % comment\n+y\n$$'), 0)).toThrow('注释');
+});
+for (const [source, position, replacement, expected] of [
+  ['\\(x+1\\)', 1, '[', '\\[x+1\\]'],
+  ['\\(x+1\\)', 6, ']', '\\[x+1\\]'],
+  ['\\[x+1\\]', 1, '(', '\\(x+1\\)'],
+] as const) it(`pairs an explicit replacement at ${position} of ${source}`, () => {
+  const change = pairedMathDelimiterChange(analyzeMarkdown(source), position, position + 1, replacement)!;
+  expect(source.slice(0, change.from) + change.insert + source.slice(change.to)).toBe(expected);
 });

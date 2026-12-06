@@ -45,7 +45,7 @@ export function compileFormattingSettings(raw: Record<string, any>) {
   const ruleConfigs = Object.fromEntries(
     rules.map((rule) => [rule.alias, {
       ...rule.getDefaultOptions(),
-      ...(['remove-math-tags', 'remove-math-tags-on-paste', 'collapse-display-math', 'collapse-inline-math'].includes(rule.alias) ? { enabled: true } : {}),
+      ...(['remove-math-tags', 'remove-math-tags-on-paste', 'collapse-display-math', 'collapse-inline-math', 'line-break-at-document-end'].includes(rule.alias) ? { enabled: true } : {}),
       ...raw.ruleConfigs?.[rule.alias],
     }]),
   );
@@ -71,6 +71,7 @@ export function formatterSettings() {
 }
 export function ignoresFormatting(path: string, settings = formatterSettings()) {
   return (
+    /\.html?$/i.test(path) ||
     !(
       /\.(md|markdown)$/i.test(path) ||
       (settings.additionalFileExtensions ?? []).some((e: string) => path.endsWith('.' + e))

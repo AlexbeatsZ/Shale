@@ -522,7 +522,7 @@ export default {
     // line-break-at-document-end.ts
     'line-break-at-document-end': {
       'name': '文件结尾换行',
-      'description': '确保文档结尾有一行空行',
+      'description': '确保非空文档末尾有且只有一个空行',
     },
     // move-footnotes-to-the-bottom.ts
     'move-footnotes-to-the-bottom': {

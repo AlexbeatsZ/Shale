@@ -1,3 +1,7 @@
+## PRD1.116 格式化边界与文末空行（2026-12-05）
+
+正文规则及自定义替换统一保护wiki/Markdown引用的路径、别名/尺寸属性与HTML程序，禁止穿透引用改写来源。HTML附件即使列在additionalFileExtensions中也不使用Markdown格式化。原line-break-at-document-end规则默认开启，在其他排版与YAML规则之后统一收尾：非空文档末尾恰好一个空行（最后内容行后两个换行符），不把两个换行误当作两行空行。整篇忽略和显式关闭规则继续有效。表后续写箭头按用户追加要求移除，文末表格格式化后可直接输入正文；Enter离开表格的键盘路径保留。复用其他项目代码前重新审查本项目docs/design，不直接复制。
+
 # Native writing tools
 
 ## Contract

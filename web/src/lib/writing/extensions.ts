@@ -20,6 +20,9 @@ import { highlight_dollar_extension } from './latex/editor_extensions/highlight_
 import { mkConcealPlugin } from './latex/editor_extensions/conceal';
 import { contextOf } from '../renderContext';
 import { texCompletionExtensions } from './texCompletion';
+import { pairedMathDelimiterChange } from '../mathMode';
+import { sourceOf } from '../syntaxModel';
+import { vimAllowsInsert } from '../vimState';
 
 export function nativeWritingExtensions() {
   const completion = new Compartment();
@@ -60,6 +63,17 @@ export function nativeWritingExtensions() {
     },
   );
   return [
+    Prec.highest(EditorView.inputHandler.of((view, from, to, text) => {
+      if (!writingCMSettings().pairedMathDelimiters || view.composing || view.state.readOnly || !vimAllowsInsert(view)) return false;
+      const source = sourceOf(view.state);
+      try {
+        const change = pairedMathDelimiterChange(source.model, source.from + from, source.from + to, text);
+        if (!change || change.from < source.from || change.to > source.from + view.state.doc.length) return false;
+        const local = { ...change, from: change.from - source.from, to: change.to - source.from };
+        view.dispatch({ changes: local, selection: { anchor: local.from + local.insert.length }, userEvent: 'input.math-mode' });
+        return true;
+      } catch (error) { contextOf(view).reportError?.(String(error)); return true; }
+    })),
     config.of(latexSuiteConfig.of(writingCMSettings())),
     mathBoundsPlugin,
     contextPlugin,

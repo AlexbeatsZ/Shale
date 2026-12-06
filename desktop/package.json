@@ -1,6 +1,6 @@
 {
   "name": "@shale/desktop",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "private": true,
   "description": "Shale native desktop application",
   "author": "xnohat <xnohat@gmail.com>",
@@ -30,7 +30,7 @@
   "build": {
     "appId": "io.github.alexbeatsz.shale",
     "productName": "Shale",
-    "copyright": "Copyright © 2026 xnohat",
+    "copyright": "Copyright \u00a9 2026 xnohat",
     "electronVersion": "45.5.0",
     "beforePack": "scripts/before-pack.cjs",
     "directories": {

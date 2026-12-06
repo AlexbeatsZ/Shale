@@ -15,20 +15,15 @@ for (const [name, source, expected] of [
   test(`continue after a rendered table at ${name}`, async ({ page }) => {
     await page.evaluate(source => window.renderHarness.reset(source), source);
     const live = page.locator('[data-slot="0"]');
-    const action = live.getByRole('button', { name: '在表格后继续编辑' });
-    if (name === 'end of note') {
-      await expect(action).toHaveCount(1);
-      await page.evaluate(() => {
-        const harness = window.renderHarness;
-        harness.cursor(0, 'Intro'.length);
-        harness.focus(0);
-      });
-      await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('Enter');
-    } else {
-      await action.click();
-    }
+    await expect(live.getByRole('button', { name: '在表格后继续编辑' })).toHaveCount(0);
+    await page.evaluate(async () => {
+      const view = window.renderHarness.view(0)!;
+      const { blockModel } = await import('/src/lib/syntaxModel.ts');
+      const table = view.state.field(blockModel).tables[0];
+      window.renderHarness.cursor(0, table.to);
+      view.focus();
+    });
+    await page.keyboard.press('Enter');
     await page.keyboard.type('Below');
     await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(expected);
     await expect(live.locator('.cm-table tbody td .cm-table-cell-content')).toHaveText(['row']);

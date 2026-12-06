@@ -18,8 +18,8 @@ describe('body-local titles outside structural formatting', () => {
     } });
     const once = formatText(source, 'fixture.md', {}, settings);
     expect(once).toBe(startAtH2
-      ? '## Top\n### Gap\n####### Local title!\n#### Next\n## Return'
-      : '# Top\n## Gap\n####### Local title!\n### Next\n# Return');
+      ? '## Top\n### Gap\n####### Local title!\n#### Next\n## Return\n\n'
+      : '# Top\n## Gap\n####### Local title!\n### Next\n# Return\n\n');
     expect(formatText(once, 'fixture.md', {}, settings)).toBe(once);
   });
 
@@ -29,6 +29,6 @@ describe('body-local titles outside structural formatting', () => {
       'remove-trailing-punctuation-in-heading': { enabled: true },
     } });
     expect(formatText('# ordinary!\n####### Local title!', 'fixture.md', {}, settings))
-      .toBe('# ORDINARY\n####### Local title!');
+      .toBe('# ORDINARY\n####### Local title!\n\n');
   });
 });

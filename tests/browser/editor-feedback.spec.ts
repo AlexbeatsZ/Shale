@@ -25,12 +25,14 @@ test('table actions share the caption row and add-column is on the right edge', 
   const wrap = page.locator('[data-slot="0"] .cm-table-wrap'); await wrap.hover();
   const boxes = await wrap.evaluate(wrap => {
     const rect = (selector: string) => { const r = wrap.querySelector(selector)!.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
-    return { caption: rect('caption'), controls: rect('.cm-block-controls'), table: rect('table'), column: rect('.cm-table-addcol'), row: rect('.cm-table-addrow') };
+    return { head: rect('thead'), caption: rect('caption'), controls: rect('.cm-block-controls'), table: rect('table'), column: rect('.cm-table-addcol'), row: rect('.cm-table-addrow') };
   });
   expect(boxes.controls.top).toBeGreaterThanOrEqual(boxes.caption.top - 1);
   expect(boxes.controls.bottom).toBeLessThanOrEqual(boxes.caption.bottom + 2);
   expect(Math.abs(boxes.controls.right - boxes.table.right)).toBeLessThan(2);
   expect(boxes.column.left).toBeGreaterThanOrEqual(boxes.table.right);
+  expect(Math.abs(boxes.column.top - boxes.head.top)).toBeLessThan(2);
+  expect(Math.abs(boxes.column.bottom - boxes.table.bottom)).toBeLessThan(2);
   expect(boxes.row.top).toBeGreaterThanOrEqual(boxes.table.bottom);
   await page.screenshot({ path: info.outputPath('table-controls.png') });
 });
@@ -51,18 +53,20 @@ test('repeated undo through syntax and length changes keeps both document views 
   }
 });
 
-test('formula mode action changes delimiters, undoes, and protects existing equation IDs', async ({ page }) => {
+test('formula mode command replaces the removed buttons and preserves history', async ({ page }) => {
   await start(page, 'start\n\n$x+1$\n\n$$y$$ ^eq-protected\n\nend');
   await page.evaluate(() => window.renderHarness.cursor(0, window.renderHarness.source(0).length));
-  const inline = page.locator('[data-slot="0"] .math-inline');
-  await inline.hover(); await inline.getByRole('button', { name: '切换为独立行公式' }).click();
+  await expect(page.locator('[data-slot="0"] .math-inline button')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '切换为行内公式' })).toHaveCount(0);
+  await page.evaluate(async () => {
+    window.renderHarness.cursor(0, window.renderHarness.source(0).indexOf('x+1'));
+    window.renderHarness.focus(0);
+    const { writingCommands } = await import('/src/lib/writing/commands.ts');
+    writingCommands.find(command => command.id === 'formula-toggle-display')!.run();
+  });
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toContain('$$x+1$$');
   await page.evaluate(() => window.renderHarness.undo(0));
-  await expect(page.locator('[data-slot="0"] .math-inline')).toHaveCount(1);
-  const protectedFormula = page.locator('[data-slot="0"] [data-equation-id="eq-protected"]');
-  await protectedFormula.hover();
-  await expect(protectedFormula.getByRole('button', { name: '切换为行内公式' })).toBeDisabled();
-  await expect(protectedFormula.getByRole('button', { name: '切换为行内公式' })).toHaveAttribute('title', /先处理.*引用/);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toContain('$x+1$');
 });
 
 test('HTML attachments resize by reflow, stay alongside each other, and retain the frame and HTML identity', async ({ page }) => {

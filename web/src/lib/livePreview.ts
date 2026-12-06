@@ -1,6 +1,5 @@
 import { mountHtmlAttachment } from './htmlAttachment';
 import { convertCodeToHtml } from './codeHtmlAttachment';
-import { mathModeChange } from './mathMode';
 import { academicBlocks, contentReferenceLabel, contentCaption, htmlContents, htmlCaption, isHtmlTarget, type HtmlContent } from '@shale/markdown-core';
 import { calloutConfigurationSnapshot, subscribeCalloutConfiguration } from './calloutConfiguration';
 import { createPropertyEditor, disposePropertyEditor } from './propertyEditor';
@@ -159,6 +158,11 @@ class HtmlAttachmentWidget extends WidgetType {
     const embed = this.content.attachment!;
     const parameters = embed.parameters;
     wrap.style.width = parameters.width ? `${parameters.width}px` : '100%';
+    const content = wrap.querySelector<HTMLElement>(':scope > .cm-html-content');
+    if (content) {
+      content.style.height = parameters.height ? `${parameters.height}px` : '';
+      content.style.overflow = parameters.height ? 'auto' : '';
+    }
     wrap.dataset.imageAlign = parameters.align;
     wrap.toggleAttribute('data-image-center', parameters.align === 'center');
     wrap.toggleAttribute('data-image-full', parameters.full);
@@ -503,23 +507,13 @@ class MathWidget extends WidgetType {
         span.appendChild(label);
       }
       span.querySelector(':scope > .cm-block-controls')?.remove();
-      if (widget.range && !widget.preview && !widget.sourceInTitle) {
+      if (widget.display && widget.range && !widget.preview && !widget.sourceInTitle) {
         const range = widget.range, formula = editorMathRegions(view.state).find(region => region.from === range.from && region.to === range.to);
         const equation = equationAt(equationsOf(view.state), range.from);
         const controls = blockControls(view,
           widget.display && equation?.referenceable && !equation.ambiguous ? { range: () => widget.range!, kind: 'equation' } : undefined,
           view.state.readOnly ? undefined : sourceButton(view, () => widget.range!, '公式', {
             selection: formula ? { from: formula.bodyFrom, to: formula.bodyTo } : range }));
-        if (!view.state.readOnly && !contextOf(view).sourceFragment && formula?.closed && formula.kind === 'dollar') {
-          const toggle = blockActionButton(widget.display ? '切换为行内公式' : '切换为独立行公式', 'arrow-left-right', () => {
-            try {
-              const source = sourceOf(view.state), change = mathModeChange(source.model, source.from + widget.range!.from);
-              view.dispatch({ changes: { ...change, from: change.from - source.from, to: change.to - source.from }, userEvent: 'input.math-mode' });
-            } catch (error) { contextOf(view).reportError?.(String(error)); }
-          });
-          if (widget.display && equation?.id) { toggle.disabled = true; toggle.title = '请先处理此公式的稳定引用，再切换为行内公式'; }
-          controls.insertBefore(toggle, controls.querySelector('.cm-source-toggle'));
-        }
         span.appendChild(controls);
       }
     };
@@ -1222,14 +1216,18 @@ function scheduleTableCaptionMeasure(view: EditorView) {
       .filter(caption => caption.closest('.cm-content') === view.contentDOM)
       .map(caption => {
         const width = Math.max(1, Math.floor(right - caption.getBoundingClientRect().left - scroll.scrollLeft));
-        return { caption, width, minimum: Math.min(width, caption.closest('table')!.getBoundingClientRect().width) };
+        const table = caption.closest('table')!, frame = table.parentElement!;
+        const firstRow = table.tHead?.rows[0] ?? table.rows[0];
+        return { caption, width, minimum: Math.min(width, table.getBoundingClientRect().width), frame,
+          offset: firstRow ? (firstRow.getBoundingClientRect().top - frame.getBoundingClientRect().top) / view.scaleY : 0 };
       });
   }, write: captions => {
-    for (const { caption, width, minimum } of captions) if (caption.isConnected) {
+    for (const { caption, width, minimum, frame, offset } of captions) if (caption.isConnected) {
       const value = `${width}px`;
       if (caption.style.maxWidth !== value) caption.style.maxWidth = value;
       const min = `${minimum}px`;
       if (caption.style.minWidth !== min) caption.style.minWidth = min;
+      frame.style.setProperty('--table-body-top', `${offset}px`);
     }
   } });
 }
@@ -1245,24 +1243,6 @@ class TableWidget extends WidgetType {
     const frame = document.createElement('div'); frame.className = 'cm-table-frame';
     frame.appendChild(controls); wrap.appendChild(frame);
     const lifetime = new RenderLifetime(); tableMounts.set(wrap, lifetime);
-    if (!this.ro) {
-      const after = document.createElement('button');
-      after.type = 'button'; after.className = 'cm-table-after';
-      after.title = '在表格后继续编辑'; after.setAttribute('aria-label', after.title);
-      setIcon(after, 'chevron-down');
-      after.addEventListener('mousedown', event => { event.preventDefault(); event.stopPropagation(); });
-      after.addEventListener('click', event => {
-        event.stopPropagation();
-        const active = wrap.ownerDocument.activeElement;
-        if (active instanceof HTMLElement && wrap.contains(active) && active.isContentEditable) active.blur();
-        queueMicrotask(() => {
-          if (!view.dom.isConnected) return;
-          const table = view.state.field(blockModel).tables.find(table => table.from === b.from);
-          if (table) editAfterTable(view, table);
-        });
-      });
-      frame.appendChild(after);
-    }
     const table = document.createElement('table'); table.className = 'cm-table'; frame.appendChild(table);
     const source = sourceOf(view.state), academic = academicBlocks(source.model).find(block => block.kind === 'table' && block.from === b.from + source.from);
     const target = contentTargets(source.model).targets.find(target => target.kind === 'table' && target.focus.from === b.from + source.from);
@@ -2573,7 +2553,7 @@ export const livePreviewTheme = EditorView.baseTheme({
   // Interactive table editor (Shale-style): click-to-edit cells + hover controls.
   '.cm-cell-edit': { outline: 'none', cursor: 'text', minWidth: '1em' },
   '.cm-cell-edit:focus-within': { boxShadow: 'inset 0 0 0 2px var(--interactive-accent)' },
-  '.cm-table-addcol, .cm-table-addrow, .cm-table-after': {
+  '.cm-table-addcol, .cm-table-addrow': {
     position: 'absolute',
     display: 'flex',
     alignItems: 'center',
@@ -2589,12 +2569,10 @@ export const livePreviewTheme = EditorView.baseTheme({
     userSelect: 'none',
     transition: 'opacity 0.1s',
   },
-  '.cm-table-addrow': { left: '0', bottom: '-16px', height: '14px', width: 'calc(100% - 24px)', padding: '0' },
-  '.cm-table-addcol': { right: '-16px', top: '0', height: '100%', width: '14px', padding: '0' },
-  '.cm-table-after': { right: '0', bottom: '-16px', height: '14px', width: '22px', padding: '0' },
-  '.cm-table-frame:not(:has(> .cm-table-addcol)) > .cm-table-after': { width: 'min(22px, 100%)' },
-  '.cm-table-wrap:hover :is(.cm-table-addcol, .cm-table-addrow, .cm-table-after), .cm-table-after:focus-visible': { opacity: '1' },
-  '.cm-table-addcol:hover, .cm-table-addrow:hover, .cm-table-after:hover': {
+  '.cm-table-addrow': { left: '0', bottom: '-16px', height: '14px', width: '100%', padding: '0' },
+  '.cm-table-addcol': { right: '-16px', top: 'var(--table-body-top, 0px)', bottom: '0', width: '14px', padding: '0' },
+  '.cm-table-wrap:hover :is(.cm-table-addcol, .cm-table-addrow)': { opacity: '1' },
+  '.cm-table-addcol:hover, .cm-table-addrow:hover': {
     color: 'var(--text-accent)',
     background: 'var(--bg-modifier-hover)',
     borderColor: 'var(--interactive-accent)',

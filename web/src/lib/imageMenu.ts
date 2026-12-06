@@ -32,7 +32,7 @@ export function imageMenuItems(view: EditorView, wrap: HTMLElement, sourcePositi
       if (!(error instanceof DOMException && error.name === 'AbortError')) context.reportError?.(String(error));
     });
   };
-  const items = imagePropertyDefinitions.filter(definition => !html || ['width', 'align', 'full'].includes(definition.name)).map(definition => {
+  const items = imagePropertyDefinitions.filter(definition => !html || ['width', 'height', 'align', 'full'].includes(definition.name)).map(definition => {
     const current = image.parameters.attributes[definition.name];
     const base: RenderMenuItem = { id: 'image:property:' + definition.name, label: `${definition.label} (${definition.name})`,
       disabled: view.state.readOnly, checked: current !== undefined };
