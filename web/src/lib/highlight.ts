@@ -9,6 +9,13 @@ export function codeLanguage(info: string) {
     name === 'js-widget' || name === 'javascript-widget' ? 'javascript' : name);
 }
 
+/** The same maintained language catalog used by fenced code, selected by full filename. */
+export function fileLanguage(path: string) {
+  const name = path.split('/').pop() ?? path;
+  return LanguageDescription.matchFilename(languages, name)
+    ?? (/\.jsonc?$/i.test(name) || /\.canvas$/i.test(name) ? codeLanguage('json') : null);
+}
+
 /**
  * Shale-style syntax colors (docs §19, "Variable editor/markdown"):
  * comment=faint, function=yellow, keyword=pink, string=green, operator/tag=red,

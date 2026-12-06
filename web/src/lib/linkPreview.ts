@@ -6,6 +6,8 @@ import { syntaxModel, sourceOf } from './syntaxModel';
 import { livePreviewReadonly } from './renderState';
 import { RenderLifetime } from './shale/renderLifetime';
 import { editFootnote, editFootnoteTarget } from './footnoteEditor';
+import { TEXT_EXT_RE } from './media';
+import { api } from './api';
 
 export function bindRenderedLink(anchor: HTMLAnchorElement, view: EditorView, target: string, footnote = false) {
   anchor.href = target; anchor.dataset.previewLink = target;
@@ -95,6 +97,13 @@ export function mountLinkPreview(host: HTMLElement, context: RenderContext, targ
         if (state.pdfDarkOverrides !== preferences) { preferences = state.pdfDarkOverrides; bind(); }
       }));
       await acquired.resource.render(1, canvas, 420, lifetime.signal);
+    }).catch(error => { if (!lifetime.signal.aborted) body.textContent = '预览失败：' + String(error); });
+  } else if (resolved.status === 'resolved' && TEXT_EXT_RE.test(resolved.path) && !/\.(md|markdown)$/i.test(resolved.path)) {
+    // A source preview is literal and non-executing, just like a fenced-code preview.
+    void api.read(resolved.path, undefined, lifetime.signal).then(file => {
+      if (lifetime.signal.aborted) return;
+      const pre = document.createElement('pre'); pre.className = 'text-file-link-preview';
+      pre.textContent = file.content.slice(0, 20000); body.replaceChildren(pre);
     }).catch(error => { if (!lifetime.signal.aborted) body.textContent = '预览失败：' + String(error); });
   } else if (local && resolved.status === 'resolved' && context.mathSource) {
     const model = context.mathSource.model, range = fragmentRange(model, destination.fragment);

@@ -156,7 +156,6 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
   const expanded = useStore((s) => s.expanded);
   const toggleFolder = useStore((s) => s.toggleFolder);
   const open = expanded.includes(node.path); // persisted across reloads
-  const [dropping, setDropping] = useState(false);
   const activePath = useStore((s) => s.panes.main.path);
   const openFile = useStore((s) => s.openFile);
   const openToSide = useStore((s) => s.openToSide);
@@ -352,28 +351,18 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
     e.dataTransfer.setData('text/wo-path', node.path); // legacy single-path readers
     e.dataTransfer.effectAllowed = 'move';
   };
-  const onDrop = async (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDropping(false);
-    const targetDir = isFolder ? node.path : parentDir(node.path);
-    await moveItemsTo(readDragPaths(e), targetDir);
-  };
 
   if (isFolder && !node.virtualDocument) {
     return (
       <div className="tree-item">
         <div
-          className={`tree-row folder ${isSelected ? 'selected' : ''} ${dropping ? 'drop-target' : ''}`}
+          className={`tree-row folder ${isSelected ? 'selected' : ''}`}
           style={isCut ? { opacity: 0.5 } : undefined}
           data-path={node.path}
           draggable
           onDragStart={onDragStart}
           onClick={onRowClick}
           onContextMenu={onContext}
-          onDragOver={(e) => { e.preventDefault(); setDropping(true); }}
-          onDragLeave={() => setDropping(false)}
-          onDrop={onDrop}
         >
           <span className="twisty">
             <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
@@ -399,7 +388,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
   return (
     <div className="tree-item">
       <div
-        className={`tree-row ${activePath === node.path ? 'active' : ''} ${isSelected ? 'selected' : ''} ${dropping ? 'drop-target' : ''}${conflict ? ` sync-conflict is-${conflict.action}` : ''}`}
+        className={`tree-row ${activePath === node.path ? 'active' : ''} ${isSelected ? 'selected' : ''}${conflict ? ` sync-conflict is-${conflict.action}` : ''}`}
         style={isCut ? { opacity: 0.5 } : undefined}
         data-path={node.path}
         draggable
@@ -410,9 +399,6 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
         // item into the file's parent folder (Shale behaviour). Without this,
         // drops on a file — or anywhere inside an expanded folder's contents —
         // bubble up to the root handler and either no-op or move to the vault root.
-        onDragOver={(e) => { e.preventDefault(); setDropping(true); }}
-        onDragLeave={() => setDropping(false)}
-        onDrop={onDrop}
         title={node.path}
       >
         <span className="twisty leaf" />
@@ -469,6 +455,60 @@ function sortTree(node: TreeNode, order: TreeSort): TreeNode {
 }
 
 export default function FileTree() {
+  const host = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ row?: HTMLElement; directory?: string; hover?: number; frame?: number; scroll?: HTMLElement; speed: number }>({ speed: 0 });
+  const clearDrag = () => {
+    const state = drag.current;
+    state.row?.classList.remove('drop-target'); host.current?.classList.remove('drop-target');
+    if (state.hover) window.clearTimeout(state.hover);
+    if (state.frame) cancelAnimationFrame(state.frame);
+    drag.current = { speed: 0 };
+  };
+  useEffect(() => {
+    const finish = () => clearDrag();
+    window.addEventListener('dragend', finish); window.addEventListener('drop', finish); window.addEventListener('blur', finish);
+    return () => { finish(); window.removeEventListener('dragend', finish); window.removeEventListener('drop', finish); window.removeEventListener('blur', finish); };
+  }, []);
+  const targetDirectory = (target: EventTarget) => {
+    const element = target instanceof Element ? target : null;
+    // The indentation beside expanded descendants belongs to their containing folder.
+    const row = element?.closest<HTMLElement>('.tree-row[data-path]')
+      ?? element?.closest('.tree-item')?.querySelector<HTMLElement>(':scope > .tree-row[data-path]');
+    const path = row?.dataset.path ?? '';
+    const node = findNode(useStore.getState().tree, path);
+    return node?.type === 'folder' ? path : parentDir(path);
+  };
+  const onTreeDragOver = (event: React.DragEvent) => {
+    if (!event.dataTransfer.types.some(type => type === 'text/wo-path' || type === 'text/wo-paths')) return;
+    event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'move';
+    const directory = targetDirectory(event.target), state = drag.current;
+    if (directory !== state.directory) {
+      state.row?.classList.remove('drop-target'); host.current?.classList.remove('drop-target');
+      if (state.hover) window.clearTimeout(state.hover);
+      state.directory = directory;
+      state.row = directory ? host.current?.querySelector<HTMLElement>(`.tree-row[data-path="${CSS.escape(directory)}"]`) ?? undefined : undefined;
+      (state.row ?? host.current)?.classList.add('drop-target');
+      if (directory && !useStore.getState().expanded.includes(directory)) state.hover = window.setTimeout(() => {
+        const store = useStore.getState();
+        if (drag.current.directory === directory && !store.expanded.includes(directory)) store.setExpanded([...store.expanded, directory]);
+      }, 550);
+    }
+    let scroll = host.current?.parentElement;
+    while (scroll && !/auto|scroll/.test(getComputedStyle(scroll).overflowY)) scroll = scroll.parentElement;
+    if (scroll) {
+      const rect = scroll.getBoundingClientRect(), edge = 32;
+      state.scroll = scroll;
+      state.speed = event.clientY < rect.top + edge ? -Math.max(2, (rect.top + edge - event.clientY) / 3)
+        : event.clientY > rect.bottom - edge ? Math.max(2, (event.clientY - rect.bottom + edge) / 3) : 0;
+      if (state.speed && !state.frame) {
+        const step = () => {
+          if (drag.current !== state || !state.speed) { state.frame = undefined; return; }
+          state.scroll?.scrollBy(0, state.speed); state.frame = requestAnimationFrame(step);
+        };
+        state.frame = requestAnimationFrame(step);
+      }
+    }
+  };
   const rawTree = useStore((s) => s.tree);
   const treeSort = useStore((s) => s.treeSort);
   const syncConflicts = useSyncConflicts();
@@ -523,10 +563,11 @@ export default function FileTree() {
   const setSelected = useStore((s) => s.setSelected);
 
   const onRootDrop = async (e: React.DragEvent) => {
-    e.preventDefault();
-    // Drop on the empty area = move to the vault root. Only nested items move.
-    const paths = readDragPaths(e).filter((p) => p.includes('/'));
-    if (paths.length) await moveItemsTo(paths, '');
+    const paths = readDragPaths(e);
+    if (!paths.length) return;
+    e.preventDefault(); e.stopPropagation();
+    const directory = targetDirectory(e.target); clearDrag();
+    await moveItemsTo(paths, directory);
   };
 
   // Paste into the vault root (right-click on the empty area of the file tree).
@@ -582,7 +623,14 @@ export default function FileTree() {
     );
   return (
     <div
-      onDragOver={(e) => e.preventDefault()}
+      ref={host}
+      className="file-tree"
+      onDragEnter={onTreeDragOver}
+      onDragOver={onTreeDragOver}
+      onDragLeave={event => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (event.clientX <= rect.left || event.clientX >= rect.right || event.clientY <= rect.top || event.clientY >= rect.bottom) clearDrag();
+      }}
       onDrop={onRootDrop}
       onContextMenu={onRootContext}
       // Click on the empty area below the rows clears the selection.

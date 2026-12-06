@@ -8,6 +8,17 @@ import { fileSignature, stageLocalFile, SyncFileBusyError } from './syncStorage.
 const folders: string[] = [];
 afterEach(async () => { for (const folder of folders.splice(0)) await fs.rm(folder, { recursive: true, force: true }); });
 
+it('refuses NUL-bearing or invalid UTF-8 bytes instead of opening a lossy text session', async () => {
+  const base = path.join(os.tmpdir(), '.agents'); await fs.mkdir(base, { recursive: true });
+  const folder = await fs.mkdtemp(path.join(base, 'binary-text-')); folders.push(folder);
+  const file = path.join(folder, 'unknown.custom');
+  for (const bytes of [Buffer.from([65, 0, 66]), Buffer.from([0xff, 0xfe, 65])]) {
+    await fs.writeFile(file, bytes);
+    await expect(readTextFile(file)).rejects.toMatchObject({ status: 415 });
+    expect(await fs.readFile(file)).toEqual(bytes);
+  }
+});
+
 it('rejects a stale save and preserves exact UTF-8 bytes', async () => {
   const base = path.join(os.tmpdir(), '.agents');
   await fs.mkdir(base, { recursive: true });

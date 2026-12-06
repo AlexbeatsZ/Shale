@@ -7,6 +7,7 @@ import PdfViewer from './PdfViewer';
 import { findNode } from '../lib/tree';
 import VirtualDocumentView from './VirtualDocumentView';
 import LoadingIndicator from './LoadingIndicator';
+import TextDocument from './TextDocument';
 
 type Ready = (view: import('@codemirror/view').EditorView | null) => void;
 export interface EditorProps {
@@ -30,5 +31,6 @@ export default function Editor({ path: suppliedPath, navigationId = 'main', ...p
   if (collection) return <VirtualDocumentView document={collection} viewId={navigationId} tabId={props.tabId} />;
   if (kind === 'paged') return <PdfViewer key={path} path={path} viewId={navigationId} tabId={props.tabId} />;
   if (kind !== 'text') return <AttachmentView key={path} path={path} />;
+  if (!/\.(md|markdown)$/i.test(path)) return <TextDocument key={path} {...props} path={path} navigationId={navigationId} />;
   return <MarkdownDocument key={path} {...props} path={path} navigationId={navigationId} />;
 }

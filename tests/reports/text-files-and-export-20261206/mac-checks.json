@@ -1,0 +1,58 @@
+{
+  "checks": [
+    {
+      "name": "Literal edit/save/undo: sample.py",
+      "result": {
+        "literal": true,
+        "highlight": true,
+        "preview": false
+      }
+    },
+    {
+      "name": "Literal edit/save/undo: sample.txt",
+      "result": {
+        "literal": true,
+        "highlight": false,
+        "preview": false
+      }
+    },
+    {
+      "name": "Literal edit/save/undo: sample.custom",
+      "result": {
+        "literal": true,
+        "highlight": false,
+        "preview": false
+      }
+    },
+    {
+      "name": "Literal edit/save/undo: sample.html",
+      "result": {
+        "literal": true,
+        "highlight": true,
+        "preview": true
+      }
+    },
+    {
+      "name": "Real mouse hover expands a collapsed destination",
+      "result": {
+        "expanded": true,
+        "moved": true
+      }
+    },
+    {
+      "name": "Expanded-folder indentation drops into that folder",
+      "result": {
+        "indentTarget": "Target",
+        "cleaned": true
+      }
+    },
+    {
+      "name": "Sync activity shares size and choreography",
+      "result": {
+        "size": 16,
+        "sharedAnimation": true
+      }
+    }
+  ],
+  "failures": []
+}

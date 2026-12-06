@@ -3,8 +3,7 @@ import { request } from '../lib/api';
 import { useStore } from '../lib/store';
 import { runFileSync, syncProblem } from '../lib/syncConflicts';
 import type { FileSyncStatus } from '../../../server/src/contracts/fileSync';
-import Icon from './Icon';
-import LoadingIndicator from './LoadingIndicator';
+import SyncActivity from './SyncActivity';
 
 function syncLabel(status: FileSyncStatus, busy: boolean) {
   if (busy) return '同步中';
@@ -51,7 +50,7 @@ export default function NativeSyncButton() {
   return <button type="button" className={`clickable native-sync-button is-${status.phase}`} disabled={busy} onClick={() => void sync()}
     title={[status.message, status.lastProgress && `最近进展 ${new Date(status.lastProgress).toLocaleString()}`,
       status.lastSuccess && `上次完整同步 ${new Date(status.lastSuccess).toLocaleString()}`].filter(Boolean).join('\n') || '立即同步'}>
-    {busy ? <LoadingIndicator label="正在同步" compact /> : <><Icon name={icon} size={18} />{label}</>}
+    <SyncActivity busy={busy} icon={icon} />{!busy && label}
     {!busy && problem && <span className="native-sync-message">{problem}</span>}
   </button>;
 }

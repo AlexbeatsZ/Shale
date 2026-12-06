@@ -31,9 +31,7 @@ async function fileStat(abs: string, rel: string): Promise<{ m: number; c: numbe
   return v;
 }
 
-const TEXT_EXTS = new Set([
-  '.md', '.markdown', '.txt', '.json', '.csv', '.canvas', '.css', '.js', '.yml', '.yaml',
-]);
+import { isTextPath } from '../contracts/textFiles.js';
 
 export const ignoredVaultNames: ReadonlySet<string> = new Set(['.git', 'node_modules']);
 
@@ -164,7 +162,7 @@ export async function listTree(): Promise<TreeNode> {
 }
 
 export function isTextFile(rel: string): boolean {
-  return TEXT_EXTS.has(path.extname(rel).toLowerCase());
+  return isTextPath(rel);
 }
 
 export async function readFileText(rel: string): Promise<string> {

@@ -1,10 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../lib/store';
 import { useActivePage } from '../lib/useActivePage';
-import { useDocumentSession, useExistingDocumentSnapshot } from '../lib/useDocumentSession';
+import { useExistingDocumentSnapshot } from '../lib/useDocumentSession';
 import { useVirtualReading } from '../lib/virtualReading';
 import { api } from '../lib/api';
-import Icon from './Icon';
+import SyncActivity from './SyncActivity';
 import PluginElements from './PluginElements';
 import ViewModeMenu from './ViewModeMenu';
 import VirtualGroupMenu from './VirtualGroupMenu';
@@ -24,9 +24,9 @@ export default function StatusBar() {
   const reader = useVirtualReading(activePath, viewId);
   const reading = useSyncExternalStore(reader?.subscribe ?? noSubscribe, () => reader?.getSnapshot());
   const sourcePath = reading?.configuration ? activePath + '/.virtual-document.json' : reading?.activeSource;
-  const ordinary = useDocumentSession(activePath && /\.(md|markdown|txt)$/i.test(activePath) ? activePath : null);
+  const ordinary = useExistingDocumentSnapshot(activePath);
   const virtual = useExistingDocumentSnapshot(sourcePath ?? null);
-  const snapshot = reader ? virtual : ordinary.snapshot;
+  const snapshot = reader ? virtual : ordinary;
   const content = snapshot.raw;
   const dirty = snapshot.dirty;
   const loadTree = useStore((s) => s.loadTree);
@@ -44,7 +44,6 @@ export default function StatusBar() {
   const sync = async () => {
     if (syncing) return;
     setSyncing(true);
-    notify("同步中…");
     try {
       const r = await api.gitSync();
       notify(r.ok ? "已同步 ✓" : `同步：${r.log.at(-1)}`);
@@ -77,8 +76,8 @@ export default function StatusBar() {
       {isText && <span>{content.length} 字符</span>}
       <NativeSyncButton />
       <button type="button" className="clickable" title="Git 同步" disabled={syncing} onClick={sync}>
-        <Icon name="refresh-cw" size={13} className={syncing ? 'icon-spin' : undefined} />
-        {gitLabel}
+        <SyncActivity busy={syncing} icon="git-branch" />
+        {!syncing && gitLabel}
       </button>
     </div>
   );

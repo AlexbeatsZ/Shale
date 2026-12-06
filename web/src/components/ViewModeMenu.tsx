@@ -7,6 +7,7 @@ import { getActiveEditor, setActiveEditorMode } from '../lib/activeEditor';
 import { livePreviewState, livePreviewReadonly } from '../lib/renderState';
 import { subscribeNavigationViews } from '../lib/fragmentNavigation';
 import { useVirtualReading } from '../lib/virtualReading';
+import { documents } from '../lib/documents';
 const noSubscribe = () => () => {};
 
 const subscribeMode = (listener: () => void) => subscribeNavigationViews(() => listener());
@@ -26,7 +27,9 @@ export default function ViewModeMenu() {
   const reader = useVirtualReading(activePath, viewId);
   const reading = useSyncExternalStore(reader?.subscribe ?? noSubscribe, () => reader?.getSnapshot());
   const normalMode = useSyncExternalStore(subscribeMode, currentMode);
-  const viewMode = reading?.mode ?? normalMode;
+  const fileMode = useStore(state => viewModeFor(state, viewId));
+  const sourcePreview = !!activePath && /\.(html?|svg)$/i.test(activePath);
+  const viewMode = reading?.mode ?? (sourcePreview ? fileMode === 'reading' ? 'reading' : 'source' : normalMode);
   const [open, setOpen] = useState(false);
   const host = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -55,7 +58,7 @@ export default function ViewModeMenu() {
     }
   };
 
-  if (!isMarkdown) return null;
+  if (!isMarkdown && !sourcePreview) return null;
   return (
     <div className="view-mode-control" ref={host} onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
@@ -73,8 +76,13 @@ export default function ViewModeMenu() {
       </button>
       {open && (
         <div id={menuId} className="view-mode-menu" role="menu" aria-label="切换视图" onKeyDown={onKeyDown}>
-          <MenuList items={modes.map(item => ({ label: item.label, icon: item.icon, checked: item.mode === viewMode,
-            onClick: () => { if (reader) useStore.getState().setViewMode(item.mode); else setActiveEditorMode(item.mode); } }))} onClose={() => { setOpen(false); trigger.current?.focus(); }} />
+          <MenuList items={modes.filter(item => !sourcePreview || item.mode !== 'live').map(item => ({ label: item.label, icon: item.icon, checked: item.mode === viewMode,
+            onClick: () => {
+              if (sourcePreview) void Promise.resolve(documents.get(activePath!)?.save()).then(() => useStore.getState().setViewMode(item.mode))
+                .catch(cause => useStore.getState().notify(String(cause)));
+              else if (reader) useStore.getState().setViewMode(item.mode);
+              else setActiveEditorMode(item.mode);
+            } }))} onClose={() => { setOpen(false); trigger.current?.focus(); }} />
         </div>
       )}
     </div>

@@ -413,6 +413,18 @@ body.is-app-dragging webview { pointer-events: none; }
 .tree-row .twisty { width: 18px; height: 18px; display: grid; place-items: center; color: var(--text-faint); flex-shrink: 0; }
 .tree-row .twisty.leaf { width: 8px; }
 .tree-row .name { overflow: hidden; text-overflow: ellipsis; }
+.tree-row .name { min-width: 0; }
+.tree-row, .tree-item, .tree-children { min-width: 0; }
+.file-tree { min-height: 100%; }
+.text-file-view { display: flex; flex-direction: column; flex: 1; height: 100%; min-height: 0; overflow: hidden; }
+.text-source-view { flex: 1; min-height: 0; height: 100%; }
+.text-source-view[hidden] { display: none; }
+.text-source-view .cm-content { font-family: var(--font-mono); padding: 16px; }
+.text-source-view .cm-editor { height: 100%; }
+.text-source-view .cm-scroller { overflow: auto; font-family: var(--font-mono); }
+.text-file-image-preview { max-width: 100%; max-height: 100%; object-fit: contain; }
+.text-file-link-preview { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); }
+.sync-activity { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 16px; }
 .tree-rename {
   flex: 1; min-width: 0; font: inherit; color: var(--text-normal);
   background: var(--bg-primary); border: 1px solid var(--interactive-accent);

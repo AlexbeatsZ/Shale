@@ -14,7 +14,7 @@ export async function readTextFile(absolutePath: string): Promise<{ content: str
     throw error;
   });
   const content = bytes.toString('utf8');
-  if (!Buffer.from(content, 'utf8').equals(bytes)) {
+  if (content.includes('\0') || !Buffer.from(content, 'utf8').equals(bytes)) {
     throw Object.assign(new Error('File is not lossless UTF-8; editing is disabled'), { status: 415 });
   }
   return { content, revision: revisionOf(bytes) };

@@ -85,6 +85,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-12-06 PRD1.117正在处理文本文件编辑/高亮、实际HTML导出缺失、文件树拖放和底部同步复用；设计docs/design/text-files.md。
 - PRD1.116网页输入补齐首个editable focusin路径；原偶发无法输入/实体Fn未复现，正常链路3/3轮“你好”通过且旧0.2.8也通过，不能认定根治。K70 0.2.9端点与当前进程一致但healthz超时；平板health通过。报告tests/reports/development-feedback-20261205.md。
 - 2026-12-05 连续撤回白屏尚未复现，30步正式包/多语法浏览器撤销通过不能据此认定修复；用户如再次遇到需按当时文档与操作续查。块ID按对象激活显隐仍仅讨论。
 - 2026-12-02 PRD1.100：JS 图报错已定位为粘贴省略号/脚注清理误改内嵌运行资源；代码/HTML保护、同步正文全选和Mac图表Command+O/P已修。842单元/40Chromium/类型/生产构建、Mac128验证包正文/系统剪贴板/图表及完整后台WebViewer通过。恢复候选cf7be789-5764-47a1-8823-de86ad217f30待本地审阅。已合入TeX补全128；与脚注/括号对话统一发129，不分别发布。报告tests/reports/js-body-selection-20261202.md。
@@ -164,6 +165,7 @@
 - Android 共享存储 `/storage/emulated/0` 拒绝 `link()`（EACCES）。写入 Vault 的代码不要依赖硬链接做原子不覆盖创建，用 `textFile.ts` 的 `createWithoutReplace`。
 
 ## Docs Index
+- 各类文本/代码文件编辑、HTML源码切换及文件树拖放 → `docs/design/text-files.md`。
 - 页面灰阶、主题色与Callout语义色分工及配色算法实验 → `docs/design/page-colors.md`。
 - Material 3 Expressive 前端与隔离预览 → `docs/design/material-expressive.md`。
 - Tab 原版行为（PRD1.97 回退上下文 Tab）与 Markdown 语法开关（`.shale/markdown.jsonc`）→ `docs/design/editor-tab-and-syntax.md`。
