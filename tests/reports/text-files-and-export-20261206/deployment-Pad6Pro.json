@@ -1,0 +1,11 @@
+{
+  "device": "Pad6Pro",
+  "version": "0.2.10",
+  "code": 143,
+  "preservedFiles": 24,
+  "firstInstallTime": "2026-11-23 23:32:04",
+  "health": {
+    "ok": false,
+    "error": "timed out"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": 471381340,
+  "tag_name": "android-v0.2.10",
+  "target_commitish": "12b461d716b28cadf3682e067883ff35bf1a013f",
+  "draft": false,
+  "prerelease": true,
+  "published_at": "2026-12-06T17:25:11Z",
+  "assets": [
+    {
+      "id": 841851275,
+      "name": "Shale-0.2.10-android-arm64.apk",
+      "size": 133288753,
+      "state": "uploaded",
+      "browser_download_url": "https://github.com/AlexbeatsZ/Shale/releases/download/android-v0.2.10/Shale-0.2.10-android-arm64.apk"
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "id": 471381606,
+  "tag_name": "v0.2.10",
+  "target_commitish": "12b461d716b28cadf3682e067883ff35bf1a013f",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-12-06T17:26:02Z",
+  "assets": [
+    {
+      "id": 841851272,
+      "name": "latest-mac.yml",
+      "size": 350,
+      "state": "uploaded",
+      "browser_download_url": "https://github.com/AlexbeatsZ/Shale/releases/download/v0.2.10/latest-mac.yml"
+    },
+    {
+      "id": 841851536,
+      "name": "latest.yml",
+      "size": 358,
+      "state": "uploaded",
+      "browser_download_url": "https://github.com/AlexbeatsZ/Shale/releases/download/v0.2.10/latest.yml"
+    },
+    {
+      "id": 841851254,
+      "name": "Shale-0.2.10-mac-arm64.dmg",
+      "size": 184271916,
+      "state": "uploaded",
+      "browser_download_url": "https://github.com/AlexbeatsZ/Shale/releases/download/v0.2.10/Shale-0.2.10-mac-arm64.dmg"
+    },
+    {
+      "id": 841851266,
+      "name": "Shale-0.2.10-mac-arm64.zip",
+      "size": 178774511,
+      "state": "uploaded",
+      "browser_download_url": "https://github.com/AlexbeatsZ/Shale/releases/download/v0.2.10/Shale-0.2.10-mac-arm64.zip"
+    },
+    {
+      "id": 841851269,
+      "name": "Shale-0.2.10-mac-arm64.zip.blockmap",
+      "size": 187779,
+      "state": "uploaded",
+      "browser_download_url": "https://github.com/AlexbeatsZ/Shale/releases/download/v0.2.10/Shale-0.2.10-mac-arm64.zip.blockmap"
+    },
+    {
+      "id": 841851271,
+      "name": "Shale-0.2.10-win-x64-setup.exe",
+      "size": 161289373,
+      "state": "uploaded",
+      "browser_download_url": "https://github.com/AlexbeatsZ/Shale/releases/download/v0.2.10/Shale-0.2.10-win-x64-setup.exe"
+    },
+    {
+      "id": 841851362,
+      "name": "Shale-0.2.10-win-x64-setup.exe.blockmap",
+      "size": 169133,
+      "state": "uploaded",
+      "browser_download_url": "https://github.com/AlexbeatsZ/Shale/releases/download/v0.2.10/Shale-0.2.10-win-x64-setup.exe.blockmap"
+    }
+  ]
+}

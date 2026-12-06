@@ -1,0 +1,18 @@
+{
+  "device": "Mac",
+  "version": "0.2.10",
+  "preservedFiles": 25,
+  "changedAfterStartup": [],
+  "fixedSignature": true,
+  "health": {
+    "ok": true,
+    "pid": 57781
+  },
+  "workspaceTabsPreserved": true,
+  "workspaceActivePreserved": true,
+  "userscript": {
+    "version": "0.4.2",
+    "sameIdentity": true,
+    "gmValuesPreserved": 6
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "desktopLatest": "v0.2.10",
+  "checks": [
+    {
+      "file": "latest.yml",
+      "exactPublishedBytes": true
+    },
+    {
+      "file": "latest-mac.yml",
+      "exactPublishedBytes": true
+    },
+    {
+      "file": "latest-mac.yml",
+      "publicHttp": 200,
+      "size": 350
+    },
+    {
+      "file": "latest.yml",
+      "publicHttp": 200,
+      "size": 358
+    },
+    {
+      "file": "Shale-0.2.10-mac-arm64.dmg",
+      "publicHttp": 200,
+      "size": 184271916
+    },
+    {
+      "file": "Shale-0.2.10-mac-arm64.zip",
+      "publicHttp": 200,
+      "size": 178774511
+    },
+    {
+      "file": "Shale-0.2.10-mac-arm64.zip.blockmap",
+      "publicHttp": 200,
+      "size": 187779
+    },
+    {
+      "file": "Shale-0.2.10-win-x64-setup.exe",
+      "publicHttp": 200,
+      "size": 161289373
+    },
+    {
+      "file": "Shale-0.2.10-win-x64-setup.exe.blockmap",
+      "publicHttp": 200,
+      "size": 169133
+    },
+    {
+      "file": "Shale-0.2.10-android-arm64.apk",
+      "publicHttp": 200,
+      "size": 133288753
+    }
+  ]
+}

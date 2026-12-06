@@ -27,4 +27,26 @@ CopyFix3.5.4-local新增无SVG控件卡片同一入口，按控件tag/序号定�
 - 885全量单元全部通过；追加NUL/非UTF-8损坏保护后textFile5项通过（合计886）。Web/Server类型与生产构建通过。
 - 19相关浏览器通过：HTML附件/portable百分比宽度、源保护、正文选择/Vim与同步审阅。
 - Mac正式包7组专项通过；固定证书/identifier/certificate leaf及deep/strict通过。
-- 完整WebViewer与生命周期、Windows包、公开Release与设备更新结果将在完成后追加。
+- Windows正式包同7组专项全部通过；完整Interactive Session1前台WebViewer（含原生焦点/全屏、系统剪贴板、网页笔记拖放、URL/文件导入及自动更新）与生命周期通过。Mac完整后台WebViewer/生命周期通过；后台检查不代替实体焦点/全屏验收。
+- Android生产release及lintVital通过，原WebObsidian Personal签名、code143/0.2.10、非debuggable通过。
+
+
+## 真实对话新入口验收
+
+Chrome正式AI Chat Enhancer0.4.2启用后，用户指定对话的“氧缺陷与平均Cu氧化态”出现控件复制入口；Alt点击得到171410字符HTML。通过文本编辑保存临时样本后，断网打开原导出文件，初始x=0.10、氧6.90，调x=0.25后氧6.75/Cu+2.167，0页面错误。不是用合成程序替代实页验收。当前只挂载最近卡片，其余旧回帖虚拟化不宣称全部逐一验收。
+
+Mac Shale停机后通过现有UserscriptStore更新0.4.2，原ID、开关、自动更新、原匹配/授权和6项GM值保持。Chrome管理器回读0.4.2启用，旧0.4.0随后已不见；该变化期间有并行人工/浏览器操作，未验证旧条目GM迁移，不宣称已保持。并行0.5.0已包含本修复，未覆盖其独立交付记录。独立CopyFix3.5.4-local和整合v0.4.2均正式发布。
+
+## 发布与设备回执
+
+桌面v0.2.10/latest Release471381606七资产、Android android-v0.2.10预发布Release471381340一生产APK（133288753字节）已公开；两标签均指向运行源码12b461d716b28cadf3682e067883ff35bf1a013f。上传网络EOF/超时后只经现有OMEN代理端口的临时SSH转发重试，无持久代理配置修改。公开下载及更新源结果见旁目录public-verification.json。
+
+| 设备 | 版本 | 保持与验收 |
+| --- | --- | --- |
+| Mac | 0.2.10 | 25份配置/工作区逐字节保持，标签/激活路径保持；固定证书/identifier/certificate leaf/deep strict及当前进程health通过；脚本原身份更新0.4.2 |
+| OMEN | 0.2.10 | 安装exit0，53份配置/工作区/脚本逐字节保持，日用保持关闭；未恢复暂停的真实同步 |
+| ROG | 0.2.10 | 安装exit0，2份配置逐字节保持，日用保持关闭 |
+| 平板6 Pro | 0.2.10/code143 | current-user install成功，24份配置/工作区与首装时间2026-11-23 23:32:04保持；新进程6832存在，服务健康回读超时 |
+| Redmi K70 | 仍0.2.9 | 当前无线ADB离线，本轮未更新；不宣称手机完成验收 |
+
+手机/平板逐项触屏及平板服务健康仍待设备可用后验收。Windows临时源码/依赖/安装包和一次性计划任务、Mac旧版包及临时签名副本已清理；真实笔记与原HTML未修改。旧HTML内嵌旧播放器，不会随脚本自动修复；已提供临时修正版，重新复制得到新版完整离线HTML。

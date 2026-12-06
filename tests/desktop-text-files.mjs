@@ -81,5 +81,5 @@ try {
     return {size:16,sharedAnimation:true};
   });
   if(process.env.SHALE_TEXT_OUTPUT){await fs.mkdir(process.env.SHALE_TEXT_OUTPUT,{recursive:true});await page.screenshot({path:path.join(process.env.SHALE_TEXT_OUTPUT,'text-files.png')});await fs.writeFile(path.join(process.env.SHALE_TEXT_OUTPUT,'checks.json'),JSON.stringify({checks,failures},null,2));}
-} finally {if(app)await app.close();await fs.rm(scratch,{recursive:true,force:true});}
+} finally {if(app){await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await app.close().catch(()=>{});}await fs.rm(scratch,{recursive:true,force:true});}
 if(failures.length)throw new Error(JSON.stringify(failures));
