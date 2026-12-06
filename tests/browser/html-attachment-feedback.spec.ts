@@ -81,3 +81,17 @@ test('portable SVG keeps its declared small width beside text', async ({ page })
   });
   expect(result.width).toBe(130); expect(result.textWidth).toBeGreaterThan(50);
 });
+
+
+test('portable SVG wrapper recovers the declared percentage beside its text column', async ({ page }) => {
+  await page.goto('/__render-test');
+  const result = await page.evaluate(async () => {
+    const { installFramePresentation } = await import('/@fs/Users/meta/Developer/Shale/packages/markdown-core/src/framePresentation.ts');
+    document.body.innerHTML = `<main class="dil-root"><div class="dil-row" style="display:flex;width:500px"><span style="display:block;width:100%"><svg xmlns="http://www.w3.org/2000/svg" width="44%" viewBox="0 0 152 88" style="width:100%;height:auto"></svg></span><div style="min-width:0;flex:1">Body text beside diagram</div></div></main>`;
+    installFramePresentation('fixture');
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const svg = document.querySelector('svg')!, text = document.querySelector('.dil-row > div')!;
+    return { svgWidth: svg.getBoundingClientRect().width, textWidth: text.getBoundingClientRect().width };
+  });
+  expect(result.svgWidth).toBe(220); expect(result.textWidth).toBe(280);
+});

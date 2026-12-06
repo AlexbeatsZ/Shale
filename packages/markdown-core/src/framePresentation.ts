@@ -13,6 +13,15 @@ export function installFramePresentation(token: string) {
   const measure = () => send('shale-html-height', { height: Math.ceil(doc.body.getBoundingClientRect().height) });
   const scan = () => {
     scheduled = false;
+    // Older portable players put every SVG in a 100%-wide span and overwrite
+    // its CSS width, even though the serialized root still carries the real
+    // declared width (for example 44% beside a text column). Recover that
+    // presentation metadata without rewriting or re-executing the program.
+    for (const svg of doc.querySelectorAll<SVGElement>('.dil-root span > svg[width]')) {
+      const wrapper = svg.parentElement!, width = svg.getAttribute('width')!;
+      if (wrapper.children.length === 1 && wrapper.style.width === '100%' && svg.style.width === '100%' && CSS.supports('width', width))
+        wrapper.style.width = width;
+    }
     for (const [image, value] of svgImages) if (!image.isConnected || image.src !== value.src) {
       value.svg.remove(); svgImages.delete(image);
     }

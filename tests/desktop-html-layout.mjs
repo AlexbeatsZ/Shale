@@ -24,7 +24,7 @@ try {
   await expect(frame.locator('.dil-root')).toBeVisible({ timeout: 30000 });
   await expect(wrap.locator('.cm-html-content')).toHaveCSS('height', '300px');
   const font = await content.evaluate(node => getComputedStyle(node).fontSize);
-  const text = frame.locator('d-text:visible,.dil-text:visible').filter({ hasText: /\S/ }).first(); await expect(text).toBeVisible(); await expect(text).toHaveCSS('font-size', font);
+  const text = frame.locator('strong:visible,d-text:visible,.dil-text:visible').filter({ hasText: /\S/ }).first(); await expect(text).toBeVisible(); await expect(text).toHaveCSS('font-size', font);
   const read = () => frame.locator('body').evaluate(body => ({ width: body.getBoundingClientRect().width,
     height: body.getBoundingClientRect().height, background: getComputedStyle(body).backgroundColor,
     textNodes: body.querySelectorAll('d-text,.dil-text').length, grids: [...body.querySelectorAll('.dil-grid')].map(node => getComputedStyle(node).gridTemplateColumns) }));
