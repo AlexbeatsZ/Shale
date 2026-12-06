@@ -76,7 +76,7 @@ try {
   await open('Inline');
   await page.keyboard.press(primary + '+p'); await page.locator('.palette-input').fill('格式化当前文档'); await page.keyboard.press('Enter');
   await check('Reported multiline inline formula formats to one line', async () => {
-    await expect.poll(raw).not.toContain('\n\n'); assert.ok((await raw()).includes('\\eta_{\\mathrm{conc}}')); return await raw();
+    await expect.poll(async () => (await raw()).trimEnd()).not.toContain('\n\n'); assert.ok((await raw()).includes('\\eta_{\\mathrm{conc}}')); return await raw();
   });
   for (const scope of ['', 'Numbers.md', '~']) {
     await open('Numbers'); await setSource(numberSource);

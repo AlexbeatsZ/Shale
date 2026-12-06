@@ -26,7 +26,16 @@ export function installFramePresentation(token: string) {
         const parsed = new DOMParser().parseFromString(raw, 'image/svg+xml').documentElement;
         if (parsed.localName !== 'svg') continue;
         const svg = doc.importNode(parsed, true) as unknown as SVGElement;
-        svg.dataset.shaleSvg = 'true'; svg.style.cssText = 'display:block;width:100%;max-width:100%;height:auto;color:inherit;font-family:inherit';
+        svg.dataset.shaleSvg = 'true';
+        // Portable SVGs include small diagrams beside text. Turning every one
+        // into a full-width block steals the row from that text and grows a
+        // fixed-height embed into an apparently empty, many-screen viewport.
+        svg.style.cssText = image.getAttribute('style') || '';
+        svg.style.display = 'block'; svg.style.maxWidth = '100%';
+        const width = image.style.width || svg.getAttribute('width') || '100%';
+        svg.style.width = /^\d+(?:\.\d+)?$/.test(width) ? width + 'px' : width;
+        svg.style.height = image.style.height || 'auto';
+        svg.style.color = 'inherit'; svg.style.fontFamily = 'inherit';
         image.style.setProperty('display', 'none', 'important'); image.after(svg);
         svgImages.set(image, { src: image.src, svg });
       } catch { /* Invalid SVG remains the original image/error. */ }

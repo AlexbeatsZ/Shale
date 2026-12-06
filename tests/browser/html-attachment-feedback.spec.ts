@@ -67,3 +67,17 @@ test('recreated interactive math reuses native output instead of requesting a ne
   }
   expect(await page.evaluate(() => (window as any).mathRequests)).toBe(requests);
 });
+
+
+test('portable SVG keeps its declared small width beside text', async ({ page }) => {
+  await page.goto('/__render-test');
+  const result = await page.evaluate(async () => {
+    const { installFramePresentation } = await import('/@fs/Users/meta/Developer/Shale/packages/markdown-core/src/framePresentation.ts');
+    document.body.innerHTML = `<main class="dil-root"><div style="display:flex"><img data-d-component="svg" style="width:130px" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90'%3E%3Cpath d='M0 0L160 90'/%3E%3C/svg%3E"><span>Visible body text</span></div></main>`;
+    installFramePresentation('fixture');
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const svg = document.querySelector('svg')!, text = document.querySelector('span')!;
+    return { width: svg.getBoundingClientRect().width, textWidth: text.getBoundingClientRect().width };
+  });
+  expect(result.width).toBe(130); expect(result.textWidth).toBeGreaterThan(50);
+});

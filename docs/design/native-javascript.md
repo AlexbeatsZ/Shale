@@ -6,6 +6,8 @@ HTML是独立内容类型：附件、HTML围栏及原生HTML使用html身份、H
 
 PRD1.116：图片/HTML共用四条完整边缘和四角的拖动范围；默认按当前容器比例调整，Shift自由改变宽高。HTML提交width/height，宽度重排、字体不随宽度缩放。源码ID在独立可读的行内范围显示，不参与压缩HTML可用宽度。格式化只修改当前Markdown文档的正文；嵌入路径/属性和HTML/脚本字节受保护，不递归格式化来源文件。复用其他项目实现前须重新审查本项目docs/design，不能直接复制。
 
+SVG投影必须保留portable原图声明的宽高/行布局，不能将行内小图一律改成width:100%。真实顺磁性样本的130px图被拉满后，会把相邻文字压成一列，并把300px视口变成空白图形区域。验收须检查首个实际文本进入视口及截图，不能只用DOM存在/字号正确判定通过。
+
 CodeMirror6.43.0的边界WidgetBuffer按LIFO复用，会在LineTile.sync中先removeChild仍需保留的HTML节点，再插回同一节点，iframe因断连重新加载。仅WidgetType.eq/updateDOM保留同一节点不足。scripts/patch-codemirror-view.mjs在npm postinstall精确校验版本/源码后让边界缓冲节点新建，保留原有光标边界语义和实际框架连接；不修改用户笔记或全局DOM原型。升级CodeMirror须重新审查补丁，不能静默跳过。HTML附件实例按映射后的源码身份复用，不能仅凭同附件路径交换两个框架。
 
 复用其他项目代码前重新审查本项目docs/design，不直接复制外部引用、能力或字体约定。
