@@ -1,0 +1,55 @@
+{
+  "Mac": {
+    "device": "Mac",
+    "version": "0.2.9",
+    "preservedFiles": 18,
+    "fixedSignature": true,
+    "health": {
+      "ok": true,
+      "pid": 85964
+    },
+    "workspaceTabsPreserved": true,
+    "workspaceActivePreserved": true
+  },
+  "OMEN": {
+    "version": "0.2.9.0",
+    "host": "META-OMEN",
+    "installerExit": 0,
+    "preservedFiles": 30,
+    "runningAfter": false,
+    "wasRunning": false
+  },
+  "ROG": {
+    "version": "0.2.9.0",
+    "host": "META-ROGALLY",
+    "installerExit": 0,
+    "preservedFiles": 2,
+    "runningAfter": false,
+    "wasRunning": false
+  },
+  "K70": {
+    "device": "K70",
+    "version": "0.2.9",
+    "code": 142,
+    "preservedFiles": 15,
+    "firstInstallTime": "2026-11-23 23:30:54",
+    "health": {
+      "ok": false,
+      "currentProcess": true,
+      "error": "TimeoutError"
+    }
+  },
+  "Pad6Pro": {
+    "device": "Pad6Pro",
+    "version": "0.2.9",
+    "code": 142,
+    "preservedFiles": 15,
+    "firstInstallTime": "2026-11-23 23:32:04",
+    "health": {
+      "ok": true,
+      "currentProcess": true,
+      "status": 200,
+      "response": "{\"ok\":true,\"pid\":19068}"
+    }
+  }
+}

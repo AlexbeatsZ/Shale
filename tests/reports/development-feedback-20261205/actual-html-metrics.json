@@ -1,0 +1,20 @@
+{
+  "narrow": {
+    "width": 235,
+    "height": 1512.59375,
+    "background": "rgba(0, 0, 0, 0)",
+    "textNodes": 11,
+    "grids": []
+  },
+  "wide": {
+    "width": 700,
+    "height": 1055.9375,
+    "background": "rgba(0, 0, 0, 0)",
+    "textNodes": 11,
+    "grids": []
+  },
+  "font": "18px",
+  "explicitHeight": 300,
+  "horizontalId": true,
+  "sourceWasCopiedReadOnly": true
+}

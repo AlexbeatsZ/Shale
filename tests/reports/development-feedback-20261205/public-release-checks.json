@@ -1,0 +1,66 @@
+[
+  {
+    "feed": "latest-mac.yml",
+    "status": 200,
+    "matchesFinalPackage": true
+  },
+  {
+    "feed": "latest.yml",
+    "status": 200,
+    "matchesFinalPackage": true
+  },
+  {
+    "release": 470922391,
+    "tag": "v0.2.9",
+    "source": "cee9475fbc0f584bb063e26c982e343a27cc9ebd",
+    "assets": [
+      {
+        "name": "latest-mac.yml",
+        "size": 347,
+        "publicStatus": 200
+      },
+      {
+        "name": "latest.yml",
+        "size": 355,
+        "publicStatus": 200
+      },
+      {
+        "name": "Shale-0.2.9-mac-arm64.dmg",
+        "size": 184116946,
+        "publicStatus": 200
+      },
+      {
+        "name": "Shale-0.2.9-mac-arm64.zip",
+        "size": 178771584,
+        "publicStatus": 200
+      },
+      {
+        "name": "Shale-0.2.9-mac-arm64.zip.blockmap",
+        "size": 187647,
+        "publicStatus": 200
+      },
+      {
+        "name": "Shale-0.2.9-win-x64-setup.exe",
+        "size": 161289062,
+        "publicStatus": 200
+      },
+      {
+        "name": "Shale-0.2.9-win-x64-setup.exe.blockmap",
+        "size": 169209,
+        "publicStatus": 200
+      }
+    ]
+  },
+  {
+    "release": 470927082,
+    "tag": "android-v0.2.9",
+    "source": "cee9475fbc0f584bb063e26c982e343a27cc9ebd",
+    "assets": [
+      {
+        "name": "Shale-0.2.9-android-arm64.apk",
+        "size": 133287977,
+        "publicStatus": 200
+      }
+    ]
+  }
+]

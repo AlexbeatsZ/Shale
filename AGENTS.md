@@ -16,6 +16,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-05 PRD1.116/0.2.9/code142（运行源码cee9475）：HTML/引用格式化保护、原44%SVG布局/正文尺寸与水平ID、图片/HTML八方向等比或Shift自由缩放/显式高度、公式命令与可关成对定界替换已交付；按追加要求删除表后续写箭头，格式化文末恰好一个空行。885单元、累计80浏览器/最终15专项、两端各12实包及完整WebViewer/生命周期通过。桌面latest七资产/Android生产APK公开；五设备原位0.2.9，配置Mac18/OMEN30/ROG2/K7015/平板15份保持，Mac/平板health通过，Windows保持关闭；K70health与原偶发IME仍未关闭。见tests/reports/development-feedback-20261205.md。
 - 2026-12-05 外部 AI Chat Enhancer 0.4.0 已发布并更新 Mac/OMEN Shale；原 ID/开关/GM 值保持，OMEN 旧独立 Copy Fix 移除且恢复关闭。Mac 正式包后台双复制/权限拒绝回退/混排表格与宿主隔离通过，日用 healthz 通过。Mac/OMEN/ROG Chrome 四脚本命名均迁移；平板原生模块0.2.0及四个JS版本均已回读，私有同步保持，手机本轮跳过。未改Shale版本；见 tests/reports/userscript-naming-20261205.md。
 - 2026-12-05 PRD1.115/0.2.8/code141：HTML独立编号/引用、统一代码预览与附件排版/宽度重排及并排，共用转换/公式按钮、表格标题工具与右侧加列、粗体回车、删除命令、未关闭标签内侧栏折叠/滚动已交付。880单元/97浏览器及后续专项、Mac/Windows各22实包及完整WebViewer/生命周期通过；桌面latest七资产/Android生产APK公开。Mac/OMEN/ROG/K70原位0.2.8，配置21/70/2/14文件保持；Mac健康通过，Windows保持关闭，K70锁屏/Dozing服务回读超时。平板本批跳过，独立任务已0.2.7。笔记库00管理/shale-syntax.md已写入。连续撤回白屏未复现，不认定修复；见tests/reports/editor-interactions-20261205.md。
 - 2026-12-05 Android0.2.7/code140：底部同步动画内部容器固定16px并同比缩放，修复自定义元素display:contents造成的48px图形溢出；16组主题/屏宽/指针浏览器检查及Android release/lintVital/原签名非调试通过。用户本次明确允许平板更新，已由0.2.1原位更新0.2.7，8份配置/工作区逐字节保持、首装时间与当前进程health通过；实际竖屏同步截图通过，android-v0.2.7/Release470489775公开一APK。独立APK仅稳定主线加本修复，PRD1.115编辑器改动仍进行中。见tests/reports/tablet-sync-indicator-20261205.md。
@@ -84,8 +85,8 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
-- 2026-12-05 PRD1.116：按当前Shale「01项目/开发.md」修复HTML格式化/字体/ID排布、公式命令与成对定界替换、表格加列/表后输入、八方向缩放/显式高度及网页输入焦点。进行中，尚未验证或发布；共享写锁由本轮shale-development-feedback-20261205持有。
-- 2026-12-05 连续撤回白屏尚未复现，30步正式包/多语法浏览器撤销通过不能据此认定修复；用户如再次遇到需按当时文档与操作续查。K70已装0.2.8，服务锁屏/Dozing健康未通过，触屏验收未做。块ID按对象激活显隐仍仅讨论。
+- PRD1.116网页输入补齐首个editable focusin路径；原偶发无法输入/实体Fn未复现，正常链路3/3轮“你好”通过且旧0.2.8也通过，不能认定根治。K70 0.2.9端点与当前进程一致但healthz超时；平板health通过。报告tests/reports/development-feedback-20261205.md。
+- 2026-12-05 连续撤回白屏尚未复现，30步正式包/多语法浏览器撤销通过不能据此认定修复；用户如再次遇到需按当时文档与操作续查。块ID按对象激活显隐仍仅讨论。
 - 2026-12-02 PRD1.100：JS 图报错已定位为粘贴省略号/脚注清理误改内嵌运行资源；代码/HTML保护、同步正文全选和Mac图表Command+O/P已修。842单元/40Chromium/类型/生产构建、Mac128验证包正文/系统剪贴板/图表及完整后台WebViewer通过。恢复候选cf7be789-5764-47a1-8823-de86ad217f30待本地审阅。已合入TeX补全128；与脚注/括号对话统一发129，不分别发布。报告tests/reports/js-body-selection-20261202.md。
 - 2026-12-01 钥匙串重复提示：当前Mac128固定证书/identifier/certificate leaf及deep/strict通过；Shale Safe Storage的应用ACL匹配，但partition_id包含多个版本cdhash（无TeamIdentifier）。可能为升级后的hash访问检查，尚未复现证实；不可删密钥或把访问改成所有应用。
 - 2026-12-01 GPT Windows既有注册刷新仍报“无法更新应用”，目录旧Read5/Write1；本机隔离Tunnel ready不等于GPT注册已更新。Windows127旧拖放指示器失败已定位为测试坐标错误，128完整回归通过；PDF与Tab专项原已通过。

@@ -1,0 +1,267 @@
+{
+  "checks": [
+    {
+      "name": "Visual bold end Enter preserves closing markup and Undo restores the source",
+      "result": {
+        "exactSource": true
+      }
+    },
+    {
+      "name": "Formatting leaves exactly one final empty line and typing stays outside the table",
+      "result": {
+        "exactFinalEmptyLine": true,
+        "proseOutsideTable": true,
+        "continuationButtons": 0
+      }
+    },
+    {
+      "name": "Table controls share its caption and add-column stays on the right",
+      "result": {
+        "caption": {
+          "top": 197.27500915527344,
+          "bottom": 224.27500915527344,
+          "left": 357.20001220703125,
+          "right": 774.3250122070312
+        },
+        "controls": {
+          "top": 197.27500915527344,
+          "bottom": 217.6750087738037,
+          "left": 691.2250366210938,
+          "right": 774.3250350952148
+        },
+        "table": {
+          "top": 197.27500915527344,
+          "bottom": 296.67501068115234,
+          "left": 357.20001220703125,
+          "right": 774.3250122070312
+        },
+        "column": {
+          "top": 224.66250610351562,
+          "bottom": 296.67501068115234,
+          "left": 776.3250122070312,
+          "right": 790.3250122070312
+        }
+      }
+    },
+    {
+      "name": "Formula command replaces inline buttons and keeps shared Undo",
+      "result": {
+        "switchedAndUndone": true,
+        "inlineButtons": 0
+      }
+    },
+    {
+      "name": "HTML has independent captions, body/heading presets and side-by-side layout",
+      "result": {
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "18px",
+        "heading": "29.124px",
+        "color": "rgb(218, 218, 218)",
+        "boxes": [
+          {
+            "top": 193.27500915527344,
+            "left": 357.20001220703125,
+            "right": 657.2000122070312
+          },
+          {
+            "top": 193.27500915527344,
+            "left": 657.2000122070312,
+            "right": 937.2000122070312
+          }
+        ]
+      }
+    },
+    {
+      "name": "HTML width reflows without reloading, and reference creation retains interactive state",
+      "result": {
+        "source": "# Chapter\n\n![[diagram.html|First#width=225#height=214]] ![[diagram.html|Second#width=280]] ^html-42341e2bf4364aba\n\nend",
+        "retainedState": true
+      }
+    },
+    {
+      "name": "HTML code preview uses the same presentation under production CSP",
+      "result": {
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "18px"
+      }
+    },
+    {
+      "name": "Widget export joins the existing control group and remains undoable",
+      "result": {
+        "sameGroup": true,
+        "undo": true
+      }
+    },
+    {
+      "name": "Sidebar folds and scroll survive hide/show and switching panels",
+      "result": {
+        "folded": true,
+        "scroll": 100
+      }
+    },
+    {
+      "name": "Long repeated Undo restores exact sources without a white renderer",
+      "result": {
+        "undoSteps": 30,
+        "reproducedWhiteScreen": false
+      }
+    },
+    {
+      "name": "Image and HTML expose every edge and corner, with ratio and Shift geometry saved in history",
+      "result": [
+        {
+          "html": false,
+          "direction": "left",
+          "shift": false,
+          "size": {
+            "width": 340,
+            "height": 204
+          }
+        },
+        {
+          "html": false,
+          "direction": "right",
+          "shift": false,
+          "size": {
+            "width": 340,
+            "height": 204
+          }
+        },
+        {
+          "html": false,
+          "direction": "top",
+          "shift": false,
+          "size": {
+            "width": 333,
+            "height": 200
+          }
+        },
+        {
+          "html": false,
+          "direction": "bottom",
+          "shift": false,
+          "size": {
+            "width": 333,
+            "height": 200
+          }
+        },
+        {
+          "html": false,
+          "direction": "top-left",
+          "shift": true,
+          "size": {
+            "width": 340,
+            "height": 200
+          }
+        },
+        {
+          "html": false,
+          "direction": "top-right",
+          "shift": true,
+          "size": {
+            "width": 340,
+            "height": 200
+          }
+        },
+        {
+          "html": false,
+          "direction": "bottom-left",
+          "shift": true,
+          "size": {
+            "width": 340,
+            "height": 200
+          }
+        },
+        {
+          "html": false,
+          "direction": "bottom-right",
+          "shift": true,
+          "size": {
+            "width": 340,
+            "height": 200
+          }
+        },
+        {
+          "html": true,
+          "direction": "left",
+          "shift": false,
+          "size": {
+            "width": 340,
+            "height": 204
+          }
+        },
+        {
+          "html": true,
+          "direction": "right",
+          "shift": false,
+          "size": {
+            "width": 340,
+            "height": 204
+          }
+        },
+        {
+          "html": true,
+          "direction": "top",
+          "shift": false,
+          "size": {
+            "width": 333,
+            "height": 200
+          }
+        },
+        {
+          "html": true,
+          "direction": "bottom",
+          "shift": false,
+          "size": {
+            "width": 333,
+            "height": 200
+          }
+        },
+        {
+          "html": true,
+          "direction": "top-left",
+          "shift": true,
+          "size": {
+            "width": 340,
+            "height": 200
+          }
+        },
+        {
+          "html": true,
+          "direction": "top-right",
+          "shift": true,
+          "size": {
+            "width": 340,
+            "height": 200
+          }
+        },
+        {
+          "html": true,
+          "direction": "bottom-left",
+          "shift": true,
+          "size": {
+            "width": 340,
+            "height": 200
+          }
+        },
+        {
+          "html": true,
+          "direction": "bottom-right",
+          "shift": true,
+          "size": {
+            "width": 340,
+            "height": 200
+          }
+        }
+      ]
+    },
+    {
+      "name": "Delete current note command uses the existing confirmation and trash",
+      "result": {
+        "deletedOnlyFixture": true
+      }
+    }
+  ],
+  "errors": [],
+  "scratch": "C:\\Users\\Meta\\AppData\\Local\\Temp\\.agents\\shale-editor-interactions-4oV8sp"
+}

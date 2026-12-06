@@ -1,0 +1,25 @@
+{
+  "executable": "Shale 0.2.9 signed macOS arm64",
+  "isolatedProfile": true,
+  "cdp": false,
+  "keys": "CGEvent HID tap",
+  "checks": [
+    {
+      "phase": 1,
+      "composedChinese": true,
+      "compositions": 1
+    },
+    {
+      "phase": 2,
+      "composedChinese": true,
+      "compositions": 1
+    },
+    {
+      "phase": 3,
+      "composedChinese": true,
+      "compositions": 1
+    }
+  ],
+  "baseline028AlsoPassed": true,
+  "originalIntermittentFailureReproduced": false
+}
