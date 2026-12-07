@@ -1,0 +1,11 @@
+{
+  "version": "0.2.11",
+  "device": "META-ROGALLY",
+  "changed": [],
+  "installerExit": 0,
+  "preservedFiles": 2,
+  "dailyClosed": true,
+  "productVersion": "0.2.11.0",
+  "runtimeSource": "8ebe85d8e43388ee4c831c1eb057e644cbb3b8fd",
+  "verification": "Windows ProductVersion uses four components; version, unchanged bytes and closed state verified"
+}

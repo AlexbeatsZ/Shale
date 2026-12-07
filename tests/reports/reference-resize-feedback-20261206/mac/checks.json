@@ -6,6 +6,8 @@
     "number-prefix-Feedback.md",
     "number-prefix-global",
     "existing-delimiter-replacement",
+    "production-bracket-commands-wide-selection-and-undo-vim-false",
+    "production-bracket-commands-wide-selection-and-undo-vim-true",
     "card-boundary-during-drag-and-after-commit",
     "interactive-range-survives-resize",
     "resize-undo",

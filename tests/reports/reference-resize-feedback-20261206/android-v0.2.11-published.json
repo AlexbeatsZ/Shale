@@ -1,0 +1,14 @@
+{
+  "tag": "android-v0.2.11",
+  "releaseId": 471896716,
+  "runtimeSource": "8ebe85d8e43388ee4c831c1eb057e644cbb3b8fd",
+  "published": true,
+  "prerelease": true,
+  "assets": [
+    {
+      "name": "Shale-0.2.11-android.apk",
+      "bytes": 133400349,
+      "state": "uploaded"
+    }
+  ]
+}

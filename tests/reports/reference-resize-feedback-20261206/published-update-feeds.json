@@ -1,0 +1,17 @@
+{
+  "latest": "v0.2.11",
+  "source": "8ebe85d8e43388ee4c831c1eb057e644cbb3b8fd",
+  "tagsMatchRuntime": true,
+  "feeds": [
+    {
+      "file": "latest-mac.yml",
+      "status": 200,
+      "publishedBytesEqual": true
+    },
+    {
+      "file": "latest.yml",
+      "status": 200,
+      "publishedBytesEqual": true
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "device": "Mac",
+  "version": "0.2.11",
+  "newServicePid": 96739,
+  "realChatGptPageRendered": true,
+  "userscriptIpcResponded": true,
+  "verifiedThroughNativeUI": true,
+  "oldServiceStopped": true,
+  "finalBuildNativeUIConfirmed": true,
+  "finalActivePage": "ChatGPT",
+  "observedLocalOrigin": "http://127.0.0.1:62157",
+  "runtimeSource": "8ebe85d8e43388ee4c831c1eb057e644cbb3b8fd"
+}

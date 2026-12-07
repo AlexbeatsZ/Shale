@@ -16,8 +16,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
-- 2026-12-06 PRD1.119/0.2.11候选：新增Option/Alt+[、(、{、-成对括号命令，宽泛选区只处理最左token及匹配项；6核心/19关闭协调与Mac普通/Vim实际按键、真实关闭取消后保存/切换/重试退出已通过。Mac日用0.2.10原服务已不在，临时同版本服务PID43187在原54003端口恢复，用户编辑已落盘；安装新版前须先正常退出原窗口，再停止该临时服务，禁止同时写同DATA_DIR。候选尚未公开，完整回归及部署进行中。附件清理、手动更新另有用户新对话并行，本对话统一发版。
-- 2026-12-06 PRD1.118/0.2.11候选：公式编号引用补全按前缀匹配6-1→6-10/11/12等，HTML显式高度直接同步单卡片边框与内部滚动，未指定height自然测高。886单元/类型/生产构建和Mac实际HTML副本8项专项通过，完整回归与发布进行中。公式需求已按PRD1.119改为明确快捷命令，不能将旧insertText用例当作日用选区验收。
+- 2026-12-07 PRD1.118–1.120/0.2.11/code144（运行源码8ebe85d）：编号前缀补全、HTML可见卡片尺寸、四个Option/Alt成对括号命令、取消退出保留HTTP/浏览器服务、附件清理语法误判/明确状态及用户脚本手动检查安装已交付。935单元、最终13关联/4清理通知浏览器、Mac/Windows各10正式包专项及退出取消/完整WebViewer/生命周期通过；Mac固定证书及Android原签名非调试release/lintVital通过。桌面latest七资产/Android一APK公开且两标签精确指向运行源码，公开更新清单逐字节核对。Mac/OMEN/ROG原位更新，配置16/53/2份保持；Mac健康/真实ChatGPT显示及正常退出通过，Windows两台保持关闭。ADB离线未更新Android，原临时Mac恢复服务已正常停止。报告tests/reports/reference-resize-feedback-20261207.md。
 - 2026-12-06 PRD1.117/0.2.10/code143：各类文本字面编辑/文件名高亮、HTML/SVG源码与隔离预览、文件树缩进落点/悬停展开/边缘滚动、原生/Git16px同步组件与同动画已交付。885全单元+新增读取5项、19浏览器、Mac/Windows各7专项及完整WebViewer/生命周期通过；桌面latest七资产/Android生产APK已公开。Mac/OMEN/ROG/平板原位更新，配置25/53/2/24份保持；Mac health通过，Windows保持关闭，平板health超时、K70ADB离线仍0.2.9。外部CopyFix3.5.4/整合0.4.2修复图例样式及无SVG纯控件复制，真实Chrome离线滑块联动通过；Mac Shale原身份/6GM保持更新。见tests/reports/text-files-and-export-20261206.md。
 - 2026-12-05 PRD1.116/0.2.9/code142（运行源码cee9475）：HTML/引用格式化保护、原44%SVG布局/正文尺寸与水平ID、图片/HTML八方向等比或Shift自由缩放/显式高度、公式命令与可关成对定界替换已交付；按追加要求删除表后续写箭头，格式化文末恰好一个空行。885单元、累计80浏览器/最终15专项、两端各12实包及完整WebViewer/生命周期通过。桌面latest七资产/Android生产APK公开；五设备原位0.2.9，配置Mac18/OMEN30/ROG2/K7015/平板15份保持，Mac/平板health通过，Windows保持关闭；K70health与原偶发IME仍未关闭。见tests/reports/development-feedback-20261205.md。
 - 2026-12-05 外部 AI Chat Enhancer 0.4.0 已发布并更新 Mac/OMEN Shale；原 ID/开关/GM 值保持，OMEN 旧独立 Copy Fix 移除且恢复关闭。Mac 正式包后台双复制/权限拒绝回退/混排表格与宿主隔离通过，日用 healthz 通过。Mac/OMEN/ROG Chrome 四脚本命名均迁移；平板原生模块0.2.0及四个JS版本均已回读，私有同步保持，手机本轮跳过。未改Shale版本；见 tests/reports/userscript-naming-20261205.md。
@@ -88,6 +87,8 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-12-07 网页持续加载现场：本地服务健康，新访客isLoading=true且executeJavaScript五秒无响应；0.2.11正常退出/原位更新后实际ChatGPT页面显示、脚本IPC响应。已修复取消退出先停浏览器辅助服务的明确路径；不能据重启恢复宣称所有独立访客卡住原因已根治。再次发生须续查访客而非仅重启HTTP。
+- PRD1.120剩余设备验收：Android144已公开；本轮ADB设备离线，平板最后确认0.2.10、K700.2.9，尚未原位更新/实际触屏验收；不为强行验收改变锁屏或网络。
 - PRD1.117剩余设备验收：K70无线ADB离线未更新0.2.10；平板0.2.10服务health回读超时，Android逐项触屏未验。正文修复及桌面发布已完成，设计docs/design/text-files.md。
 - PRD1.116网页输入补齐首个editable focusin路径；原偶发无法输入/实体Fn未复现，正常链路3/3轮“你好”通过且旧0.2.8也通过，不能认定根治。K70 0.2.9端点与当前进程一致但healthz超时；平板health通过。报告tests/reports/development-feedback-20261205.md。
 - 2026-12-05 连续撤回白屏尚未复现，30步正式包/多语法浏览器撤销通过不能据此认定修复；用户如再次遇到需按当时文档与操作续查。块ID按对象激活显隐仍仅讨论。

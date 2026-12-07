@@ -1,0 +1,11 @@
+{
+  "version": "0.2.11",
+  "versionCode": 144,
+  "runtimeSource": "8ebe85d8e43388ee4c831c1eb057e644cbb3b8fd",
+  "package": "package: name='io.github.alexbeatsz.shale' versionCode='144' versionName='0.2.11' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'",
+  "nonDebuggable": true,
+  "originalSigner": "Signer #1 certificate DN: CN=WebObsidian Personal, O=AlexbeatsZ",
+  "bytes": 133400349,
+  "assembleReleaseAndLintVitalRelease": true,
+  "devices": "ADB offline; not installed"
+}

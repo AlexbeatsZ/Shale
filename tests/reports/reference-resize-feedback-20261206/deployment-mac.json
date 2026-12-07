@@ -1,0 +1,13 @@
+{
+  "device": "Mac",
+  "version": "0.2.11",
+  "preservedFiles": 16,
+  "workspaceTabsAndActivePathPreserved": true,
+  "fixedCertificateAndIdentifier": true,
+  "health": {
+    "status": 200,
+    "currentProcess": true
+  },
+  "runtimeSource": "8ebe85d8e43388ee4c831c1eb057e644cbb3b8fd",
+  "normalExitFromUpdatedAppVerified": true
+}

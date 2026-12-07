@@ -3,6 +3,7 @@
   "savedBeforeVeto": true,
   "httpSurvivedVeto": true,
   "rendererReleased": true,
+  "userscriptIpcSurvived": true,
   "switchedTabs": true,
   "savedAfterVeto": true,
   "retryQuitSucceeded": true

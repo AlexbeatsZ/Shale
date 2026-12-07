@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-07",
+  "temporaryMacSigningCopiesRemoved": true,
+  "privateHtmlFixtureRemoved": true,
+  "temporaryUploadForwardStopped": true,
+  "dailyDataRetained": true,
+  "windowsCleanup": "completed: isolated source, dependencies, one-shot task, installer and private fixtures removed"
+}
