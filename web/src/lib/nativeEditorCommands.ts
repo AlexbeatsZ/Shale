@@ -4,6 +4,7 @@ import { toggleInline, toggleChecklist, insertLink, followLink, deleteParagraph,
 import { contextOf } from './renderContext';
 import type { EditorView } from '@codemirror/view';
 import { insertFootnote, editFootnoteAtCursor } from './footnoteEditor';
+import { changeSelectedBracketPair } from './bracketCommands';
 
 const edit = (id: string, title: string, run: (view: EditorView) => unknown, key?: string): NativeCommand => ({
   id, title, hotkeyScope: 'editor', hotkeys: key ? [{ modifiers: ['Ctrl'], key }] : [],
@@ -11,6 +12,15 @@ const edit = (id: string, title: string, run: (view: EditorView) => unknown, key
   run: () => { const view = getActiveEditor(); if (view && !view.state.readOnly) return run(view); return false; },
 });
 export const nativeEditorCommands: NativeCommand[] = [
+  ...([
+    ['square', '替换选中的成对括号为方括号', '[', '[', false],
+    ['round', '替换选中的成对括号为圆括号', '(', '9', true],
+    ['curly', '替换选中的成对括号为花括号', '{', '[', true],
+    ['remove', '删除选中的成对括号', null, '-', false],
+  ] as const).map(([id, title, target, key, shift]) => ({
+    ...edit(`editor:bracket-pair-${id}`, title, view => changeSelectedBracketPair(view, target)),
+    hotkeys: [{ modifiers: shift ? ['Alt', 'Shift'] : ['Alt'], key }],
+  })),
   ...([['bold', '粗体', '**', 'B'], ['italic', '斜体', '*', 'I'], ['strikethrough', '删除线', '~~'], ['highlight', '高亮', '=='], ['code', '行内代码', '`'], ['comment', '注释', '%%', '/']] as const)
     .map(([id, title, mark, key]) => edit(`editor:toggle-${id}`, title, view => toggleInline(view, mark), key)),
   edit('editor:toggle-checklist-status', '切换任务复选框', toggleChecklist, 'L'),

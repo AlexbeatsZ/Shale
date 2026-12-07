@@ -297,6 +297,38 @@ describe('desktop close coordinator against the production main implementation',
     expect(host.window.destroyed).toBe(true);
   });
 
+  it('keeps HTTP alive when quitting is vetoed after a successful save, then retries normally', async () => {
+    const host = fixture('darwin');
+    host.window.vetoUnload = true;
+    const closing = host.close(true);
+    host.reply({ ok: true });
+    await closing;
+    expect(host.window.destroyed).toBe(false);
+    expect(host.server.stop).not.toHaveBeenCalled();
+    expect(host.application.quit).not.toHaveBeenCalled();
+    expect(host.window.webContents.send.mock.calls.some(call => call[0] === 'desktop:close-cancelled')).toBe(true);
+    host.window.vetoUnload = false;
+    const retry = host.close(true);
+    host.reply({ ok: true });
+    await retry;
+    expect(host.window.destroyed).toBe(true);
+    expect(host.server.stop).toHaveBeenCalledOnce();
+    expect(host.application.quit).toHaveBeenCalledOnce();
+  });
+
+  it('waits for asynchronous Electron window closure before stopping HTTP', async () => {
+    const host = fixture('darwin');
+    host.window.close.mockImplementationOnce(() => {});
+    const closing = host.close(true);
+    host.reply({ ok: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.server.stop).not.toHaveBeenCalled();
+    host.window.destroyed = true;
+    host.window.emit('closed');
+    await closing;
+    expect(host.server.stop).toHaveBeenCalledOnce();
+  });
+
   it('retains the window and releases the renderer when MCP shutdown fails', async () => {
     const host = fixture();
     host.launcher.stop.mockRejectedValueOnce(new Error('shutdown failure'));

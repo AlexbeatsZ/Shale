@@ -29,3 +29,10 @@ The original review item about duplicate background save writes is guarded by Do
 ## Verification
 
 Regression tests must cover real server PORT=0 discovery, pre-index readiness, graceful IPC/signal exit, endpoint removal, missing Vault preservation, supplementary/comma paths, desktop splash close/reopen, failed renderer close and shared Back/export behavior. Builds and device acceptance are recorded separately in tests/reports/host-lifecycle-20261113.md.
+
+
+## Cancelled close retains HTTP (2026-12-06, PRD1.119)
+
+A renderer save acknowledgement is not an Electron window-close acknowledgement. beforeunload can still veto closing. Stop ServerProcess only after the native window emits closed; will-prevent-unload cancels this close attempt and releases renderer inert state while HTTP/WS remain available. A retry obtains a fresh save acknowledgement. Test both veto and delayed native closure. The 0.2.10 daily incident had no listener at its original port while the renderer and drafts survived; temporarily restarting the same installed server at that port allowed autosave to persist the current content without reloading it. This recovers that incident; it is not evidence every unexpected server exit has been fixed.
+
+Review this project's docs/design contracts before reusing another project's shutdown code.

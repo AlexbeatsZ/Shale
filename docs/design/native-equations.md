@@ -299,3 +299,14 @@ eight prepared regression source cases, production web and standalone-server
 bundles passed. The standalone relative-require guard and generated JavaScript
 syntax check passed. Production retains the existing large-chunk and mixed
 static/dynamic-import warnings; no runtime or performance result is inferred.
+
+
+## 选区成对括号命令（2026-12-06，PRD1.119）
+
+用户最终选择显式快捷命令：Option/Alt+[、Option/Alt+(（实体Alt+Shift+9）、Option/Alt+{（实体Alt+Shift+[）、Option/Alt+-。命令统一注册到快捷键设置；编辑器作用域在Vim普通/插入/可视模式均生效，不绑定网页访客或设置输入框。空选区不操作。
+
+从源码左到右找选区所覆盖的第一个括号token，可选中反斜杠、整个命令或跨多个字符；该token是右括号时同样找其左侧匹配项。只修改这一对，匹配项可以在选区外，不逐个转换选区的其他括号；最左括号无匹配项时提示，不跳到后面的括号。正文沿用autoBracketPairs，TeX内部复用现有Lezer解析及findFormulaBrackets的普通/分组/left-right配对，外围沿用mathRegions，不另猜一套TeX范围。
+
+命令是源码括号操作：保留内容、换行、编号源属性和其他字符，不调用格式化。外围\(…\)与\[…\]保留反斜杠，删除时同时删除两个完整定界token；内部left/right替换保留命令，花括号按TeX转义，删除时去掉两端完整命令。一次编辑事务、一次撤销，映射保留选区方向。片段编辑必须两端都在当前可写范围。它不依赖普通键入的自动配对；此前只通过人工附加扩展、insertText路径的测试不足以证明日用Vim选区行为。验收须走生产命令注册及原生按键，不额外注入命令或扩展。
+
+复用其他项目代码前重新审查本项目docs/design，不直接复制括号或公式身份规则。

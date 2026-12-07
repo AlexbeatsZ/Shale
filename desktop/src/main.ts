@@ -97,12 +97,14 @@ function requestWindowClose(window: BrowserWindow, quit: boolean): Promise<void>
       await inputMethodService?.releaseAll();
       if (quitRequested) {
         await Promise.all([mcpLauncher?.stop(), userscripts?.stop()]);
+      }
+      // beforeunload may still veto the close after the save acknowledgement.
+      // Keep HTTP/WS alive until Electron has actually closed the window.
+      if (!await closePreparedWindow(window)) return;
+      if (quitRequested) {
         await serverProcess?.stop();
         finishingQuit = true;
         app.quit();
-      } else if (!window.isDestroyed()) {
-        approvedClosures.add(window);
-        window.close();
       }
     } catch (error) {
       approvedClosures.delete(window);
@@ -114,6 +116,24 @@ function requestWindowClose(window: BrowserWindow, quit: boolean): Promise<void>
     } finally { quitRequested = false; quitRequest = undefined; }
   })();
   return quitRequest;
+}
+
+function closePreparedWindow(window: BrowserWindow): Promise<boolean> {
+  if (window.isDestroyed()) return Promise.resolve(true);
+  const contents = window.webContents;
+  return new Promise(resolve => {
+    const finish = (closed: boolean) => {
+      window.removeListener('closed', closedWindow);
+      contents.removeListener('will-prevent-unload', vetoed);
+      resolve(closed);
+    };
+    const closedWindow = () => finish(true);
+    const vetoed = () => { if (!forcedClosures.has(window)) finish(false); };
+    window.once('closed', closedWindow);
+    contents.on('will-prevent-unload', vetoed);
+    approvedClosures.add(window);
+    window.close();
+  });
 }
 
 async function confirmUnresponsiveClose(window: BrowserWindow): Promise<void> {

@@ -22,8 +22,9 @@ const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
 const receipt = { platform: process.platform, actualSample: !!sample, checks: [] };
 let app;
 try {
-  app = await electron.launch({ executablePath, args: [`--user-data-dir=${profile}`, '--use-mock-keychain', '--shale-test-background'], env });
+  app = await electron.launch({ executablePath, args: [`--user-data-dir=${profile}`, '--use-mock-keychain', ...(process.platform === 'darwin' ? ['--shale-test-background'] : [])], env });
   const page = await app.firstWindow(); await page.setViewportSize({ width: 1350, height: 1000 });
+  if (process.platform !== 'darwin') await page.bringToFront();
   const content = page.locator('.main-pane [data-document-id="Feedback.md"] .cm-content').first();
   await expect(content).toBeVisible({ timeout: 60000 });
   const source = () => content.evaluate(element => element.cmTile.root.view.state.doc.toString());
@@ -45,16 +46,55 @@ try {
   await content.evaluate(element => { const view = element.cmTile.root.view; view.dispatch({ selection: { anchor: 1, head: 2 } }); view.focus(); });
   await page.keyboard.type('['); await expect.poll(source).toBe('\\[x+1\\]');
   receipt.checks.push('existing-delimiter-replacement');
+  // Production commands and real keydown paths; no appended extensions/handlers.
+  for (const vimEnabled of [false, true]) {
+    await page.evaluate(async vimEnabled => {
+      const identity = await (await fetch('/api/vault-identity')).json();
+      const response = await fetch('/api/settings/', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Vault-Identity': identity.vault }, body: JSON.stringify({ ui: { vimEnabled } }) });
+      window.dispatchEvent(new CustomEvent('settings-changed', { detail: await response.json() }));
+    }, vimEnabled);
+    for (const fixture of [
+      { raw: String.raw`\(\boxed{[x+(y)]}\)`, selected: String.raw`\(\boxed{[`, key: 'Alt+BracketLeft', expected: String.raw`\[\boxed{[x+(y)]}\]` },
+      { raw: '(a[b]c)', selected: ']c)', key: 'Alt+Shift+Digit9', expected: '(a(b)c)' },
+      { raw: '(a[b]c)', selected: '(a[b]', key: 'Alt+Shift+BracketLeft', expected: '{a[b]c}' },
+      { raw: String.raw`\([x+(y)]\)`, selected: String.raw`]\)`, key: 'Alt+Minus', expected: String.raw`\(x+(y)\)` },
+    ]) {
+      await reset(fixture.raw);
+      const from = fixture.raw.indexOf(fixture.selected);
+      await content.evaluate((element, from) => { const view = element.cmTile.root.view; view.dispatch({ selection: { anchor: from } }); view.focus(); }, from);
+      if (vimEnabled) { await page.keyboard.press('Escape'); await page.keyboard.press('v'); }
+      const count = fixture.selected.length - (vimEnabled ? 1 : 0);
+      for (let i = 0; i < count; i++) await page.keyboard.press(vimEnabled ? 'ArrowRight' : 'Shift+ArrowRight');
+      const selected = await content.evaluate(element => { const view = element.cmTile.root.view; return view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to); });
+      assert.equal(selected, fixture.selected, 'The keyboard must actually select the requested source');
+      await page.keyboard.press(fixture.key);
+      await expect.poll(source).toBe(fixture.expected);
+      await content.evaluate(element => element.cmTile.root.view.focus());
+      if (vimEnabled) { await page.keyboard.press('Escape'); await page.keyboard.press('u'); }
+      else await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+      await expect.poll(source).toBe(fixture.raw);
+    }
+    receipt.checks.push('production-bracket-commands-wide-selection-and-undo-vim-' + vimEnabled);
+  }
+  await page.evaluate(async () => {
+    const identity = await (await fetch('/api/vault-identity')).json();
+    const response = await fetch('/api/settings/', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Vault-Identity': identity.vault }, body: JSON.stringify({ ui: { vimEnabled: false } }) });
+    window.dispatchEvent(new CustomEvent('settings-changed', { detail: await response.json() }));
+  });
   const cardSource = '![[card.html|#width=561#height=520]]\n\nend';
   await reset(cardSource);
   const wrap = page.locator('.main-pane .cm-html-attachment'), frame = wrap.frameLocator('iframe');
   const card = frame.locator('[data-shale-frame-fill]');
   await expect(card).toHaveCSS('height', '520px', { timeout: 30000 });
-  await expect(card).toHaveCSS('width', '561px');
+  // Windows display scaling may round a frame viewport to a physical pixel.
+  await expect.poll(async () => Math.abs(await card.evaluate(element => parseFloat(getComputedStyle(element).width)) - 561)).toBeLessThan(1);
+  await wrap.locator('.cm-image-resize-bottom').scrollIntoViewIfNeeded();
   const handle = await wrap.locator('.cm-image-resize-bottom').boundingBox();
+  const pointer = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
+  assert.equal(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.cm-image-resize-bottom'), pointer), true, 'Drag must hit the actual resize handle');
   await page.keyboard.down('Shift');
-  await page.mouse.move(handle.x + handle.width / 2, handle.y + 4); await page.mouse.down();
-  await page.mouse.move(handle.x + handle.width / 2, handle.y + 84, { steps: 5 });
+  await page.mouse.move(pointer.x, pointer.y); await page.mouse.down();
+  await page.mouse.move(pointer.x, pointer.y + 80, { steps: 5 });
   await expect(card).toHaveCSS('height', '600px');
   await page.mouse.up(); await page.keyboard.up('Shift');
   await expect.poll(source).toContain('#height=600');
