@@ -1,6 +1,6 @@
 import { documents } from './documents';
 import { useStore } from './store';
-import { pendingMutations } from './api';
+import { pendingMutations, subscribeMutations } from './api';
 
 export function workspaceMaintenanceBlockers(): string[] {
   return maintenanceBlockers(false).blockers;
@@ -18,6 +18,18 @@ function maintenanceBlockers(syncPaths: boolean): { blockers: string[]; pathBloc
   if ((window as any).shaleDesktop?.nativePlugins)
     blockers.push('可信原生插件可直接写入文件，请关闭该模式并在下次启动后清理');
   return { blockers, pathBlockers: syncPaths ? [...new Set(documentPaths)] : undefined };
+}
+
+/** Workspace/UI autosaves may overlap a read-only inspection. Let real writes
+ * settle, then take a fresh snapshot; timeout and dirty/conflict state still block. */
+async function settledMaintenanceBlockers(syncPaths: boolean) {
+  if (pendingMutations()) await new Promise<void>(resolve => {
+    const finish = () => { clearTimeout(timer); unsubscribe(); resolve(); };
+    const timer = setTimeout(finish, 750);
+    const unsubscribe = subscribeMutations(() => { if (!pendingMutations()) finish(); });
+    if (!pendingMutations()) finish();
+  });
+  return maintenanceBlockers(syncPaths);
 }
 
 /** Coordinate the existing document registry over the existing application socket. */
@@ -44,9 +56,10 @@ export function bindVaultMaintenance(socket: WebSocket): () => void {
     if (msg.phase === 'release') { if (token === msg.token) release(); return; }
     if (!['prepare', 'inspect'].includes(msg.phase ?? '') || typeof msg.check !== 'string') return;
     if (msg.phase === 'inspect') {
+      const snapshot = await settledMaintenanceBlockers(false);
       if (socket.readyState === WebSocket.OPEN)
         socket.send(JSON.stringify({ type: 'maintenance-ack', token: msg.token, check: msg.check,
-          blockers: workspaceMaintenanceBlockers() }));
+          ...snapshot }));
       return;
     }
     if (!token) {
@@ -63,9 +76,10 @@ export function bindVaultMaintenance(socket: WebSocket): () => void {
     }
     // Let the current React event and queued document transactions settle first.
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    const snapshot = await settledMaintenanceBlockers(msg.syncPaths === true);
     if (token !== msg.token || socket.readyState !== WebSocket.OPEN) return;
     socket.send(JSON.stringify({ type: 'maintenance-ack', token, check: msg.check,
-      ...maintenanceBlockers(msg.syncPaths === true) }));
+      ...snapshot }));
   };
   socket.addEventListener('message', receive);
   socket.addEventListener('close', release);

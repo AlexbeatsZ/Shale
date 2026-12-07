@@ -1,0 +1,28 @@
+{
+  "sample": "01项目/物理化学 草稿 电化学动力学.md",
+  "bytes": 218935,
+  "before": {
+    "referenceCount": 73,
+    "protectedExtensions": [],
+    "issues": [
+      {
+        "path": "01项目/物理化学 草稿 电化学动力学.md",
+        "code": "dynamic-reference",
+        "message": "存在动态脚本、查询或 HTML base，无法证明附件未被间接引用",
+        "blocking": true
+      },
+      {
+        "path": "01项目/物理化学 草稿 电化学动力学.md",
+        "code": "css-syntax",
+        "message": "存在无法完整解析的 CSS 资源表达式",
+        "blocking": true
+      }
+    ]
+  },
+  "after": {
+    "referenceCount": 67,
+    "protectedExtensions": [],
+    "issues": []
+  },
+  "verificationDate": "2026-12-07"
+}

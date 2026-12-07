@@ -61,7 +61,7 @@ it('only images can enter a preview; PDF/office/archive/audio never become clean
   ]));
   expect(IMAGE_EXTENSIONS.has('pdf')).toBe(false);
   await expect(service.execute(preview.token, ['unreferenced.PDF'], 'test'))
-    .rejects.toMatchObject({ status: 400 });
+    .rejects.toMatchObject({ status: 400, code: 'CLEANUP_NOT_STARTED' });
   expect(exclusive).not.toHaveBeenCalled();
   expect(await fs.readFile(path.join(state.root, 'unreferenced.PDF'), 'utf8')).toBe('pdf');
   expect(await fs.readFile(path.join(state.root, 'unused.png'), 'utf8')).toBe('image');
@@ -127,4 +127,47 @@ it('includes orphan HTML and orphan HTML cycles but protects referenced HTML and
   expect(preview.issues.filter(issue => issue.blocking)).toEqual([]);
   expect(preview.canExecute).toBe(true);
   expect(preview.candidates.map(value => value.path).sort()).toEqual(['orphan.htm', 'unused.html']);
+});
+
+it('moves only orphan attachments in an isolated Vault and certifies a failed recheck before moving', async () => {
+  const catalog = new VaultCatalog();
+  const files = { 'note.md': '![[kept.html]]\n```js-widget\nconst p={player:"<script>image(t)</script>"};\ncontainer.textContent="plot";\n```',
+    'kept.html': '<style>.x{background:image-set("kept.png" 1x, url("kept2.png") 2x)}</style>',
+    'kept.png': 'image1', 'kept2.png': 'image2', 'unused.png': 'unused image', 'unused.html': '<p>orphan</p>' };
+  for (const [name, content] of Object.entries(files)) { await fs.writeFile(path.join(state.root, name), content); catalog.putPath(name); }
+  let blocked = false;
+  const service = new AttachmentCleanupService({ getCatalog: () => catalog,
+    captureState: async () => ({ root: state.root, generation: 'stable', blockers: [] }),
+    withExclusiveMutation: async work => work(), assertWorkspaceSafe: async () => { if (blocked) throw new Error('new dirty document'); } });
+  try {
+    const first = await service.preview('test');
+    expect(first.issues.filter(issue => issue.blocking)).toEqual([]);
+    expect(first.candidates.map(item => item.path).sort()).toEqual(['unused.html', 'unused.png']);
+    blocked = true;
+    await expect(service.execute(first.token, first.candidates.map(item => item.path), 'test')).rejects.toMatchObject({ code: 'CLEANUP_NOT_STARTED' });
+    expect(await fs.readdir(state.root)).not.toContain('.trash');
+    blocked = false;
+    const next = await service.preview('test');
+    const result = await service.execute(next.token, next.candidates.map(item => item.path), 'test');
+    expect(result.failed).toEqual([]); expect(result.stopped).toBeNull();
+    expect(result.moved.map(item => item.path).sort()).toEqual(['unused.html', 'unused.png']);
+    expect(await fs.readFile(path.join(state.root, '.trash/unused.png'), 'utf8')).toBe('unused image');
+    for (const name of ['note.md', 'kept.html', 'kept.png', 'kept2.png']) expect(await fs.readFile(path.join(state.root, name), 'utf8')).toBe(files[name as keyof typeof files]);
+  } finally { service.dispose(); }
+});
+
+it('never certifies not-started if releasing the lease fails after a real move', async () => {
+  await fs.writeFile(path.join(state.root, 'unused.png'), 'image');
+  const catalog = new VaultCatalog(); catalog.putPath('unused.png');
+  const service = new AttachmentCleanupService({ getCatalog: () => catalog,
+    captureState: async () => ({ root: state.root, generation: 'stable', blockers: [] }),
+    withExclusiveMutation: async work => { await work(); throw new Error('lease release failed'); },
+    assertWorkspaceSafe: async () => {} });
+  try {
+    const preview = await service.preview('test');
+    const failure = await service.execute(preview.token, ['unused.png'], 'test').catch(error => error);
+    expect(failure.message).toBe('lease release failed');
+    expect(failure.code).not.toBe('CLEANUP_NOT_STARTED');
+    expect(await fs.readFile(path.join(state.root, '.trash/unused.png'), 'utf8')).toBe('image');
+  } finally { service.dispose(); }
 });

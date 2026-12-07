@@ -1,5 +1,7 @@
-import { analyzeMarkdown, decodeHtmlEntity, extractMetadata, parseYamlSource } from '@shale/markdown-core';
+import { analyzeMarkdown, blockContainers, extractMetadata, parseYamlSource, stripQuotePrefix } from '@shale/markdown-core';
 import type { CleanupIssue } from './types.js';
+import { collectMarkupReferences, collectCssReferences } from './markup.js';
+import { collectSandboxReferences } from './sandbox.js';
 
 export interface Reference { target: string; relative: boolean }
 export interface ReferenceCollection { references: Reference[]; issues: CleanupIssue[]; protectedExtensions?: string[] }
@@ -37,13 +39,6 @@ export function collectReferences(path: string, raw: string, options: { literalD
     references.push({ target, relative });
   };
   const textTargets = (text: string) => {
-    const htmlFile = /\.html?$/i.test(path);
-    // JavaScript source strings are not HTML attributes or CSS. In particular,
-    // the portable player's own embedded CSS must not be parsed a second time.
-    const markup = htmlFile ? text.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '') : text;
-    const offlinePortable = htmlFile && /<script\b[^>]*\bid=["']cgpt-interactive-payload["']/i.test(text)
-      && /<meta\s+http-equiv="Content-Security-Policy"\s+content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">/i.test(text)
-      && !/<(?:script|base)\b/i.test(text.slice(0, text.search(/<meta\s+http-equiv="Content-Security-Policy"/i)));
     // Include examples/comments/code as positive evidence too: false protection is safe.
     for (const m of text.matchAll(/!?\[\[([^\]\n]+)\]\]/g)) add(m[1], false, true);
     const texMedia = [...text.matchAll(/\\(includegraphics|includepdf)(?:\[[^\]]*\])?\{([^{}]+)\}/g)];
@@ -62,43 +57,59 @@ export function collectReferences(path: string, raw: string, options: { literalD
     // SVG/HTML are markup, not Markdown: Lezer would read prefixed element names such as <ns0:defs> or <rdf:RDF> as
     // autolinks with a custom protocol and block the whole cleanup. Their real references are the attributes and url()
     // forms scanned below.
-    if (!/\.(?:svg|html?)$/i.test(path)) {
+    const markupFile = /\.(?:svg|html?)$/i.test(path);
+    let markup = text;
+    if (!markupFile && !/\.css$/i.test(path)) {
       const model = analyzeMarkdown(text, path);
       for (const target of extractMetadata(model).links) add(target);
-      // Lezer handles balanced/escaped destinations and reference definitions.
       for (const node of model.nodes) if (node.name === 'URL') add(text.slice(node.from, node.to), true);
+      // The renderer's opaque chart sandbox cannot load Vault resources. Its
+      // renderMarkdown bridge can, so that capability (or lexical eval/arguments)
+      // remains an explicit blocker. Do not mistake bundled player strings for HTML.
+      const blocks = blockContainers(model).filter(block => block.kind === 'code');
+      for (const block of blocks) {
+        const language = block.language.toLowerCase();
+        const lines = text.slice(block.from, block.to).split('\n').map(line => stripQuotePrefix(line, block.depth));
+        const opening = lines[0].match(/^\s*(`{3,}|~{3,})/), closing = lines.at(-1)?.match(/^\s*(`+|~+)(?:\s+\^[\w-]+)?\s*$/);
+        const terminated = block.closed || Boolean(opening && closing && opening[1][0] === closing[1][0] && closing[1].length >= opening[1].length);
+        const body = terminated ? block.body : lines.slice(1).join('\n');
+        if (!terminated && ['js-widget', 'javascript-widget', 'html', 'svg', 'css'].includes(language))
+          fail('source-syntax', '交互内容或资源代码块尚未闭合，无法完整确认引用');
+        if (['js-widget', 'javascript-widget', 'js', 'javascript'].includes(language)) {
+          const executable = language.endsWith('-widget') || /^\s*\/\/\s*@(?:shale|obsidian)-js\b/.test(body);
+          if (executable) {
+            if (!terminated && !language.endsWith('-widget')) fail('source-syntax', '交互脚本代码块尚未闭合，无法完整确认引用');
+            collectSandboxReferences(body, add, fail, textTargets);
+          }
+        } else if (language === 'css') collectCssReferences(body, add, fail);
+        else if (language === 'html' || language === 'svg') collectMarkupReferences(body, false, add, fail);
+        else if (['dataview', 'dataviewjs', 'templater'].includes(language) && !options.literalData)
+          fail('dynamic-reference', '存在动态查询，无法证明附件未被间接引用');
+        else collectMarkupReferences(body, false, add, (code, message) => {
+          if (code !== 'dynamic-reference') fail(code, message);
+        });
+      }
+      // Feed actual Markdown HTML spans to an HTML parser. Feeding prose/TeX
+      // (e.g. t_r<t) as HTML can swallow later references into a bogus tag.
+      const spans = [...model.htmlBlocks, ...model.html].sort((a, b) => a.from - b.from);
+      let end = 0;
+      markup = spans.filter(span => {
+        if (span.from < end) return false;
+        end = span.to; return true;
+      }).map(span => text.slice(span.from, span.to)).join('\n');
     }
-    // HTML attributes, quoted/unquoted, including media posters and object embeds.
-    for (const m of markup.matchAll(/\b(?:src|href|poster|data|xlink:href|data-src|data-href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s'"=<>`]+))/gi))
-      add(decodeHtmlEntity(m[1] ?? m[2] ?? m[3]), true);
-    const srcsets = [...markup.matchAll(/\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)];
-    if ((markup.match(/\bsrcset\s*=/gi)?.length ?? 0) !== srcsets.length) fail('srcset-syntax', '无法完整解析 srcset 属性');
-    for (const m of srcsets) {
-      const value = decodeHtmlEntity(m[1] ?? m[2]);
-      // Data-URI commas and encoded spaces make naive splitting unsafe.
-      if (/data:|\([^)]*,|\\/i.test(value)) fail('srcset', '复杂 srcset 无法完整判定');
-      else for (const item of value.split(',')) add(item.trim().split(/\s+/)[0], true);
-    }
-    for (const m of markup.matchAll(/\burl\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|((?:\\.|[^)\\])*))\s*\)/gi)) {
-      const value = m[1] ?? m[2] ?? m[3];
-      if (/^(?:var|attr)\s*\(/i.test(value.trim())) { fail('dynamic-css', 'CSS 资源由变量生成，无法界定依赖'); continue; }
-      if (/\\(?:[\da-f]{1,6}\s?|\r?\n)/i.test(value)) fail('css-escape', 'CSS 十六进制或续行转义需要人工检查');
-      else add(decodeHtmlEntity(value), true);
-    }
-    for (const m of markup.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi)) add(m[1] ?? m[2], true);
-    // The native `query` fence only lists other notes' text; any image it shows is referenced by those notes already.
-    if (!options.literalData && !offlinePortable && /<(?:script|base)\b|\bon\w+\s*=|\b(?:eval|dv\.io|app\.vault)\s*\(|(?:`{3,}|~{3,})\s*(?:dataview|dataviewjs|templater)\b/i.test(text))
-      fail('dynamic-reference', '存在动态脚本、查询或 HTML base，无法证明附件未被间接引用');
-    // A missing CSS close/unsupported image-set must not silently drop dependencies.
-    if ((markup.match(/\burl\s*\(/gi)?.length ?? 0) !==
-      (markup.match(/\burl\(\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:\\.|[^)\\])*)\s*\)/gi)?.length ?? 0) ||
-      /(?:image-set|(?:-webkit-)?image)\s*\(/i.test(markup))
-      fail('css-syntax', '存在无法完整解析的 CSS 资源表达式');
+    if (/\.css$/i.test(path)) collectCssReferences(text, add, fail);
+    else collectMarkupReferences(markup, /\.html?$/i.test(path), add, options.literalData ? (code, message) => {
+      if (code !== 'dynamic-reference') fail(code, message);
+    } : fail);
+
   };
   const strings = (value: unknown, depth = 0) => {
     if (depth > 80) throw new Error('结构嵌套过深');
     if (typeof value === 'string') {
       textTargets(value);
+      // JSON/YAML strings may store a CSS declaration without a <style> wrapper.
+      if (/\b(?:url|image-set|-webkit-image-set)\s*\(|@import\s/i.test(value)) collectCssReferences(value, add, fail);
       // Plain string properties may be paths with spaces; overprotection is intentional.
       if (/\.[\p{L}\p{N}]{1,12}(?:[?#].*)?$/u.test(value.trim())) add(value);
     } else if (Array.isArray(value)) for (const item of value) strings(item, depth + 1);

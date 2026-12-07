@@ -1,0 +1,21 @@
+{
+  "root": "/Users/meta/Documents/Shale/STEM",
+  "catalogEntries": 6627,
+  "durationMs": 3430,
+  "canExecute": true,
+  "scannedSources": 764,
+  "candidates": 4930,
+  "candidateBytes": 89833963,
+  "protected": 1552,
+  "issueGroups": {
+    "hidden-data:notice": 13,
+    "unknown-config:notice": 14,
+    "missing:notice": 1400,
+    "ambiguous:notice": 4
+  },
+  "blocking": [],
+  "executionRequested": false,
+  "vaultWrites": 0,
+  "caveat": "Independent filesystem catalog; no daily app/workspace state or lease checked. Read-only scan only.",
+  "verificationDate": "2026-12-07"
+}

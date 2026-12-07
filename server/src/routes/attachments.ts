@@ -17,8 +17,13 @@ export function createAttachmentsRouter(service: AttachmentCleanupService) {
   }));
   router.post('/execute', asyncHandler(async (req, res) => {
     const parsed = executeSchema.safeParse(req.body);
-    if (!parsed.success) { res.status(400).json({ error: '需要有效扫描令牌、选中路径及明确确认' }); return; }
-    res.json(await service.execute(parsed.data.token, parsed.data.paths, 'local'));
+    if (!parsed.success) { res.status(400).json({ error: '需要有效扫描令牌、选中路径及明确确认', code: 'CLEANUP_NOT_STARTED' }); return; }
+    try { res.json(await service.execute(parsed.data.token, parsed.data.paths, 'local')); }
+    catch (error) {
+      const failure = error as Error & { code?: string; status?: number };
+      if (failure.code !== 'CLEANUP_NOT_STARTED') throw error;
+      res.status(failure.status ?? 409).json({ error: failure.message, code: failure.code });
+    }
   }));
   return router;
 }

@@ -1,4 +1,4 @@
-import { request } from '../api';
+import { ApiError, request } from '../api';
 import { useStore } from '../store';
 import { workspaceMaintenanceBlockers } from '../vaultMaintenance';
 import type { CleanupPreview, CleanupResult } from './types';
@@ -22,15 +22,17 @@ function describeBlocking(issues: CleanupPreview['issues']): string {
 export async function cleanUnusedImages(): Promise<void> {
   const notify = useStore.getState().notify;
   if (running) { notify('附件清理已在进行中'); return; }
-  // An autosave or workspace write that is merely in flight settles within moments; only wait for that cause.
-  let blockers = workspaceMaintenanceBlockers();
-  for (let attempt = 0; attempt < 8 && blockers.length && blockers.every(item => item === WRITES_PENDING); attempt++) {
-    await wait(500); blockers = workspaceMaintenanceBlockers();
-  }
-  if (blockers.length) { notify('未清理：' + blockers.join('；'), 7000); return; }
   running = true;
-  notify('正在检查未引用的图片和 HTML…', 0);
+  let executing = false;
+  let result: CleanupResult | undefined;
   try {
+    // An autosave or workspace write that is merely in flight settles within moments; only wait for that cause.
+    let blockers = workspaceMaintenanceBlockers();
+    for (let attempt = 0; attempt < 8 && blockers.length && blockers.every(item => item === WRITES_PENDING); attempt++) {
+      await wait(500); blockers = workspaceMaintenanceBlockers();
+    }
+    if (blockers.length) { notify('未清理：' + blockers.join('；'), 7000); return; }
+    notify('正在检查未引用的图片和 HTML…', 0);
     // Complete source scan first; the server rechecks under an exclusive Vault
     // lease before moving any image, using its existing recoverable trash.
     let preview: CleanupPreview;
@@ -42,9 +44,10 @@ export async function cleanUnusedImages(): Promise<void> {
       if (preview.canExecute || !transient || attempt >= 6) break;
       await wait(1000);
     }
-    if (!preview.canExecute) throw new Error('引用扫描不完整：' + describeBlocking(preview.issues));
+    if (!preview.canExecute) { notify('未清理：引用扫描不完整：' + describeBlocking(preview.issues), 10000); return; }
     if (!preview.candidates.length) { notify('没有发现未引用的图片或 HTML'); return; }
-    const result = await request<CleanupResult>('/api/attachments/execute', {
+    executing = true;
+    result = await request<CleanupResult>('/api/attachments/execute', {
       method: 'POST',
       body: JSON.stringify({ token: preview.token, paths: preview.candidates.map(item => item.path), confirm: true }),
     });
@@ -55,7 +58,11 @@ export async function cleanUnusedImages(): Promise<void> {
       notify(`已将 ${result.moved.length} 个未引用附件移入回收站，可随时恢复`, 7000);
     }
   } catch (error) {
-    notify('附件清理失败或状态未知：' + String(error) + '；请检查回收站后重试', 10000);
+    const message = error instanceof Error ? error.message : String(error);
+    if (result) notify(`已移入回收站 ${result.moved.length} 个附件；${result.failed.length || result.stopped ? '清理已中断；' : ''}刷新文件列表失败：${message}`, 10000);
+    else if (!executing || error instanceof ApiError && error.code === 'CLEANUP_NOT_STARTED')
+      notify('未清理：' + message, 10000);
+    else notify('附件清理状态未知：' + message + '；请检查回收站后重试', 10000);
   } finally {
     running = false;
   }

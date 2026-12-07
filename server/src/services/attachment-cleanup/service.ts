@@ -64,6 +64,7 @@ export class AttachmentCleanupService {
     });
   }
   async execute(token: string, selected: string[], owner: string): Promise<CleanupResult> {
+    let moveAttempted = false;
     return this.task(async () => {
       const ticket = this.tickets.get(token);
       if (!ticket || ticket.owner !== owner || ticket.scan.preview.expiresAt <= Date.now()) reject('扫描已过期或不属于此会话，请重新扫描');
@@ -99,6 +100,7 @@ export class AttachmentCleanupService {
             // directory stamps, so rebase just those after our own successful trash operation.
             await this.verifyStamps(current);
             if ((await this.candidate(p)).revision !== originals.get(p)!.revision) reject('附件内容已变化');
+            moveAttempted = true;
             const trashPath = await trash(p); // Always trash, regardless of deleteMode.
             result.moved.push({ path: p, trashPath });
             current.stamps.delete(p);
@@ -126,6 +128,11 @@ export class AttachmentCleanupService {
         }
         return result;
       });
+    }).catch((error: unknown) => {
+      // Only the service can certify that execution never reached a move. A
+      // dropped response after a move must retain its unknown-outcome meaning.
+      if (!moveAttempted) throw Object.assign(error instanceof Error ? error : new Error(String(error)), { code: 'CLEANUP_NOT_STARTED' });
+      throw error;
     });
   }
   private assertState(scan: Scan, state: CleanupState) {

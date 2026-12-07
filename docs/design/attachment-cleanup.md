@@ -14,6 +14,47 @@ The existing native command ID `attachments:cleanup` (including existing shortcu
 
 Implementation: `server/src/services/attachment-cleanup/{types,references,pluginReaders,service}.ts`, `server/src/routes/attachments.ts`, `web/src/lib/attachments/{types,commands}.ts`. The former `AttachmentCleanupDialog` is removed.
 
+## Syntax and execution-state correction (2026-12-07)
+
+The reported electrochemical-kinetics note embeds a portable player as a JavaScript
+string inside `js-widget`. Whole-file regular expressions confused its `image(t)`
+method, `<script>` strings and `onmessage=` assignments with live HTML/CSS. Use
+the shared Markdown block/HTML ranges, parse5 HTML parsing, postcss-value-parser
+CSS tokens and Babel JavaScript syntax. Never execute scripts during discovery.
+TeX comparisons such as `t_r<t` must not be fed to an HTML parser as markup.
+
+The opaque chart sandbox has no Vault/network resource access; its host
+`renderMarkdown` bridge can generate attachment references. Collect direct literal
+Markdown arguments, substitution-free templates and immutable, non-escaping
+literal label tables consumed by `for (const label of labels)`. Resolve only this
+bounded syntax: changed/escaping tables, dynamic values, aliases of the bridge,
+lexical `eval`/outer `arguments` and parse failures still block. The supported
+label-table form excludes property mutation, destructuring writes, methods,
+getters, computed properties and out-of-scope loop variables. All collected
+Markdown goes through the same reference collector and resolver.
+
+For HTML files, an effective restrictive offline CSP preceding scripts/base can
+prove scripts cannot load local resources. Interpret parsed meta attributes and
+CSP directives, not a particular exporter ID or exact attribute spelling/order.
+Absent/weaker policies and scripts preceding the policy retain dynamic-reference
+protection. Literal HTML/CSS resources remain protected even when an offline
+policy would refuse loading them. Parse nested `srcdoc`, SVG paint attributes,
+CSS escapes, `url()`, `@import` and static `image-set()` candidates. Unknown CSS
+resource expressions and incomplete resource markup still block cleanup.
+
+Maintenance acknowledgments wait at most 750 ms for existing requests to finish,
+then inspect the current documents/writes again. A timeout, dirty/conflicting
+document or unknown client remains a blocker. Claim the command's concurrency
+guard before waiting for autosave, so repeated shortcuts cannot race the scan.
+This does not exclude real writes from the existing mutation counter.
+
+Before execution is requested, all failures say **未清理**. The service certifies
+`CLEANUP_NOT_STARTED` only when an execute rejection occurred before any trash
+attempt. An execute transport failure without that certification retains the
+unknown-outcome/inspect-Trash guidance. Once a result arrives, a tree-refresh
+failure preserves its moved count and partial status. Re-review this design and
+the native-JavaScript sandbox design before reusing another project's code.
+
 ## Safety and reference detection
 
 Scanning the Vault is read-only. Every Markdown, Canvas, reference-supporting configuration and relevant plugin source is analyzed conservatively; ambiguous links protect all possible image targets. Unknown or dynamic references can block deletion rather than treating unresolved images as unused. The server enforces the image extension allowlist when assembling candidates, before accepting execution paths, and again before moving each image. A successful preview is not enough: execution acquires the existing Vault maintenance lease and repeats reference and file-state checks. Any source edit, open dirty document, failed parser or unexpected filesystem change aborts.
@@ -46,14 +87,14 @@ There are no user-defined directory or extension exclusions. All reference sourc
 | Relative ordinary URLs | Protect the union of shared normal resolution and explicit `./` source-relative resolution. Absolute Vault paths retain shared behavior. |
 | Duplicate basenames | An ambiguous shared result protects every returned candidate; there is no first-result deletion decision. |
 | Frontmatter/YAML | Shared `parseYamlSource`, bounded YAML alias expansion, recursively collect keys/string values and embedded link syntax; malformed/unknown-tag data blocks execution. No source is serialized or modified. |
-| HTML | Quoted/unquoted `src`, `href`, `poster`, object `data`, `xlink:href`, `data-src`, `data-href`, quoted `srcset`; shared entity decoding. Complex/unquoted srcset blocks execution. |
-| CSS | `url(...)`, quoted `@import`, quoted and ordinary escaped punctuation; unsupported hex escapes, continuation, image-set or malformed URL expressions block execution. |
+| HTML | Parsed quoted/unquoted `src`, `href`, `poster`, object `data`, `xlink:href`, `data-src`, `data-href`, simple `srcset`, inline styles, SVG paint references and nested `srcdoc`; HTML entity decoding. Complex srcset/incomplete resource markup blocks execution. |
+| CSS | Tokenized `url(...)`, quoted `@import`, hexadecimal/punctuation/continuation escapes and static `image-set()` targets. Strings/comments are not live resource functions. Unknown/dynamic resource expressions and malformed URLs block execution. |
 | Canvas | Strict JSON root with nodes/edges arrays; standard text/file/link/group nodes. File nodes, text-node Markdown and nested strings participate. Unknown/malformed nodes block execution. |
 | Core `.shale` config | Explicit on-demand read because the catalog omits hidden config. JSON/YAML/CSS/text strings contribute positive evidence. Unknown opaque config formats are protected/reported; parse/read failures in supported formats block execution. |
 | Plugin resources | All plugin files are protected. Standard `main.js` and `manifest.json` are implementation assets, not candidates; `styles.css` contributes CSS references. Plugin presence alone does not forbid cleanup. |
 | Plugin data | Protect every plugin file; collect explicit text/JSON evidence. Built-in schema readers cover ten current configurations. Unknown/opaque data is protected/reported without inventing dependencies on all candidates. Actual unbounded dynamic expressions still block execution. Optional host readers supplement supported formats. |
 | Dynamic resource targets | A target with a fixed suffix protects all candidates of that extension. An unbounded target blocks execution. TeX image macros/search directories protect image/PDF extensions. |
-| Scripts/dynamic queries | Local custom URL protocols, HTML scripts/base/events, known Dataview/Dataviewjs/Templater fences, Base query files and unsupported expressions block execution. The native `query` fence does not: it only lists other notes' text, and any image it shows is referenced by those notes already. SVG/HTML are scanned by attributes and `url()`, not parsed as Markdown, so prefixed element names such as `<ns0:defs>` are not custom-protocol links. Hidden readable configuration sources (`.virtual-document.json`) are scanned as sources and are never candidates. |
+| Scripts/dynamic queries | Local custom URL protocols, HTML scripts/base/events without a proven offline policy, unbounded host-Markdown generation, known Dataview/Dataviewjs/Templater fences, Base query files and unsupported expressions block execution. The native `query` fence does not: it only lists other notes' text, and any image it shows is referenced by those notes already. SVG/HTML use parsed attributes/CSS, so prefixed element names such as `<ns0:defs>` are not custom-protocol links. Hidden readable configuration sources (`.virtual-document.json`) are scanned as sources and are never candidates. |
 
 False positives are intentional: a link appearing in examples, comments, code or
 an unreferenced reference definition can protect an attachment. Broken ordinary
@@ -136,7 +177,7 @@ directory/stat/content checks reduce that race and stop observed changes. A writ
 at the final OS rename boundary cannot be universally excluded by this service.
 Keep sync/external editors quiescent during user acceptance of cleanup.
 
-The shortcut command prevents concurrent invocations, checks local unsaved-workspace blockers, and reports progress/results via a transient notification. It neither opens nor mounts a modal. Transport failure does not imply no movement: the notification directs users to inspect the Vault Trash before retrying.
+The shortcut command prevents concurrent invocations, checks local unsaved-workspace blockers, and reports progress/results via a transient notification. It neither opens nor mounts a modal. A scan failure moves nothing. An execute transport failure does not imply no movement: without a service certification the notification directs users to inspect the Vault Trash before retrying.
 
 ## HTTP and recovery
 

@@ -1,0 +1,25 @@
+{
+  "date": "2026-12-07",
+  "unit": {
+    "command": "npx vitest run --testTimeout=30000",
+    "files": 142,
+    "passed": 935
+  },
+  "focused": {
+    "files": 4,
+    "passed": 28
+  },
+  "browser": {
+    "command": "playwright test tests/browser/attachment-cleanup.spec.ts --project=render",
+    "passed": 4,
+    "api": "controlled scan/execute responses; real application toast and request wrapper"
+  },
+  "typecheck": {
+    "server": "passed",
+    "web": "passed"
+  },
+  "filesystemExecution": "isolated temporary Vault only; real trash moves and unchanged referenced source/media bytes verified",
+  "realVaultExecution": false,
+  "dailyApplicationOperated": false,
+  "packaging": "unified delivery owned by the original chat; not performed by this task"
+}

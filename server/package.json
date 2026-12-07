@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@babel/parser": "7.29.7",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@shale/markdown-core": "*",
     "@shale/search-core": "*",
@@ -22,6 +23,8 @@
     "jsonc-parser": "3.3.1",
     "minisearch": "^7.1.0",
     "multer": "^2.1.1",
+    "parse5": "7.3.0",
+    "postcss-value-parser": "4.2.0",
     "simple-git": "^3.27.0",
     "ws": "^8.18.0",
     "zod": "^3.23.8"
