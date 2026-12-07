@@ -17,7 +17,7 @@ export interface ScriptRecord extends ScriptBundle {
   sourceUrl?: string; autoUpdate: boolean;
   approved: { grants: string[]; connects: string[]; pageWorld: boolean;
     rules: Pick<ScriptMetadata, 'matches' | 'includes' | 'excludes' | 'excludeMatches'> };
-  update: { checkedAt?: number; state: string; error?: string; availableVersion?: string;
+  update: { checkedAt?: number; autoCheckedAt?: number; state: string; error?: string; availableVersion?: string;
     validators?: Record<string, { etag?: string; modified?: string }>; pending?: ScriptBundle; pendingSourceUrl?: string; candidateId?: string };
 }
 export interface ScriptSnapshot {

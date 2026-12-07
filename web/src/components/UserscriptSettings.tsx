@@ -17,7 +17,7 @@ function ScriptSettings({ script, run }: { script: ScriptRecord; run: (work: () 
     <SettingRow name="启用脚本" desc="下次页面加载生效。"><input type="checkbox" checked={script.enabled} onChange={event => run(() => action('configure', { enabled: event.target.checked }))} /></SettingRow>
     <SettingRow name="允许自动更新"><input type="checkbox" checked={script.autoUpdate} onChange={event => run(() => action('configure', { autoUpdate: event.target.checked }))} /></SettingRow>
     <SettingRow name="脚本源码" desc="在外部查看；编辑后从文件重新导入，同身份脚本进入审批。"><button onClick={() => run(() => action('open-source'))}>外部打开</button></SettingRow>
-    <SettingRow name="检查更新" desc={`${script.update.state}${script.update.availableVersion ? ` → ${script.update.availableVersion}` : ''}`}><button onClick={() => run(() => action('check'))}>检查更新</button></SettingRow>
+    <SettingRow name="检查更新" desc={`${script.update.state}${script.update.availableVersion ? ` → ${script.update.availableVersion}` : ''}；发现新版后自动安装，新增权限须批准。`}><button onClick={() => run(() => action('check'))}>检查更新</button></SettingRow>
     <SettingRow name="安装可用更新"><button onClick={() => run(() => action('update'))}>更新</button></SettingRow>
     {script.update.error && <p role="alert">{script.update.error}；已保留原版本。</p>}
     <details><summary>匹配、权限与兼容提示</summary><pre>{permissions(script)}</pre>
@@ -79,7 +79,7 @@ export function UserscriptSettings() {
           <SettingRow name="检查间隔" desc="以小时为单位。"><input type="number" min={1} max={720} key={snapshot.intervalHours} defaultValue={snapshot.intervalHours} onBlur={event => {
             const value = Number(event.target.value); if (value !== snapshot.intervalHours) run(() => userscriptRequest('settings', { intervalHours: value }));
           }} /></SettingRow>
-          <SettingRow name="检查全部更新" desc="失败保留旧版；新增权限或匹配范围等待批准。"><button onClick={() => run(() => userscriptRequest('check'))}>检查更新</button></SettingRow>
+          <SettingRow name="检查全部更新" desc="发现新版后自动安装；失败保留旧版，新增权限或匹配范围等待批准。"><button onClick={() => run(() => userscriptRequest('check'))}>检查更新</button></SettingRow>
         </SettingGroup>
         {!snapshot.scripts.length && <p>尚未安装脚本。</p>}
         {snapshot.scripts.map(script => <ScriptSettings key={script.id} script={script} run={run} />)}

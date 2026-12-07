@@ -174,7 +174,8 @@ export class UserscriptService {
           if (p.pending) {
             const pending = s.update.pending; if (!pending) throw new Error('No pending update');
             if (!s.update.candidateId || p.candidateId !== s.update.candidateId) throw new Error('Pending source changed since review; review again');
-            Object.assign(s, pending, { revision: s.revision + 1, updatedAt: Date.now(), sourceUrl: s.update.pendingSourceUrl ?? s.sourceUrl, update: { state: 'updated', checkedAt: Date.now() } });
+            Object.assign(s, pending, { revision: s.revision + 1, updatedAt: Date.now(), sourceUrl: s.update.pendingSourceUrl ?? s.sourceUrl,
+              update: { state: 'updated', checkedAt: s.update.checkedAt, autoCheckedAt: s.update.autoCheckedAt, validators: s.update.validators } });
           }
           s.approved = approval(s);
         }); return;
@@ -192,7 +193,7 @@ export class UserscriptService {
       }
       case 'check': case 'update': {
         const ids = p.id ? [string(p.id, 200)] : store.snapshot().scripts.map(s => s.id);
-        for (const id of ids) await this.updater!.check(id, action === 'update'); return;
+        for (const id of ids) await this.updater!.check(id); return;
       }
       case 'values': return store.values(string(p.id, 200));
       case 'set-values': {

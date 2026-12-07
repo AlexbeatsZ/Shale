@@ -11,8 +11,15 @@ await fs.mkdir(root, { recursive: true });
 const fixture = await fs.mkdtemp(path.join(root, 'shale-userscripts-'));
 try {
   const entry = path.join(fixture, 'test.cjs');
-  await build({ entryPoints: ['tests/fixtures/userscripts.ts'], outfile: entry, bundle: true,
-    platform: 'node', format: 'cjs', external: ['electron'] });
+  await Promise.all([
+    build({ entryPoints: ['tests/fixtures/userscripts.ts'], outfile: entry, bundle: true,
+      platform: 'node', format: 'cjs', external: ['electron'] }),
+    build({ entryPoints: ['desktop/src/preload.ts'], outfile: path.join(fixture, 'preload.cjs'), bundle: true,
+      platform: 'node', format: 'cjs', external: ['electron'] }),
+    build({ entryPoints: ['tests/fixtures/userscript-settings.tsx'], outfile: path.join(fixture, 'settings.js'), bundle: true,
+      platform: 'browser', format: 'iife', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' } }),
+  ]);
+  await fs.writeFile(path.join(fixture, 'settings.html'), '<!doctype html><div id="root"></div><script src="settings.js"></script>');
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   const child = spawn(electron, [entry, fixture], { env, stdio: 'inherit' });
