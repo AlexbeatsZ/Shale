@@ -38,6 +38,7 @@ try {
   assert.equal(await fs.readFile(path.join(vault, 'Recovery.md'), 'utf8'), marker);
   await expect.poll(async () => (await fetch(origin + '/healthz')).status).toBe(200);
   assert.equal(await page.evaluate(() => !!document.getElementById('root')?.inert), false);
+  await page.evaluate(() => window.shaleDesktop.userscripts.request('list'));
   await page.locator('[data-tab-path="Other.md"]').click();
   await expect(page.locator('[data-document-id="Other.md"] .cm-content')).toBeVisible();
   await page.locator('[data-tab-path="Recovery.md"]').click();
@@ -54,7 +55,7 @@ try {
   let deadline;
   try { await Promise.race([exited, new Promise((_, reject) => { deadline = setTimeout(() => reject(new Error('Normal quit timed out')), 25000); })]); }
   finally { clearTimeout(deadline); }
-  const receipt = { platform: process.platform, savedBeforeVeto: true, httpSurvivedVeto: true, rendererReleased: true, switchedTabs: true, savedAfterVeto: true, retryQuitSucceeded: true };
+  const receipt = { platform: process.platform, savedBeforeVeto: true, httpSurvivedVeto: true, rendererReleased: true, userscriptIpcSurvived: true, switchedTabs: true, savedAfterVeto: true, retryQuitSucceeded: true };
   if (process.env.SHALE_QUIT_RECEIPT) await fs.writeFile(process.env.SHALE_QUIT_RECEIPT, JSON.stringify(receipt, null, 2) + '\n');
   console.log('PASS', JSON.stringify(receipt));
 } finally {

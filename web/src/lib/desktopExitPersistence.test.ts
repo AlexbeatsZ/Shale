@@ -263,6 +263,7 @@ describe('desktop close coordinator against the production main implementation',
     expect(event.preventDefault).toHaveBeenCalledOnce();
     expect(host.window.destroyed).toBe(false);
     expect(host.server.stop).not.toHaveBeenCalled();
+    expect(host.launcher.stop).not.toHaveBeenCalled();
     const closing = host.close(true);
     host.reply({ ok: true });
     await closing;
@@ -329,16 +330,15 @@ describe('desktop close coordinator against the production main implementation',
     expect(host.server.stop).toHaveBeenCalledOnce();
   });
 
-  it('retains the window and releases the renderer when MCP shutdown fails', async () => {
+  it('still drains HTTP and quits if a helper fails after the window accepted closing', async () => {
     const host = fixture();
     host.launcher.stop.mockRejectedValueOnce(new Error('shutdown failure'));
     const closing = host.close(true);
     host.reply({ ok: true });
     await closing;
-    expect(host.application.quit).not.toHaveBeenCalled();
-    expect(host.window.destroyed).toBe(false);
-    expect(host.window.webContents.send.mock.calls.some(call => call[0] === 'desktop:close-cancelled')).toBe(true);
-    expect(host.server.stop).not.toHaveBeenCalled();
+    expect(host.window.destroyed).toBe(true);
+    expect(host.server.stop).toHaveBeenCalledOnce();
+    expect(host.application.quit).toHaveBeenCalledOnce();
   });
 
   it('upgrades a pending macOS window close to Cmd-Q without starting a second save request', async () => {

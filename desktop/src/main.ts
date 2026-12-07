@@ -95,14 +95,13 @@ function requestWindowClose(window: BrowserWindow, quit: boolean): Promise<void>
     try {
       await prepareWindowClose(window);
       await inputMethodService?.releaseAll();
-      if (quitRequested) {
-        await Promise.all([mcpLauncher?.stop(), userscripts?.stop()]);
-      }
       // beforeunload may still veto the close after the save acknowledgement.
-      // Keep HTTP/WS alive until Electron has actually closed the window.
+      // Keep HTTP/WS, script IPC and browser helpers alive until it really closes.
       if (!await closePreparedWindow(window)) return;
       if (quitRequested) {
-        await serverProcess?.stop();
+        const helpers = await Promise.allSettled([mcpLauncher?.stop(), userscripts?.stop()]);
+        for (const helper of helpers) if (helper.status === 'rejected') console.error('[desktop shutdown]', helper.reason);
+        try { await serverProcess?.stop(); } catch (error) { console.error('[desktop shutdown]', error); }
         finishingQuit = true;
         app.quit();
       }
