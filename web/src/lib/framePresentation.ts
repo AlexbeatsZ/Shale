@@ -29,6 +29,7 @@ export function bindFramePresentation(frame: HTMLIFrameElement, host: HTMLElemen
     const background = variable('--background-primary', dark ? '#1e1e1e' : '#fff');
     const surface = variable('--background-primary-alt', dark ? '#252525' : '#fafafa');
     const muted = variable('--text-muted', color), border = variable('--background-modifier-border', surface);
+    const fixedHeight = host.classList.contains('cm-html-content') && host.style.height ? host.clientHeight : null;
     const headings = Array.from({ length: 6 }, (_, index) => {
       const level = index + 1;
       return `body h${level}{font-family:${family}!important;font-size:${variable(`--h${level}-size`, '1em')}!important;font-weight:${variable(`--h${level}-weight`, '600')}!important;line-height:${variable('--line-height-tight', '1.3')}!important}`;
@@ -37,10 +38,10 @@ export function bindFramePresentation(frame: HTMLIFrameElement, host: HTMLElemen
       body :where(*):not(:where(svg,svg *,math,math *,mjx-container,mjx-container *)){font-family:inherit!important;font-size:inherit!important} ${headings}
       :root,.dil-root{--font-text:${family}!important;--font-sans:${family}!important;--font-mono:${variable('--font-mono', 'monospace')}!important;--color-text:${color}!important;--dil-text:${color}!important;--dil-text-secondary:${muted}!important;--dil-text-tertiary:${muted}!important;--dil-bg:transparent!important;--dil-surface:transparent!important;--dil-surface-2:${surface}!important;--dil-sunken:${surface}!important;--dil-border:${border}!important;--dil-border-strong:${border}!important;--shale-page-background:${background}}
       .dil-root{font-family:${family}!important;color:${color}!important;background:transparent!important}#interactive-root{max-width:none!important;margin:0!important}.dil-root svg text,.dil-root svg tspan{font-family:${family}!important}.dil-root svg{color:${color}}`;
-    const key = JSON.stringify([css, dark, mathConfigurationRevision()]);
+    const key = JSON.stringify([css, dark, fixedHeight, mathConfigurationRevision()]);
     if (force || key !== last) { last = key; send({ type: 'shale-frame-presentation', css,
       fonts: fonts.filter(font => family.toLowerCase().includes(font.family.toLowerCase())).map(({ id }) => ({ id })),
-      dark, foreground: color, revision: mathConfigurationRevision() }); }
+      dark, foreground: color, fixedHeight, revision: mathConfigurationRevision() }); }
   };
   const schedule = () => { if (!queued) { queued = true; win.requestAnimationFrame(() => { queued = false; sync(); }); } };
   win.addEventListener('message', event => {

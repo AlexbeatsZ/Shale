@@ -1,0 +1,14 @@
+{
+  "platform": "darwin",
+  "actualSample": true,
+  "checks": [
+    "number-prefix-~",
+    "number-prefix-Feedback.md",
+    "number-prefix-global",
+    "existing-delimiter-replacement",
+    "card-boundary-during-drag-and-after-commit",
+    "interactive-range-survives-resize",
+    "resize-undo",
+    "natural-height-restored"
+  ]
+}

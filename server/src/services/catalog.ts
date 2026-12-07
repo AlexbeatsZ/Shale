@@ -152,7 +152,7 @@ export class VaultCatalog {
     for (const [path, note] of this.notes) {
       if (sourceFile !== undefined && sourceFile !== path) continue;
       for (const equation of note.unidentifiedEquations) {
-        if (numeric ? equation.number !== numeric && equation.tag !== numeric
+        if (numeric ? !equation.number?.startsWith(numeric) && !equation.tag?.startsWith(numeric)
           : needle && !`${equation.number ?? ''}\n${equation.tag ?? ''}\n${equation.heading}\n${equation.tex}\n${path}`.toLocaleLowerCase().includes(needle)) continue;
         results.push({ ...equation, path });
         if (results.length >= bound) return results;

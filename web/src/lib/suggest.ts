@@ -274,8 +274,8 @@ class SuggestState {
       const numberQuery = /^\(?\d+-\d+\)?$/.test(query.trim()) ? query.trim().replace(/[()]/g, '') : undefined;
       const search = query.replace(/^eq-?/, '');
       const ranked = targets.flatMap(target => {
-        if (numberQuery && target.kind === 'equation' && !target.label.includes(`(${numberQuery})`)) return [];
-        const match = matchName(target.equation ? search : query, `${target.id ?? ''} ${target.label} ${target.detail ?? ''} ${target.path}`);
+        if (numberQuery && target.kind === 'equation' && !/\(([^()]+)\)/.exec(target.label)?.[1].startsWith(numberQuery)) return [];
+        const match = matchName(numberQuery ?? (target.equation ? search : query), `${target.id ?? ''} ${target.label} ${target.detail ?? ''} ${target.path}`);
         return match ? [{ target, match }] : [];
       }).sort((left, right) => right.match.score - left.match.score).slice(0, 20);
       const loads = new Map<string, Promise<MarkdownModel>>();
@@ -330,10 +330,10 @@ class SuggestState {
       const blocks = extractMetadata(model).blockIds, counts = new Map<string, number>();
       for (const block of blocks) counts.set(block.id, (counts.get(block.id) ?? 0) + 1);
       this.items = formulaMode ? formulas.filter(e => !e.ambiguous && e.referenceable &&
-        (!numberQuery || e.number === numberQuery) &&
+        (!numberQuery || e.number?.startsWith(numberQuery) || e.tag?.startsWith(numberQuery)) &&
         (!e.id || equationReferenceName('^' + e.id) !== undefined)).flatMap(value => {
         const label = `${equationLabel(value) ?? '未编号'} ${value.id ?? value.tex.replace(/\s+/g, ' ').slice(0, 80)}`;
-        const match = matchName(search, `${label} ${value.heading} ${value.tex}`);
+        const match = matchName(numberQuery ?? search, `${label} ${value.heading} ${value.tex}`);
         return match ? [{ label, note: value.heading || path, insert: '', match: { score: match.score, matches: [] },
           equation: { value, model, path, target } }] : [];
       }) : blocks.filter(b => counts.get(b.id) === 1 && !contentTargetPrefix.test(b.id))

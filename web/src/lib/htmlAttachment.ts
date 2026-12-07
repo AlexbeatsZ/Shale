@@ -9,10 +9,15 @@ export function mountHtmlAttachment(host: HTMLElement, url: string, title: strin
   frame.setAttribute('allow', "camera 'none'; microphone 'none'; geolocation 'none'");
   frame.style.cssText = 'display:block;width:100%;height:100px;border:0;background:transparent';
   const token = crypto.randomUUID();
+  let naturalHeight = '100px';
+  const syncHeight = () => {
+    const height = host.style.height ? '100%' : naturalHeight;
+    if (frame.style.height !== height) { frame.style.height = height; measure(); }
+  };
   const listener = (event: MessageEvent) => {
     if (event.source !== frame.contentWindow || event.data?.type !== 'shale-html-height' || event.data?.token !== token || !Number.isFinite(event.data.height)) return;
-    const height = Math.max(1, Math.min(30000, event.data.height)) + 'px';
-    if (frame.style.height !== height) { frame.style.height = height; measure(); }
+    naturalHeight = Math.max(1, Math.min(30000, event.data.height)) + 'px';
+    syncHeight();
   };
   win.addEventListener('message', listener);
   const preview = new URL(url, doc.location.href);
@@ -42,7 +47,9 @@ export function mountHtmlAttachment(host: HTMLElement, url: string, title: strin
     const script = parsed.createElement('script'); script.src = runtime;
     parsed.body.append(payload, script); frame.srcdoc = '<!doctype html>' + parsed.documentElement.outerHTML;
   } else frame.src = preview.href;
-  host.replaceChildren(frame); measure();
+  host.replaceChildren(frame); syncHeight(); measure();
+  const dimensions = new MutationObserver(syncHeight);
+  dimensions.observe(host, { attributes: true, attributeFilter: ['style'] });
   const release = bindFramePresentation(frame, host, token);
-  return () => { controller.abort(); release(); win.removeEventListener('message', listener); frame.remove(); };
+  return () => { controller.abort(); dimensions.disconnect(); release(); win.removeEventListener('message', listener); frame.remove(); };
 }

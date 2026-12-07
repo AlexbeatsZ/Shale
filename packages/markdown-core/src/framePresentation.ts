@@ -2,17 +2,28 @@
 export function installFramePresentation(token: string) {
   const doc = document, win = window;
   const style = doc.createElement('style'); doc.head.append(style);
+  const sizing = doc.createElement('style'); doc.head.append(sizing);
   const send = (type: string, extra: Record<string, unknown> = {}) => parent.postMessage({ type, token, ...extra }, '*');
   const svgImages = new Map<HTMLImageElement, { src: string; svg: SVGElement }>();
   const maths = new WeakMap<Element, { key: string; id: number; output: HTMLElement }>();
   const pending = new Map<number, { node: Element; output: HTMLElement; key: string; prior?: HTMLElement }>();
   const mathCache = new Map<string, string>();
   const fontRequests = new Set<number>();
-  let sequence = 0, scheduled = false, rules = '', foreground = '', presentation = '';
+  let sequence = 0, scheduled = false, rules = '', foreground = '', presentation = '', fixedHeight: number | null = null;
+  let fitted: Element | undefined;
   let saved: { tex: string; mathml: string }[] = [];
   const measure = () => send('shale-html-height', { height: Math.ceil(doc.body.getBoundingClientRect().height) });
   const scan = () => {
     scheduled = false;
+    // A sized attachment owns the visible card, including its border. Its
+    // contents scroll inside that card instead of clipping a separately sized
+    // document behind the host's resize handles. Plain documents keep reflow.
+    const root = doc.querySelector('#interactive-root') ?? doc.body;
+    const children = [...root.children].filter(node => !/^(SCRIPT|STYLE|LINK|META|TEMPLATE)$/.test(node.tagName) &&
+      node.getBoundingClientRect().height > 0);
+    const prose = [...root.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+    const next = fixedHeight !== null && !prose && children.length === 1 && /^(DIV|MAIN|SECTION|ARTICLE|FORM)$/.test(children[0].tagName) ? children[0] : undefined;
+    if (fitted !== next) { fitted?.removeAttribute('data-shale-frame-fill'); next?.setAttribute('data-shale-frame-fill', ''); fitted = next; }
     // Older portable players put every SVG in a 100%-wide span and overwrite
     // its CSS width, even though the serialized root still carries the real
     // declared width (for example 44% beside a text column). Recover that
@@ -90,6 +101,9 @@ export function installFramePresentation(token: string) {
     if (value.type === 'shale-frame-presentation') {
       const css = String(value.css || '');
       if (css !== rules) { rules = css; style.textContent = css; }
+      fixedHeight = Number.isFinite(value.fixedHeight) && value.fixedHeight > 0 ? Math.min(30000, value.fixedHeight) : null;
+      const layout = fixedHeight === null ? '' : `html,body{height:${fixedHeight}px!important;overflow:hidden!important}#interactive-root{height:100%!important;min-height:0!important;overflow:hidden!important}[data-shale-frame-fill]{box-sizing:border-box!important;width:100%!important;max-width:none!important;height:100%!important;min-height:0!important;margin:0!important;overflow:auto!important}body:not(:has([data-shale-frame-fill])){overflow:auto!important}`;
+      if (sizing.textContent !== layout) sizing.textContent = layout;
       for (const font of value.fonts || []) if (Number.isSafeInteger(font.id) && !fontRequests.has(font.id)) {
         fontRequests.add(font.id); send('shale-frame-font', { id: font.id });
       }

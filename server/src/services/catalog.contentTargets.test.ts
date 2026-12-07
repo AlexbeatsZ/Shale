@@ -179,6 +179,9 @@ it('finds unidentified equations by complete display number in the existing cata
   catalog.putNote('other.md', parseNote('other.md', '# Other\n\n$$z$$'));
   expect(catalog.suggestUnidentifiedEquations('8-27').map(value => [value.path, value.number, value.tex])).toEqual([['formulas.md', '8-27', 'x=27']]);
   expect(catalog.suggestUnidentifiedEquations('eq-8-27', 50, 'formulas.md')).toHaveLength(1);
+  expect(catalog.suggestUnidentifiedEquations('8-1', 50, 'formulas.md').map(value => value.number)).toEqual([
+    '8-1', '8-10', '8-11', '8-12', '8-13', '8-14', '8-15', '8-16', '8-17', '8-18', '8-19',
+  ]);
   expect(catalog.suggestUnidentifiedEquations('8-27', 50, 'other.md')).toEqual([]);
   expect(VaultCatalog.restore(JSON.parse(JSON.stringify(catalog.serialize()))).suggestUnidentifiedEquations('8-27')).toHaveLength(1);
 });
