@@ -5,6 +5,7 @@ import { useStore } from '../lib/store';
 import { api, type TrashItem } from '../lib/api';
 import Icon from './Icon';
 import { useDialogEscape } from '../lib/useDialogEscape';
+import { useExitGhost } from '../lib/exitGhost';
 
 /** Trash browser (FR-1): list items moved to `.trash`, restore them, or delete
  *  them permanently. Items land here when delete mode is "Move to trash". */
@@ -17,6 +18,7 @@ export default function TrashView() {
   const [items, setItems] = useState<TrashItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const exitRef = useExitGhost<HTMLDivElement>('trash');
 
   const refresh = useCallback(() => {
     setLoading(true);
@@ -91,7 +93,7 @@ export default function TrashView() {
   };
 
   return (
-    <div className="modal-bg" onClick={() => close(false)}>
+    <div ref={exitRef} className="modal-bg" onClick={() => close(false)}>
       <div className="modal trash-view" role="dialog" aria-modal="true" aria-labelledby="trash-title" onClick={(e) => e.stopPropagation()}>
         <div className="vh-head">
           <Icon name="trash" size={16} />

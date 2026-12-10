@@ -1,5 +1,6 @@
 import LoadingIndicator from './LoadingIndicator';
 import { useDialogEscape } from '../lib/useDialogEscape';
+import { useExitGhost } from '../lib/exitGhost';
 import { useEffect, useRef, useState } from 'react';
 import { SourceDocument } from '@shale/markdown-core';
 import { documents } from '../lib/documents';
@@ -124,6 +125,7 @@ function TagOperationDialog({ request }: { request: TagOperationRequest }) {
     }
   }
   useDialogEscape(true, () => cancel());
+  const exitRef = useExitGhost<HTMLDivElement>('native-tags');
   function cancel() {
     cancelled.current = true; controller.current?.abort();
     if (token.current) void tagsApi.cancel(token.current).catch((error) => { if (alive.current) setError(String(error)); });
@@ -131,7 +133,7 @@ function TagOperationDialog({ request }: { request: TagOperationRequest }) {
     else setProgress('正在停止；当前已提交的文件保留，下一个文件不会开始。');
   }
   const ready = preview?.files.filter((file) => file.status === 'ready') ?? [];
-  return <div className="modal-backdrop native-tags-backdrop" onKeyDown={(event) => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.stopPropagation(); cancel(); } }}>
+  return <div ref={exitRef} className="modal-backdrop native-tags-backdrop" onKeyDown={(event) => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.stopPropagation(); cancel(); } }}>
     <section className="native-tags-dialog" role="dialog" aria-modal="true" aria-label={request.title ?? '批量修改标签'}>
       <h2>{request.title ?? '批量修改标签'}</h2>
       {busy && <div className="loading-state"><LoadingIndicator label="正在处理标签" compact /></div>}
@@ -194,6 +196,7 @@ function TagPageDialog({ request }: { request: Extract<TagDialogRequest, { kind:
   const [createdPath, setCreatedPath] = useState<string>();
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   useDialogEscape(true, () => { if (!busy) closeTagDialog(); });
+  const exitRef = useExitGhost<HTMLDivElement>('native-tags');
   async function open(path: string) {
     assertTagVaultCurrent();
     const s = useStore.getState(); await (request.toSide ? s.openToSide(path) : s.openFile(path)); closeTagDialog();
@@ -213,7 +216,7 @@ function TagPageDialog({ request }: { request: Extract<TagDialogRequest, { kind:
       await open(created.path);
     } catch (error) { setError(String(error)); } finally { setBusy(false); }
   }
-  return <div className="modal-backdrop native-tags-backdrop"><section role="dialog" aria-modal="true" aria-label="标签页" className="native-tags-dialog">
+  return <div ref={exitRef} className="modal-backdrop native-tags-backdrop"><section role="dialog" aria-modal="true" aria-label="标签页" className="native-tags-dialog">
     <h2>#{request.tag} 的标签页</h2>
     {request.pages.length > 1 ? <><p>多个文件声明此标签别名，请选择：</p><ul>{request.pages.map((page) => <li key={page}><button className="btn secondary" disabled={busy} onClick={() => { void open(page).catch((e) => setError(String(e))); }}>{page}</button></li>)}</ul></> :
       <><p>{createdPath ? '文件已保存，可重试打开：' : '创建一个带有此标签 alias 的笔记：'}</p><input aria-label="标签页文件路径" value={path} disabled={busy || !!createdPath} onChange={(e) => setPath(e.target.value)} /><button className="btn" disabled={busy} onClick={() => { void create(); }}>{createdPath ? '打开已创建文件' : '创建并打开'}</button></>}

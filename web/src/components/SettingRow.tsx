@@ -52,9 +52,13 @@ function SelectPreference({ field, name, desc, id, fieldId }: {
   </>;
 }
 
-/** Native settings share preference semantics and keep their own persistence/state. */
-export function SettingRow({ name, desc, children, className = '' }: {
-  name: ReactNode; desc?: ReactNode; children: ReactNode; className?: string;
+/**
+ * Native settings share preference semantics and keep their own persistence/state.
+ * `data-setting-name` is the anchor settings search scrolls to (see settingsCatalog.ts).
+ * `error` is the row's inline supporting text; the field is marked invalid.
+ */
+export function SettingRow({ name, desc, children, className = '', error }: {
+  name: ReactNode; desc?: ReactNode; children: ReactNode; className?: string; error?: ReactNode;
 }) {
   const id = useId(), mobile = useContext(SettingsMobileContext);
   const field = isValidElement<{ id?: string; type?: string }>(children) && typeof children.type === 'string'
@@ -62,19 +66,45 @@ export function SettingRow({ name, desc, children, className = '' }: {
   const fieldId = field ? field.props.id ?? `${id}-control` : undefined;
   const choice = mobile && field?.type === 'select';
   const toggle = field?.type === 'input' && field.props.type === 'checkbox';
-  return <div className={`setting-row ${choice ? 'is-choice' : toggle ? 'is-toggle' : ''} ${className}`} role="group" aria-labelledby={id}>
-    {choice ? <SelectPreference field={field as ReactElement<SelectHTMLAttributes<HTMLSelectElement>>} name={name} desc={desc} id={id} fieldId={fieldId!} /> : <>
-      <div className="info"><label className="name" id={id} htmlFor={fieldId}>{name}</label>{desc && <div className="desc">{desc}</div>}</div>
-      <div className="control">{field ? cloneElement(field, { id: fieldId }) : children}</div>
-    </>}
-  </div>;
+  const errorId = error ? `${id}-error` : undefined;
+  const invalid = errorId ? { 'aria-invalid': true, 'aria-describedby': errorId } : {};
+  return <>
+    <div className={`setting-row ${choice ? 'is-choice' : toggle ? 'is-toggle' : ''} ${className}`} role="group" aria-labelledby={id} data-setting-name={textOf(name)}>
+      {choice ? <SelectPreference field={field as ReactElement<SelectHTMLAttributes<HTMLSelectElement>>} name={name} desc={desc} id={id} fieldId={fieldId!} /> : <>
+        <div className="info"><label className="name" id={id} htmlFor={fieldId}>{name}</label>{desc && <div className="desc">{desc}</div>}</div>
+        <div className="control">{field ? cloneElement(field, { id: fieldId, ...invalid }) : children}</div>
+      </>}
+    </div>
+    {error && <SettingError id={errorId}>{error}</SettingError>}
+  </>;
+}
+
+/** The one inline error presentation for settings rows and groups. Success stays silent. */
+export function SettingError({ children, id }: { children?: ReactNode; id?: string }) {
+  return children ? <p className="setting-error" role="alert" id={id}>{children}</p> : null;
+}
+
+/** Empty list state inside a settings group. */
+export function SettingEmpty({ children }: { children: ReactNode }) {
+  return <div className="setting-empty">{children}</div>;
 }
 
 export function SettingGroup({ title, desc, children, className = '' }: {
   title?: string; desc?: ReactNode; children: ReactNode; className?: string;
 }) {
-  return <section className={`setting-group ${className}`}>
+  return <section className={`setting-group ${className}`} data-setting-name={title}>
     {title && <h3>{title}</h3>}{desc && <p className="setting-description">{desc}</p>}
     <div className="setting-group-body">{children}</div>
   </section>;
+}
+
+/** Shared recovery actions keep invalid/failed drafts explicit and allow normal app exit. */
+export function SettingsDraftActions({ saver, onDiscard }: {
+  saver: { retryable: boolean; canDiscard: boolean; flush: () => Promise<boolean>; discard: () => boolean };
+  onDiscard: () => void;
+}) {
+  return saver.retryable || saver.canDiscard ? <div className="setting-actions">
+    {saver.retryable && <button type="button" className="btn secondary" onClick={() => { void saver.flush(); }}>重试保存</button>}
+    <button type="button" className="btn secondary" disabled={!saver.canDiscard} onClick={() => { if (saver.discard()) onDiscard(); }}>放弃未保存的更改</button>
+  </div> : null;
 }

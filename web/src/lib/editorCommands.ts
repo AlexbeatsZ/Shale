@@ -297,16 +297,31 @@ function selectedMarkdownLines(view: EditorView, bodyHeading = false, quote = fa
 export function toggleLineStyle(view: EditorView, style: 'bullet' | 'ordered' | 'quote' | number): boolean {
   const state = view.state;
   if (state.readOnly) return false;
-  const lines = selectedMarkdownLines(view, typeof style === 'number', style === 'quote');
-  const marker = style === 'bullet' ? /^(?:[-+*])[ \t]+/ : style === 'ordered' ? /^\d+[.)][ \t]+/ : style === 'quote' ? /^>[ \t]?/ : /^#{1,7}(?:[ \t]+|$)/;
+  const lines = selectedMarkdownLines(view, style !== 'quote', style === 'quote');
+  const listMarker = /^(?:[-+*]|\d+[.)])[ \t]+(?:\[[ xX]\](?:[ \t]+|$))?/;
+  const headingMarker = /^#{1,7}(?:[ \t]+|$)/;
+  const marker = style === 'bullet' ? /^[-+*][ \t]+/ : style === 'ordered' ? /^\d+[.)][ \t]+/ : style === 'quote' ? /^>[ \t]?/ : headingMarker;
   const rows = [...lines.values()].map(line => {
-    const indent = line.text.match(/^[ \t]*/)?.[0].length ?? 0;
-    return { line, indent, mark: marker.exec(line.text.slice(indent))?.[0] ?? '' };
+    // Heading/list conversion keeps indentation and quote containers. Their
+    // own line-style markers replace one another instead of being stacked.
+    const prefix = style === 'quote' ? /^[ \t]*/ : /^[ \t]*(?:>[ \t]*)*/;
+    const indent = line.text.match(prefix)?.[0].length ?? 0;
+    const body = line.text.slice(indent);
+    return { line, indent, body, mark: marker.exec(body)?.[0] ?? '' };
   });
   const remove = typeof style !== 'number' && rows.every(row => !!row.mark);
-  const changes = rows.map(({ line, indent, mark }, index) => {
+  const changes = rows.map(({ line, indent, body, mark }, index) => {
     let length = mark.length;
-    if (style === 'bullet' || style === 'ordered') length = /^(?:[-+*]|\d+[.)])[ \t]+/.exec(line.text.slice(indent))?.[0].length ?? 0;
+    if (style === 'bullet' || style === 'ordered' || typeof style === 'number' && style > 0) {
+      // Remove the previous style (including a task box) in the same source
+      // transaction. Repeated legacy combinations are normalized on demand.
+      length = 0;
+      for (;;) {
+        const previous = listMarker.exec(body.slice(length)) ?? headingMarker.exec(body.slice(length));
+        if (!previous) break;
+        length += previous[0].length;
+      }
+    }
     const insert = remove || style === 0 ? '' : typeof style === 'number' ? '#'.repeat(style) + ' ' : style === 'bullet' ? '- ' : style === 'ordered' ? `${index + 1}. ` : '> ';
     return { from: line.from + indent, to: line.from + indent + length, insert };
   }).filter(change => state.sliceDoc(change.from, change.to) !== change.insert);

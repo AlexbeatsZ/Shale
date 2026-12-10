@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { SPLIT_LAYOUT_EVENT, splitBoundaryX } from '../lib/splitLayout';
 import { useResizeDrag } from '../lib/useResizeDrag';
+import { MOTION_EXIT_MS } from '../lib/motion';
 
 const MIN_WIDTH = 180, MAX_WIDTH = 900, SNAP_DISTANCE = 14;
 
@@ -18,7 +19,8 @@ export default function SidebarDock({ side, open, rail, children }: {
   const [retained, setRetained] = useState(open);
   useEffect(() => {
     if (open) { setRetained(true); return; }
-    const timer = window.setTimeout(() => setRetained(false), 180);
+    // The dock leaves in short4 (styles/shale.css .sidebar-dock transition).
+    const timer = window.setTimeout(() => setRetained(false), MOTION_EXIT_MS.medium);
     return () => window.clearTimeout(timer);
   }, [open]);
   const property = side === 'left' ? '--sidebar-width' : '--right-width';

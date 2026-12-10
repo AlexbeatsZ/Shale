@@ -88,7 +88,7 @@ export const nativeCommands: NativeCommand[] = [
     title: '重建搜索索引',
     run: async () => {
       const notify = useStore.getState().notify;
-      notify('正在重建搜索索引…', 0);
+      notify('重建搜索索引', 0, { busy: true });
       try {
         await api.reindex();
         notify('搜索索引已重建');

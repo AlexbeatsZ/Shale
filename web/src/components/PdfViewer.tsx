@@ -8,6 +8,8 @@ import { useStore } from '../lib/store';
 import { usePdfZoom } from '../lib/pdf/zoom';
 import { pagedDocumentLabel } from '../lib/pdf/documentResource';
 import { pdfMenuItems } from '../lib/pdf/menu';
+import LoadingIndicator from './LoadingIndicator';
+import { useContentReveal } from '../lib/contentReveal';
 import '../styles/pdf.css';
 
 export function PageSlot({ session, page, width, root, anchorWithin, onLayoutScroll }: {
@@ -31,12 +33,13 @@ export function PageSlot({ session, page, width, root, anchorWithin, onLayoutScr
   </div>;
 }
 
-function Reader({ session, viewId, tabId }: { session: PdfSession; viewId: string; tabId?: string }) {
+function Reader({ session, viewId, tabId, initiallyWaiting }: { session: PdfSession; viewId: string; tabId?: string; initiallyWaiting: boolean }) {
   const state = usePdfSnapshot(session);
   const label = session.label;
   const viewport = useRef<HTMLDivElement>(null);
   const toolbar = usePagedToolbar(viewId, true, tabId);
   const [available, setAvailable] = useState(780);
+  useContentReveal(state.status === 'ready', viewport, initiallyWaiting);
   const zoom = state.zoom;
   const setZoom = usePdfZoom(viewport, { zoom, setZoom: session.setZoom });
   const width = Math.max(180, Math.min(available - 40, 900) * zoom);
@@ -53,7 +56,7 @@ function Reader({ session, viewId, tabId }: { session: PdfSession; viewId: strin
     }} onKeyDown={toolbar.onFind}>
     <PagedToolbar session={session} viewId={viewId} zoom={zoom} setZoom={setZoom} {...toolbar} />
     <div className="pdf-pages" ref={viewport} role="region" tabIndex={0} aria-label={`${label} 页面`}>
-      {state.status === 'loading' && <p className="pdf-message" role="status">正在打开 {label}…</p>}
+      {state.status === 'loading' && <p className="pdf-message" role="status"><LoadingIndicator label={`正在打开 ${label}`} /></p>}
       {state.status === 'ready' && Array.from({ length: state.pageCount }, (_, index) =>
         <PageSlot key={index} session={session} page={index + 1} width={width} root={viewport} />)}
     </div>
@@ -63,7 +66,11 @@ function Reader({ session, viewId, tabId }: { session: PdfSession; viewId: strin
 export default function PdfViewer({ path, viewId = 'main', tabId }: { path: string; viewId?: string; tabId?: string }) {
   const stale = useStore(state => state.vaultSessionStale);
   const session = usePagedSession(path, viewId);
+  const waited = useRef(false);
   if (stale) return <div className="pdf-message" role="alert">Vault 已切换，请重新加载应用；旧文档会话保留</div>;
-  if (!session) return <p className="pdf-message">正在打开 {pagedDocumentLabel(path)}…</p>;
-  return <Reader key={path + viewId} session={session} viewId={viewId} tabId={tabId} />;
+  // A cached resource may become ready before Reader mounts. Keep the wait from
+  // the outer session lookup so that replacing its loader still fades in once.
+  if (!session) waited.current = true;
+  if (!session) return <p className="pdf-message" role="status"><LoadingIndicator label={`正在打开 ${pagedDocumentLabel(path)}`} /></p>;
+  return <Reader key={path + viewId} session={session} viewId={viewId} tabId={tabId} initiallyWaiting={waited.current} />;
 }

@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from 'react';
 import { CALLOUT_CONFIGURATION_PATH } from '@shale/markdown-core';
 import { calloutConfigurationSnapshot, subscribeCalloutConfiguration, createCalloutConfiguration, reloadCalloutConfiguration } from '../lib/calloutConfiguration';
 import ConfigurationFile from './ConfigurationFile';
-import { SettingGroup } from './SettingRow';
+import { SettingError, SettingGroup } from './SettingRow';
 
 export default function CalloutSettings() {
   const snapshot = useSyncExternalStore(subscribeCalloutConfiguration, calloutConfigurationSnapshot);
@@ -20,6 +20,6 @@ export default function CalloutSettings() {
       })}>创建配置文件</button>}
       <button type="button" disabled={busy} onClick={() => run(reloadCalloutConfiguration)}>重新加载</button>
     </ConfigurationFile>
-    {(error || snapshot.error) && <p role="alert">{error || snapshot.error}</p>}
+    <SettingError>{error || snapshot.error}</SettingError>
   </SettingGroup>;
 }

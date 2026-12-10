@@ -4,7 +4,7 @@ import { bindingFromString, eventHotkey, hotkeyLabel, hotkeySignature, hasHotkey
   type Hotkey, type HotkeyPlatform } from '@shale/search-core';
 import { sharedApp, pluginRevision, subscribePlugins } from '../lib/plugins';
 import { consumeHotkeySettingsRequest, peekHotkeySettingsRequest, matchName, updateHotkeys, useSearch, refreshHotkeys } from '../lib/search';
-import { SettingGroup, SettingRow } from './SettingRow';
+import { SettingError, SettingGroup, SettingRow } from './SettingRow';
 import Icon from './Icon';
 import '../styles/hotkeys.css';
 
@@ -84,8 +84,8 @@ export default function HotkeySettings() {
       </select>
     </div>
     <p className="hotkey-summary" role="status">显示 {filtered.length} / {catalog.length} 项 · {catalog.filter(command => command.installed).length} 个可用命令 · {catalog.filter(conflicted).length} 项冲突</p>
-    {error && <p className="hotkey-error" role="alert">{error}</p>}
-    {hotkeyError && <p className="hotkey-error" role="alert">{hotkeyError}</p>}
+    <SettingError>{error}</SettingError>
+    <SettingError>{hotkeyError}</SettingError>
     <SettingGroup className="hotkey-list">
       {filtered.map(command => <SettingRow key={command.id} className={command.installed ? '' : 'hotkey-unavailable'} name={<><span>{command.name}</span>{!command.installed && <span className="hotkey-status">不可用</span>}</>} desc={<code>{command.id}</code>}>
         <div className="hotkey-platforms">

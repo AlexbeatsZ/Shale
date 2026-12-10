@@ -42,7 +42,7 @@ try {
   const context = browser.contexts()[0];
   await waitUntil(() => context.pages().some(p => p.url() !== 'about:blank'), 'No native BrowserWindow');
   page = context.pages()[0];
-  const sawLoading = page.url().startsWith('data:') && (await page.locator('[role=status]').innerText()) === '正在打开笔记库';
+  const sawLoading = page.url().startsWith('data:') && (await page.locator('[role=status]').getAttribute('aria-label')) === '正在打开笔记库';
   for (const p of context.pages()) p.on('pageerror', error => errors.push(error.stack));
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 120000 });
   base = new URL(page.url()).origin;

@@ -9,6 +9,7 @@ import { menuModifiers } from '../lib/configuredMenus/transform';
 import Icon from './Icon';
 import { MenuList } from './ContextMenu';
 import { useLinkPreview } from '../lib/useLinkPreview';
+import { usePresence } from '../lib/motion';
 
 type SortMode = 'relevance' | 'name-asc' | 'name-desc' | 'path-asc';
 
@@ -49,6 +50,8 @@ export default function SearchPanel() {
   const [showOptions, setShowOptions] = useState(false);
   const [sort, setSort] = useState<SortMode>('relevance');
   const [sortOpen, setSortOpen] = useState(false);
+  const sortPresence = usePresence(sortOpen);
+  const sortExiting = !sortOpen && sortPresence.mounted;
   const [visible, setVisible] = useState(50); // render incrementally to stay smooth
   const [noteOverride, setNoteOverride] = useState<Map<string, boolean>>(new Map());
   const openFile = useStore((s) => s.openFile);
@@ -252,10 +255,11 @@ export default function SearchPanel() {
                 {SORT_LABELS[sort]}
                 <Icon name="chevron-down" size={13} />
               </button>
-              {sortOpen && (
+              {(sortOpen || sortPresence.mounted) && (
                 <>
-                  <div className="search-sort-backdrop" onClick={() => setSortOpen(false)} />
-                  <div className="search-sort-menu" role="menu" aria-label="搜索排序">
+                  {sortOpen && <div className="search-sort-backdrop" onClick={() => setSortOpen(false)} />}
+                  <div className="search-sort-menu" role="menu" aria-label="搜索排序" data-motion={sortExiting ? 'exit' : undefined}
+                    aria-hidden={sortExiting || undefined} {...(sortExiting ? { inert: '' } : {})}>
                     <MenuList items={(Object.keys(SORT_LABELS) as SortMode[]).map(mode => ({ label: SORT_LABELS[mode],
                       checked: sort === mode, onClick: () => setSort(mode) }))} onClose={() => setSortOpen(false)} />
                   </div>

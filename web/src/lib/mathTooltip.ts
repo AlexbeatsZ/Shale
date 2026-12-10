@@ -1,5 +1,6 @@
 import { type EditorView, type TooltipView, type ViewUpdate } from '@codemirror/view';
 import { renderMath, readMathMetrics, subscribeMathConfiguration, type MathMetrics } from './mathjax';
+import { createLoadingElement } from './loadingElement';
 
 /** Cursor and reference previews share the MathJax/measurement/abort lifecycle. */
 export function createMathTooltip(view: EditorView, tex: string, options: {
@@ -9,7 +10,7 @@ export function createMathTooltip(view: EditorView, tex: string, options: {
   dom.className = 'cm-tooltip-cursor' + (options.above === undefined ? '' : options.above ? ' cm-tooltip-above' : ' cm-tooltip-below');
   const body = document.createElement('div'); body.className = 'cm-math-tooltip-body';
   body.dataset.mathFontMetrics = '';
-  body.textContent = '正在渲染…'; dom.appendChild(body);
+  body.append(createLoadingElement(document, { size: 'inline', label: '正在渲染公式' })); dom.appendChild(body);
   const status = document.createElement('span'); status.setAttribute('role', 'status');
   let controller = new AbortController(), previous: MathMetrics | undefined;
   let invalid = true, destroyed = false;
@@ -26,8 +27,9 @@ export function createMathTooltip(view: EditorView, tex: string, options: {
       controller.abort(); controller = new AbortController();
       const signal = controller.signal;
       const rendered = body.querySelector('mjx-container');
-      status.textContent = rendered ? '' : '正在渲染公式…'; status.removeAttribute('title');
-      status.setAttribute('aria-label', '正在渲染公式…');
+      // A cold formula shows the loader; a re-render keeps the previous output visible.
+      status.replaceChildren(...rendered ? [] : [createLoadingElement(document, { size: 'inline', label: '正在渲染公式' })]);
+      status.removeAttribute('title'); status.setAttribute('aria-label', '正在渲染公式');
       if (!rendered) body.replaceChildren();
       body.appendChild(status); body.setAttribute('aria-busy', 'true');
       void renderMath(body, tex, options.display, signal, {

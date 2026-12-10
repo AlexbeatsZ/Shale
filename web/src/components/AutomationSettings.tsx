@@ -1,13 +1,13 @@
 import LoadingIndicator from './LoadingIndicator';
 import { useEffect, useState } from 'react';
-import { SettingGroup, SettingRow } from './SettingRow';
+import { SettingEmpty, SettingError, SettingGroup, SettingRow } from './SettingRow';
 import ConfigurationFile from './ConfigurationFile';
 import { sharedApp } from '../lib/plugins';
 import { readAutomation, type AutomationSettings as Preferences, type AutomationConfiguration } from '../lib/userCommands';
 
 export default function AutomationSettings() {
   const [snapshot, setSnapshot] = useState<AutomationConfiguration>();
-  const [message, setMessage] = useState('正在读取…'), [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(''), [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
     void readAutomation().then(value => { if (active) { setSnapshot(value); setMessage(''); } })
@@ -27,15 +27,15 @@ export default function AutomationSettings() {
     {(busy || !snapshot) && <div className="loading-state"><LoadingIndicator label="正在读取用户指令与模板" compact /></div>}
     <SettingGroup>
       <ConfigurationFile path=".shale/automation.jsonc" desc="在外部编辑指令代码、模板指令和新建文件规则。保存后自动应用。">
-        <button disabled={busy} onClick={() => run(async () => { await sharedApp.automation.reload(); return readAutomation(); })}>重新加载</button>
+        <button type="button" disabled={busy} onClick={() => run(async () => { await sharedApp.automation.reload(); return readAutomation(); })}>重新加载</button>
       </ConfigurationFile>
       {snapshot && !snapshot.source.exists && <SettingRow name="创建配置" desc="保存当前配置到仓库；原有配置文件保留。">
-        <button disabled={busy} onClick={() => save({})}>创建配置文件</button>
+        <button type="button" disabled={busy} onClick={() => save({})}>创建配置文件</button>
       </SettingRow>}
     </SettingGroup>
     {snapshot && <fieldset disabled={busy}>
       <SettingGroup title="JavaScript 指令">
-        {!snapshot.settings.commands.length && <p>暂无用户指令。请在配置文件中添加。</p>}
+        {!snapshot.settings.commands.length && <SettingEmpty>暂无用户指令。请在配置文件中添加。</SettingEmpty>}
         {snapshot.settings.commands.map(command => <SettingRow key={command.id} name={command.name} desc={command.id}>
           <input type="checkbox" checked={command.enabled} onChange={event => save({ commands: snapshot.settings.commands.map(item => item.id === command.id ? { ...item, enabled: event.target.checked } : item) })} />
         </SettingRow>)}
@@ -51,6 +51,6 @@ export default function AutomationSettings() {
         <SettingRow name="新建文件模板规则" desc="在配置文件的 templates.folderRules 中维护；使用前请停用原 Templater。"><span>{snapshot.settings.templates.folderRules.length} 条</span></SettingRow>
       </SettingGroup>
     </fieldset>}
-    {message && <p role="status">{message}</p>}
+    <SettingError>{message}</SettingError>
   </div>;
 }

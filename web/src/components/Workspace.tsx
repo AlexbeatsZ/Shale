@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MutableRefObject, type RefObject } from 'react';
 import { useStore, GRAPH_PATH, isHomepagePath, isWebViewerPath } from '../lib/store';
 import { paneTabKey, tabKey } from '../lib/tabIdentity';
 import { activateNavigation } from '../lib/activeEditor';
@@ -62,6 +62,34 @@ function PaneDivider({ down }: { down: boolean }) {
 
 type PaneId = 'main' | 'split';
 
+/** Drops of dragged tabs or files within this window do not fade the page they land on. */
+const DROP_SETTLE_MS = 400;
+const PANE_SWITCH_ANIMATION = 'pane-switch-fade';
+
+/** Fades the incoming page in when a pane shows another tab. Opacity only, so
+ *  editors and MathJax keep measuring real geometry; nothing remounts. Skipped
+ *  on first mount or restore, right after a drag-and-drop and for web pages (guest views). */
+function usePaneSwitchFade(host: RefObject<HTMLElement>, view: PaneId, key: string | null, lastDrop: MutableRefObject<number>) {
+  const previous = useRef(key);
+  useLayoutEffect(() => {
+    if (previous.current === key) return;
+    const had = previous.current;
+    previous.current = key;
+    // null -> key is the restored layout or a newly opened split, not a switch.
+    if (had === null || key === null || performance.now() - lastDrop.current < DROP_SETTLE_MS) return;
+    const page = host.current?.querySelector<HTMLElement>(`:scope > .editor-area > [data-view-id="${view}"]`);
+    if (!page || page.classList.contains('webviewer-pane')) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    for (const running of page.getAnimations()) if (running.id === PANE_SWITCH_ANIMATION) running.cancel();
+    const tokens = getComputedStyle(document.documentElement);
+    page.animate([{ opacity: 0 }, { opacity: 1 }], {
+      id: PANE_SWITCH_ANIMATION,
+      duration: Number.parseFloat(tokens.getPropertyValue('--md-sys-motion-duration-short4')) || 200,
+      easing: tokens.getPropertyValue('--md-sys-motion-easing-standard').trim() || 'cubic-bezier(.2, 0, 0, 1)',
+    });
+  }, [host, view, key, lastDrop]);
+}
+
 function WorkspacePane({ path, navigationId, tabId, active = true }: { path: string; navigationId: PaneId; tabId?: string; active?: boolean }) {
   const close = useStore((state) => state.closePane);
   const hidden = active === false;
@@ -96,6 +124,9 @@ export default function Workspace() {
   const splitNote = splitKey !== mainKey && notes.find(tab => tabKey(tab) === splitKey);
   const activeIsHome = isHomepagePath(activePath);
   const workspace = useRef<HTMLDivElement>(null);
+  const lastDrop = useRef(0);
+  usePaneSwitchFade(workspace, 'main', mainKey, lastDrop);
+  usePaneSwitchFade(workspace, 'split', splitKey, lastDrop);
   const ratio = loadSplitRatio();
   const splitTracks = { '--split-main': `${ratio}fr`, '--split-side': `${1 - ratio}fr` } as CSSProperties;
   useLayoutEffect(notifySplitLayout, [splitPath, splitDirection, activePath, ratio]);
@@ -104,7 +135,7 @@ export default function Workspace() {
   useEffect(() => {
     // Drags started inside Shale must reach pane drop targets above a web page guest.
     const start = () => document.body.classList.add('is-app-dragging');
-    const clear = () => { setDrop(null); document.body.classList.remove('is-app-dragging'); };
+    const clear = () => { lastDrop.current = performance.now(); setDrop(null); document.body.classList.remove('is-app-dragging'); };
     window.addEventListener('dragstart', start, true);
     window.addEventListener('dragend', clear, true);
     window.addEventListener('drop', clear, true);

@@ -79,14 +79,18 @@ test('settings persist and default creation respects explicit folder choices', a
     const name = '/src/lib/store.ts'; const { useStore } = await import(name);
     useStore.getState().setSettings(true);
   });
+  // The first page is 外观; default locations live under 文件与链接 and apply as they change.
+  await page.getByRole('button', { name: '文件与链接', exact: true }).click();
   await page.getByRole('combobox', { name: '新建文件的默认位置', exact: true }).selectOption('folder');
   await page.getByRole('combobox', { name: '选择已有文件夹', exact: true }).selectOption('Notes');
   await expect(page.getByRole('combobox', { name: '新建文件夹路径', exact: true })).toHaveValue('Notes');
   await page.getByRole('combobox', { name: '新建文件夹路径', exact: true }).fill('Inbox/Nested');
   await page.getByRole('combobox', { name: '附件的默认位置', exact: true }).selectOption('subfolder');
   await page.getByRole('combobox', { name: '附件文件夹路径', exact: true }).fill('assets');
-  await page.getByRole('button', { name: '保存默认位置', exact: true }).click();
+  await expect(page.getByRole('button', { name: '保存默认位置' })).toHaveCount(0);
   await expect.poll(() => page.evaluate(async () => (await (await fetch('/api/settings')).json()).vault.newFileFolder)).toBe('Inbox/Nested');
+  await expect.poll(() => page.evaluate(async () => (await (await fetch('/api/settings')).json()).vault.attachmentDir)).toBe('assets');
+  await expect(page.getByText('已保存默认位置')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('default-locations.png') });
   await page.getByRole('button', { name: '关闭设置' }).click();
   await page.evaluate(async () => { const name = '/src/lib/store.ts'; const { useStore } = await import(name); useStore.getState().setSettings(true); });

@@ -66,7 +66,7 @@ async function finish(page: Page, index: number, titles: string[]) {
     const probe = (window as any).processorProbe;
     probe.jobs[index].resolve({ hits: titles.map(probe.hit) });
   }, { index, titles });
-  await expect(page.locator('#processor-fixture [role="status"]').last()).not.toHaveText('搜索中…');
+  await expect(page.locator('#processor-fixture [role="status"]').last().getByRole('progressbar')).toHaveCount(0);
 }
 
 async function refresh(page: Page, count: number) {
@@ -81,7 +81,8 @@ async function frames(page: Page, count = 8) {
     const frame = (time: number) => {
       const host = document.querySelector<HTMLElement>('#processor-fixture .plugin-code-block')!;
       samples.push({ time, text: host.textContent, rows: host.querySelectorAll('li').length,
-        height: host.getBoundingClientRect().height, pending: host.hasAttribute('data-render-pending') });
+        height: host.getBoundingClientRect().height, pending: host.hasAttribute('data-render-pending'),
+        loader: !!host.querySelector('[role="progressbar"]') });
       if (--count) requestAnimationFrame(frame); else resolve(samples);
     };
     requestAnimationFrame(frame);
@@ -152,7 +153,7 @@ test('cold code processor displays status without raw fenced source then reports
   await page.waitForFunction(() => Boolean((window as any).processorProbe.reject));
   const samples = await frames(page);
   await writeFile(info.outputPath('processor-cold-frames.json'), JSON.stringify(samples, null, 2));
-  expect(samples.every(sample => Boolean(sample.text?.trim()))).toBe(true);
+  expect(samples.every(sample => sample.loader && sample.text === '')).toBe(true);
   expect(samples.every(sample => !sample.text.includes('#chemistry') && !sample.text.includes('```'))).toBe(true);
   await page.evaluate(() => (window as any).processorProbe.reject(new Error('controlled-processor-failure')));
   await expect(page.locator('#processor-fixture .mod-error')).toContainText('controlled-processor-failure');
@@ -253,8 +254,9 @@ test('code processor survives unrelated edits and leaves native source editing a
     }
   });
   await page.evaluate(() => window.renderHarness.cursor(0, window.renderHarness.source(0).length));
-  await expect(page.locator('[data-slot="0"] .block-language-transition button:not(.cm-source-toggle)')).toHaveText('Persistent processor control');
-  const original = await page.locator('[data-slot="0"] .block-language-transition button:not(.cm-source-toggle)').elementHandle();
+  const control = page.locator('[data-slot="0"] .block-language-transition').getByRole('button', { name: 'Persistent processor control', exact: true });
+  await expect(control).toHaveCount(1);
+  const original = await control.elementHandle();
   const calls = await page.evaluate(() => (window as any).editProcessorProbe.calls);
   await page.evaluate(() => window.renderHarness.edit(0, [{ from: 0, to: 0, insert: 'prefix\n' }]));
   expect(await original!.evaluate(node => node.isConnected)).toBe(true);
@@ -360,10 +362,30 @@ test('public MarkdownRenderer mounts actual formulas tables and images at nonzer
   await expect(host.locator('.cm-table td').first()).toHaveText('Cell');
   await host.locator('img.cm-embed-image').evaluate((image: HTMLImageElement) => image.decode());
   await expect(host.locator('[data-render-pending]')).toHaveCount(0);
-  const before = await host.locator('.cm-math-body svg').elementHandle();
-  await page.evaluate(() => { const probe = (window as any).publicProcessorProbe; probe.blocked = true; probe.rendering = probe.render(); });
+  const before = await host.locator('.cm-editor').first().elementHandle();
+  await page.evaluate(() => {
+    const probe = (window as any).publicProcessorProbe;
+    const editor = probe.host.querySelector('.cm-editor')!, originalSvg = editor.querySelector('.cm-math-body mjx-container svg')!;
+    probe.richFrames = []; probe.sampleRich = true;
+    const frame = (time: number) => {
+      probe.richFrames.push({ time, ownerConnected: editor.isConnected, originalSvgConnected: originalSvg.isConnected,
+        formulas: editor.querySelectorAll('.cm-math-body mjx-container svg').length,
+        loaders: editor.querySelectorAll('.cm-math-body [role="progressbar"]').length });
+      if (probe.sampleRich) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    probe.blocked = true; probe.rendering = probe.render();
+  });
   await page.waitForFunction(() => (window as any).publicProcessorProbe.jobs.length === 1);
   await page.screenshot({ path: info.outputPath('public-rich-pending.png'), fullPage: true });
+  const retained = await page.evaluate(() => { const probe = (window as any).publicProcessorProbe; probe.sampleRich = false; return probe.richFrames; });
+  await writeFile(info.outputPath('public-rich-retained-owner.json'), JSON.stringify(retained, null, 2));
+  // Font/image geometry may recompute a formula SVG within the same owner.
+  // The completed renderer itself and successful formula output must remain in
+  // every pending frame; a detached old SVG alone does not mean it was cleared.
+  expect(retained.length).toBeGreaterThan(0);
+  expect(retained.every((frame: { ownerConnected: boolean; formulas: number; loaders: number }) =>
+    frame.ownerConnected && frame.formulas === 1 && frame.loaders === 0)).toBe(true);
   expect(await before!.evaluate(node => node.isConnected)).toBe(true);
   await page.evaluate(() => (window as any).publicProcessorProbe.jobs[0].release());
   await page.evaluate(() => (window as any).publicProcessorProbe.rendering);
@@ -396,11 +418,11 @@ for (const change of ['source', 'path']) {
       const rendering = MarkdownRenderer.render(sharedApp, change === 'source' ? 'New source text' : 'Old private document', host,
         change === 'path' ? 'different.md' : 'old.md', owner);
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const result = { text: host.innerText, oldEditors: host.querySelectorAll('.cm-editor').length, pending: host.hasAttribute('data-render-pending') };
+      const result = { text: host.innerText, loader: host.querySelectorAll('[role="status"] m3e-loading-indicator').length, oldEditors: host.querySelectorAll('.cm-editor').length, pending: host.hasAttribute('data-render-pending') };
       probe.jobs[0].release(); await rendering; owner.unload(); return result;
     }, change);
     expect(result.text).not.toContain('Old private document');
-    expect(result.text).toContain('正在渲染'); expect(result.oldEditors).toBe(0); expect(result.pending).toBe(true);
+    expect(result.loader).toBeGreaterThan(0); expect(result.oldEditors).toBe(0); expect(result.pending).toBe(true);
   });
 }
 

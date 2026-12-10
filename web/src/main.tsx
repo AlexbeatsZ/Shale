@@ -7,6 +7,8 @@ import './styles/shale.css';
 import './styles/plugins.css';
 import './styles/material-expressive.css';
 import './styles/material-settings.css';
+import './styles/material-motion.css';
+import './styles/material-loading.css';
 
 const root = createRoot(document.getElementById('root')!);
 if (import.meta.env.DEV && location.pathname === '/__plugin-test') {

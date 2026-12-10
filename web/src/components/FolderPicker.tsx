@@ -1,6 +1,7 @@
 import MatchLabel from './MatchLabel';
 import { matchName, useSearch } from '../lib/search';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useExitGhost } from '../lib/exitGhost';
 import { useStore } from '../lib/store';
 import { pruneDescendants } from '../lib/tree';
 
@@ -18,6 +19,7 @@ export default function FolderPicker() {
 
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
+  const exitRef = useExitGhost<HTMLDivElement>('folder-picker');
   const listRef = useRef<HTMLDivElement>(null);
 
   // movePath is a single path (string) or several (array, bulk move).
@@ -113,7 +115,7 @@ export default function FolderPicker() {
   };
 
   return (
-    <div className="modal-bg" onClick={() => setMovePath(null)}>
+    <div ref={exitRef} className="modal-bg" onClick={() => setMovePath(null)}>
       <div className="modal folder-picker-modal" role="dialog" aria-modal="true" aria-label="移动到文件夹" onClick={(e) => e.stopPropagation()}>
         <input
           className="palette-input"

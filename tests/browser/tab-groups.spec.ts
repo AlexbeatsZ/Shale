@@ -165,8 +165,43 @@ test('Command/Ctrl multi-selection groups in click order; single menus recolor a
   await expect(tab('a.md')).toHaveAttribute('data-tab-group', 'blue');
   await expect(tab('b.md')).toHaveAttribute('data-tab-group', 'red');
   await tab('b.md').click({ button: 'right' }); await page.getByRole('menuitem', { name: '设置分组', exact: true }).hover();
-  await page.getByRole('menuitemcheckbox', { name: '移出分组', exact: true }).click();
+  await expect(page.getByRole('menuitemcheckbox', { name: '红色', exact: true })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('menuitemcheckbox', { name: '移出分组', exact: true })).toHaveCount(0);
+  await page.getByRole('menuitemcheckbox', { name: '红色', exact: true }).click();
   await expect(tab('b.md')).not.toHaveAttribute('data-tab-group');
+});
+
+test('selected color toggles off for a batch and split/sidebar members without changing page ownership', async ({ page }) => {
+  const tab = (key: string) => page.locator(`[data-tab-id="${key}"]`).first();
+  const color = async (key: string, name: string, count = 1) => {
+    await tab(key).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: count > 1 ? `设置分组（${count} 个标签页）` : '设置分组', exact: true }).hover();
+    await page.getByRole('menuitemcheckbox', { name, exact: true }).click();
+  };
+  const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+  await tab('c.md').click({ modifiers: [mod] });
+  await tab('a.md').click({ modifiers: [mod] });
+  await color('a.md', '蓝色', 2);
+  await color('a.md', '蓝色', 2);
+  for (const key of ['a.md', 'c.md']) await expect(tab(key)).not.toHaveAttribute('data-tab-group');
+  await expect(page.locator('.tab.is-multiselected')).toHaveCount(2);
+
+  await page.evaluate(async () => {
+    const s = (window as any).groupFixture.store.getState();
+    s.setSelectedTabs([]); await s.showTab('a.md'); await s.openToSide('b.md');
+  });
+  await color('b.md', '紫色'); await color('b.md', '紫色');
+  await expect(tab('b.md')).not.toHaveAttribute('data-tab-group');
+  await expect(page.locator('.workspace .split-pane .cm-content')).toContainText('# B');
+  await expect(page.locator('.workspace .main-pane .cm-content')).toContainText('Draft A');
+
+  await page.evaluate(async () => (window as any).groupFixture.store.getState().openSidebarTab('right', 'markdown', { file: 'a.md' }, 'side-toggle'));
+  await color('sidebar:side-toggle', '绿色'); await color('sidebar:side-toggle', '绿色');
+  await expect(tab('sidebar:side-toggle')).not.toHaveAttribute('data-tab-group');
+  await expect(page.locator('.group-side-body .sidebar-note:not([hidden]) .cm-content')).toContainText('Draft A');
+  await page.evaluate(async () => { const f = (window as any).groupFixture; await f.flushWorkspaceState(); await f.store.getState().loadUiState(); });
+  await expect(tab('b.md')).not.toHaveAttribute('data-tab-group');
+  await expect(tab('sidebar:side-toggle')).not.toHaveAttribute('data-tab-group');
 });
 
 test('single pane configured group commands immediately displays group members and cycles from the newly visible page', async ({ page }) => {

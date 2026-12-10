@@ -1,4 +1,5 @@
-import { useMaterialTheme } from './lib/materialTheme';
+import { flushPendingSettings, hasPendingSettings } from './lib/settingsAutosave';
+import { useMaterialTheme, usePrefersDark, themeClass } from './lib/materialTheme';
 import { host, handleBack } from './lib/host';
 import { dispatchNativeEdit } from './lib/nativeEditShortcuts';
 import { desktopCommands } from '../../desktop/src/bridge';
@@ -22,6 +23,8 @@ import VersionHistory from './components/VersionHistory';
 import TrashView from './components/TrashView';
 import ContextMenu from './components/ContextMenu';
 import FolderPicker from './components/FolderPicker';
+import LoadingIndicator from './components/LoadingIndicator';
+import Snackbar from './components/Snackbar';
 import { loadPlugins, sharedApp } from './lib/plugins';
 import { useIsMobile } from './lib/useIsMobile';
 import { notifyIndexChanged } from './lib/indexEvents';
@@ -51,10 +54,11 @@ export default function App() {
   const setPalette = useStore((s) => s.setPalette);
   const save = useStore((s) => s.save);
   const toast = useStore((s) => s.toast);
+  const toastBusy = useStore((s) => s.toastBusy);
   const [ui, setUi] = useState<UiSettings>(defaultUiSettings);
   const [fontPreview, setFontPreview] = useState<number | null>(null);
   useMaterialTheme(ui);
-  const theme = ui.theme === 'shale-dark' ? 'theme-dark' : 'theme-light';
+  const theme = themeClass(ui.theme, usePrefersDark());
 
   useEffect(() => {
     let active = true, changed = false;
@@ -292,12 +296,13 @@ export default function App() {
       for (const snapshot of documents.snapshots()) {
         if (snapshot.dirty && !snapshot.conflict && !snapshot.locked) saves.push(documents.get(snapshot.id)!.save().catch(error => useStore.getState().notify(String(error))));
       }
+      saves.push(flushPendingSettings().then(saved => { if (!saved) useStore.getState().notify('设置尚未保存，请修正、重试或放弃未保存的更改。', 0); }));
       saves.push(flushWorkspaceState().catch(() => {}));
       backgroundSave = Promise.all(saves).finally(() => { backgroundSave = undefined; });
     };
     const beforeUnload = (event: BeforeUnloadEvent) => {
       const state = useStore.getState();
-      if (workspaceHasUnsavedChanges() ||
+      if (workspaceHasUnsavedChanges() || hasPendingSettings() ||
           documents.snapshots().some(snapshot => snapshot.dirty || snapshot.saving || snapshot.conflict || snapshot.locked)) {
         event.preventDefault();
         event.returnValue = '';
@@ -457,7 +462,9 @@ export default function App() {
       <ReviewHost />
       <ContextMenu />
       <FolderPicker />
-      {toast && <div className="toast">{toast}</div>}
+      <Snackbar open={!!toast} busy={toastBusy}>
+        {toastBusy && <LoadingIndicator size="inline" label={toast} />}{toast}
+      </Snackbar>
     </div>
   );
 }

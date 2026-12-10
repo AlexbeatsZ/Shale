@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { request, type VaultConfigurationSource } from '../lib/api';
 import { useSearch } from '../lib/search';
 import { useStore } from '../lib/store';
-import { SettingGroup } from './SettingRow';
+import { SettingEmpty, SettingError, SettingGroup } from './SettingRow';
 import ConfigurationFile from './ConfigurationFile';
 
 const CONFIGURATION_PATH = '.shale/mcp.jsonc';
@@ -55,7 +55,7 @@ export default function McpSettings() {
       每次读取上下文（<code>shale_get_context</code>）时附上当前全文，并要求 AI 在写入、修改或提议修改笔记时遵守。
       修改列表后需要重新连接 MCP，连接时的链接才会更新；全文总是读取最新保存的版本。
     </>}>
-      {state && !notes.length && <p className="setting-description">还没有选择说明笔记。</p>}
+      {state && !notes.length && <SettingEmpty>还没有选择说明笔记。</SettingEmpty>}
       {notes.length > 0 && <ul className="mcp-instruction-notes">
         {notes.map(path => <li key={path} className="setting-folder-rule">
           <span className={known.has(path) ? undefined : 'mod-warning'} title={path}>
@@ -73,8 +73,8 @@ export default function McpSettings() {
         <button type="submit" className="btn" disabled={busy || !state || !draft.trim() || notes.length >= LIMIT}>添加</button>
       </form>
       {notes.length >= LIMIT && <p className="setting-description">最多 {LIMIT} 篇。</p>}
+      <SettingError>{error}</SettingError>
       <ConfigurationFile path={CONFIGURATION_PATH} desc="列表随 Vault 保存，其他设备同步后共用。" />
     </SettingGroup>
-    {error && <p role="alert">{error}</p>}
   </section>;
 }

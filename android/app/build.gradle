@@ -64,6 +64,11 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 
+dependencies {
+    // Startup wait uses the Material shape-morphing LoadingIndicator (MainActivity.showLoading).
+    implementation 'com.google.android.material:material:1.13.0'
+}
+
 tasks.register('requireReleaseKey') {
     doLast { if (!signingFile.exists()) throw new GradleException('Restore the original phone certificate through .signing/release.properties before release builds.') }
 }

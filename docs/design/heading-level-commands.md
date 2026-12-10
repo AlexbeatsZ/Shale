@@ -64,3 +64,9 @@ inline math/code/footnotes/tags remain eligible after the shared heading metadat
 fix; marker-only edits, protected code/formulas and shared undo still apply.
 The previously prepared unit sources now run under PRD1.84: focused heading/body
 suites pass (20 cases together with metadata/outline checks).
+
+## 标题与列表互斥（PRD1.122，2026-12-10）
+
+显式设置 H1–H7 与切换有序/无序列表复用 `toggleLineStyle`，转换时替换已有标题、项目符号、编号及任务框，不叠加两种样式。例如 `- [x] 内容` 设为H7得到 `####### 内容`；H7切到无序列表得到 `- 内容`。已有叠加标记在本次显式转换时一起归一，正文、行内公式、缩进和引用容器保留；代码/YAML/独立公式仍受保护。取消标题只去标题标记，不取消列表。操作为一次源事务，可一次撤销；不改用户默认快捷键。
+
+跨项目复用前重新审查本目录设计，不能直接复制命令和保护边界。

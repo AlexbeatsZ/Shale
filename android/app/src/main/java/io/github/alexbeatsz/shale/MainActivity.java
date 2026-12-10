@@ -95,7 +95,7 @@ public final class MainActivity extends Activity {
         if (RuntimeHost.needsRestart() || (RuntimeHost.isStarted() && initialVault != null)) { restartRuntime(initialVault); return; }
         pendingVault = initialVault;
         opening = true;
-        showLoading("正在打开所选笔记库…");
+        showLoading();
         RuntimeHost.start(this, initialVault);
         readiness = new Thread(() -> {
             try {
@@ -111,10 +111,22 @@ public final class MainActivity extends Activity {
         readiness.start();
     }
 
-    private void showLoading(String text) {
-        TextView label = new TextView(this); label.setText(text); label.setGravity(Gravity.CENTER); label.setTextSize(16);
+    /** Ordinary waits show only the geometric loader; its label is for accessibility services. */
+    private void showLoading() {
+        // The Material view requires a Material 3 theme; the activity keeps its framework theme.
+        Context themed = new ContextThemeWrapper(this, com.google.android.material.R.style.Theme_Material3_Light_NoActionBar);
+        com.google.android.material.loadingindicator.LoadingIndicator indicator = new com.google.android.material.loadingindicator.LoadingIndicator(themed);
+        // Default light primary of the app palette (web/src/styles/material-tokens.css) on the white startup surface.
+        indicator.setIndicatorColor(0xff266a4a);
+        indicator.setContentDescription("正在打开笔记库");
+        indicator.setVisibility(View.INVISIBLE);
         content.removeAllViews();
-        content.addView(label, new FrameLayout.LayoutParams(-1, -1));
+        content.addView(indicator, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        // Match the shared renderer's delay: quick reconnects never flash a loader.
+        // Material's drawable already follows the system animator-duration scale.
+        handler.postDelayed(() -> {
+            if (indicator.getParent() == content) indicator.setVisibility(View.VISIBLE);
+        }, 150);
     }
 
     private void showFailure(String message) {

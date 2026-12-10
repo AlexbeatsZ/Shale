@@ -10,6 +10,10 @@ export { addIcon, getIcon, setIcon } from '../icons';
 import { applyConfiguredMenu, subscribeMenuConfiguration } from '../configuredMenus/controller';
 import { menuModifiers, snapshotMenuContext } from '../configuredMenus/transform';
 import type { ConfiguredMenuItem, MenuContext } from '../configuredMenus/types';
+import { exitThen } from '../motion';
+import { dropExitGhosts, playExitGhost } from '../exitGhost';
+
+let modalMotionId = 0;
 export class Notice {
   noticeEl = createDiv({ cls: 'toast plugin-notice' });
   constructor(message: string | DocumentFragment, timeout = 4000) {
@@ -21,8 +25,12 @@ export class Notice {
     this.noticeEl.replaceChildren(typeof message === 'string' ? document.createTextNode(message) : message);
     return this;
   }
+  private hidden = false;
   hide() {
-    this.noticeEl.remove();
+    if (this.hidden) return;
+    this.hidden = true;
+    const element = this.noticeEl;
+    exitThen(element, () => element.remove());
   }
 }
 export class Scope {
@@ -66,6 +74,7 @@ export class Modal {
   });
   scope = new Scope();
   private opened = false;
+  private readonly motionKind = `plugin-modal:${++modalMotionId}`;
   private stopBack?: () => void;
   private previousFocus?: HTMLElement;
   constructor(public app: any) {
@@ -102,8 +111,14 @@ export class Modal {
   open() {
     if (this.opened) return;
     this.opened = true;
+    dropExitGhosts(this.motionKind);
+    this.containerEl.inert = false;
+    this.containerEl.removeAttribute('aria-hidden');
+    delete this.containerEl.dataset.motion;
     this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     this.stopBack = registerBackHandler(() => this.close());
+    // Reinserting restarts the enter animation even if an exit was still playing.
+    this.containerEl.remove();
     document.body.appendChild(this.containerEl);
     this.onOpen();
     const controls = [...this.modalEl.querySelectorAll<HTMLElement>('input, button, textarea, select, a[href], [tabindex]')]
@@ -114,6 +129,9 @@ export class Modal {
     if (!this.opened) return;
     this.opened = false;
     this.stopBack?.(); this.stopBack = undefined;
+    // Plugins commonly clear their content in onClose. Preserve the painted
+    // surface first; the real dialog still closes and releases its DOM at once.
+    playExitGhost(this.containerEl, this.motionKind);
     try {
       this.onClose();
     } finally {
@@ -728,6 +746,8 @@ export class Menu extends Component {
   context: MenuContext = { kind: 'generic' };
   private shownChildren = new Set<Menu>();
   private rootMenu?: Menu;
+  /** Invalidates a pending exit removal when the menu is shown again. */
+  private motionToken = 0;
   private unsubscribeConfiguration?: () => void;
   setContext(context: MenuContext) {
     this.context = snapshotMenuContext(context);
@@ -784,6 +804,11 @@ export class Menu extends Component {
   }
   private showItemsAtPosition(items: ConfiguredMenuItem[], pos: { x: number; y: number }, root?: Menu) {
     this.rootMenu = root;
+    this.motionToken++;
+    this.dom.remove();
+    this.dom.inert = false;
+    delete this.dom.dataset.motion;
+    this.dom.removeAttribute('aria-hidden');
     this.dom.replaceChildren();
     this.dom.setAttribute('role', 'menu');
     Object.assign(this.dom.style, {
@@ -791,6 +816,7 @@ export class Menu extends Component {
       left: `${pos.x}px`,
       top: `${pos.y}px`,
       zIndex: '10000',
+      transformOrigin: 'top left',
     });
     for (const item of items) {
       if (item.separator) {
@@ -843,7 +869,12 @@ export class Menu extends Component {
   hide() {
     for (const child of this.shownChildren) child.hide();
     this.shownChildren.clear();
-    this.dom.remove();
+    if (this.dom.isConnected && this.dom.dataset.motion !== 'exit') {
+      const dom = this.dom, token = ++this.motionToken;
+      dom.inert = true;
+      dom.setAttribute('aria-hidden', 'true');
+      exitThen(dom, () => { if (token === this.motionToken) dom.remove(); });
+    }
     if (this.closeListener) document.removeEventListener('pointerdown', this.closeListener);
     this.closeListener = undefined;
     if (this.keyListener) document.removeEventListener('keydown', this.keyListener);

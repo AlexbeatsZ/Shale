@@ -3,6 +3,7 @@ import { useStore } from '../lib/store';
 import { applyConfiguredMenu, getMenuConfigurationController, getMenuConfigurationRevision, subscribeMenuConfiguration } from '../lib/configuredMenus/controller';
 import type { ConfiguredMenuItem } from '../lib/configuredMenus/types';
 import Icon from './Icon';
+import { usePresence } from '../lib/motion';
 
 export function MenuList({ items, onClose }: { items: ConfiguredMenuItem[]; onClose: () => void }) {
   const [openSub, setOpenSub] = useState<number | null>(null);
@@ -60,11 +61,14 @@ export function MenuList({ items, onClose }: { items: ConfiguredMenuItem[]; onCl
               <div className="context-menu submenu" role="menu" ref={element => {
                 if (!element) return;
                 const row = element.parentElement!.getBoundingClientRect();
-                const bounds = element.getBoundingClientRect();
-                const left = row.right + bounds.width + 8 <= window.innerWidth ? row.right + 2 : row.left - bounds.width - 2;
+                // Enter motion scales the painted menu; placement uses its full layout box.
+                const width = element.offsetWidth, height = element.offsetHeight;
+                const left = row.right + width + 8 <= window.innerWidth ? row.right + 2 : row.left - width - 2;
                 element.style.position = 'fixed';
-                element.style.left = Math.max(8, Math.min(left, window.innerWidth - bounds.width - 8)) + 'px';
-                element.style.top = Math.max(8, Math.min(row.top - 5, window.innerHeight - bounds.height - 8)) + 'px';
+                const top = Math.max(8, Math.min(row.top - 5, window.innerHeight - height - 8));
+                element.style.left = Math.max(8, Math.min(left, window.innerWidth - width - 8)) + 'px';
+                element.style.top = top + 'px';
+                element.style.transformOrigin = `${left < row.left ? 'right' : 'left'} ${top < row.top - 5 ? 'bottom' : 'top'}`;
                 element.style.maxHeight = 'calc(100dvh - 16px)';
                 element.style.overflowY = 'auto';
               }}>
@@ -85,6 +89,11 @@ export default function ContextMenu() {
   const sessionId = getMenuConfigurationController()?.sessionId;
   const previousSession = useRef(sessionId);
   const host = useRef<HTMLDivElement>(null);
+  // The last menu stays rendered, inert, while its exit fade plays.
+  const presence = usePresence(!!menu);
+  const lastMenu = useRef(menu);
+  if (menu) lastMenu.current = menu;
+  const shown = menu ?? (presence.mounted ? lastMenu.current : null);
   useEffect(() => {
     if (!menu) return;
     const previous = document.activeElement as HTMLElement | null;
@@ -96,9 +105,9 @@ export default function ContextMenu() {
     previousSession.current = sessionId;
     close();
   }, [sessionId, close]);
-  const items = useMemo(() => menu
-    ? applyConfiguredMenu(menu.items, menu.context)
-    : [], [menu, revision]);
+  const items = useMemo(() => shown
+    ? applyConfiguredMenu(shown.items, shown.context)
+    : [], [shown, revision]);
 
   useEffect(() => {
     if (!menu) return;
@@ -118,16 +127,20 @@ export default function ContextMenu() {
     };
   }, [menu, close]);
 
-  if (!menu || !items.length || previousSession.current !== sessionId) return null;
+  if (!shown || !items.length || previousSession.current !== sessionId) return null;
   const margin = 8;
   // Rough height estimate, but capped to the viewport so the menu can never be
   // pushed off-screen; a too-tall menu is then made scrollable via CSS max-height.
   const estHeight = Math.min(items.length * 30 + 12, window.innerHeight - margin * 2);
-  const x = Math.max(margin, Math.min(menu.x, window.innerWidth - 240));
-  const y = Math.max(margin, Math.min(menu.y, window.innerHeight - estHeight - margin));
+  const x = Math.max(margin, Math.min(shown.x, window.innerWidth - 240));
+  const y = Math.max(margin, Math.min(shown.y, window.innerHeight - estHeight - margin));
+  // Grow from the corner nearest the pointer: a menu pushed up or left by the viewport grows upward or leftward.
+  const transformOrigin = `${x < shown.x ? 'right' : 'left'} ${y < shown.y ? 'bottom' : 'top'}`;
+  const exiting = !menu;
 
   return (
-    <div ref={host} className="context-menu" role="menu" style={{ left: x, top: y }} onClick={(e) => e.stopPropagation()}>
+    <div ref={host} className="context-menu" role="menu" style={{ left: x, top: y, transformOrigin }} onClick={(e) => e.stopPropagation()}
+      data-motion={exiting ? 'exit' : undefined} aria-hidden={exiting || undefined} {...(exiting ? { inert: '' } : {})}>
       <MenuList key={revision} items={items} onClose={close} />
     </div>
   );

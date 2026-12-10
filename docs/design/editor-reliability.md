@@ -1,5 +1,25 @@
 # 编辑器可靠性与学术写作
 
+## 表格侧边添加行列（2026-12-10）
+
+表格底部与右侧的 `+` 按钮须一次点击完成添加，即使当前单元格仍在编辑。
+交互参考 Obsidian 的侧边添加行列（[1.5.3 更新说明](https://obsidian.md/changelog/2023-12-26-desktop-v1.5.3/)）；
+成熟实现对照 [Milkdown 表格动作](https://github.com/Milkdown/milkdown/blob/main/packages/components/src/table-block/view/operation.ts)，
+继续由当前编辑器状态与已有结构命令产生事务，不另建表格数据或草稿所有者。
+
+`livePreview.ts` 的 `TableWidget` 原先在 `mousedown` 阻止默认焦点变化，同时在 `click` 发现
+`contenteditable=true` 时直接放弃动作，因此编辑单元格期间反复点击按钮也不会提交或添加。
+现在保留按下时的焦点保护，在 `click` 主动让当前单元格失焦；等待现有
+`MarkdownFragment` 的 blur microtask 提交后，重新取得 `blockModel` 中对应位置的最新表格，
+再调用 `changeTable`。不能直接对挂载时的旧 `TableModel` 生成补丁，也不能在草稿未提交前
+销毁片段。只读、过期来源、关闭的编辑器继续拒绝写入。
+
+单元格提交与添加动作分别保留既有撤销事务：第一次撤销只移除新增行列，再次撤销可恢复单元格。
+标题、独立 ID、未编辑单元格及表后正文沿原来源保留。鼠标、触摸生成的标准 click 与
+键盘 Space/Enter 使用同一按钮动作，不在 pointerdown 重复执行。验证见
+`tests/browser/table-add-actions.spec.ts` 与 `tests/desktop-material.mjs` 的正式包路径。
+复用其他项目实现前须重新审查本项目 `docs/design/`，不能直接复制交互和状态管理代码。
+
 ## 范围与状态
 
 当前交付：2026-11-29，六方向与追加修复均已实现；0.1.116已安装Mac/OMEN/ROG/K70/平板。40项Callout源码退出相关回归和两端原生编辑器通过；实际移动引用迁移及安装保持已回读，锁屏下服务健康/物理触控未完成。桌面latest与Android预发布APK均已公开。后文分阶段的“待实现/待迁移/待审阅”是当时接口交接记录，最终交付以tests/reports/editor-integration-20261129.md为准。

@@ -8,6 +8,7 @@ import { livePreviewState, livePreviewReadonly } from '../lib/renderState';
 import { subscribeNavigationViews } from '../lib/fragmentNavigation';
 import { useVirtualReading } from '../lib/virtualReading';
 import { documents } from '../lib/documents';
+import { usePresence } from '../lib/motion';
 const noSubscribe = () => () => {};
 
 const subscribeMode = (listener: () => void) => subscribeNavigationViews(() => listener());
@@ -31,6 +32,8 @@ export default function ViewModeMenu() {
   const sourcePreview = !!activePath && /\.(html?|svg)$/i.test(activePath);
   const viewMode = reading?.mode ?? (sourcePreview ? fileMode === 'reading' ? 'reading' : 'source' : normalMode);
   const [open, setOpen] = useState(false);
+  const presence = usePresence(open);
+  const exiting = !open && presence.mounted;
   const host = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -74,8 +77,9 @@ export default function ViewModeMenu() {
         }}>
         <Icon name={current.icon} size={15} />
       </button>
-      {open && (
-        <div id={menuId} className="view-mode-menu" role="menu" aria-label="切换视图" onKeyDown={onKeyDown}>
+      {(open || presence.mounted) && (
+        <div id={menuId} className="view-mode-menu" role="menu" aria-label="切换视图" onKeyDown={onKeyDown}
+          data-motion={exiting ? 'exit' : undefined} aria-hidden={exiting || undefined} {...(exiting ? { inert: '' } : {})}>
           <MenuList items={modes.filter(item => !sourcePreview || item.mode !== 'live').map(item => ({ label: item.label, icon: item.icon, checked: item.mode === viewMode,
             onClick: () => {
               if (sourcePreview) void Promise.resolve(documents.get(activePath!)?.save()).then(() => useStore.getState().setViewMode(item.mode))

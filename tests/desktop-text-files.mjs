@@ -77,7 +77,7 @@ try {
     const a=await native.locator('svg').boundingBox(),b=await git.locator('svg').boundingBox();assert.equal(a.width,16);assert.equal(b.width,16);
     await page.route('**/api/git/sync',async route=>{await new Promise(r=>setTimeout(r,650));await route.fulfill({json:{ok:true,log:[]}})});
     await page.evaluate(()=>window.dispatchEvent(new CustomEvent('file-sync-status',{detail:{enabled:true,phase:'syncing'}})));
-    await git.click();await expect(page.locator('.status-bar m3e-loading-indicator')).toHaveCount(2);
+    await git.click();await expect(page.locator('.status-bar .sync-activity m3e-loading-indicator')).toHaveCount(2);
     return {size:16,sharedAnimation:true};
   });
   if(process.env.SHALE_TEXT_OUTPUT){await fs.mkdir(process.env.SHALE_TEXT_OUTPUT,{recursive:true});await page.screenshot({path:path.join(process.env.SHALE_TEXT_OUTPUT,'text-files.png')});await fs.writeFile(path.join(process.env.SHALE_TEXT_OUTPUT,'checks.json'),JSON.stringify({checks,failures},null,2));}

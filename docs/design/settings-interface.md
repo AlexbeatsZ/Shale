@@ -1,5 +1,73 @@
 # Settings interface
 
+## Current settings contract (2026-12-10, PRD1.121)
+
+This section supersedes the older navigation, save-button and mobile-layout
+notes below. Reusing this module in another project requires a fresh review of
+this design document and that project's host, density and storage ownership;
+do not copy these assumptions directly.
+
+Navigation groups follow user tasks: 常规 (Appearance, Interface, Editor,
+Hotkeys), 文件与内容 (Files and Links, Search, Tags, Writing, Formatting),
+自动化与扩展 (Automation, Menus, Userscripts, Plugins, MCP), 同步与备份
+(File Sync, Git), and 系统 (Debug, About). Plugin-owned tabs use the same icon,
+summary and chevron rows in a separate 插件选项 group before 系统. About stays
+last. The first page is Appearance; the last page remains selected for this
+renderer session. Phones first show the category list and open one full-screen
+detail page, with a directional shared-axis transition; Back returns to the list
+before closing Settings. Desktop keeps its compact two-column dialog.
+
+Search indexes individual row names, descriptions and keywords, plus formatter
+rules and MathJax packages. Results identify the page and row; choosing a result
+opens that page and locates the row once its data has rendered. Search never
+mounts every page to discover controls. The static catalog's source-drift tests
+check literal row names and descriptions. Dynamic plugin-owned contents remain
+owned by the plugin; its tab name is searchable.
+
+Ordinary preferences apply on change. Choices and switches save immediately;
+text, password and number fields wait 600ms after typing. Page navigation or
+closing Settings flushes valid pending edits, including a password field that
+never blurred. The existing native close/reload barrier also flushes all page
+queues before acknowledging a close; failure cancels closing. Existing Android
+background/pagehide events trigger the same flush. Before-unload treats pending
+settings as unsaved. Invalid or failed drafts expose an explicit discard action
+to restore the saved values and allow closing without a trapped settings page. Switching the Vault remains explicit because it saves the current
+workspace and reloads into another Vault. Actions such as Git sync and native
+sync flush preferences first and stop if validation or persistence failed.
+
+`SettingsAutosave` serializes each page's writes and associates responses with
+field edit generations. An old response cannot erase a newer draft/error.
+Invalid values are never sent. Failed valid patches stay available for retry,
+and page drafts/errors survive navigation in memory until they are saved. No
+second preference store, localStorage copy or secret persistence is added.
+Retry uses the retained patch; it does not reconstruct values from an older
+server response. A page that has closed reports a persistence error through the
+existing notification owner. Successful saves are silent; failures use the
+shared inline supporting text and a retry action. File sync fetches its current
+authoritative preferences before merging a partial draft because its endpoint
+accepts a complete preferences object.
+
+Settings title-large uses 400 22px/28px. Category/search-result surfaces use the
+existing 28px shape token; ordinary row/control density remains compact. Busy
+states use the shared geometric indicator without visible waiting captions.
+Closing surfaces become inert while the exit animation finishes.
+
+Base appearance supports light, dark and live follow-system modes. Custom color
+controls (picker, presets and image extraction) appear only for a custom source;
+system refresh and fallback color appear only for a system source. The preview
+contains only descriptive sample content. Phone category pages contain no
+welcome slogan.
+
+Git status does not equate a missing repository or failed status request with
+an off preference. Desktop distinguishes disabled Git, an uninitialized
+repository, a missing runtime, and status-read errors. Android's production
+runtime has no Git executable: its status entry remains available and explicitly
+says the device does not support Git; tapping it opens Git settings. Native file
+sync remains a separate status entry. No preference is enabled implicitly and
+this UI correction does not provide an Android Git runtime. The current Android
+limitation is documented in `android-runtime.md`; device acceptance still
+requires a connected device.
+
 ## File destinations and inline title (2026-11-01)
 
 Files and Links exposes one Default Location group. New files choose Vault root,
@@ -57,8 +125,8 @@ rows; no nested rule details/cards or embedded JSON/code editors remain.
 
 The backdrop centers Settings on every open. The title strip drags the existing
 modal with pointer capture and viewport bounds; no other modal drag mechanism was
-present. Closing drops its DOM/position; reopening centers it. Small windows keep
-the full-screen layout and horizontal navigation and disable title dragging.
+present. Closing drops its DOM/position; reopening centers it. Small windows use the full-screen category/detail layout described above and
+disable title dragging.
 No editor selection/input subscriptions are added.
 
 ### Shared buttons (2026-10-28)
@@ -164,16 +232,16 @@ HotkeySettings is owned by the existing palette/command implementation. Settings
 only selects its independent page; SearchSettingsPanel retains search preferences
 and history selection keys and no longer reads or edits command bindings.
 
-## Delivery boundary
+## Original review boundary (2026-10-23, historical)
 
-Source/Git diff inspection only. No tests, typechecks, builds, probes, app/server/
+That review used source/Git diff inspection only. No tests, typechecks, builds, probes, app/server/
 browser launches, acceptance or new tests/package. Runtime appearance, dragging,
 accessibility, saving/hot reload and desktop external open remain unverified.
 
 ## Native categories and CSS snippets
 
-Options now select About, Appearance, Interface, Editor, Files and Links,
-Hotkeys and installed Plugins. Interface uses the existing sidebar/auto-reveal
+The older Options/native-features navigation has been replaced by the task
+groups listed in the current contract above. Interface uses the existing sidebar/auto-reveal
 store actions; Editor uses the existing workspace view mode. Search remains its
 own native feature page. No placeholder page or parallel preference store exists.
 

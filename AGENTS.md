@@ -87,6 +87,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
+- 2026-12-10 PRD1.121/1.122、0.2.12/code145：继续12月7日MD3审查中断批次，加载/动效/设置统一及手机Git状态、标题列表互斥、颜色重复点击解组、表格按钮正在统一验证；未发布、未更新日用设备。外部纯布局图复制在独立脚本交付。
 - 2026-12-07 网页持续加载现场：本地服务健康，新访客isLoading=true且executeJavaScript五秒无响应；0.2.11正常退出/原位更新后实际ChatGPT页面显示、脚本IPC响应。已修复取消退出先停浏览器辅助服务的明确路径；不能据重启恢复宣称所有独立访客卡住原因已根治。再次发生须续查访客而非仅重启HTTP。
 - PRD1.120剩余设备验收：Android144已公开；本轮ADB设备离线，平板最后确认0.2.10、K700.2.9，尚未原位更新/实际触屏验收；不为强行验收改变锁屏或网络。
 - PRD1.117剩余设备验收：K70无线ADB离线未更新0.2.10；平板0.2.10服务health回读超时，Android逐项触屏未验。正文修复及桌面发布已完成，设计docs/design/text-files.md。

@@ -5,6 +5,7 @@ import { JavascriptRun } from './lifetime';
 export { JavascriptRun } from './lifetime';
 
 import { executableSource } from './directive';
+import { createLoadingElement } from '../loadingElement';
 import './styles.css';
 
 type Sandbox = typeof import('./sandbox');
@@ -36,7 +37,8 @@ class JavascriptBlock extends Component {
     const output = doc.createElement('div'); output.className = 'interactive-js-output';
     const stage = doc.createElement('div'); stage.append(output); this.host.append(stage);
     stage.style.visibility = 'hidden'; stage.style.height = '0'; stage.style.overflow = 'hidden';
-    const pending = doc.createElement('span'); pending.setAttribute('role', 'status'); pending.textContent = '正在渲染…';
+    const pending = doc.createElement('span'); pending.setAttribute('role', 'status');
+    pending.append(createLoadingElement(doc, { size: 'inline', label: '正在渲染' }));
     if (!this.complete) this.host.append(pending);
     const run = new JavascriptRun(this.app, output, this.ctx.renderContext,
       () => { if (this.run === run) this.schedule(); }, this.ctx.requestMeasure);

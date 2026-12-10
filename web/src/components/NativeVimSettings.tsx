@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { ensureVimSettings, useVimSettings, type VimSettings } from '../lib/vimSettings';
-import { SettingGroup, SettingRow } from './SettingRow';
+import { SettingError, SettingGroup, SettingRow } from './SettingRow';
 import type { InputSource } from '../../../desktop/src/inputMethodTypes';
 
 export default function NativeVimSettings() {
@@ -27,7 +27,7 @@ export default function NativeVimSettings() {
     </SettingRow>
     {(['light', 'dark'] as const).map(theme => {
       const key = theme === 'light' ? 'vimCursorLight' : 'vimCursorDark';
-      const label = `${theme === 'light' ? '浅色' : '深色'}主题光标颜色`;
+      const label = theme === 'light' ? '浅色主题光标颜色' : '深色主题光标颜色';
       return <SettingRow key={theme} name={label} desc="默认跟随正文颜色；同时用于块光标和插入光标，修改后立即生效。">
         <div className="vim-cursor-setting">
           <input aria-label={label} type="color" value={settings[key] || (theme === 'light' ? '#222222' : '#dadada')}
@@ -53,6 +53,6 @@ export default function NativeVimSettings() {
         {sources.map(source => <option key={source.id} value={source.id}>{source.label}</option>)}
       </select>
     </SettingRow>}
-    {error && <p role="alert">{error}</p>}
+    <SettingError>{error}</SettingError>
   </SettingGroup>;
 }

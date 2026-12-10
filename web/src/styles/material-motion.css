@@ -1,0 +1,111 @@
+/* Material 3 motion tokens and the shared enter/exit choreography.
+   Components choose a keyframe pair below; exits are driven by
+   data-motion="exit" (presence or an inert copy preserves the painted surface). */
+:root, .theme-light, .theme-dark {
+  --md-sys-motion-easing-standard: cubic-bezier(.2, 0, 0, 1);
+  --md-sys-motion-easing-standard-accelerate: cubic-bezier(.3, 0, 1, 1);
+  --md-sys-motion-easing-standard-decelerate: cubic-bezier(0, 0, 0, 1);
+  --md-sys-motion-easing-emphasized: cubic-bezier(.2, 0, 0, 1);
+  --md-sys-motion-easing-emphasized-accelerate: cubic-bezier(.3, 0, .8, .15);
+  --md-sys-motion-easing-emphasized-decelerate: cubic-bezier(.05, .7, .1, 1);
+  --md-sys-motion-duration-short1: 50ms;
+  --md-sys-motion-duration-short2: 100ms;
+  --md-sys-motion-duration-short3: 150ms;
+  --md-sys-motion-duration-short4: 200ms;
+  --md-sys-motion-duration-medium1: 250ms;
+  --md-sys-motion-duration-medium2: 300ms;
+  --md-sys-motion-duration-medium3: 350ms;
+  --md-sys-motion-duration-medium4: 400ms;
+  --md-sys-motion-duration-long1: 450ms;
+  --md-sys-motion-duration-long2: 500ms;
+  /* Fast spatial spring from the locked @kyralabs/m3e-tokens 1.8.0 Expressive
+     motion scheme (damping .6, stiffness 800). The fallback is for older WebViews;
+     opacity/color transitions keep the monotonic standard/emphasized curves. */
+  --md-sys-motion-spring-fast-spatial-duration: 420ms;
+  --md-sys-motion-spring-fast-spatial-easing: cubic-bezier(.175, .885, .32, 1.275);
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root, .theme-light, .theme-dark {
+    --md-sys-motion-spring-fast-spatial-easing: linear(0, .0016 .48%, .0061 .95%, .0134 1.43%, .0292 2.14%, .0426 2.62%, .0665 3.33%, .0945 4.05%, .1259 4.76%, .1847 5.95%, .2492 7.14%, .3174 8.33%, .5274 11.9%, .5946 13.1%, .6462 14.05%, .7075 15.24%, .7645 16.43%, .817 17.62%, .8555 18.57%, .8908 19.52%, .9305 20.71%, .9588 21.67%, .9897 22.86%, 1.016 24.05%, 1.0379 25.24%, 1.0557 26.43%, 1.0697 27.62%, 1.0835 29.29%, 1.0915 30.95%, 1.0948 32.86%, 1.0925 35%, 1.0875 36.67%, 1.0794 38.57%, 1.0345 46.9%, 1.0153 51.19%, 1.0014 55.71%, .9934 60.71%, .9912 67.62%, .9995 87.14%, 1);
+  }
+}
+
+/* Fade (scrims, overlays, loader appearance). */
+@keyframes md-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes md-fade-out { from { opacity: 1; } to { opacity: 0; } }
+/* Dialogs: grow in from slightly above, leave by fading. */
+@keyframes md-dialog-enter { from { opacity: 0; transform: translateY(-12px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes md-dialog-exit { from { opacity: 1; } to { opacity: 0; } }
+/* Menus: vertical reveal from the anchored edge (set transform-origin on the menu). */
+@keyframes md-menu-enter { from { opacity: 0; transform: scaleY(.8); } to { opacity: 1; transform: none; } }
+@keyframes md-menu-exit { from { opacity: 1; } to { opacity: 0; } }
+/* Snackbar. */
+@keyframes md-snackbar-enter { from { opacity: 0; transform: scale(.8); } to { opacity: 1; transform: none; } }
+/* Shared axis X: forward enters from the end side, backward from the start side. */
+@keyframes md-shared-axis-x-forward { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: none; } }
+@keyframes md-shared-axis-x-backward { from { opacity: 0; transform: translateX(-30px); } to { opacity: 1; transform: none; } }
+/* Fade through: incoming content after the outgoing one is gone. */
+@keyframes md-fade-through-enter { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---- Surface choreography --------------------------------------------------
+   Enter animations run when a surface is inserted. Exits are requested with
+   data-motion="exit" (usePresence, exitThen, or an inert exit copy); exit
+   animations keep their final frame so nothing flashes before removal.
+   Exits last short3, matching MOTION_EXIT_MS.short in lib/motion.ts. */
+[data-motion='exit'] { pointer-events: none; }
+
+/* Dialogs (material-web dialog: emphasized-decelerate in, emphasized-accelerate out;
+   scrim fades linearly). Settings owns its own panel choreography. */
+:is(.modal-bg, .native-tags-backdrop) {
+  animation: md-fade-in var(--md-sys-motion-duration-medium1) linear;
+}
+:is(.modal-bg, .native-tags-backdrop)[data-motion='exit'] {
+  animation: md-fade-out var(--md-sys-motion-duration-short3) linear forwards;
+}
+.modal-bg > .modal:not(.settings-modal), .native-tags-backdrop > .native-tags-dialog {
+  animation: md-dialog-enter var(--md-sys-motion-duration-medium4) var(--md-sys-motion-easing-emphasized-decelerate);
+}
+.modal-bg[data-motion='exit'] > .modal:not(.settings-modal), .native-tags-backdrop[data-motion='exit'] > .native-tags-dialog {
+  animation: md-dialog-exit var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-emphasized-accelerate) forwards;
+}
+/* Full-screen dialogs slide up from the bottom edge and leave the same way. */
+@keyframes md-dialog-fullscreen-enter { from { opacity: 0; transform: translateY(64px); } to { opacity: 1; transform: none; } }
+@keyframes md-dialog-fullscreen-exit { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(32px); } }
+@media (max-width: 768px), (pointer: coarse) {
+  .modal-bg > .modal:is(.version-history, .trash-view) {
+    animation: md-dialog-fullscreen-enter var(--md-sys-motion-duration-medium4) var(--md-sys-motion-easing-emphasized-decelerate);
+  }
+  .modal-bg[data-motion='exit'] > .modal:is(.version-history, .trash-view) {
+    animation: md-dialog-fullscreen-exit var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-emphasized-accelerate) forwards;
+  }
+}
+
+/* Menus reveal vertically from the edge they are anchored to and fade out.
+   A menu that already shows a fixed-position submenu must not be transformed,
+   because a transform would become that submenu's containing block. */
+:is(.context-menu, .view-mode-menu, .plugin-menu, .search-sort-menu) {
+  transform-origin: top left;
+  animation: md-menu-enter var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-emphasized-decelerate);
+}
+.view-mode-menu { transform-origin: bottom right; }
+.search-sort-menu { transform-origin: top right; }
+.context-menu:has(.submenu) { animation: none; }
+:is(.context-menu, .view-mode-menu, .plugin-menu, .search-sort-menu)[data-motion='exit'] {
+  animation: md-menu-exit var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-standard-accelerate) forwards;
+}
+
+/* Snackbar (Material Components snackbar: fade + scale in, fade out). */
+.toast {
+  animation: md-snackbar-enter var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-emphasized-decelerate);
+}
+.toast[data-motion='exit'] {
+  animation: md-fade-out var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-standard-accelerate) forwards;
+}
+
+/* Center tab switches: Workspace.tsx fades the incoming page in with the Web
+   Animations API (opacity only, short4 + standard easing, same as md-fade-through-enter). */
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
+}

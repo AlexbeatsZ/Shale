@@ -44,17 +44,27 @@ test.beforeEach(async ({ page }) => {
 test('keeps address order, retains the masked token and does not synchronize just by opening settings', async ({ page }) => {
   expect(await page.evaluate(() => (window as any).fileSyncRequests())).toEqual([]);
   await expect(page.getByText('随 Vault 保存；请使用私有仓库', { exact: true })).toBeVisible();
+  // Preferences apply as they change: the switch saves at once and carries the edited addresses.
   await page.getByRole('textbox', { name: '同步地址', exact: true }).fill('100.106.169.46:18744\n192.168.1.10:18744\nhttps://example.com/shale-sync/v1/');
-  await page.getByRole('checkbox', { name: '启用文件同步' }).check(); await page.getByRole('button', { name: '保存', exact: true }).click();
+  await page.getByRole('checkbox', { name: '启用文件同步' }).check();
+  await expect(page.getByRole('button', { name: '保存', exact: true })).toHaveCount(0);
   await expect(page.getByRole('status')).toContainText('就绪');
+  await expect.poll(async () => (await page.evaluate(() => (window as any).fileSyncRequests())).at(-1)?.body.endpoints)
+    .toEqual(['100.106.169.46:18744', '192.168.1.10:18744', 'https://example.com/shale-sync/v1/']);
   const requests = await page.evaluate(() => (window as any).fileSyncRequests());
-  expect(requests).toHaveLength(1); expect(requests[0].body.endpoints).toEqual(['100.106.169.46:18744', '192.168.1.10:18744', 'https://example.com/shale-sync/v1/']);
-  expect(requests[0].body.token).toBe('••••••••');
+  expect(requests.every((request: any) => request.path === '/api/file-sync' && request.body.token === '••••••••')).toBe(true);
+  expect(requests.at(-1).body.enabled).toBe(true);
+  await page.getByRole('spinbutton', { name: '检查间隔（秒）' }).fill('2');
+  await expect(page.getByRole('alert')).toContainText('请输入 5–3600 之间的整数');
+  // Actions flush pending edits; the invalid interval is never sent.
+  await page.getByRole('button', { name: '刷新状态', exact: true }).click();
+  await expect(page.getByRole('button', { name: '刷新状态', exact: true })).toBeEnabled();
+  expect((await page.evaluate(() => (window as any).fileSyncRequests())).every((request: any) => request.body.intervalSec !== 2)).toBe(true);
   await page.screenshot({ path: test.info().outputPath('file-sync-addresses.png') });
 });
 
 test('shows retained conflict versions and sends an explicit resolution without Git transport', async ({ page }) => {
-  await page.getByRole('checkbox', { name: '启用文件同步' }).check(); await page.getByRole('button', { name: '保存', exact: true }).click();
+  await page.getByRole('checkbox', { name: '启用文件同步' }).check();
   await page.getByRole('button', { name: '立即同步', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('已保留本机与远端两版');
   await expect(page.getByText('C:/fixture/recovery/local-remote', { exact: true })).toBeVisible();

@@ -22,6 +22,8 @@ import { navigateTo } from '../lib/fragmentNavigation';
 import { applyEdits, modify } from 'jsonc-parser';
 import type { RenderContext } from '../lib/renderContext';
 import { nonExecutingContext } from '../lib/renderContext';
+import LoadingIndicator from './LoadingIndicator';
+import { useContentReveal } from '../lib/contentReveal';
 import '../styles/virtual-document.css';
 
 function renameSource(reader: VirtualReadingSession, path: string) {
@@ -142,12 +144,13 @@ function PdfChapter(props: PdfChapterProps) {
   const { source, reader } = props;
   const session = usePagedSession(source.path, 'virtual:' + reader.viewId);
   return session ? <PdfChapterPages {...props} session={session} />
-    : <p role="status" data-virtual-loading>正在打开 {pagedDocumentLabel(source.path)}…</p>;
+    : <p role="status" data-virtual-loading><LoadingIndicator size="inline" label={`正在打开 ${pagedDocumentLabel(source.path)}`} /></p>;
 }
 
 function PdfChapterPages({ source, reader, root, width, target, layoutVersion, onLayoutScroll, session }: PdfChapterProps & { session: PdfSession }) {
   const state = usePdfSnapshot(session);
   const host = useRef<HTMLDivElement>(null);
+  useContentReveal(state.status === 'ready', host);
   usePagedNavigation(session, root, host, page => reader.go({ path: source.path, page }));
   useEffect(() => { if (state.status === 'ready') reader.outline(source.path, state.outline); }, [reader, source.path, state.status, state.outline]);
   useEffect(() => {
@@ -165,7 +168,7 @@ function PdfChapterPages({ source, reader, root, width, target, layoutVersion, o
     event.preventDefault(); event.stopPropagation();
     useStore.getState().openContextMenu({ x: event.clientX, y: event.clientY, items: pdfMenuItems(session) });
   }}>
-    {state.status !== 'ready' ? <p role="status" data-virtual-loading>正在打开 {pagedDocumentLabel(source.path)}…</p> : Array.from({ length: state.pageCount }, (_, index) =>
+    {state.status !== 'ready' ? <p role="status" data-virtual-loading><LoadingIndicator size="inline" label={`正在打开 ${pagedDocumentLabel(source.path)}`} /></p> : Array.from({ length: state.pageCount }, (_, index) =>
       <PageSlot key={index} page={index + 1} session={session} width={width} root={root} anchorWithin={host} onLayoutScroll={onLayoutScroll} />)}
   </div>;
 }

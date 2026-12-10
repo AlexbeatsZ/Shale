@@ -55,6 +55,14 @@ describe('document appearance in existing UI settings', () => {
     expect((await settings.loadSettings()).ui).toMatchObject({ themeColorSource: 'custom', themeSeed: '#7855a4' });
   });
 
+  it('accepts a base colour that follows the system appearance', async () => {
+    for (const theme of ['shale-light', 'shale-dark', 'system']) expect(UiSettingsSchema.partial().strict().parse({ theme })).toEqual({ theme });
+    expect(UiSettingsSchema.safeParse({ theme: 'auto' }).success).toBe(false);
+    await settings.updateSettings(draft => { draft.ui.theme = 'system'; });
+    vi.resetModules(); settings = await import('./settings');
+    expect((await settings.loadSettings()).ui.theme).toBe('system');
+  });
+
   it('uses inclusive integer boundaries and rejects invalid numbers and types', () => {
     for (const key of ['fontTextSize', 'fileLineWidth'] as const) {
       const limits = documentAppearance[key];

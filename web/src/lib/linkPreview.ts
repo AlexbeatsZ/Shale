@@ -8,6 +8,7 @@ import { RenderLifetime } from './shale/renderLifetime';
 import { editFootnote, editFootnoteTarget } from './footnoteEditor';
 import { TEXT_EXT_RE } from './media';
 import { api } from './api';
+import { createLoadingElement } from './loadingElement';
 
 export function bindRenderedLink(anchor: HTMLAnchorElement, view: EditorView, target: string, footnote = false) {
   anchor.href = target; anchor.dataset.previewLink = target;
@@ -44,7 +45,7 @@ export function mountLinkPreview(host: HTMLElement, context: RenderContext, targ
     const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'cm-footnote-edit-button'; edit.textContent = '编辑脚注';
     edit.onclick = editFootnote; host.append(edit);
   }
-  host.append(body); body.textContent = '加载预览…';
+  host.append(body); body.append(createLoadingElement(document, { size: 'inline', label: '正在加载预览' }));
   lifetime.register(() => { pending?.unload(); active?.unload(); delete body.dataset.renderPending; });
   const mount = (source: string, from: number, model: ReturnType<typeof import('@shale/markdown-core')['analyzeMarkdown']>, scoped: RenderContext) => {
     if (lifetime.signal.aborted) return;

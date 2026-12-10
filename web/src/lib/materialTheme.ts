@@ -6,6 +6,8 @@ import { host } from './host';
 export interface SystemThemeColors {
   seed?: string;
   label: string;
+  /** True while the platform colours are being read; the UI shows the loader, not a caption. */
+  checking?: boolean;
   palettes?: Record<'accent1' | 'accent2' | 'accent3' | 'neutral1' | 'neutral2', Record<string, string>>;
 }
 const roles = ['primary', 'onPrimary', 'primaryContainer', 'onPrimaryContainer', 'secondary', 'onSecondary', 'secondaryContainer', 'onSecondaryContainer',
@@ -14,13 +16,15 @@ const roles = ['primary', 'onPrimary', 'primaryContainer', 'onPrimaryContainer',
   'onSurfaceVariant', 'outline', 'outlineVariant', 'inverseSurface', 'inverseOnSurface', 'inversePrimary', 'shadow', 'scrim'] as const;
 const validHex = (value: unknown): value is string => typeof value === 'string' && /^#[\da-f]{6}$/i.test(value);
 const listeners = new Set<() => void>();
-let system: SystemThemeColors = { label: '正在检查系统配色…' };
+let system: SystemThemeColors = { label: '', checking: true };
 let pending: Promise<SystemThemeColors> | undefined;
 export function useSystemTheme() { return useSyncExternalStore(fn => { listeners.add(fn); return () => { listeners.delete(fn); }; }, () => system); }
-export function refreshSystemTheme(): Promise<SystemThemeColors> {
+/** `quiet` re-reads in the background (window focus) without showing the checking state. */
+export function refreshSystemTheme(options: { quiet?: boolean } = {}): Promise<SystemThemeColors> {
   if (pending) return pending;
+  if (!options.quiet && !system.checking) { system = { ...system, checking: true }; listeners.forEach(fn => fn()); }
   return pending = host.themeColors().catch(() => ({ label: '暂时无法读取系统配色，当前使用备用主题色' })).then(value => {
-    system = value; listeners.forEach(fn => fn()); return value;
+    system = { ...value, checking: false }; listeners.forEach(fn => fn()); return system;
   }).finally(() => { pending = undefined; });
 }
 function palette(tones: Record<string, string>): TonalPalette {
@@ -55,7 +59,7 @@ export function useMaterialTheme(ui: Partial<UiSettings>) {
   const colors = useSystemTheme();
   useEffect(() => {
     void refreshSystemTheme();
-    const update = () => { if (document.visibilityState === 'visible') void refreshSystemTheme(); };
+    const update = () => { if (document.visibilityState === 'visible') void refreshSystemTheme({ quiet: true }); };
     window.addEventListener('focus', update); document.addEventListener('visibilitychange', update);
     return () => { window.removeEventListener('focus', update); document.removeEventListener('visibilitychange', update); };
   }, []);
@@ -74,4 +78,19 @@ export async function themeSeedFromImage(file: File): Promise<string> {
   const url = URL.createObjectURL(file), image = new Image();
   try { image.src = url; await image.decode(); return hexFromArgb(await sourceColorFromImage(image)); }
   finally { image.src = ''; URL.revokeObjectURL(url); }
+}
+
+const darkQuery = () => typeof window !== 'undefined' ? window.matchMedia?.('(prefers-color-scheme: dark)') : undefined;
+function subscribeColorScheme(notify: () => void) {
+  const query = darkQuery();
+  query?.addEventListener('change', notify);
+  return () => query?.removeEventListener('change', notify);
+}
+/** Live `prefers-color-scheme` (desktop OS appearance; Android WebView follows the activity's night mode). */
+export function usePrefersDark(): boolean {
+  return useSyncExternalStore(subscribeColorScheme, () => darkQuery()?.matches ?? false, () => false);
+}
+/** The body theme class for the saved base colour; `system` follows the platform appearance live. */
+export function themeClass(theme: UiSettings['theme'] | undefined, prefersDark: boolean): 'theme-dark' | 'theme-light' {
+  return theme === 'shale-dark' || theme === 'system' && prefersDark ? 'theme-dark' : 'theme-light';
 }

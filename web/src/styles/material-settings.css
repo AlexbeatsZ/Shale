@@ -3,16 +3,6 @@
 .settings-category-text { min-width: 0; }
 .settings-category-text > span { display: block; }
 .settings-category-text small, .settings-category-chevron { display: none; }
-.material-loading {
-  --shale-loading-size: 48px;
-  --m3e-comp-loading-indicator-container-width: var(--shale-loading-size);
-  --m3e-comp-loading-indicator-container-height: var(--shale-loading-size);
-  --m3e-comp-loading-indicator-active-size: 38px;
-  display: inline-grid; place-items: center; vertical-align: middle; flex-shrink: 0;
-}
-.material-loading.is-compact { --shale-loading-size: 28px; --m3e-comp-loading-indicator-active-size: 22.1667px; }
-.status-bar .material-loading { --shale-loading-size: 16px; --m3e-comp-loading-indicator-active-size: 12.6667px; }
-.loading-state { display: flex; align-items: center; gap: 12px; padding-block: 12px; color: var(--text-muted); }
 .preference-choice.modal { width: 440px; max-width: calc(100vw - 32px); border-radius: 28px; padding: 24px; }
 .preference-options { display: grid; gap: 4px; }
 .preference-option { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 56px; padding: 12px; background: transparent; border: 0; border-radius: 12px; color: var(--text-normal); text-align: left; font: 400 16px/24px var(--font-ui); cursor: pointer; }
@@ -33,11 +23,10 @@
 .settings-mobile .settings-home-intro { padding: 4px 8px 24px; }
 .settings-home-intro > span { color: var(--md-sys-color-primary); font: 500 12px/20px var(--font-ui); }
 .settings-home-intro h1 { margin: 8px 0; font: 400 36px/44px var(--font-ui); color: var(--text-normal); }
-.settings-home-intro p { margin: 0; color: var(--text-muted); font: 400 14px/20px var(--font-ui); }
 .settings-mobile:not(.settings-detail) .settings-header > span { visibility: hidden; }
 .settings-mobile .settings-search { display: flex; min-height: 56px; border-radius: 28px; padding: 0 16px; gap: 12px; margin-bottom: 20px; }
 .settings-mobile .settings-search input { font-size: 16px; }
-.settings-mobile .settings-nav-group { display: block; margin-bottom: 12px; border-radius: 24px; background: var(--md-sys-color-surface-container-low); overflow: clip; }
+.settings-mobile .settings-nav-group { display: block; margin-bottom: 12px; border-radius: 28px; background: var(--md-sys-color-surface-container-low); overflow: clip; }
 .settings-mobile .settings-nav-label { display: block; color: var(--md-sys-color-primary); margin: 20px 20px 8px; font: 500 14px/20px var(--font-ui); }
 .settings-mobile .settings-nav button { display: flex; width: 100%; gap: 16px; min-height: 80px; padding: 16px 20px; margin: 0; border-radius: 0; white-space: normal; background: transparent; color: var(--text-normal); text-align: left; }
 .settings-mobile .settings-nav button:hover { background: var(--background-modifier-hover); }
@@ -95,11 +84,78 @@
 .settings-content .theme-color-presets > button[aria-pressed='true'] { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
 .settings-content .theme-color-presets > button:enabled:hover { background: var(--seed-color); filter: brightness(1.1); }
 .theme-preview { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px; margin-block: 8px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 16px; background: var(--md-sys-color-surface); }
-.theme-preview > span:first-child { color: var(--md-sys-color-primary); font-weight: 600; }
-.theme-preview > span:nth-child(2) { flex: 1; }
+.theme-preview-title { color: var(--md-sys-color-primary); font: 500 16px/24px var(--font-ui); }
+.theme-preview-body { flex: 1; color: var(--md-sys-color-on-surface); font: 400 14px/20px var(--font-ui); }
+.theme-preview-action { padding: 6px 16px; border-radius: 999px; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); font: 500 13px/20px var(--font-ui); }
 .settings-mobile .theme-color-presets, .settings-mobile .theme-color-actions { padding: 12px 16px; }
 .settings-mobile .theme-preview { margin: 8px 16px 16px; }
 .settings-mobile .settings-content .theme-color-presets > button { width: 48px; height: 48px; min-width: 48px; min-height: 48px; }
 
 .plugin-modal:has(> .preference-choice) { place-items: center; padding: 24px 16px; }
 .preference-choice .modal-actions .btn.secondary { background: transparent; color: var(--md-sys-color-primary); }
+
+/* Page heading: Material title-large on the desktop detail pane (phones show it in the top app bar). */
+.settings-modal .settings-content h2 { font: 400 22px/28px var(--font-ui); letter-spacing: 0; }
+.settings-modal .settings-content[hidden] { display: none; }
+
+/* One inline error presentation (row or group supporting text) and one empty-list row. Success is silent. */
+.settings-modal .setting-error { margin: 4px 0 8px; padding: 0; color: var(--md-sys-color-error); font: 400 12px/16px var(--font-ui); overflow-wrap: anywhere; }
+.settings-modal .setting-error > p { margin: 0 0 4px; padding: 0; color: inherit; font: inherit; }
+.settings-modal .setting-error ul { margin: 4px 0 0; padding-left: 20px; }
+.settings-modal .setting-group-body > .setting-error { margin-block: -6px 12px; }
+.settings-mobile .setting-group-body > .setting-error { margin: -8px 16px 16px; max-width: none; }
+.settings-mobile .settings-content > :is(div, section) > .setting-error { margin-inline: 16px; }
+.settings-modal .setting-empty { padding-block: 16px; color: var(--md-sys-color-on-surface-variant); font: 400 13px/20px var(--font-ui); }
+.settings-mobile .setting-empty { padding: 20px 16px; font-size: 14px; }
+.settings-modal .setting-busy { display: flex; align-items: center; padding-block: 4px 12px; }
+.settings-mobile .setting-busy { padding-inline: 16px; }
+.settings-modal .setting-actions > .material-loading { margin-inline-start: 4px; }
+
+/* Vault folder browser: each folder is a list item that opens it; 选择 picks it. */
+.settings-content .settings-folder-entry { padding: 0; gap: 4px; cursor: default; }
+.settings-content .settings-folder-entry:hover { background: none; }
+.settings-modal .settings-content .settings-folder-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--md-sys-color-on-surface); font: 400 13px/20px var(--font-ui); text-align: left; }
+.settings-modal .settings-content .settings-folder-open > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-modal .settings-content .settings-folder-open > svg { flex: 0 0 auto; color: var(--md-sys-color-on-surface-variant); }
+.settings-modal .settings-content .settings-folder-open:enabled:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
+.settings-mobile .settings-content .settings-folder-open { min-height: 48px; padding-inline: 12px; font-size: 16px; }
+
+/* Settings search results: page › row name and description; the same list serves desktop and phone. */
+.settings-search-results ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.settings-search-results-label { margin: 0 12px 8px; color: var(--md-sys-color-primary); font: 500 14px/20px var(--font-ui); }
+.settings-modal .settings-search-results .settings-search-result { display: grid; gap: 2px; width: 100%; min-height: 56px; margin: 0; padding: 8px 12px;
+  border: 0; border-radius: 12px; background: transparent; color: var(--md-sys-color-on-surface); text-align: left; white-space: normal; font: 400 14px/20px var(--font-ui); }
+.settings-modal .settings-search-results .settings-search-result:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
+.settings-modal .settings-search-results .settings-search-result:focus-visible { background: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent); }
+.settings-search-result-section { color: var(--md-sys-color-primary); font: 500 12px/16px var(--font-ui); }
+.settings-search-result-name { font: 500 14px/20px var(--font-ui); overflow-wrap: anywhere; }
+.settings-search-result small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--md-sys-color-on-surface-variant); font: 400 12px/16px var(--font-ui); }
+.settings-mobile .settings-search-results { margin-bottom: 12px; padding: 8px; border-radius: 28px; background: var(--md-sys-color-surface-container-low); }
+.settings-mobile .settings-search-results-label { margin: 12px 12px 8px; }
+.settings-mobile .settings-search-results .settings-search-result { min-height: 72px; padding: 12px; font-size: 16px; }
+.settings-mobile .settings-search-result-name { font: 400 16px/24px var(--font-ui); }
+
+/* A row reached from search gets a brief primary state layer; reduced motion keeps it static. */
+@keyframes setting-located {
+  0%, 55% { background-color: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent); }
+  100% { background-color: transparent; box-shadow: 0 0 0 6px transparent; }
+}
+.settings-modal .is-located { border-radius: 8px; animation: setting-located 1800ms var(--md-sys-motion-easing-standard) both; }
+@media (prefers-reduced-motion: reduce) {
+  .settings-modal .is-located { animation: none; background-color: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent); }
+}
+
+/* Dialog motion. The drag strip moves the modal with the individual `translate` property, so the
+   `transform` keyframes below never fight it. Exit keeps the node mounted via lib/motion.ts. */
+.modal-bg.settings-backdrop { animation: md-fade-in var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard) both; }
+.modal-bg.settings-backdrop > .modal.settings-modal { animation: md-dialog-enter var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-emphasized-decelerate) both; }
+.modal-bg.settings-backdrop[data-motion='exit'] { animation: md-fade-out var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-emphasized-accelerate) both; pointer-events: none; }
+.modal-bg.settings-backdrop[data-motion='exit'] > .modal.settings-modal { animation: md-dialog-exit var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-emphasized-accelerate) both; }
+/* Phone list → detail and back: shared axis X on the pane being shown (hidden panes restart it). */
+.settings-mobile[data-axis='forward'] > .settings-layout > .settings-content:not([hidden]) {
+  animation: md-shared-axis-x-forward var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-emphasized-decelerate) both;
+}
+.settings-mobile[data-axis='backward'] > .settings-layout > .settings-nav:not([hidden]) {
+  animation: md-shared-axis-x-backward var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-emphasized-decelerate) both;
+}

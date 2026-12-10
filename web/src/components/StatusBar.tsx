@@ -4,7 +4,10 @@ import { useActivePage } from '../lib/useActivePage';
 import { useExistingDocumentSnapshot } from '../lib/useDocumentSession';
 import { useVirtualReading } from '../lib/virtualReading';
 import { api } from '../lib/api';
+import { isAndroid } from '../lib/platform';
+import { gitStatusLabel, type GitStatusView } from '../lib/gitStatusLabel';
 import SyncActivity from './SyncActivity';
+import LoadingIndicator from './LoadingIndicator';
 import PluginElements from './PluginElements';
 import ViewModeMenu from './ViewModeMenu';
 import VirtualGroupMenu from './VirtualGroupMenu';
@@ -31,15 +34,19 @@ export default function StatusBar() {
   const dirty = snapshot.dirty;
   const loadTree = useStore((s) => s.loadTree);
   const notify = useStore((s) => s.notify);
-  const [git, setGit] = useState<any>(null);
+  const [git, setGit] = useState<GitStatusView | null>(null);
+  const [gitError, setGitError] = useState('');
+  const android = isAndroid();
   const [syncing, setSyncing] = useState(false);
 
-  const refresh = () => api.gitStatus().then(setGit).catch(() => setGit(null));
+  const refresh = () => api.gitStatus().then(value => { setGit(value); setGitError(''); })
+    .catch(error => { setGitError(String(error instanceof Error ? error.message : error)); });
   useEffect(() => {
+    if (android) return;
     refresh();
     const id = setInterval(refresh, 15000);
     return () => clearInterval(id);
-  }, []);
+  }, [android]);
 
   const sync = async () => {
     if (syncing) return;
@@ -60,22 +67,25 @@ export default function StatusBar() {
   const isText = currentPath && /\.(md|markdown|txt)$/i.test(currentPath);
   const words = isText ? countWords(content) : 0;
 
-  const gitLabel = !git?.isRepo
-    ? '未启用 Git'
-    : git.clean
-      ? `git ${git.branch}${git.ahead ? ` ↑${git.ahead}` : ''}${git.behind ? ` ↓${git.behind}` : ''}`
-      : `${git.modified + git.notAdded} 项未提交`;
+  const gitLabel = gitStatusLabel(git, { android, error: gitError });
+  const openGitSettings = () => {
+    useStore.getState().setSettings(true);
+    window.dispatchEvent(new Event('git-settings-open'));
+  };
+  const gitUnavailable = android || /(?:ENOENT|not found|not recognized|找不到)/i.test(gitError);
+  const gitAction = () => gitUnavailable || !git?.enabled || !git.isRepo ? openGitSettings() : void sync();
+  const gitTitle = android ? '此设备未提供 Git 运行环境' : gitError || (!git?.enabled || !git.isRepo ? '打开 Git 设置' : 'Git 同步');
 
   return (
     <div className="status-bar">
       <PluginElements items={pluginStatusItems} />
       <VirtualGroupMenu />
       <ViewModeMenu />
-      {dirty && <span>保存中…</span>}
+      {dirty && <span role="status"><LoadingIndicator size="inline" label="正在保存" /></span>}
       {isText && <span>{words} 词</span>}
       {isText && <span>{content.length} 字符</span>}
       <NativeSyncButton />
-      <button type="button" className="clickable" title="Git 同步" disabled={syncing} onClick={sync}>
+      <button type="button" className="clickable" title={gitTitle} disabled={syncing} onClick={gitAction}>
         <SyncActivity busy={syncing} icon="git-branch" />
         {!syncing && gitLabel}
       </button>

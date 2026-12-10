@@ -4,6 +4,7 @@ import { subscribeSearch } from './search';
 import { linkIntent } from './fragmentNavigation';
 import { Component } from './shale/events';
 import { registerCodeProcessor, type CodeBlockContext } from './shale/markdown';
+import { createLoadingElement } from './loadingElement';
 
 const queryResultLimit = 100;
 
@@ -37,7 +38,7 @@ export function installQueryBlocks(): () => void {
       active?.abort();
       const controller = new AbortController();
       active = controller;
-      status.textContent = '搜索中…';
+      status.replaceChildren(createLoadingElement(element.ownerDocument, { size: 'inline', label: '正在搜索' }));
       try {
         const { hits } = await api.search(query, queryResultLimit + 1, controller.signal);
         if (controller.signal.aborted || context.signal.aborted) return;

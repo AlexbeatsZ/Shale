@@ -9,7 +9,8 @@ export const documentAppearance = {
 export const typingPointerGuardDelay = { default: 1000, min: 100, max: 3000 } as const;
 
 export const UiSettingsSchema = z.object({
-  theme: z.enum(['shale-dark', 'shale-light']).default('shale-light'),
+  /** Base colour scheme; `system` follows the platform light/dark appearance live. */
+  theme: z.enum(['shale-dark', 'shale-light', 'system']).default('shale-light'),
   themeColorSource: z.enum(['default', 'custom', 'system']).default('default'),
   themeSeed: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#456b55'),
   defaultView: z.enum(['live', 'source', 'reading']).default('live'),

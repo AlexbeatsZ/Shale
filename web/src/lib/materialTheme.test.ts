@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { argbFromHex, hexFromArgb, TonalPalette } from '@material/material-color-utilities';
-import { materialScheme, materialThemeCss } from './materialTheme';
+import { materialScheme, materialThemeCss, themeClass } from './materialTheme';
 
 it('seed changes every paired role with usable light and dark foreground contrast', () => {
   for (const dark of [false, true]) {
@@ -34,4 +34,11 @@ it('keeps the actual Android palette tones instead of substituting a seed-only t
   expect(hexFromArgb(scheme.primary)).toBe(colors.palettes.accent1['40']);
   expect(hexFromArgb(scheme.secondary)).toBe(colors.palettes.accent2['40']);
   expect(hexFromArgb(scheme.tertiary)).toBe(colors.palettes.accent3['40']);
+});
+it('maps the saved base colour to the body theme class, following the platform for system', () => {
+  expect(themeClass('shale-dark', false)).toBe('theme-dark');
+  expect(themeClass('shale-light', true)).toBe('theme-light');
+  expect(themeClass('system', true)).toBe('theme-dark');
+  expect(themeClass('system', false)).toBe('theme-light');
+  expect(themeClass(undefined, true)).toBe('theme-light');
 });

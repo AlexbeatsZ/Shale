@@ -24,6 +24,7 @@ import { Component } from './events';
 import { RenderLifetime } from './renderLifetime';
 import { decorationInputsChanged } from '../decorationDependencies';
 import { blockEffectOwns } from '../blocks/model';
+import { createLoadingElement } from '../loadingElement';
 
 export class MarkdownRenderChild extends Component {
   constructor(public containerEl: HTMLElement) {
@@ -105,7 +106,7 @@ class CodeWidget extends WidgetType {
     const content = doc.createElement('div');
     const pending = doc.createElement('div');
     pending.setAttribute('role', 'status');
-    pending.textContent = '正在渲染…';
+    pending.append(createLoadingElement(doc, { size: 'inline', label: '正在渲染' }));
     host.append(pending, content);
     const child = new RenderLifetime();
     child.register(() => { delete host.dataset.renderPending; pending.remove(); });

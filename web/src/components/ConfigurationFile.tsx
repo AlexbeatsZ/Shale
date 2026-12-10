@@ -14,12 +14,11 @@ export default function ConfigurationFile({ path, name = '配置文件', desc, o
     void Promise.resolve().then(work).catch(cause => setError(String(cause)));
   };
   return <>
-    <SettingRow name={name} desc={<>{desc}{desc && <br />}<code>{path}</code></>}>
+    <SettingRow name={name} desc={<>{desc}{desc && <br />}<code>{path}</code></>} error={error}>
       {children}
       {open && <button type="button" title="在外部打开" aria-label={`在外部打开${name}`}
         onClick={() => run(open)}><Icon name="folder" size={16} /></button>}
       <button type="button" title="复制路径" aria-label={`复制${name}路径`} onClick={() => run(() => navigator.clipboard.writeText(path))}><Icon name="copy" size={16} /></button>
     </SettingRow>
-    {error && <p role="alert">{error}</p>}
   </>;
 }

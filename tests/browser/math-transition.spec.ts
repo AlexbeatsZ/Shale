@@ -48,8 +48,10 @@ async function startFrames(page: Page) {
         const content = host.closest('.cm-content')!.getBoundingClientRect();
         return { slot: host.closest('[data-slot]')!.getAttribute('data-slot'), preview: host.classList.contains('cm-math-edit-preview'),
           bareTex: [...body.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join(''),
-          svg: body.querySelectorAll('svg').length, pending: host.hasAttribute('data-render-pending'),
-          status: body.querySelector('.cm-math-status')?.textContent, error: host.classList.contains('mod-error'),
+          // The pending loader draws its own svg; count formula output only.
+          svg: body.querySelectorAll('svg:not(.m3e-loading-indicator__shape)').length, pending: host.hasAttribute('data-render-pending'),
+          status: body.querySelector('.cm-math-status')?.textContent, loader: !!body.querySelector('.cm-math-status [role="progressbar"]'),
+          error: host.classList.contains('mod-error'),
           left: box.left, right: box.right, width: box.width, columnRight: content.right };
       }), highlighted: document.querySelectorAll('[data-slot="0"] [class*="cm-tex-"]').length,
       selection: window.getSelection()?.toString() });
@@ -63,7 +65,7 @@ async function frames(page: Page) {
   return page.evaluate(() => {
     const probe = (window as any).transitionFrames;
     probe.running = false;
-    return probe.frames as { time: number; hosts: { slot: string; preview: boolean; bareTex: string; svg: number; pending: boolean; status?: string; error: boolean; right: number; columnRight: number; width: number }[]; highlighted: number; selection: string }[];
+    return probe.frames as { time: number; hosts: { slot: string; preview: boolean; bareTex: string; svg: number; pending: boolean; status?: string; loader: boolean; error: boolean; right: number; columnRight: number; width: number }[]; highlighted: number; selection: string }[];
   });
 }
 
@@ -152,7 +154,7 @@ test('cold delayed startup shows a compact status in both modes', async ({ page 
   const samples = await frames(page); noBareTex(samples);
   const pending = samples.flatMap(frame => frame.hosts).filter(host => host.pending);
   expect(pending.length).toBeGreaterThan(6);
-  expect(pending.every(host => host.svg === 0 && ['正在渲染公式…', '…'].includes(host.status ?? ''))).toBe(true);
+  expect(pending.every(host => host.svg === 0 && host.loader && host.status === '')).toBe(true);
   expect(pending.every(host => host.width < 700 && host.right <= host.columnRight + 1)).toBe(true);
   await writeFile(info.outputPath('cold-frames.json'), JSON.stringify(samples, null, 2));
   unblock();

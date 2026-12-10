@@ -23,6 +23,7 @@ import { api } from '../lib/api';
 import { mountHtmlAttachment } from '../lib/htmlAttachment';
 import type { EditorProps } from './Editor';
 import LoadingIndicator from './LoadingIndicator';
+import { useContentReveal } from '../lib/contentReveal';
 
 const external = Annotation.define<boolean>();
 
@@ -32,6 +33,7 @@ export default function TextDocument({ path, navigationId, tabId, onReady, activ
   const requestedMode = useStore(state => viewModeFor(state, navigationId, tabId));
   const preview = requestedMode === 'reading' && /\.(html?|svg)$/i.test(path);
   const host = useRef<HTMLDivElement>(null), frame = useRef<HTMLDivElement>(null);
+  useContentReveal(!!session, host);
   const view = useRef<EditorView>();
   const language = useRef(new Compartment()).current, writable = useRef(new Compartment()).current;
   const latest = useRef({ snapshot, onReady, preview }); latest.current = { snapshot, onReady, preview };

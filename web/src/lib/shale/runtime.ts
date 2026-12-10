@@ -43,6 +43,7 @@ import { bindPluginMenus } from './menus';
 import { installJavascript } from '../javascript/runtime';
 import { installQueryBlocks } from '../queryBlock';
 import { installBlockEffects } from '../blocks/runtime';
+import { createLoadingElement } from '../loadingElement';
 
 export type PluginStatus = {
   id: string;
@@ -436,7 +437,7 @@ export const MarkdownRenderer = {
       content.style.overflow = 'hidden';
       const status = el.ownerDocument.createElement('span');
       status.setAttribute('role', 'status');
-      status.textContent = '正在渲染…';
+      status.append(createLoadingElement(el.ownerDocument, { size: 'inline', label: '正在渲染' }));
       el.dataset.renderPending = 'true';
       delete el.dataset.renderError;
       lifetime.register(() => {
@@ -485,7 +486,7 @@ function renderMath(source: string, display: boolean) {
     cls: display ? 'math math-block' : 'math math-inline',
   });
   el.dataset.latex = source;
-  el.textContent = '正在渲染公式…'; el.setAttribute('aria-busy', 'true');
+  el.replaceChildren(createLoadingElement(el.ownerDocument, { size: 'inline', label: '正在渲染公式' })); el.setAttribute('aria-busy', 'true');
   const promise = renderMathInto(el, source, display, new AbortController().signal);
   mathPromises.add(promise);
   void promise.then(() => {

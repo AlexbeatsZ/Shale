@@ -11,6 +11,7 @@ import { EditorView, ViewPlugin, ViewUpdate, keymap } from '@codemirror/view';
 import { Prec } from '@codemirror/state';
 import { contextOf } from './renderContext';
 import { prepareQuery, fuzzySearch, fuzzySearchPath, type FuzzyMatch } from './fuzzy';
+import { createLoadingElement } from './loadingElement';
 
 /**
  * Editor suggesters (docs §9):
@@ -421,7 +422,8 @@ class SuggestState {
       preview = document.createElement('div'); preview.className = 'suggestion-equation-preview'; this.dom.appendChild(preview);
     }
     preview.querySelector('[role="status"]')?.remove();
-    const status = document.createElement('span'); status.setAttribute('role', 'status'); status.textContent = '正在渲染公式…';
+    const status = document.createElement('span'); status.setAttribute('role', 'status');
+    status.append(createLoadingElement(document, { size: 'inline', label: '正在渲染公式' }));
     preview.appendChild(status); preview.setAttribute('aria-busy', 'true');
     this.preview = new AbortController();
     const signal = this.preview.signal, host = preview;

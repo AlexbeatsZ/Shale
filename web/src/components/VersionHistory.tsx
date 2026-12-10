@@ -5,6 +5,7 @@ import { useStore } from '../lib/store';
 import { api, type GitCommit } from '../lib/api';
 import Icon from './Icon';
 import { useDialogEscape } from '../lib/useDialogEscape';
+import { useExitGhost } from '../lib/exitGhost';
 
 /** Git-backed version history for a single note (PRD FR-4 / FR-7). Lists the
  *  commits that touched the file and lets you preview/restore an older version. */
@@ -20,6 +21,7 @@ export default function VersionHistory() {
   const [preview, setPreview] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const exitRef = useExitGhost<HTMLDivElement>('version-history');
 
   useEffect(() => {
     if (!path) return;
@@ -67,7 +69,7 @@ export default function VersionHistory() {
   };
 
   return (
-    <div className="modal-bg" onClick={() => close(null)}>
+    <div ref={exitRef} className="modal-bg" onClick={() => close(null)}>
       <div className="modal version-history" role="dialog" aria-modal="true" aria-labelledby="version-history-title" onClick={(e) => e.stopPropagation()}>
         <div className="vh-head">
           <Icon name="clock" size={16} />

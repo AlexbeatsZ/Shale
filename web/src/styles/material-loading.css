@@ -1,0 +1,24 @@
+/* Shared loading indicator (components/LoadingIndicator.tsx, lib/loadingElement.ts).
+   The element host is display:contents, so each size sets the container
+   width/height and the active size together. The library reads active-size
+   with parseFloat: keep explicit px values (38/48 ratio), never calc(). */
+.material-loading {
+  --shale-loading-size: 48px;
+  --m3e-comp-loading-indicator-container-width: var(--shale-loading-size);
+  --m3e-comp-loading-indicator-container-height: var(--shale-loading-size);
+  --m3e-comp-loading-indicator-active-size: 38px;
+  display: inline-grid; place-items: center; vertical-align: middle; flex-shrink: 0;
+  /* Quick loads finish before the indicator shows. */
+  animation: md-fade-in var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard) 150ms both;
+}
+.material-loading.is-compact { --shale-loading-size: 28px; --m3e-comp-loading-indicator-active-size: 22.1667px; }
+/* Line-sized placeholder for text runs, popovers and toolbars. */
+.material-loading.is-inline { --shale-loading-size: 16px; --m3e-comp-loading-indicator-active-size: 12.6667px; }
+.status-bar .material-loading { --shale-loading-size: 16px; --m3e-comp-loading-indicator-active-size: 12.6667px; }
+.loading-state { display: flex; align-items: center; gap: 12px; padding-block: 12px; color: var(--text-muted); }
+
+/* Body that replaced its loader: fade in once (lib/contentReveal.ts removes the class). */
+.content-reveal { animation: md-fade-in var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard-decelerate); }
+
+/* Toast that waits on a running command: loader followed by the action name. */
+.toast.is-busy { display: flex; align-items: center; gap: 8px; }

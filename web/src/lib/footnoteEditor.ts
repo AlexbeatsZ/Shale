@@ -4,6 +4,7 @@ import { sourceOf } from './syntaxModel';
 import { contextOf, renderContext } from './renderContext';
 import { livePreviewReadonly } from './renderState';
 import { followRenderedLink } from './fragmentNavigation';
+import { createLoadingElement } from './loadingElement';
 
 export function nextFootnoteId(view: EditorView) {
   const ids = new Set(footnotes(sourceOf(view.state).model).notes.map(note => note.id));
@@ -90,7 +91,8 @@ class FootnoteEditor {
     restore.onclick = () => { this.invalid = false; this.staleComposition = false; input.readOnly = false; recovery.hidden = true; this.refresh(); input.focus(); };
     recovery.append(copy, restore);
     const help = doc.createElement('small'); help.textContent = '直接写 Markdown；换行自动保留脚注缩进。Esc 或 ⌘/Ctrl+Enter 返回正文。';
-    const status = this.status = doc.createElement('p'); status.setAttribute('role', 'status'); status.textContent = '正在打开脚注…';
+    const status = this.status = doc.createElement('p'); status.setAttribute('role', 'status');
+    status.append(createLoadingElement(doc, { size: 'inline', label: '正在打开脚注' }));
     popup.append(header, input, help, status, recovery); doc.body.append(popup);
     const coordinates = anchor?.getBoundingClientRect() ?? view.coordsAtPos(view.state.selection.main.head), rect = coordinates ?? view.dom.getBoundingClientRect();
     popup.style.left = Math.max(8, Math.min(rect.left, doc.defaultView!.innerWidth - Math.min(480, doc.defaultView!.innerWidth - 24) - 8)) + 'px';

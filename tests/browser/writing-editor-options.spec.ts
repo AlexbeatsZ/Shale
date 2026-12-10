@@ -118,3 +118,35 @@ test('native and menu paste clean tags once, preserve copy output and support on
   await page.keyboard.press('Control+z');
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
 });
+
+
+test('heading and list commands replace each other including task markers and retain one-step undo', async ({ page }) => {
+  const source = '- bullet\n1. ordered\n  - [x] task\n####### body\n\n```md\n- literal\n```\n\n$$\n- formula\n$$';
+  await page.evaluate(source => window.renderHarness.reset(source), source);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  const converted = '####### bullet\n####### ordered\n  ####### task\n####### body\n####### \n```md\n- literal\n```\n####### \n$$\n- formula\n$$';
+  await page.evaluate(async () => {
+    const { toggleLineStyle } = await import('/src/lib/editorCommands.ts');
+    const { getActiveEditor } = await import('/src/lib/activeEditor.ts');
+    window.renderHarness.cursor(0, 0, window.renderHarness.source(0).length); window.renderHarness.focus(0);
+    toggleLineStyle(getActiveEditor()!, 7);
+  });
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(converted);
+  await page.evaluate(() => window.renderHarness.undo(0));
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  for (const [input, style, result] of [
+    ['####### title', 'bullet', '- title'],
+    ['## title', 'ordered', '1. title'],
+    ['> - [ ] item', 7, '> ####### item'],
+    ['- ## stacked', 2, '## stacked'],
+  ] as const) {
+    await page.evaluate(input => window.renderHarness.reset(input), input);
+    await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(input);
+    await page.evaluate(async style => {
+      const { toggleLineStyle } = await import('/src/lib/editorCommands.ts');
+      const { getActiveEditor } = await import('/src/lib/activeEditor.ts');
+      window.renderHarness.focus(0); toggleLineStyle(getActiveEditor()!, style);
+    }, style);
+    await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(result);
+  }
+});

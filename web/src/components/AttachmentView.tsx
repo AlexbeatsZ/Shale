@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, vaultRequestIdentity } from '../lib/api';
 import { useStore } from '../lib/store';
+import LoadingIndicator from './LoadingIndicator';
 
 export default function AttachmentView({ path }: { path: string }) {
   const stale = useStore(state => state.vaultSessionStale);
@@ -21,7 +22,7 @@ export default function AttachmentView({ path }: { path: string }) {
       {stale || error ? <p role="alert">{stale ? 'Vault 已切换，请重新加载应用；旧文档会话保留' : error}</p> : url ? <>
         <p><a href={url} target="_blank" rel="noopener noreferrer">{pdf ? '在浏览器中打开 PDF' : '在浏览器中打开附件'}</a></p>
         <p><a href={url} download={path.split('/').pop()}>下载附件</a></p>
-      </> : <p>加载附件地址…</p>}
+      </> : <p role="status"><LoadingIndicator size="compact" label="正在读取附件地址" /></p>}
     </div>
   </section>;
 }

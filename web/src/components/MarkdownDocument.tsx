@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { revealContent } from '../lib/contentReveal';
 import { useStore, viewModeFor, type ViewMode } from '../lib/store';
 import type { Extension } from '@codemirror/state';
 import { useDocumentSession } from '../lib/useDocumentSession';
@@ -77,6 +78,8 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
         await useStore.getState().renamePath(from, from.slice(0, slash + 1) + title + extension);
       }) : undefined,
   }), [path, openLink, openMenu, files, propertyTypes, notify, navigationId, configuration, embedded, fragment, session, snapshot.locked, renameTitle]);
+  // Fade the editor in once when it replaces the loader (opacity only).
+  const loaderShown = useRef(false);
   const numberedContext = useMemo(() => {
     const model = session?.analysis;
     if (!model) return context;
@@ -84,6 +87,7 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
     return { ...context, sourceFragment: !!fragment, equations: equationContext(model, from), mathSource: { model, from } };
   }, [context, session, snapshot.version, fragment]);
   if (error) return <div className="editor-error" role="alert">{error.message}</div>;
+  if (!session) loaderShown.current = true;
   if (!session) return <div className="editor-loading" role="status" data-virtual-loading={aggregate || undefined}>
     <LoadingIndicator label="正在打开笔记" />
   </div>;
@@ -103,6 +107,7 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
     onModeChange={reading || configuration ? undefined : setMode}
     onSearch={() => setLeftPanel('search')}
     onReady={(view) => {
+      if (view && loaderShown.current) { loaderShown.current = false; revealContent(view.dom); }
       setEditorView(view);
       onReady?.(view);
     }} />;

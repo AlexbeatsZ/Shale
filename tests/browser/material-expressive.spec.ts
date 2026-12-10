@@ -113,6 +113,9 @@ test('sidebar launcher shares actions and files open in place; settings fit comp
   const settings = page.locator('.settings-modal');
   await settings.locator('.settings-nav').getByRole('button', { name: '外观', exact: true }).click();
   await expect(settings.getByRole('heading', { name: '外观', exact: true })).toBeVisible();
+  // Page heading uses title-large; the base colour offers light, dark and follow-system.
+  await expect(settings.getByRole('heading', { name: '外观', exact: true })).toHaveCSS('font-size', '22px');
+  await expect(settings.getByRole('combobox', { name: '基础颜色', exact: true }).locator('option')).toHaveText(['浅色', '深色', '跟随系统']);
   await page.screenshot({ animations: 'disabled', path: info.outputPath('settings-light-desktop.png') });
   for (const width of [840, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });

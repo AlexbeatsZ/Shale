@@ -1,17 +1,19 @@
+import { useState } from 'react';
 import { useWriting, updateWriting, refreshWriting, writingCMSettings } from '../lib/writing/config';
 import { DEFAULT_SETTINGS, NATIVE_SNIPPETS_DIRECTORY } from '../lib/writing/latex/settings/settings';
 import { request } from '../lib/api';
-import { useStore } from '../lib/store';
 import { formatRules, formatterSettings } from '../lib/writing/format';
 import { DropdownOption, TextAreaOption } from '../lib/writing/linter/option';
 import MathSettings from './MathSettings';
-import { SettingGroup, SettingRow } from './SettingRow';
+import { SettingError, SettingGroup, SettingRow } from './SettingRow';
 import ConfigurationFile from './ConfigurationFile';
 
 export default function WritingSettings({ formatting = false }: { formatting?: boolean }) {
   const { settings, error } = useWriting();
+  const [actionError, setActionError] = useState('');
   const attempt = (value: Parameters<typeof updateWriting>[0]) => {
-    void updateWriting(value).catch(() => {});
+    setActionError('');
+    void updateWriting(value).catch(cause => setActionError(`保存失败：${String(cause)}`));
   };
   const raw = { ...DEFAULT_SETTINGS, ...settings.latex };
   const checkbox = (name: string, value: boolean, change: (value: boolean) => void, desc?: string) => (
@@ -22,13 +24,13 @@ export default function WritingSettings({ formatting = false }: { formatting?: b
   const fmt = formatterSettings();
   return <div>
     <h2>{formatting ? '文档格式化' : '公式与片段'}</h2>
-    {error && <p role="alert">{error}</p>}
+    <SettingError>{error || actionError}</SettingError>
     <SettingGroup>
       <ConfigurationFile path=".shale/writing.jsonc" desc={formatting
         ? '自定义正则、忽略路径和高级规则在配置文件中编辑。'
         : '高级公式与片段配置在此文件中编辑。'}>
         <button type="button" title="重新加载配置与规则" onClick={() => {
-          void refreshWriting(true).catch(() => {});
+          setActionError(''); void refreshWriting(true).catch(cause => setActionError(String(cause)));
         }}>重新加载</button>
       </ConfigurationFile>
       {settings.source && !settings.source.exists && <SettingRow name="创建配置文件" desc="将当前写作配置保存到仓库，原应用与插件配置保留。">
@@ -74,10 +76,10 @@ export default function WritingSettings({ formatting = false }: { formatting?: b
         </SettingRow>
         {raw.loadSnippetsFromFile && raw.snippetsFileLocation && <ConfigurationFile name="片段源码" path={raw.snippetsFileLocation} />}
         {raw.loadSnippetsFromFile && raw.snippetsFileLocation === NATIVE_SNIPPETS_DIRECTORY && <SettingRow name="空片段文件">
-          <button disabled={!settings.source} onClick={() => {
+          <button type="button" disabled={!settings.source} onClick={() => {
             void request('/api/writing/snippets', { method: 'POST', body: JSON.stringify({ vault: settings.source!.vault }) })
               .then(async () => { await refreshWriting(true); await window.shaleDesktop?.openVaultPath(NATIVE_SNIPPETS_DIRECTORY + '/snippets.js'); })
-              .catch(cause => useStore.getState().notify(String(cause)));
+              .catch(cause => setActionError(String(cause)));
           }}>创建并打开</button>
         </SettingRow>}
         {raw.loadSnippetVariablesFromFile && raw.snippetVariablesFileLocation && <ConfigurationFile name="片段变量" path={raw.snippetVariablesFileLocation} />}

@@ -25,7 +25,6 @@ try {
  await page.getByRole('combobox',{name:'新建文件的默认位置',exact:true}).selectOption('folder');
  await page.getByRole('combobox',{name:'选择已有文件夹',exact:true}).selectOption('Inbox/Nested');
  await expect(page.getByRole('combobox',{name:'新建文件夹路径',exact:true})).toHaveValue('Inbox/Nested');
- await page.getByRole('button',{name:'保存默认位置',exact:true}).click();
  await expect.poll(()=>page.evaluate(async()=>(await(await fetch('/api/settings')).json()).vault.newFileFolder)).toBe('Inbox/Nested');
  if(root)await page.screenshot({path:path.join(root,'default-new-file-folder.png')});
  await page.getByRole('button',{name:'关闭设置',exact:true}).click();

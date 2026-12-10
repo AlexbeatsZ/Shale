@@ -109,7 +109,7 @@ try {
     await field.fill(url);
     await field.press('Enter');
     await expect(area.getByRole('button', { name: '刷新网页' })).toBeEnabled();
-    await expect(area.getByText('正在打开网页…', { exact: true })).toHaveCount(0);
+    await expect(area.getByRole('progressbar', { name: '正在打开网页' })).toHaveCount(0);
   };
   const evaluateGuest = async (expression, area = right) => {
     const id = await area.locator('.webviewer-tab:visible webview').evaluate(element => element.getWebContentsId());

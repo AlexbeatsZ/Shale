@@ -45,6 +45,7 @@ import { RenderLifetime } from './shale/renderLifetime';
 import { vimAllowsInsert } from './vimState';
 import { vimSettings } from './vimSettings';
 import { enterVimNormal } from './nativeVim';
+import { createLoadingElement } from './loadingElement';
 import { equationLabel, equationReferenceText, equationReferenceName, equationTarget, equationAt, equationOccurrenceBefore, embeddedFormulas, embedEquationContext, wikiDestination, parseLinkTarget, isGlobalContentTarget, contentTargets, type Equation, type EquationContext, type EquationOccurrence, type MarkdownModel } from '@shale/markdown-core';
 
 /**
@@ -491,7 +492,7 @@ class MathWidget extends WidgetType {
     body.dataset.mathFontMetrics = '';
     const status = document.createElement('span'); status.className = 'cm-math-status';
     status.setAttribute('role', 'status'); status.setAttribute('aria-label', '正在渲染公式');
-    status.textContent = this.display ? '正在渲染公式…' : '…';
+    status.replaceChildren(createLoadingElement(document, { size: 'inline', label: '正在渲染公式' }));
     body.appendChild(status); span.appendChild(body);
     span.dataset.renderPending = 'true';
     span.setAttribute('aria-busy', 'true');
@@ -546,7 +547,7 @@ class MathWidget extends WidgetType {
         if (body.querySelector('[data-mathjax-version]')) status.remove();
         else {
           status.setAttribute('role', 'status'); status.setAttribute('aria-label', '正在渲染公式');
-          status.textContent = widget.display ? '正在渲染公式…' : '…';
+          status.replaceChildren(createLoadingElement(document, { size: 'inline', label: '正在渲染公式' }));
           body.replaceChildren(status);
         }
         const { model, from } = sourceOf(view.state);
@@ -684,7 +685,7 @@ class NoteEmbedWidget extends WidgetType {
     if (isGlobalContentTarget(destination.fragment)) controls.prepend(...knownReferenceButtons(destination.fragment.slice(1)));
     const content = document.createElement('div');
     content.className = 'markdown-embed-content';
-    content.textContent = '…';
+    content.append(createLoadingElement(document, { size: 'inline', label: '正在加载嵌入内容' }));
     box.append(controls, content);
     const lifetime = new RenderLifetime(); void lifetime.load();
     let instances = this.instances, applyInstances = () => {};
@@ -860,8 +861,12 @@ class MermaidWidget extends WidgetType {
       const code = widget.code;
       div.dataset.renderPending = 'true'; div.setAttribute('aria-busy', 'true');
       div.classList.remove('mod-error'); div.removeAttribute('title');
-      if (body.querySelector('svg')) status.remove();
-      else { status.setAttribute('role', 'status'); status.textContent = '正在渲染图表…'; body.replaceChildren(status); }
+      // A previous diagram stays until replaced; the loader's own svg does not count.
+      if (body.querySelector(':scope > svg')) status.remove();
+      else {
+        status.setAttribute('role', 'status');
+        status.replaceChildren(createLoadingElement(doc, { size: 'inline', label: '正在渲染图表' })); body.replaceChildren(status);
+      }
       void diagramRenderer.render(renderId, code, div, lifetime.signal)
         .then(({ svg }) => {
           if (!lifetime.signal.aborted) { body.innerHTML = svg; view.requestMeasure(); }
@@ -1524,14 +1529,25 @@ class TableWidget extends WidgetType {
         structural(axis === 'row' ? { kind: 'moveRow', row: from, to } : { kind: 'moveColumn', column: from, to });
         view.dom.querySelector<HTMLButtonElement>(`.cm-table-wrap[data-table-from="${b.from}"] button[data-axis="${axis}"][data-index="${to}"]`)?.focus();
       });
-      for (const [className, title, action] of [
-        ['cm-table-addrow', 'Add row', () => structural({ kind: 'insertRow', row: b.rows.length - 1 })],
-        ['cm-table-addcol', 'Add column', () => structural({ kind: 'insertColumn', column: b.align.length })],
+      for (const [className, title, operation] of [
+        ['cm-table-addrow', 'Add row', (model: TableBlock): TableOperation => ({ kind: 'insertRow', row: model.rows.length - 1 })],
+        ['cm-table-addcol', 'Add column', (model: TableBlock): TableOperation => ({ kind: 'insertColumn', column: model.align.length })],
       ] as const) {
         const button = document.createElement('button'); button.type = 'button'; button.className = className; button.title = title; button.textContent = '+';
         button.setAttribute('aria-label', title);
         button.onmousedown = event => event.preventDefault();
-        button.onclick = () => { if (!wrap.querySelector('[contenteditable="true"]')) action(); };
+        button.onclick = () => {
+          if (!view.dom.isConnected || view.state.sliceDoc(b.from, b.to) !== b.key) return;
+          const active = document.activeElement;
+          if (active instanceof HTMLElement && wrap.contains(active) && active.isContentEditable) active.blur();
+          // A cell commits in a blur microtask and may replace this widget. Use
+          // the latest source model after that commit, rather than dropping the
+          // click or applying a structural patch to the pre-edit snapshot.
+          queueMicrotask(() => {
+            const model = view.state.field(blockModel).tables.find(item => item.from === b.from);
+            if (model?.editable) apply(changeTable(model, operation(model)), model);
+          });
+        };
         frame.appendChild(button);
       }
     }

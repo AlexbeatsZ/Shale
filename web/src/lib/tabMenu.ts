@@ -10,11 +10,11 @@ export function tabMenuItems(key: string, members: { key: string; tab: TabGroupi
   return [
     { id: 'tab:duplicate', label: '复制标签页', icon: 'copy', onClick: () => void useStore.getState().duplicateTab(key).catch(error => s.notify(String(error))) },
     { id: 'tab:group', label: keys.length > 1 ? `设置分组（${keys.length} 个标签页）` : '设置分组', icon: 'palette', submenu: [
-      ...TAB_GROUP_COLORS.map(color => ({ id: `tab:group:${color.id}`, label: color.label,
-        checked: selected.length > 0 && selected.every(member => member.tab.groupColor === color.id),
-        onClick: () => useStore.getState().setTabGroup(keys, color.id) })),
-      { label: '', separator: true },
-      { id: 'tab:group:none', label: '移出分组', checked: selected.every(member => !member.tab.groupColor), onClick: () => useStore.getState().setTabGroup(keys, null) },
+      ...TAB_GROUP_COLORS.map(color => {
+        const checked = selected.length > 0 && selected.every(member => member.tab.groupColor === color.id);
+        return { id: `tab:group:${color.id}`, label: color.label, checked,
+          onClick: () => useStore.getState().setTabGroup(keys, checked ? null : color.id) };
+      }),
     ] },
   ];
 }

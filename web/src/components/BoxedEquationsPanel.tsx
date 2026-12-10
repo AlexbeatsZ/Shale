@@ -7,6 +7,7 @@ import { mathConfigurationRevision, mathDefinitionContext, renderMath, subscribe
 import { useStore } from '../lib/store';
 import type { VirtualReadingSession } from '../lib/virtualReading';
 import Icon from './Icon';
+import LoadingIndicator from './LoadingIndicator';
 import { RememberedDetails } from '../lib/sidebarPanelState';
 import '../styles/boxed-equations.css';
 
@@ -153,7 +154,7 @@ function SourceList({ sources, scope, viewId, reader }: { sources: readonly Sour
   });
   const pending = rows.some(row => !row.loaded);
   return <div className="sidebar-body boxed-equation-list" aria-busy={pending}>
-    {pending && <p className="panel-empty" role="status">正在读取公式…</p>}
+    {pending && <p className="panel-empty" role="status"><LoadingIndicator compact label="正在读取公式" /></p>}
     {rows.flatMap(({ source, loaded }) => loaded?.error ? [<p key={source.path} className="boxed-equation-status" role="alert">{source.path}：{loaded.error}</p>] : [])}
     {!pending && !groups.length && !rows.some(row => row.loaded?.error) && <p className="panel-empty">暂无 boxed 展示公式</p>}
     {groups.map(({ source, session, model, entries }) => <section key={source.path} className="boxed-equation-source" data-boxed-source={source.path} aria-label={source.title}>

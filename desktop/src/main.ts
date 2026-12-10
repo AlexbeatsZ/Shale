@@ -14,6 +14,7 @@ import { McpLauncher } from './mcpLauncher';
 import { writeJson } from './files';
 import { ServerProcess } from './serverProcess';
 import { type DesktopCommand } from './bridge';
+import { startupLoaderCss, startupLoaderMarkup } from './startupLoader';
 
 // ---------------------------------------------------------------------------
 // Paths & persisted desktop config
@@ -337,8 +338,8 @@ function createWindow(starting = false): void {
   // this window rather than looking as though the first launch did nothing.
   void mainWindow.loadURL(starting ? `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Shale</title>
-<style>html{color-scheme:dark}body{margin:0;background:#1e1e1e;color:#ddd;font:15px system-ui;display:grid;place-content:center;height:100vh;text-align:center}.drag{-webkit-app-region:drag;position:fixed;inset:0 140px auto 0;height:32px}p{color:#aaa;font-size:13px}.spinner{margin:0 auto 20px;width:28px;height:28px;border:3px solid #444;border-top-color:#b9a3e3;border-radius:50%;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}</style></head>
-<body><div class="drag"></div><div class="spinner"></div><div role="status">正在打开笔记库</div><p>正在准备本地服务与索引，首次打开可能需要一些时间。</p></body></html>`)}` : baseUrl(serverPort));
+<style>html{color-scheme:dark}body{margin:0;background:#1e1e1e;color:#91d5ad;display:grid;place-content:center;height:100vh}.drag{-webkit-app-region:drag;position:fixed;inset:0 140px auto 0;height:32px}[role=status]{animation:appear 200ms cubic-bezier(.2,0,0,1) 150ms both}@keyframes appear{from{opacity:0}}@media(prefers-reduced-motion:reduce){[role=status]{animation:none}}${startupLoaderCss}</style></head>
+<body><div class="drag"></div><div role="status" aria-label="正在打开笔记库">${startupLoaderMarkup}</div></body></html>`)}` : baseUrl(serverPort));
 }
 
 function buildMenu(): void {

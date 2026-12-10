@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { reviewSnapshot, subscribeReview, hideReviews, showReviews, showReviewList, decideReview } from '../lib/review/client';
 import { useStore } from '../lib/store';
 import { useDialogEscape } from '../lib/useDialogEscape';
+import { useExitGhost } from '../lib/exitGhost';
 import '../styles/review.css';
 
 export function ReviewToolbar({ path }: { path: string }) {
@@ -27,11 +28,12 @@ export default function ReviewHost() {
   const listVisible = useStore(s => s.rightOpen && !s.rightActiveId && s.rightPanel === 'mcp');
   const selected = state.selected, op = selected?.fileOperation, detail = Boolean(state.panel && selected && op);
   useDialogEscape(detail, () => { if (!state.busy) hideReviews(); });
+  const exitRef = useExitGhost<HTMLDivElement>('review');
   if (!detail || !selected || !op) {
     const pending = state.proposals.filter(p => p.pending).length;
     return pending && !listVisible ? <button className="btn secondary native-review-inbox" onClick={showReviews}>待审阅修改 {pending}</button> : null;
   }
-  return <div className="modal-bg" onClick={() => { if (!state.busy) hideReviews(); }}>
+  return <div ref={exitRef} className="modal-bg" onClick={() => { if (!state.busy) hideReviews(); }}>
     <div className="modal native-review-list native-review-file" role="dialog" aria-modal="true" aria-label="笔记操作审阅" onClick={e => e.stopPropagation()}>
       <h2>{selected.title}</h2>
       <p>{op.kind === 'create' ? '新建笔记' : '重命名笔记'}</p>

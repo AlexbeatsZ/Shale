@@ -8,6 +8,7 @@ import { useActivePage } from '../lib/useActivePage';
 import { sharedApp } from '../lib/plugins';
 import { subscribeSearch } from '../lib/search';
 import Icon from './Icon';
+import LoadingIndicator from './LoadingIndicator';
 
 function addressUrl(input: string) {
   const value = input.trim();
@@ -240,7 +241,7 @@ export default function WebViewerTab({ id, url, active, sidebar = false }: { id:
       <button type="button" className="tool-btn" title="刷新网页" aria-label="刷新网页" disabled={!mountGuest} onClick={() => { if (targetUrl) navigate.current?.(targetUrl, true); }}><Icon name="refresh-cw" size={16} /></button>
       <input ref={input} className="text-input" aria-label="网页地址" placeholder="输入网页地址" spellCheck={false}
         value={address} onChange={event => { setAddress(event.target.value); setError(''); }} />
-      {loading && <span className="webviewer-loading" role="status">正在打开网页…</span>}
+      {loading && <span className="webviewer-loading" role="status"><LoadingIndicator size="inline" label="正在打开网页" /></span>}
       <button type="submit" className="tool-btn" title="打开网页" aria-label="打开网页"><Icon name="arrow-up-right" size={16} /></button>
     </form>
     {error && <p className="editor-error" role="alert">{error}</p>}

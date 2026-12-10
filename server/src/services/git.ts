@@ -302,7 +302,9 @@ async function cloneImpl(): Promise<void> {
 async function statusImpl(): Promise<GitStatus> {
   const s = await gitPreferences();
   const g = await git();
-  const repo = await isRepo(g);
+  // checkIsRepo returns false for a normal non-repository directory. Runtime or
+  // permission failures must reach the status UI instead of claiming Git is off.
+  const repo = await g.checkIsRepo();
   if (!repo) {
     return {
       enabled: s.enabled,

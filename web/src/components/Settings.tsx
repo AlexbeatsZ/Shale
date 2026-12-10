@@ -1,7 +1,7 @@
 import { useSystemTheme, refreshSystemTheme, themeSeedFromImage } from '../lib/materialTheme';
 import LoadingIndicator from './LoadingIndicator';
-import { useSearch, updateSearch } from '../lib/search';
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useSearch, updateSearch, matchName } from '../lib/search';
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   pluginRevision,
   subscribePlugins,
@@ -32,7 +32,14 @@ import { readNativeFeatures, saveNativeFeatures, type NativeFeaturePreferences }
 import { notifyIndexChanged } from '../lib/indexEvents';
 import { documents } from '../lib/documents';
 import { workspaceMaintenanceBlockers } from '../lib/vaultMaintenance';
-import { SettingRow as Row, SettingGroup, SettingsMobileContext } from './SettingRow';
+import { SettingRow as Row, SettingGroup, SettingsMobileContext, SettingError, SettingEmpty, SettingsDraftActions } from './SettingRow';
+import { NAV_GROUPS, PLUGIN_TABS_GROUP, DEFAULT_SECTION, SECTION_ICONS, SECTION_LABELS as labels, SECTION_SUMMARIES, SETTINGS_INDEX,
+  searchSettings, type SettingsIndexEntry, type SettingsSection as Section } from './settingsCatalog';
+import { useAutosave } from '../lib/settingsAutosave';
+import { usePresence, MOTION_EXIT_MS } from '../lib/motion';
+import { formatRules } from '../lib/writing/format';
+import { mathPackages } from '@shale/markdown-core';
+import { GitPreferencesSchema, type GitPreferences } from '../../../server/src/contracts/gitPreferences';
 import { useIsMobile } from '../lib/useIsMobile';
 import { useDialogEscape } from '../lib/useDialogEscape';
 import { documentAppearance, typingPointerGuardDelay, UiSettingsSchema, type UiSettings } from '../../../server/src/contracts/uiSettings';
@@ -41,34 +48,44 @@ import { ensureLineNumbers, useLineNumbers, type LineNumberStyle } from '../lib/
 import { saveMarkdownSyntax, MARKDOWN_SYNTAX_PATH, type MarkdownSyntaxState } from '../lib/markdownSyntax';
 import type { MarkdownSyntaxOptions } from '@shale/markdown-core';
 
-type Section =
-  'search' | 'hotkeys' | 'mcp' | 'automation' | 'writing' | 'formatting' | 'userscripts' | 'menus' | 'tags' | 'vault' | 'sync' | 'git' | 'plugins' | 'appearance' | 'interface' | 'editor' | 'about' | 'debug';
+/** The last page stays selected while the app runs (Android Settings keeps its back stack). */
+let rememberedPage: { section: Section; pluginTab: string | null } = { section: DEFAULT_SECTION, pluginTab: null };
+type Axis = 'forward' | 'backward' | null;
+const detachedSaveError = (message: string) => useStore.getState().notify(`设置${message}`, 0);
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 export default function Settings() {
   const open = useStore((s) => s.settingsOpen);
+  const presence = usePresence(open, MOTION_EXIT_MS.short);
   const mobile = useIsMobile();
-  const [mobileDetail, setMobileDetail] = useState(false);
+  const [mobileDetail, setMobileDetailState] = useState(false);
+  // Phone list/detail uses the shared axis X transition; null until the user moves.
+  const [axis, setAxis] = useState<Axis>(null);
   const setOpen = useStore((s) => s.setSettings);
-  const [section, setSection] = useState<Section>('vault');
+  const [section, setSection] = useState<Section>(() => rememberedPage.section);
   const [settings, setSettings] = useState<any>(null);
-  const [pluginTab, setPluginTab] = useState<string | null>(null);
+  const [pluginTab, setPluginTab] = useState<string | null>(() => rememberedPage.pluginTab);
   const [features, setFeatures] = useState<NativeFeaturePreferences | null>(null);
   const [featureError, setFeatureError] = useState('');
   const [navQuery, setNavQuery] = useState('');
+  const [locate, setLocate] = useState<SettingsIndexEntry | null>(null);
   const modal = useRef<HTMLDivElement>(null);
   const mac = window.shaleDesktop?.platform === 'darwin';
   const drag = useRef<{ id: number; x: number; y: number; left: number; top: number }>();
+  const showDetail = (detail: boolean) => { setMobileDetailState(detail); setAxis(detail ? 'forward' : 'backward'); };
+  useEffect(() => { rememberedPage = { section, pluginTab }; }, [section, pluginTab]);
   useEffect(() => {
     if (!open) return;
-    const center = () => { modal.current?.style.removeProperty('transform'); drag.current = undefined; };
+    // Dragging uses the individual `translate` property so it composes with the enter animation's `transform`.
+    const center = () => { modal.current?.style.removeProperty('translate'); drag.current = undefined; };
     center();
     window.addEventListener('resize', center);
     return () => window.removeEventListener('resize', center);
   }, [open]);
   const vaultName = useStore(s => s.tree?.name ?? 'Vault');
-  const goBack = () => mobile && mobileDetail ? setMobileDetail(false) : setOpen(false);
+  const goBack = () => mobile && mobileDetail ? showDetail(false) : setOpen(false);
   useDialogEscape(open, goBack);
-  useEffect(() => { if (!open) { setMobileDetail(false); setNavQuery(''); } }, [open]);
+  useEffect(() => { if (!presence.mounted) { setMobileDetailState(false); setAxis(null); setNavQuery(''); setLocate(null); } }, [presence.mounted]);
   useEffect(() => {
     if (!open || !mobile) return;
     if (mobileDetail) {
@@ -86,24 +103,24 @@ export default function Settings() {
     return () => { live = false; };
   }, [open]);
   useEffect(() => {
-    const menus = () => { setMobileDetail(true); setPluginTab(null); setSection('menus'); };
-    const scripts = () => { setMobileDetail(true); setPluginTab(null); setSection('userscripts'); };
-    const automation = () => { setMobileDetail(true); setPluginTab(null); setSection('automation'); };
-    const vault = () => { setMobileDetail(true); setPluginTab(null); setSection('vault'); };
+    const page = (next: Section) => () => { setMobileDetailState(true); setPluginTab(null); setSection(next); };
+    const menus = page('menus'), scripts = page('userscripts'), automation = page('automation'), vault = page('vault'), git = page('git');
     window.addEventListener('menus:open-settings', menus);
     window.addEventListener('userscripts:open-settings', scripts);
     window.addEventListener('automation:open-settings', automation);
     window.addEventListener('vault-settings-open', vault);
+    window.addEventListener('git-settings-open', git);
     return () => {
       window.removeEventListener('menus:open-settings', menus);
       window.removeEventListener('userscripts:open-settings', scripts);
       window.removeEventListener('automation:open-settings', automation);
       window.removeEventListener('vault-settings-open', vault);
+      window.removeEventListener('git-settings-open', git);
     };
   }, []);
   useSyncExternalStore(subscribePlugins, pluginRevision);
   useEffect(() => {
-    const listener = (e: Event) => { setMobileDetail(true); setPluginTab((e as CustomEvent<string>).detail); };
+    const listener = (e: Event) => { setMobileDetailState(true); setPluginTab((e as CustomEvent<string>).detail); };
     window.addEventListener('plugin-settings-open', listener);
     return () => window.removeEventListener('plugin-settings-open', listener);
   }, []);
@@ -119,19 +136,91 @@ export default function Settings() {
 
   useEffect(() => {
     const show = (event: Event) => {
-      setMobileDetail(true); setPluginTab(null);
+      setMobileDetailState(true); setPluginTab(null);
       setSection(event.type === 'hotkeys-settings-open' || (event as CustomEvent<string>).detail ? 'hotkeys' : 'search');
     };
     window.addEventListener('search-settings-open', show);
     window.addEventListener('hotkeys-settings-open', show);
     return () => { window.removeEventListener('search-settings-open', show); window.removeEventListener('hotkeys-settings-open', show); };
   }, []);
-  if (!open) return null;
+
+  // Rows are found by name once their page has rendered (pages may load data first).
+  useEffect(() => {
+    if (!locate || !presence.mounted || !modal.current) return;
+    const root = modal.current, names = [locate.name, ...(locate.alt ?? [])];
+    const find = () => {
+      for (const content of root.querySelectorAll('.settings-content:not([hidden])'))
+        for (const name of names) {
+          const element = content.querySelector<HTMLElement>(`[data-setting-name="${CSS.escape(name)}"]`);
+          if (element) return element;
+        }
+      return null;
+    };
+    let observer: MutationObserver | undefined, timeout = 0;
+    const reveal = (element: HTMLElement) => {
+      observer?.disconnect(); window.clearTimeout(timeout); setLocate(null);
+      element.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+      element.classList.remove('is-located'); void element.offsetWidth; element.classList.add('is-located');
+      window.setTimeout(() => element.classList.remove('is-located'), 2000);
+      // Desktop moves focus to the control; phones keep focus on Back so no soft keyboard opens.
+      if (!mobile && element.classList.contains('setting-row'))
+        element.querySelector<HTMLElement>('input:not([hidden]), select:not([hidden]), textarea, button')?.focus({ preventScroll: true });
+    };
+    const found = find();
+    if (found) { reveal(found); return; }
+    observer = new MutationObserver(() => { const element = find(); if (element) reveal(element); });
+    observer.observe(root, { childList: true, subtree: true });
+    timeout = window.setTimeout(() => { observer?.disconnect(); setLocate(null); }, 5000);
+    return () => { observer?.disconnect(); window.clearTimeout(timeout); };
+  }, [locate, presence.mounted, mobile]);
+
+  const searchIndex = useMemo<SettingsIndexEntry[]>(() => [...SETTINGS_INDEX,
+    ...formatRules.map(rule => ({ section: 'formatting' as const, name: rule.getName(), desc: rule.getDescription(), keywords: '格式化 linter' })),
+    ...mathPackages.map(entry => ({ section: 'writing' as const, name: entry.name, keywords: 'mathjax 宏包' })),
+  ], []);
+  const query = navQuery.trim();
+  const available = (s: Section) => s !== 'userscripts' || !!userscriptBridge();
+  const match = (term: string, text: string) => !!matchName(term, text);
+  const results = useMemo(() => query ? searchSettings(query, searchIndex.filter(entry => available(entry.section)), match).slice(0, 60) : [],
+    [query, searchIndex]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sectionVisible = (s: Section) => available(s) && (!query
+    || searchSettings(query, [{ section: s, name: labels[s], desc: SECTION_SUMMARIES[s] }], match).length > 0
+    || results.some(result => result.entry.section === s));
+
+  if (!presence.mounted) return null;
+  const activePlugin = pluginTab && pluginTabs.has(pluginTab) ? pluginTab : null;
+  // Opening a page ends the search so the page itself is shown.
+  const openSection = (next: Section) => { setNavQuery(''); setSection(next); setPluginTab(null); showDetail(true); };
+  const openPlugin = (id: string) => { setNavQuery(''); setPluginTab(id); showDetail(true); };
+  const chooseResult = (entry: SettingsIndexEntry) => { openSection(entry.section); setLocate(entry); };
+  const navButton = (key: string, label: string, icon: string, summary: string, active: boolean, onClick: () => void) => (
+    <button key={key} type="button" aria-label={label} aria-current={active ? 'page' : undefined} className={active ? 'active' : ''} onClick={onClick}>
+      <span className="settings-category-icon"><Icon name={icon} size={20} /></span>
+      <span className="settings-category-text"><span>{label}</span><small>{summary}</small></span>
+      <Icon className="settings-category-chevron" name="chevron-right" size={20} />
+    </button>);
+  const pluginEntries = [...pluginTabs].filter(([, tab]) => !query || searchSettings(query, [{ section: 'plugins', name: tab.name }], match).length > 0);
+  const pluginGroup = pluginEntries.length > 0 && <div className="settings-nav-group" key="plugin-tabs">
+    <div className="settings-nav-label">{PLUGIN_TABS_GROUP.title}</div>
+    {pluginEntries.map(([id, tab]) => {
+      const owner = (tab as { plugin?: { manifest?: { name?: string } } }).plugin?.manifest?.name;
+      return navButton(id, tab.name, 'puzzle', owner && owner !== tab.name ? owner : '插件设置', activePlugin === id, () => openPlugin(id));
+    })}
+  </div>;
+  const searchResults = query ? <div className="settings-search-results" role="region" aria-label="设置搜索结果">
+    {results.length > 0 ? <><div className="settings-search-results-label">设置项</div><ul>{results.map(({ entry }) => <li key={`${entry.section}:${entry.name}`}>
+      <button type="button" className="settings-search-result" onClick={() => chooseResult(entry)}>
+        <span className="settings-search-result-section">{labels[entry.section]}</span>
+        <span className="settings-search-result-name">{entry.name}</span>
+        {entry.desc && <small>{entry.desc}</small>}
+      </button></li>)}</ul></> : <SettingEmpty>没有匹配的设置项</SettingEmpty>}
+  </div> : null;
 
   return (
     <SettingsMobileContext.Provider value={mobile}>
-    <div className="modal-bg settings-backdrop" onClick={() => setOpen(false)}>
-      <div ref={modal} className={`modal settings-modal${mac ? ' is-macos' : ''}${mobile ? ' settings-mobile' : ''}${mobileDetail ? ' settings-detail' : ''}`} role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-bg settings-backdrop" {...(presence.exiting ? { inert: '' } : {})} aria-hidden={presence.exiting || undefined} data-motion={presence.motion} onClick={() => setOpen(false)}>
+      <div ref={modal} className={`modal settings-modal${mac ? ' is-macos' : ''}${mobile ? ' settings-mobile' : ''}${mobileDetail ? ' settings-detail' : ''}`}
+        data-axis={mobile && axis ? axis : undefined} role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()}>
         <div className="settings-header" onPointerDown={event => {
           if (event.button !== 0 || (event.target as HTMLElement).closest('button') || !modal.current || window.innerWidth <= 768) return;
           const box = modal.current.getBoundingClientRect();
@@ -145,40 +234,37 @@ export default function Settings() {
           const top = Math.max(8, Math.min(window.innerHeight - element.offsetHeight - 8, start.top + event.clientY - start.y));
           const centeredLeft = (window.innerWidth - element.offsetWidth) / 2;
           const centeredTop = (window.innerHeight - element.offsetHeight) / 2;
-          element.style.transform = `translate(${left - centeredLeft}px, ${top - centeredTop}px)`;
+          element.style.translate = `${left - centeredLeft}px ${top - centeredTop}px`;
         }} onPointerUp={() => { drag.current = undefined; }} onPointerCancel={() => { drag.current = undefined; }} onLostPointerCapture={() => { drag.current = undefined; }}>
-          {mobile && mobileDetail && <button type="button" className="settings-back" aria-label="返回设置分类" onClick={() => setMobileDetail(false)}><Icon name="arrow-left" size={24} /></button>}
-          <span id="settings-title">{mobile ? mobileDetail ? (pluginTab ? pluginTabs.get(pluginTab)?.name : labels[section]) : '设置' : `设置 — ${vaultName}`}</span>
+          {mobile && mobileDetail && <button type="button" className="settings-back" aria-label="返回设置分类" onClick={() => showDetail(false)}><Icon name="arrow-left" size={24} /></button>}
+          <span id="settings-title">{mobile ? mobileDetail ? (activePlugin ? pluginTabs.get(activePlugin)?.name : labels[section]) : '设置' : `设置 — ${vaultName}`}</span>
           <button type="button" title="关闭设置" aria-label="关闭设置" onClick={() => setOpen(false)}><Icon name="x" size={24} /></button></div>
         <div className="settings-layout">
           <div className="settings-nav" hidden={mobile && mobileDetail}>
-            {mobile && <div className="settings-home-intro"><span>{vaultName}</span><h1 tabIndex={-1}>设置</h1><p>让 Shale 适合你的工作方式</p></div>}
-            <label className="settings-search"><Icon name="search" size={15} /><input aria-label="搜索设置" placeholder="搜索设置…" value={navQuery} onChange={event => setNavQuery(event.target.value)} /></label>
+            {mobile && <div className="settings-home-intro"><span>{vaultName}</span><h1 tabIndex={-1}>设置</h1></div>}
+            <label className="settings-search"><Icon name="search" size={15} /><input type="search" aria-label="搜索设置" placeholder="搜索设置" value={navQuery}
+              onChange={event => setNavQuery(event.target.value)} onKeyDown={event => {
+                if (event.key === 'Escape' && navQuery && !event.nativeEvent.isComposing) { event.preventDefault(); setNavQuery(''); }
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing && query) {
+                  event.preventDefault();
+                  const first = NAV_GROUPS.flatMap(group => group.sections).find(s => sectionVisible(s));
+                  if (results[0]) chooseResult(results[0].entry); else if (first) openSection(first);
+                }
+              }} /></label>
+            {mobile && searchResults}
             {NAV_GROUPS.map(group => {
-              const entries = group.sections.filter(s => (s !== 'userscripts' || userscriptBridge()) && labels[s].toLowerCase().includes(navQuery.toLowerCase()));
-              return entries.length ? <div className="settings-nav-group" key={group.title}>
-                <div className="settings-nav-label">{group.title}</div>
-                {entries.map((s) => (
-              <button
-                key={s}
-                type="button" aria-label={labels[s]} aria-current={!pluginTab && section === s ? 'page' : undefined}
-                className={!pluginTab && section === s ? 'active' : ''}
-                onClick={() => {
-                  setSection(s);
-                  setPluginTab(null); setMobileDetail(true);
-                }}
-              >
-                <span className="settings-category-icon"><Icon name={sectionIcons[s]} size={20} /></span><span className="settings-category-text"><span>{labels[s]}</span><small>{sectionDescriptions[s]}</small></span><Icon className="settings-category-chevron" name="chevron-right" size={20} />
-              </button>
-            ))}</div> : null; })}
-            {pluginTabs.size > 0 && <div className="settings-nav-label">第三方插件</div>}
-            {[...pluginTabs].filter(([, tab]) => tab.name.toLowerCase().includes(navQuery.toLowerCase())).map(([id, tab]) => (
-              <button key={id} type="button" aria-current={pluginTab === id ? 'page' : undefined} className={pluginTab === id ? 'active' : ''} onClick={() => { setPluginTab(id); setMobileDetail(true); }}>
-                <Icon name="puzzle" size={16} /><span>{tab.name}</span>
-              </button>
-            ))}
+              const entries = group.sections.filter(sectionVisible);
+              return <Fragment key={group.title}>
+                {group.title === PLUGIN_TABS_GROUP.before && pluginGroup}
+                {entries.length > 0 && <div className="settings-nav-group">
+                  <div className="settings-nav-label">{group.title}</div>
+                  {entries.map(s => navButton(s, labels[s], SECTION_ICONS[s], SECTION_SUMMARIES[s], !activePlugin && section === s, () => openSection(s)))}
+                </div>}
+              </Fragment>;
+            })}
           </div>
-          <div className="settings-content" hidden={mobile && !mobileDetail} style={pluginTab ? { display: 'none' } : undefined}>
+          {!mobile && searchResults && <div className="settings-content settings-search-panel">{searchResults}</div>}
+          <div className="settings-content" hidden={(mobile && !mobileDetail) || (!mobile && !!searchResults)} style={activePlugin ? { display: 'none' } : undefined}>
             {!settings && ['vault', 'appearance', 'git'].includes(section) && <div className="loading-state"><LoadingIndicator label="正在读取设置" /></div>}
             {section === 'search' && <SearchSettingsPanel />}
             {section === 'hotkeys' && <HotkeySettings />}
@@ -190,7 +276,8 @@ export default function Settings() {
             {section === 'tags' && (features ? <TagSettings value={features.tags} vault={features.vault} onChange={async patch => {
               setFeatures(await saveNativeFeatures({ vault: features.vault, tags: patch }));
               notifyIndexChanged();
-            }} /> : <p role="status">{featureError || <span className="loading-state"><LoadingIndicator label="正在读取标签设置" compact /></span>}</p>)}
+            }} /> : featureError ? <div><h2>标签</h2><SettingError>{featureError}</SettingError></div>
+              : <div className="loading-state"><LoadingIndicator label="正在读取标签设置" compact /></div>)}
             {settings && section === 'vault' && (
               <VaultSettings s={settings} reload={() => api.getSettings().then(setSettings)} />
             )}
@@ -206,7 +293,7 @@ export default function Settings() {
             {section === 'debug' && <DebugSettings />}
             {section === 'mcp' && <McpSettings />}
           </div>
-          {pluginTab && (!mobile || mobileDetail) && <PluginSettingsTab id={pluginTab} />}
+          {activePlugin && (!mobile || mobileDetail) && <PluginSettingsTab id={activePlugin} hidden={!mobile && !!searchResults} />}
         </div>
       </div>
     </div>
@@ -214,7 +301,7 @@ export default function Settings() {
   );
 }
 
-function PluginSettingsTab({ id }: { id: string }) {
+function PluginSettingsTab({ id, hidden }: { id: string; hidden: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -235,55 +322,21 @@ function PluginSettingsTab({ id }: { id: string }) {
     };
   }, [id]);
   return (
-    <div className="settings-content">
+    <div className="settings-content" hidden={hidden}>
       <div ref={host} />
-      {error && <p role="alert">{error}</p>}
+      <SettingError>{error}</SettingError>
     </div>
   );
 }
 
-const labels: Record<Section, string> = {
-  automation: '用户指令与模板',
-  userscripts: '内置浏览器脚本',
-  menus: '右键菜单',
-  tags: '标签',
-  writing: '公式与片段',
-  formatting: '文档格式化',
-  search: '搜索',
-  hotkeys: '快捷键',
-  vault: '文件与链接',
-  sync: '文件同步',
-  git: 'Git 备份与版本',
-  plugins: '第三方插件',
-  appearance: '外观',
-  interface: '界面',
-  editor: '编辑器',
-  about: '关于',
-  debug: '调试',
-  mcp: 'MCP',
-};
-const sectionDescriptions: Record<Section, string> = {
-  about: '版本与项目', appearance: '主题、字体与样式片段', interface: '侧栏与触控板', editor: 'Vim、行号与文档视图',
-  vault: '工作区、文件位置与删除方式', hotkeys: '按键绑定与平台设置', plugins: '已安装插件与运行状态', debug: '运行状态与诊断',
-  search: '拼音、标签与搜索结果', writing: '数学公式、宏包与输入片段', formatting: '保存、粘贴与排版规则', tags: '标签操作与文件夹规则',
-  automation: '命令、模板与自动化', userscripts: '脚本导入、权限与更新', menus: '菜单项目与操作顺序', sync: '设备连接与文件同步',
-  git: '备份计划与版本历史', mcp: '连接、工具与内容审阅',
-};
-const sectionIcons: Record<Section, string> = {
-  search: 'search', hotkeys: 'key', automation: 'command', writing: 'brackets', formatting: 'align-left', menus: 'list', userscripts: 'globe',
-  tags: 'hash', vault: 'folder', sync: 'refresh-cw', git: 'git-branch', plugins: 'puzzle', appearance: 'palette', interface: 'layout-dashboard', editor: 'square-pen', about: 'info', debug: 'code', mcp: 'cpu',
-};
-const NAV_GROUPS: { title: string; sections: Section[] }[] = [
-  { title: '选项', sections: ['about', 'appearance', 'interface', 'editor', 'vault', 'hotkeys', 'plugins', 'debug'] },
-  { title: '核心功能', sections: ['search', 'writing', 'formatting', 'tags', 'automation', 'userscripts', 'menus', 'sync', 'git', 'mcp'] },
-];
-
 function VaultSettings({ s, reload }: { s: any; reload: () => Promise<unknown> }) {
   const [path, setPath] = useState(s.vault.path);
   const [deleteMode, setDeleteMode] = useState(s.vault.deleteMode ?? 'trash');
+  const [deleteError, setDeleteError] = useState('');
   const [browser, setBrowser] = useState<any>(null);
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState('');
+  // Switching stays an explicit action: it reloads the window into the other Vault.
   const save = async () => {
     if (switching) return;
     setSwitching(true); setSwitchError('');
@@ -298,9 +351,12 @@ function VaultSettings({ s, reload }: { s: any; reload: () => Promise<unknown> }
     } catch (error) { setSwitchError(String(error)); setSwitching(false); }
   };
   const saveDeleteMode = async (mode: string) => {
-    setDeleteMode(mode);
-    await api.putSettings({ vault: { deleteMode: mode } });
-    await reload();
+    const previous = deleteMode;
+    setDeleteMode(mode); setDeleteError('');
+    try {
+      await api.putSettings({ vault: { deleteMode: mode } });
+      await reload();
+    } catch (cause) { setDeleteMode(previous); setDeleteError(`保存失败：${String(cause)}`); }
   };
   const browse = async (dir?: string) =>
     setBrowser(await api.browse(dir).catch((e) => ({ error: e.message })));
@@ -309,67 +365,50 @@ function VaultSettings({ s, reload }: { s: any; reload: () => Promise<unknown> }
       <h2>文件与链接</h2>
       <FileLocationSettings vault={s.vault} onSaved={reload} />
       <SettingGroup title="仓库位置">
-      <Row name="仓库路径" desc="本机存放笔记的文件夹">
-        <input
-          className="text-input"
-          value={path}
-          onChange={(e) => setPath(e.target.value)}
-        />
-      </Row>
-      <div className="setting-actions">
-        <button className="btn secondary" onClick={() => browse()}>
-          浏览…
-        </button>
-        <button className="btn" onClick={save} disabled={switching}>
-          {switching ? '正在切换…' : '切换仓库'}
-        </button>
-      </div>
-      {switchError && <p className="editor-error" role="alert">{switchError}</p>}
-      {browser && !browser.error && (
-        <div className="settings-folder-browser">
-          <div className="settings-folder-dir">{browser.dir}</div>
-          <div className="settings-folder-entry" onClick={() => browse(browser.parent)}>
-            <Icon name="folder" size={15} /><span>..</span>
-          </div>
-          {browser.folders.map((f: any) => (
-            <div
-              className="settings-folder-entry"
-              key={f.path}
-              title={f.path}
-              onClick={() => browse(f.path)}
-              onDoubleClick={() => setPath(f.path)}
-            >
-              <Icon name="folder" size={15} /><span>{f.name}</span>
-              <button
-                type="button"
-                className="btn secondary"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setPath(f.path);
-                }}
-              >
-                选择
+        <Row name="仓库路径" desc="本机存放笔记的文件夹">
+          <input className="text-input" value={path} disabled={switching} onChange={(e) => setPath(e.target.value)} />
+        </Row>
+        <div className="setting-actions">
+          <button type="button" className="btn secondary" disabled={switching} onClick={() => browse()}>浏览…</button>
+          <button type="button" className="btn" onClick={save} disabled={switching || !path.trim()}>切换仓库</button>
+          {switching && <LoadingIndicator label="正在切换仓库" compact />}
+        </div>
+        <SettingError>{switchError}</SettingError>
+        {browser && !browser.error && (
+          <div className="settings-folder-browser" role="group" aria-label="浏览文件夹">
+            <div className="settings-folder-dir">{browser.dir}</div>
+            <div className="settings-folder-entry">
+              <button type="button" className="settings-folder-open" aria-label="上一级文件夹" onClick={() => browse(browser.parent)}>
+                <Icon name="folder" size={15} /><span>..</span>
               </button>
             </div>
-          ))}
-        </div>
-      )}
-      {browser?.error && <p className="editor-error" role="alert">{browser.error}</p>}
+            {browser.folders.map((f: any) => (
+              <div className="settings-folder-entry" key={f.path}>
+                <button type="button" className="settings-folder-open" title={f.path} aria-label={`打开 ${f.name}`} onClick={() => browse(f.path)}>
+                  <Icon name="folder" size={15} /><span>{f.name}</span><Icon name="chevron-right" size={16} />
+                </button>
+                <button type="button" className="btn secondary" aria-label={`选择 ${f.name}`} disabled={switching} onClick={() => setPath(f.path)}>选择</button>
+              </div>
+            ))}
+          </div>
+        )}
+        <SettingError>{browser?.error}</SettingError>
       </SettingGroup>
       <SettingGroup title="文件删除">
-      <Row
-        name="删除文件时"
-        desc="移入回收站可恢复；永久删除会立即移除文件。"
-      >
-        <select
-          className="text-input"
-          value={deleteMode}
-          onChange={(e) => saveDeleteMode(e.target.value)}
+        <Row
+          name="删除文件时"
+          desc="移入回收站可恢复；永久删除会立即移除文件。"
+          error={deleteError}
         >
-          <option value="trash">移入 .trash 回收站（可恢复）</option>
-          <option value="permanent">永久删除</option>
-        </select>
-      </Row>
+          <select
+            className="text-input"
+            value={deleteMode}
+            onChange={(e) => void saveDeleteMode(e.target.value)}
+          >
+            <option value="trash">移入 .trash 回收站（可恢复）</option>
+            <option value="permanent">永久删除</option>
+          </select>
+        </Row>
       </SettingGroup>
     </div>
   );
@@ -377,49 +416,57 @@ function VaultSettings({ s, reload }: { s: any; reload: () => Promise<unknown> }
 
 function FileLocationSettings({ vault, onSaved }: { vault: unknown; onSaved: () => Promise<unknown> }) {
   const [value, setValue] = useState(() => FilePlacementSchema.parse(vault));
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
   const folderList = useId();
   const folders = useSearch().entries.filter(entry => entry.kind === 'folder');
-  useEffect(() => { setValue(FilePlacementSchema.parse(vault)); }, [vault]);
-  const save = async () => {
-    const parsed = FilePlacementSchema.safeParse(value);
-    if (!parsed.success) { setError(parsed.error.issues[0].message); return; }
-    setSaving(true); setError('');
-    try {
-      await api.putSettings({ vault: parsed.data });
-      await onSaved();
-      useStore.getState().notify('已保存默认位置');
-    }
-    catch (cause) { setError(String(cause)); }
-    finally { setSaving(false); }
+  const saver = useAutosave<FilePlacement>({ scope: 'file-placement', onDetachedError: detachedSaveError,
+    validate: (key, next) => {
+      const result = FilePlacementSchema.shape[key].safeParse(next);
+      return result.success ? undefined : result.error.issues[0].message;
+    },
+    persist: patch => api.putSettings({ vault: patch }),
+    onIdle: () => { void onSaved().catch(() => {}); },
+  });
+  // Adopt the persisted value unless the user is still editing.
+  useEffect(() => { if (!saver.busy()) setValue(FilePlacementSchema.parse(vault)); }, [vault]);
+  useEffect(() => { setValue(current => ({ ...current, ...saver.draft })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const patch = <K extends keyof FilePlacement>(key: K, next: FilePlacement[K], debounce = false) => {
+    setValue(current => ({ ...current, [key]: next }));
+    saver.change(key, next, debounce);
   };
-  const patch = <K extends keyof FilePlacement>(key: K, next: FilePlacement[K]) => setValue(current => ({ ...current, [key]: next }));
+  const { errors } = saver;
   return <SettingGroup title="默认位置">
-    <fieldset disabled={saving}>
-      <Row name="新建文件的默认位置"><select className="text-input" aria-label="新建文件的默认位置" value={value.newFileLocation} onChange={event => patch('newFileLocation', event.target.value as FilePlacement['newFileLocation'])}>
-        <option value="root">仓库根目录</option><option value="current">当前文件所在文件夹</option><option value="folder">指定文件夹</option>
+    <SettingsDraftActions saver={saver} onDiscard={() => setValue(FilePlacementSchema.parse(vault))} />
+    <Row name="新建文件的默认位置" error={errors.newFileLocation}><select className="text-input" aria-label="新建文件的默认位置" value={value.newFileLocation} onChange={event => patch('newFileLocation', event.target.value as FilePlacement['newFileLocation'])}>
+      <option value="root">仓库根目录</option><option value="current">当前文件所在文件夹</option><option value="folder">指定文件夹</option>
+    </select></Row>
+    {value.newFileLocation === 'folder' && <>
+      <Row name="选择已有文件夹"><select className="text-input" aria-label="选择已有文件夹" value="" onChange={event => patch('newFileFolder', event.target.value)}>
+        <option value="" disabled>选择仓库中的文件夹…</option>
+        {folders.map(folder => <option key={folder.path} value={folder.path}>{folder.path}</option>)}
       </select></Row>
-      {value.newFileLocation === 'folder' && <>
-        <Row name="选择已有文件夹"><select className="text-input" aria-label="选择已有文件夹" value="" onChange={event => patch('newFileFolder', event.target.value)}>
-          <option value="" disabled>选择仓库中的文件夹…</option>
-          {folders.map(folder => <option key={folder.path} value={folder.path}>{folder.path}</option>)}
-        </select></Row>
-        <Row name="新建文件夹路径" desc="相对于仓库的路径；也可输入新路径，创建笔记时自动建立目录。"><input className="text-input" aria-label="新建文件夹路径" placeholder="如 Notes/Inbox" list={folderList} value={value.newFileFolder} onChange={event => patch('newFileFolder', event.target.value)} /></Row>
-      </>}
-      <Row name="附件的默认位置"><select className="text-input" aria-label="附件的默认位置" value={value.attachmentLocation} onChange={event => patch('attachmentLocation', event.target.value as FilePlacement['attachmentLocation'])}>
-        <option value="root">仓库根目录</option><option value="current">当前文件所在文件夹</option><option value="folder">指定文件夹</option><option value="subfolder">当前文件夹下的子文件夹</option>
-      </select></Row>
-      {(value.attachmentLocation === 'folder' || value.attachmentLocation === 'subfolder') && <Row name={value.attachmentLocation === 'subfolder' ? '附件子文件夹路径' : '附件文件夹路径'}><input className="text-input" aria-label="附件文件夹路径" placeholder="如 attachments" list={folderList} value={value.attachmentDir} onChange={event => patch('attachmentDir', event.target.value)} /></Row>}
-      <datalist id={folderList}>{folders.map(folder => <option key={folder.path} value={folder.path} />)}</datalist>
-      <div className="setting-actions"><button className="btn" onClick={() => void save()}>{saving ? '正在保存…' : '保存默认位置'}</button></div>
-    </fieldset>
-    {error && <p className="editor-error" role="alert">{error}</p>}
+      <Row name="新建文件夹路径" desc="相对于仓库的路径；也可输入新路径，创建笔记时自动建立目录。" error={errors.newFileFolder}><input className="text-input" aria-label="新建文件夹路径" placeholder="如 Notes/Inbox" list={folderList} value={value.newFileFolder} onChange={event => patch('newFileFolder', event.target.value, true)} /></Row>
+    </>}
+    <Row name="附件的默认位置" error={errors.attachmentLocation}><select className="text-input" aria-label="附件的默认位置" value={value.attachmentLocation} onChange={event => patch('attachmentLocation', event.target.value as FilePlacement['attachmentLocation'])}>
+      <option value="root">仓库根目录</option><option value="current">当前文件所在文件夹</option><option value="folder">指定文件夹</option><option value="subfolder">当前文件夹下的子文件夹</option>
+    </select></Row>
+    {(value.attachmentLocation === 'folder' || value.attachmentLocation === 'subfolder') && <Row name={value.attachmentLocation === 'subfolder' ? '附件子文件夹路径' : '附件文件夹路径'} error={errors.attachmentDir}>
+      <input className="text-input" aria-label="附件文件夹路径" placeholder="如 attachments" list={folderList} value={value.attachmentDir} onChange={event => patch('attachmentDir', event.target.value, true)} />
+    </Row>}
+    <datalist id={folderList}>{folders.map(folder => <option key={folder.path} value={folder.path} />)}</datalist>
   </SettingGroup>;
 }
 
-function GitSettings({ s, reload }: { s: any; reload: () => void }) {
-  const [g, setG] = useState({ ...s.git });
+const gitMessages: Partial<Record<keyof GitPreferences, string>> = {
+  branch: '请输入分支名称（最多 240 个字符）', intervalSec: '请输入 60–86400 之间的整数',
+  remote: '远程 URL 过长', token: '访问令牌过长', authorName: '作者名称过长', authorEmail: '作者邮箱过长', lfsPatterns: '最多 256 条规则',
+};
+const validateGit = (key: keyof GitPreferences, value: unknown) =>
+  GitPreferencesSchema.shape[key].safeParse(value).success ? undefined : gitMessages[key] ?? '值无效';
+
+function GitSettings({ s, reload }: { s: any; reload: () => unknown }) {
+  const [g, setG] = useState<GitPreferences>({ ...s.git });
+  const [intervalText, setIntervalText] = useState(String(s.git.intervalSec ?? ''));
+  const [lfsText, setLfsText] = useState(((s.git.lfsPatterns ?? []) as string[]).join(' '));
   const [nativeSync, setNativeSync] = useState(false);
   useEffect(() => {
     let active = true;
@@ -428,7 +475,21 @@ function GitSettings({ s, reload }: { s: any; reload: () => void }) {
   }, []);
   const [log, setLog] = useState<string[]>([]);
   const logRef = useRef<HTMLTextAreaElement>(null);
-  const set = (k: string, v: any) => setG((p: any) => ({ ...p, [k]: v }));
+  const saver = useAutosave<GitPreferences>({ scope: 'git', onDetachedError: detachedSaveError, validate: validateGit, persist: patch => api.putSettings({ git: patch }),
+    onIdle: () => { void Promise.resolve(reload()).catch(() => {}); } });
+  const { errors } = saver;
+  const [actionError, setActionError] = useState(''), [actionBusy, setActionBusy] = useState(false);
+  useEffect(() => {
+    if (!Object.keys(saver.draft).length) return;
+    setG(current => ({ ...current, ...saver.draft }));
+    if (saver.draft.intervalSec !== undefined) setIntervalText(Number.isNaN(saver.draft.intervalSec) ? '' : String(saver.draft.intervalSec));
+    if (saver.draft.lfsPatterns) setLfsText(saver.draft.lfsPatterns.join(' '));
+  }, []); // Restore an unsaved draft when returning to this page.
+  /** Toggles save at once; typed values after a pause. */
+  const set = <K extends keyof GitPreferences>(key: K, value: GitPreferences[K], debounce = false) => {
+    setG(current => ({ ...current, [key]: value }));
+    saver.change(key, value, debounce);
+  };
   // Append timestamped lines to the running log instead of replacing it, so the
   // textarea keeps a history of every git action across clicks.
   const append = (lines: string[]) => {
@@ -439,120 +500,77 @@ function GitSettings({ s, reload }: { s: any; reload: () => void }) {
   useEffect(() => {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [log]);
-  const save = async () => {
-    await api.putSettings({ git: g });
-    await reload();
-    append(['已保存 Git 设置']);
-  };
   const run = async (fn: () => Promise<any>, label: string) => {
-    append([`${label}…`]);
+    if (actionBusy) return;
+    setActionBusy(true); setActionError('');
     try {
+      if (!await saver.flush()) { setActionError('请先修正并保存设置，再执行操作。'); return; }
+      append([`${label}…`]);
       const r = await fn();
-      // sync returns { ok, log: string[] }; others return { message }. Split any
-      // embedded newlines so multi-line git output renders one line per row.
       const lines: string[] = Array.isArray(r?.log)
-        ? [`${label} ${r.ok ? 'ok' : 'NOT ok'}`, ...r.log]
+        ? [`${label}${r.ok ? '完成' : '失败'}`, ...r.log]
         : [String(r?.message ?? JSON.stringify(r))];
-      append(lines.flatMap((l) => String(l).split('\n')));
-    } catch (e: any) {
-      append([`错误: ${e.message}`]);
-    }
+      append(lines.flatMap((line) => String(line).split('\n')));
+      if (r?.ok === false) setActionError(`${label}失败，请查看同步日志。`);
+    } catch (cause) {
+      const message = `${label}失败：${String(cause instanceof Error ? cause.message : cause)}`;
+      append([message]); setActionError(message);
+    } finally { setActionBusy(false); }
   };
+  const primary = nativeSync ? '立即备份' : '立即同步';
   return (
     <div>
       <h2>Git 备份与版本</h2>
       <SettingGroup title="连接与身份">
-      <Row name="启用 Git">
+      <Row name="启用 Git" error={errors.enabled}>
         <input type="checkbox" checked={g.enabled} onChange={(e) => set('enabled', e.target.checked)} />
       </Row>
-      <Row name="远程 URL" desc="https://github.com/owner/repo.git">
-        <input
-          className="text-input"
-          value={g.remote}
-          onChange={(e) => set('remote', e.target.value)}
-        />
+      <Row name="远程 URL" desc="https://github.com/owner/repo.git" error={errors.remote}>
+        <input className="text-input" value={g.remote} onChange={(e) => set('remote', e.target.value, true)} />
       </Row>
-      <Row name="分支">
-        <input
-          className="text-input"
-          value={g.branch}
-          onChange={(e) => set('branch', e.target.value)}
-        />
+      <Row name="分支" error={errors.branch}>
+        <input className="text-input" value={g.branch} onChange={(e) => set('branch', e.target.value, true)} />
       </Row>
-      <Row name="访问令牌 (PAT)" desc="可留空使用本机 Git 凭据；保持掩码以保留当前值">
-        <input
-          className="text-input"
-          type="password"
-          value={g.token}
-          onChange={(e) => set('token', e.target.value)}
-        />
+      <Row name="访问令牌 (PAT)" desc="可留空使用本机 Git 凭据；保持掩码以保留当前值" error={errors.token}>
+        {/* Secret edits use the same delayed save and close flush as other text fields. */}
+        <input className="text-input" type="password" autoComplete="new-password" value={g.token}
+          onChange={(e) => set('token', e.target.value, true)} />
       </Row>
-      <Row name="作者名称">
-        <input
-          className="text-input"
-          value={g.authorName}
-          onChange={(e) => set('authorName', e.target.value)}
-        />
+      <Row name="作者名称" error={errors.authorName}>
+        <input className="text-input" value={g.authorName} onChange={(e) => set('authorName', e.target.value, true)} />
       </Row>
-      <Row name="作者邮箱">
-        <input
-          className="text-input"
-          value={g.authorEmail}
-          onChange={(e) => set('authorEmail', e.target.value)}
-        />
+      <Row name="作者邮箱" error={errors.authorEmail}>
+        <input className="text-input" value={g.authorEmail} onChange={(e) => set('authorEmail', e.target.value, true)} />
       </Row>
       </SettingGroup>
       <SettingGroup title={nativeSync ? '备份方式' : '同步方式'}>
-      <Row name={nativeSync ? '定时备份' : '自动同步'} desc={nativeSync ? '定期提交，并推送到此设备的备份分支' : '按下方间隔定期执行 pull+commit+push'}>
+      <Row name={nativeSync ? '定时备份' : '自动同步'} desc={nativeSync ? '定期提交，并推送到此设备的备份分支' : '按下方间隔定期执行 pull+commit+push'} error={errors.autoSync}>
         <input type="checkbox" checked={g.autoSync} onChange={(e) => set('autoSync', e.target.checked)} />
       </Row>
-      {!nativeSync && <Row name="保存时自动提交" desc="每次编辑约 5 秒后提交 (+push)">
-        <input
-          type="checkbox"
-          checked={g.autoCommitOnSave}
-          onChange={(e) => set('autoCommitOnSave', e.target.checked)}
-        />
+      {!nativeSync && <Row name="保存时自动提交" desc="每次编辑约 5 秒后提交 (+push)" error={errors.autoCommitOnSave}>
+        <input type="checkbox" checked={g.autoCommitOnSave} onChange={(e) => set('autoCommitOnSave', e.target.checked)} />
       </Row>}
-      <Row name="间隔（秒）">
-        <input
-          className="text-input"
-          type="number"
-          value={g.intervalSec}
-          onChange={(e) => set('intervalSec', Number(e.target.value))}
-        />
+      <Row name="间隔（秒）" error={errors.intervalSec}>
+        <input className="text-input" type="number" min={60} max={86400} value={intervalText}
+          onChange={(e) => { setIntervalText(e.target.value); set('intervalSec', e.target.value.trim() ? Number(e.target.value) : Number.NaN, true); }} />
       </Row>
-      <Row name="Git LFS 规则" desc="通过 LFS 跟踪的空格分隔 glob 规则">
-        <input
-          className="text-input"
-          value={(g.lfsPatterns || []).join(' ')}
-          onChange={(e) => set('lfsPatterns', e.target.value.split(/\s+/).filter(Boolean))}
-        />
+      <Row name="Git LFS 规则" desc="通过 LFS 跟踪的空格分隔 glob 规则" error={errors.lfsPatterns}>
+        <input className="text-input" value={lfsText}
+          onChange={(e) => { setLfsText(e.target.value); set('lfsPatterns', e.target.value.split(/\s+/).filter(Boolean), true); }} />
       </Row>
       </SettingGroup>
       <div className="setting-actions">
-        <button className="btn" onClick={save}>
-          保存
-        </button>
-        <button className="btn secondary" onClick={() => run(api.gitInit, '初始化仓库')}>
-          初始化仓库
-        </button>
-        <button className="btn secondary" disabled={nativeSync} onClick={() => run(api.gitClone, '克隆')}>
-          克隆
-        </button>
-        <button className="btn secondary" disabled={nativeSync} onClick={() => run(api.gitPull, '拉取')}>
-          拉取
-        </button>
-        <button className="btn secondary" onClick={() => run(() => api.gitCommit(), '提交')}>
-          提交
-        </button>
-        <button className="btn secondary" onClick={() => run(api.gitPush, '推送')}>
-          推送
-        </button>
-        <button className="btn" onClick={() => run(() => api.gitSync(), nativeSync ? '立即备份' : '立即同步')}>
-          {nativeSync ? '立即备份' : '立即同步'}
-        </button>
+        <button type="button" className="btn" disabled={actionBusy} onClick={() => run(() => api.gitSync(), primary)}>{primary}</button>
+        <button type="button" className="btn secondary" disabled={actionBusy} onClick={() => run(api.gitInit, '初始化仓库')}>初始化仓库</button>
+        <button type="button" className="btn secondary" disabled={actionBusy || nativeSync} onClick={() => run(api.gitClone, '克隆')}>克隆</button>
+        <button type="button" className="btn secondary" disabled={actionBusy || nativeSync} onClick={() => run(api.gitPull, '拉取')}>拉取</button>
+        <button type="button" className="btn secondary" disabled={actionBusy} onClick={() => run(() => api.gitCommit(), '提交')}>提交</button>
+        <button type="button" className="btn secondary" disabled={actionBusy} onClick={() => run(api.gitPush, '推送')}>推送</button>
       </div>
-      <div className="settings-log-head">
+      <SettingsDraftActions saver={saver} onDiscard={() => { setG({ ...s.git }); setIntervalText(String(s.git.intervalSec)); setLfsText(s.git.lfsPatterns.join(' ')); setActionError(''); }} />
+      {actionBusy && <LoadingIndicator label="正在执行 Git 操作" compact />}
+      <SettingError>{actionError}</SettingError>
+      <div className="settings-log-head" data-setting-name="同步日志">
         <span>同步日志</span>
         {log.length > 0 && (
           <button type="button" className="btn secondary" onClick={() => setLog([])}>
@@ -575,7 +593,7 @@ function GitSettings({ s, reload }: { s: any; reload: () => void }) {
 function Plugins() {
   useSyncExternalStore(subscribePlugins, pluginRevision);
   const [plugins, setPlugins] = useState<any[]>([]);
-  const [msg, setMsg] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const load = () =>
     api
       .listPlugins()
@@ -587,11 +605,11 @@ function Plugins() {
   return (
     <div>
       <h2>第三方插件</h2>
-      {msg && <p role="alert">{msg}</p>}
       <SettingGroup title="已安装插件">
-        {plugins.length === 0 && <p>尚未在 .shale/plugins 安装插件</p>}
+        {plugins.length === 0 && <SettingEmpty>尚未在 .shale/plugins 安装插件</SettingEmpty>}
         {plugins.map((p) => (
-          <div className="setting-row" key={p.id}>
+          <Fragment key={p.id}>
+          <div className="setting-row" data-setting-name={p.name}>
             <div className="info">
               <div className="name">
                 {p.name} <span className="setting-version">v{p.version}</span>
@@ -608,17 +626,20 @@ function Plugins() {
                 disabled={Boolean(nativePluginReplacements[p.id])}
                 checked={nativePluginReplacements[p.id] ? false : p.enabled}
                 onChange={async (e) => {
+                  setErrors(({ [p.id]: _, ...rest }) => rest);
                   try {
                     await setPluginEnabled(p.id, e.target.checked);
                     await load();
                   } catch (error) {
-                    setMsg(String(error));
+                    setErrors(current => ({ ...current, [p.id]: String(error) }));
                   }
                 }}
                 aria-label={`启用 ${p.name}`}
               />
             </div>
           </div>
+          <SettingError>{errors[p.id]}</SettingError>
+          </Fragment>
         ))}
       </SettingGroup>
     </div>
@@ -630,6 +651,8 @@ const pluginStateLabels: Record<PluginState, string> = {
   loading: '正在加载', loaded: '已加载', disabled: '未启用', error: '加载失败', unsupported: '不支持', builtin: '已由原生功能替代',
 };
 
+const THEME_PRESETS = ['#456b55', '#4758b8', '#7855a4', '#a23e55', '#916322', '#267a83'];
+
 function Appearance({ s }: { s: any }) {
   const systemTheme = useSystemTheme();
   const [colorError, setColorError] = useState(''), [extracting, setExtracting] = useState(false);
@@ -637,14 +660,27 @@ function Appearance({ s }: { s: any }) {
   const [fontTextSize, setFontTextSize] = useState(String(s.ui.fontTextSize ?? documentAppearance.fontTextSize.default));
   const [fileLineWidth, setFileLineWidth] = useState(String(s.ui.fileLineWidth ?? documentAppearance.fileLineWidth.default));
   const [ctrlWheelFontSize, setCtrlWheelFontSize] = useState(s.ui.ctrlWheelFontSize ?? false);
-  const [uiError, setUiError] = useState(''), [saving, setSaving] = useState(false), [saved, setSaved] = useState(false);
-  const saveGeneration = useRef(0);
+  const saver = useAutosave<UiSettings>({ scope: 'appearance', onDetachedError: detachedSaveError,
+    validate: (key, value) => {
+      const result = UiSettingsSchema.shape[key].safeParse(value);
+      if (result.success) return undefined;
+      const limits = documentAppearance[key as keyof typeof documentAppearance];
+      return limits ? `请输入 ${limits.min}–${limits.max} 之间的整数。` : '值无效';
+    },
+    persist: patch => api.putSettings({ ui: patch }),
+  });
+  const errors = saver.errors, saving = saver.busy();
   useEffect(() => {
-    if (saving || uiError) return;
+    if (saver.busy()) return;
     setFontTextSize(String(s.ui.fontTextSize ?? documentAppearance.fontTextSize.default));
     setFileLineWidth(String(s.ui.fileLineWidth ?? documentAppearance.fileLineWidth.default));
     setCtrlWheelFontSize(s.ui.ctrlWheelFontSize ?? false);
-  }, [s.ui.fontTextSize, s.ui.fileLineWidth, s.ui.ctrlWheelFontSize, saving, uiError]);
+  }, [s.ui.fontTextSize, s.ui.fileLineWidth, s.ui.ctrlWheelFontSize]);
+  useEffect(() => {
+    if (saver.draft.fontTextSize !== undefined) setFontTextSize(Number.isNaN(saver.draft.fontTextSize) ? '' : String(saver.draft.fontTextSize));
+    if (saver.draft.fileLineWidth !== undefined) setFileLineWidth(Number.isNaN(saver.draft.fileLineWidth) ? '' : String(saver.draft.fileLineWidth));
+    if (saver.draft.ctrlWheelFontSize !== undefined) setCtrlWheelFontSize(saver.draft.ctrlWheelFontSize);
+  }, []);
   const [snippets, setSnippets] = useState<CssSnippets>();
   const [query, setQuery] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const reloadSnippets = () => {
@@ -658,80 +694,78 @@ function Appearance({ s }: { s: any }) {
     void readCssSnippets().then(value => { if (active) setSnippets(value); }).catch(cause => { if (active) setError(String(cause)); });
     return () => { active = false; };
   }, []);
-  const save = async (patch: Partial<UiSettings>) => {
-    const generation = ++saveGeneration.current;
-    setUiError(''); setSaving(true); setSaved(false);
-    try {
-      const persisted = await api.putSettings({ ui: patch });
-      if (patch.ctrlWheelFontSize !== undefined && generation === saveGeneration.current) setCtrlWheelFontSize(persisted.ui.ctrlWheelFontSize ?? false);
-      if (generation === saveGeneration.current) setSaved(true);
-    } catch (cause) {
-      if (generation === saveGeneration.current) {
-        if (patch.ctrlWheelFontSize !== undefined) setCtrlWheelFontSize(s.ui.ctrlWheelFontSize ?? false);
-        setUiError(`保存失败：${String(cause)}`);
-      }
-    } finally { if (generation === saveGeneration.current) setSaving(false); }
+  const save = (patch: Partial<UiSettings>) => {
+    for (const key of Object.keys(patch) as (keyof UiSettings)[]) saver.change(key, patch[key]!);
   };
   const changeNumber = (key: keyof typeof documentAppearance, value: string) => {
     if (key === 'fontTextSize') setFontTextSize(value); else setFileLineWidth(value);
-    const result = value.trim() ? UiSettingsSchema.shape[key].safeParse(Number(value)) : undefined;
-    if (!result?.success) {
-      const limits = documentAppearance[key];
-      ++saveGeneration.current; setSaving(false); setSaved(false);
-      setUiError(`请输入 ${limits.min}–${limits.max} 之间的整数。`);
-      return;
-    }
-    void save({ [key]: result.data });
+    saver.change(key, value.trim() ? Number(value) : Number.NaN, true);
   };
+  const source: UiSettings['themeColorSource'] = saver.draft.themeColorSource ?? s.ui.themeColorSource ?? 'default';
+  const seed: string = saver.draft.themeSeed ?? s.ui.themeSeed ?? '#456b55';
   return (
     <div>
       <h2>外观</h2>
+      <SettingsDraftActions saver={saver} onDiscard={() => { setFontTextSize(String(s.ui.fontTextSize)); setFileLineWidth(String(s.ui.fileLineWidth)); setCtrlWheelFontSize(s.ui.ctrlWheelFontSize ?? false); }} />
       <SettingGroup title="主题">
-      <Row name="基础颜色" desc="设置应用界面、编辑和阅读视图的配色">
-        <select className="text-input" value={s.ui.theme} onChange={event => void save({ theme: event.target.value as UiSettings['theme'] })}>
-          <option value="shale-dark">深色</option>
+      <Row name="基础颜色" desc="应用界面与文档使用浅色、深色，或跟随系统切换。" error={errors.theme}>
+        <select className="text-input" value={saver.draft.theme ?? s.ui.theme} onChange={event => void save({ theme: event.target.value as UiSettings['theme'] })}>
           <option value="shale-light">浅色</option>
+          <option value="shale-dark">深色</option>
+          <option value="system">跟随系统</option>
         </select>
       </Row>
       </SettingGroup>
       <SettingGroup title="主题色" desc="选择颜色来源，自动生成搭配的背景、文字和控件色板。">
-        <Row name="颜色来源" desc={s.ui.themeColorSource === 'system' ? `${systemTheme.label}${!systemTheme.seed ? '；暂用已保存的备用主题色' : ''}` : '主题色会同时生成浅色与深色方案。'}>
-          <select value={s.ui.themeColorSource ?? 'default'} onChange={event => void save({ themeColorSource: event.target.value as UiSettings['themeColorSource'] })}>
-            <option value="default">Shale 默认配色</option><option value="custom">自定义主题色</option><option value="system">跟随系统配色</option>
+        <Row name="颜色来源" desc="默认配色、自定义主题色或跟随系统配色，同时生成浅色与深色方案。" error={errors.themeColorSource}>
+          <select value={source} onChange={event => void save({ themeColorSource: event.target.value as UiSettings['themeColorSource'] })}>
+            <option value="default">默认配色</option><option value="custom">自定义主题色</option><option value="system">跟随系统配色</option>
           </select>
         </Row>
-        <Row name={s.ui.themeColorSource === 'system' ? '备用主题色' : '自定义主题色'} desc="可选择颜色，或从本地图片提取；只保存颜色值。">
-          <input type="color" aria-label="自定义主题色" value={s.ui.themeSeed ?? '#456b55'} onChange={event => void save({ themeSeed: event.target.value, themeColorSource: s.ui.themeColorSource === 'system' ? 'system' : 'custom' })} />
-        </Row>
-        <div className="theme-color-presets" role="group" aria-label="预设主题色">
-          {['#456b55', '#4758b8', '#7855a4', '#a23e55', '#916322', '#267a83'].map(color => <button type="button" key={color} aria-label={`使用主题色 ${color}`}
-            aria-pressed={(s.ui.themeSeed ?? '#456b55').toLowerCase() === color && s.ui.themeColorSource === 'custom'} style={{ '--seed-color': color } as import('react').CSSProperties}
-            onClick={() => void save({ themeSeed: color, themeColorSource: 'custom' })} />)}
+        {source === 'custom' && <>
+          <Row name="自定义主题色" desc="选择颜色或预设，也可从本地图片提取；只保存颜色值。" error={errors.themeSeed}>
+            <input type="color" aria-label="自定义主题色" value={seed} onChange={event => void save({ themeSeed: event.target.value, themeColorSource: 'custom' })} />
+          </Row>
+          <div className="theme-color-presets" role="group" aria-label="预设主题色">
+            {THEME_PRESETS.map(color => <button type="button" key={color} aria-label={`使用主题色 ${color}`}
+              aria-pressed={seed.toLowerCase() === color} style={{ '--seed-color': color } as import('react').CSSProperties}
+              onClick={() => void save({ themeSeed: color, themeColorSource: 'custom' })} />)}
+          </div>
+          <div className="setting-actions theme-color-actions">
+            <button type="button" disabled={extracting} onClick={() => imageInput.current?.click()}>从图片取色</button>
+            {extracting && <LoadingIndicator label="正在从图片提取主题色" compact />}
+            <input ref={imageInput} hidden type="file" accept="image/*" aria-label="选择取色图片" onChange={event => {
+              const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
+              setExtracting(true); setColorError('');
+              void themeSeedFromImage(file).then(themeSeed => save({ themeSeed, themeColorSource: 'custom' }))
+                .catch(error => setColorError(String(error))).finally(() => setExtracting(false));
+            }} />
+          </div>
+          <SettingError>{colorError}</SettingError>
+        </>}
+        {source === 'system' && <>
+          <Row name="系统配色" desc={systemTheme.checking ? <LoadingIndicator label="正在检查系统配色" compact />
+            : `${systemTheme.label}${!systemTheme.seed ? '；暂用已保存的备用主题色' : ''}`}>
+            <button type="button" disabled={systemTheme.checking} onClick={() => { void refreshSystemTheme(); }}>刷新系统配色</button>
+          </Row>
+          <Row name="备用主题色" desc="系统配色不可用时使用。" error={errors.themeSeed}>
+            <input type="color" aria-label="备用主题色" value={seed} onChange={event => void save({ themeSeed: event.target.value })} />
+          </Row>
+        </>}
+        <div className="theme-preview" aria-hidden="true">
+          <span className="theme-preview-title">标题</span><span className="theme-preview-body">正文与背景</span><span className="theme-preview-action">主要操作</span>
         </div>
-        <div className="theme-preview" aria-label="当前主题色预览"><span>Shale</span><span>文字与背景</span><button type="button" className="btn" tabIndex={-1}>主要操作</button></div>
-        <div className="setting-actions theme-color-actions">
-          <button type="button" disabled={extracting} onClick={() => imageInput.current?.click()}>从图片取色</button>
-          <button type="button" onClick={() => { void refreshSystemTheme(); }}>刷新系统配色</button>
-          <input ref={imageInput} hidden type="file" accept="image/*" aria-label="选择取色图片" onChange={event => {
-            const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
-            setExtracting(true); setColorError('');
-            void themeSeedFromImage(file).then(themeSeed => save({ themeSeed, themeColorSource: 'custom' }))
-              .catch(error => setColorError(String(error))).finally(() => setExtracting(false));
-          }} />
-        </div>
-        {extracting && <div className="loading-state"><LoadingIndicator label="正在从图片提取主题色" compact /></div>}
-        {colorError && <p role="alert">{colorError}</p>}
       </SettingGroup>
       <SettingGroup title="正文">
-        <Row name="Ctrl＋滚轮调整正文字号" desc="默认关闭。开启后，在 Markdown 编辑和阅读区域按住 Ctrl 滚动鼠标滚轮可调整正文字号。">
+        <Row name="Ctrl＋滚轮调整正文字号" desc="默认关闭。开启后，在 Markdown 编辑和阅读区域按住 Ctrl 滚动鼠标滚轮可调整正文字号。" error={errors.ctrlWheelFontSize}>
           <input type="checkbox" checked={ctrlWheelFontSize}
             onChange={event => { setCtrlWheelFontSize(event.target.checked); void save({ ctrlWheelFontSize: event.target.checked }); }} />
         </Row>
-        <Row name="正文字号" desc={`编辑和阅读同步生效，${documentAppearance.fontTextSize.min}–${documentAppearance.fontTextSize.max} px；不改变界面字号。`}>
+        <Row name="正文字号" desc={`编辑和阅读同步生效，${documentAppearance.fontTextSize.min}–${documentAppearance.fontTextSize.max} px；不改变界面字号。`} error={errors.fontTextSize}>
           <input className="text-input" type="number" min={documentAppearance.fontTextSize.min} max={documentAppearance.fontTextSize.max}
             step={1} value={fontTextSize} onChange={event => changeNumber('fontTextSize', event.target.value)} />
         </Row>
-        <Row name="正文列宽（含左右边距）" desc={`编辑和阅读共用，${documentAppearance.fileLineWidth.min}–${documentAppearance.fileLineWidth.max} px；默认 700 px，扣除两侧各 32 px 边距后正文为 636 px。窄窗口自动收窄。`}>
+        <Row name="正文列宽（含左右边距）" desc={`编辑和阅读共用，${documentAppearance.fileLineWidth.min}–${documentAppearance.fileLineWidth.max} px；默认 700 px，扣除两侧各 32 px 边距后正文为 636 px。窄窗口自动收窄。`} error={errors.fileLineWidth}>
           <input className="text-input" type="number" min={documentAppearance.fileLineWidth.min} max={documentAppearance.fileLineWidth.max}
             step={1} value={fileLineWidth} onChange={event => changeNumber('fileLineWidth', event.target.value)} />
         </Row>
@@ -742,8 +776,6 @@ function Appearance({ s }: { s: any }) {
           }}>恢复默认</button>
         </Row>
       </SettingGroup>
-      {uiError && <p role="alert">{uiError}</p>}
-      <p role="status" aria-live="polite">{saving ? '正在保存…' : saved ? '已保存' : ''}</p>
       <CalloutSettings />
       <SettingGroup title="CSS 样式片段">
         <ConfigurationFile name="图片自定义属性" path=".shale/embeds.css">
@@ -753,7 +785,7 @@ function Appearance({ s }: { s: any }) {
           <button type="button" disabled={busy} onClick={reloadSnippets}>刷新</button>
         </ConfigurationFile>
         <Row name="搜索片段"><input type="search" placeholder="搜索片段…" value={query} onChange={event => setQuery(event.target.value)} /></Row>
-        {!snippets?.snippets.length && <p>暂无 CSS 片段。将 .css 文件放入此文件夹后刷新。</p>}
+        {!snippets?.snippets.length && <SettingEmpty>暂无 CSS 片段。将 .css 文件放入此文件夹后刷新。</SettingEmpty>}
         {snippets?.snippets.filter(snippet => snippet.name.toLowerCase().includes(query.toLowerCase())).map(snippet => <Row key={snippet.name} name={snippet.name}>
           <input type="checkbox" disabled={busy} checked={snippet.enabled} onChange={event => {
             setBusy(true); setError('');
@@ -761,8 +793,8 @@ function Appearance({ s }: { s: any }) {
               .catch(cause => setError(String(cause))).finally(() => setBusy(false));
           }} />
         </Row>)}
+        <SettingError>{error}</SettingError>
       </SettingGroup>
-      {error && <p role="alert">{error}</p>}
     </div>
   );
 }
@@ -777,7 +809,7 @@ function InterfaceSettings({ s }: { s: any }) {
       <Row name="显示右侧栏"><input type="checkbox" checked={rightOpen} onChange={() => useStore.getState().toggleRight()} /></Row>
       <Row name="自动定位当前文件" desc="在文件列表中展开并显示当前笔记。"><input type="checkbox" checked={autoReveal} onChange={() => useStore.getState().toggleAutoReveal()} /></Row>
     </SettingGroup>
-    {s ? <TypingPointerGuardSettings ui={s.ui} /> : <p className="loading-state"><LoadingIndicator label="正在读取设置" compact /></p>}
+    {s ? <TypingPointerGuardSettings ui={s.ui} /> : <div className="loading-state"><LoadingIndicator label="正在读取设置" compact /></div>}
   </div>;
 }
 
@@ -786,45 +818,33 @@ function TypingPointerGuardSettings({ ui }: { ui: Partial<UiSettings> }) {
   const persistedEnabled = ui.typingPointerGuard ?? false, persistedDelay = ui.typingPointerGuardMs ?? limits.default;
   const [enabled, setEnabled] = useState(persistedEnabled);
   const [delay, setDelay] = useState(String(persistedDelay));
-  const [error, setError] = useState(''), [saving, setSaving] = useState(false);
-  const generation = useRef(0);
+  const saver = useAutosave<UiSettings>({ scope: 'typing-pointer-guard', onDetachedError: detachedSaveError,
+    validate: (key, value) => UiSettingsSchema.shape[key].safeParse(value).success ? undefined : `请输入 ${limits.min}–${limits.max} 之间的整数。`,
+    persist: patch => api.putSettings({ ui: patch }),
+  });
   useEffect(() => {
-    if (saving || error) return;
+    if (saver.busy()) return;
     setEnabled(persistedEnabled); setDelay(String(persistedDelay));
-  }, [persistedEnabled, persistedDelay, saving, error]);
-  const save = async (patch: Pick<Partial<UiSettings>, 'typingPointerGuard' | 'typingPointerGuardMs'>) => {
-    const current = ++generation.current;
-    setError(''); setSaving(true);
-    try { await api.putSettings({ ui: patch }); }
-    catch (cause) {
-      if (current === generation.current) {
-        setEnabled(persistedEnabled); setDelay(String(persistedDelay));
-        setError(`保存失败：${String(cause)}`);
-      }
-    } finally { if (current === generation.current) setSaving(false); }
-  };
+  }, [persistedEnabled, persistedDelay]);
+  useEffect(() => {
+    if (saver.draft.typingPointerGuard !== undefined) setEnabled(saver.draft.typingPointerGuard);
+    if (saver.draft.typingPointerGuardMs !== undefined) setDelay(Number.isNaN(saver.draft.typingPointerGuardMs) ? '' : String(saver.draft.typingPointerGuardMs));
+  }, []);
   const changeDelay = (value: string) => {
-    setDelay(value);
-    const result = value.trim() ? UiSettingsSchema.shape.typingPointerGuardMs.safeParse(Number(value)) : undefined;
-    if (!result?.success) {
-      ++generation.current; setSaving(false);
-      setError(`请输入 ${limits.min}–${limits.max} 之间的整数。`);
-      return;
-    }
-    void save({ typingPointerGuardMs: result.data });
+    setDelay(value); saver.change('typingPointerGuardMs', value.trim() ? Number(value) : Number.NaN, true);
   };
   return <>
     <SettingGroup title="触控板防误触">
-      <Row name="打字时忽略触控板点击" desc="按键后的一段时间内，忽略触控板或鼠标的按下与点击，避免手掌误触移动光标或切走焦点。按住 Shift、Ctrl、Option/Alt 或 ⌘ 的点击，触摸屏、笔、指针移动和滚动不受影响。">
+      <SettingsDraftActions saver={saver} onDiscard={() => { setEnabled(persistedEnabled); setDelay(String(persistedDelay)); }} />
+      <Row name="打字时忽略触控板点击" desc="按键后的一段时间内，忽略触控板或鼠标的按下与点击，避免手掌误触移动光标或切走焦点。按住 Shift、Ctrl、Option/Alt 或 ⌘ 的点击，触摸屏、笔、指针移动和滚动不受影响。" error={saver.errors.typingPointerGuard}>
         <input type="checkbox" checked={enabled}
-          onChange={event => { setEnabled(event.target.checked); void save({ typingPointerGuard: event.target.checked }); }} />
+          onChange={event => { setEnabled(event.target.checked); saver.change('typingPointerGuard', event.target.checked); }} />
       </Row>
-      <Row name="忽略时长（毫秒）" desc={`最后一次按键后开始计时，${limits.min}–${limits.max} ms，默认 ${limits.default} ms。`}>
+      <Row name="忽略时长（毫秒）" desc={`最后一次按键后开始计时，${limits.min}–${limits.max} ms，默认 ${limits.default} ms。`} error={saver.errors.typingPointerGuardMs}>
         <input className="text-input" type="number" min={limits.min} max={limits.max} step={100} disabled={!enabled}
           value={delay} onChange={event => changeDelay(event.target.value)} />
       </Row>
     </SettingGroup>
-    {error && <p role="alert">{error}</p>}
   </>;
 }
 
@@ -837,7 +857,7 @@ function EditorSettings() {
     <h2>编辑器</h2>
     <NativeVimSettings />
     <SettingGroup title="文档视图">
-      <Row name="行号" desc="绝对行号从 1 开始；相对行号以光标所在行为 0，上下显示距离。阅读视图不显示行号。">
+      <Row name="行号" desc="绝对行号从 1 开始；相对行号以光标所在行为 0，上下显示距离。阅读视图不显示行号。" error={error}>
         <select aria-label="行号" value={lineNumbers} onChange={event => {
           setError('');
           void api.putSettings({ ui: { lineNumbers: event.target.value as LineNumberStyle } })
@@ -850,7 +870,6 @@ function EditorSettings() {
         <option value="live">实时预览</option><option value="source">源码模式</option><option value="reading">阅读视图</option>
       </select></Row>
     </SettingGroup>
-    {error && <p role="alert">{error}</p>}
     <MarkdownSyntaxSettings />
   </div>;
 }
@@ -877,12 +896,11 @@ function MarkdownSyntaxSettings() {
     });
   };
   return <SettingGroup title="Markdown 语法" desc={<>保存在当前 Vault 的 <code>{MARKDOWN_SYNTAX_PATH}</code>，随同步应用到其他设备；编辑、阅读、搜索与附件引用使用同一设置。更改后保存工作区并重新加载窗口。</>}>
-    <Row name="缩进代码块" desc="开启时，行首缩进 4 个空格或 1 个 Tab 的段落按代码块显示（CommonMark 默认）。关闭后这类文字按普通段落解析；``` 围栏代码块不受影响。">
+    <Row name="缩进代码块" desc="开启时，行首缩进 4 个空格或 1 个 Tab 的段落按代码块显示（CommonMark 默认）。关闭后这类文字按普通段落解析；``` 围栏代码块不受影响。" error={error}>
       <input type="checkbox" aria-label="缩进代码块" disabled={!state || saving} checked={state?.configuration.indentedCode ?? true}
         onChange={event => change({ ...state!.configuration, indentedCode: event.target.checked })} />
     </Row>
-    {saving && <p role="status">正在保存并重新加载…</p>}
-    {error && <p role="alert">{error}</p>}
+    {saving && <div className="setting-busy"><LoadingIndicator label="正在保存并重新加载" compact /></div>}
   </SettingGroup>;
 }
 
@@ -897,14 +915,34 @@ function About() {
     </SettingGroup>
   </div>;
 }
+type SearchTextFields = { fuzzyRules: string; historyKeys: string };
+const parseFuzzyRules = (text: string) => text.trim() ? text.split(/[,，]/).map(rule => rule.trim()).filter(Boolean).map(rule => rule.split('=')) : [];
+const validateSearchText = (key: keyof SearchTextFields, value: string) => {
+  if (key !== 'fuzzyRules') return undefined;
+  const pairs = parseFuzzyRules(value);
+  return pairs.length > 16 || pairs.some(pair => pair.length !== 2 || pair.some(part => !/^[a-z]{1,6}$/.test(part))) ? '请输入最多 16 组 a=b 规则' : undefined;
+};
+
 function SearchSettingsPanel() {
   const { settings } = useSearch();
   const [rules, setRules] = useState(settings.fuzzyRules.map((r) => r.join('=')).join(', '));
+  const [historyKeys, setHistoryKeys] = useState(settings.historyKeys);
   const [error, setError] = useState('');
   const save = (patch: Parameters<typeof updateSearch>[0]) => {
     setError('');
     void updateSearch(patch).catch((e) => setError(String(e)));
   };
+  const text = useAutosave<SearchTextFields>({ scope: 'search', onDetachedError: detachedSaveError,
+    validate: validateSearchText,
+    persist: patch => updateSearch({
+      ...(patch.fuzzyRules !== undefined ? { fuzzyRules: parseFuzzyRules(patch.fuzzyRules) as [string, string][] } : {}),
+      ...(patch.historyKeys !== undefined ? { historyKeys: patch.historyKeys } : {}),
+    }),
+  });
+  useEffect(() => {
+    if (text.draft.fuzzyRules !== undefined) setRules(text.draft.fuzzyRules);
+    if (text.draft.historyKeys !== undefined) setHistoryKeys(text.draft.historyKeys);
+  }, []); // Restore an unsaved draft when returning to this page.
   const toggles = [
     ['enabled', '中文拼音搜索'],
     ['usePath', '文件路径参与搜索'],
@@ -926,31 +964,15 @@ function SearchSettingsPanel() {
           />
         </Row>
       ))}
-      <Row name="模糊音规则" desc="例如 zh=z, n=l；留空表示不启用模糊音">
-        <input
-          className="text-input"
-          value={rules}
-          onChange={(e) => setRules(e.target.value)}
-          onBlur={() => {
-            const pairs = rules.trim() ? rules.split(',').map((s) => s.trim().split('=')) : [];
-            if (
-              pairs.length > 16 ||
-              pairs.some((p) => p.length !== 2 || p.some((v) => !/^[a-z]{1,6}$/.test(v)))
-            )
-              setError('请输入最多 16 组 a=b 规则');
-            else save({ fuzzyRules: pairs as [string, string][] });
-          }}
-        />
+      <SettingError>{error}</SettingError>
+      <SettingsDraftActions saver={text} onDiscard={() => { setRules(settings.fuzzyRules.map(rule => rule.join('=')).join(', ')); setHistoryKeys(settings.historyKeys); }} />
+      <Row name="模糊音规则" desc="例如 zh=z, n=l；留空表示不启用模糊音" error={text.errors.fuzzyRules}>
+        <input className="text-input" value={rules} onChange={(e) => { setRules(e.target.value); text.change('fuzzyRules', e.target.value, true); }} />
       </Row>
-      <Row name="历史文件选择键">
-        <input
-          className="text-input"
-          value={settings.historyKeys}
-          onChange={(e) => save({ historyKeys: e.target.value })}
-        />
+      <Row name="历史文件选择键" error={text.errors.historyKeys}>
+        <input className="text-input" value={historyKeys} onChange={(e) => { setHistoryKeys(e.target.value); text.change('historyKeys', e.target.value, true); }} />
       </Row>
       </SettingGroup>
-      {error && <p role="alert">{error}</p>}
     </div>
   );
 }

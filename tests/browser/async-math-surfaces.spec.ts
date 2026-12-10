@@ -2,7 +2,7 @@ import { test, expect } from './test';
 import type { Page, TestInfo } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 
-interface SurfaceFrame { time: number; hosts: { kind: string; text: string; labels: (string | null)[]; busy: boolean; width: number; height: number; left: number; outputWidth: number }[] }
+interface SurfaceFrame { time: number; hosts: { kind: string; text: string; loader: boolean; labels: (string | null)[]; busy: boolean; width: number; height: number; left: number; outputWidth: number }[] }
 
 async function evidence(info: TestInfo, name: string, value: unknown) {
   const path = info.outputPath(`${name}.json`);
@@ -46,7 +46,7 @@ async function startFrames(page: Page) {
     (window as any).surfaceFrames = probe;
     const frame = (time: number) => {
       probe.frames.push({ time, hosts: [...document.querySelectorAll('.cm-math-tooltip-body, .suggestion-equation-preview, #surface-plugin')].map(host => ({
-        kind: host.className, text: host.textContent ?? '', busy: host.getAttribute('aria-busy') === 'true',
+        kind: host.className, text: host.textContent ?? '', loader: !!host.querySelector('[role="progressbar"]'), busy: host.getAttribute('aria-busy') === 'true',
         width: host.getBoundingClientRect().width, height: host.getBoundingClientRect().height, left: host.getBoundingClientRect().left,
         outputWidth: host.querySelector('mjx-container')?.getBoundingClientRect().width ?? 0,
         labels: [...host.querySelectorAll(':scope > mjx-container')].map(output => output.getAttribute('aria-label')),
@@ -139,12 +139,13 @@ test('new suggestion has explicit pending, never old SVG, and visible failure', 
   await page.keyboard.press('ArrowDown');
   await expect.poll(() => page.evaluate(() => (window as any).surfaceGate.entered)).toBeGreaterThan(0);
   await tick(page);
-  const pending = { svg: await preview.locator('svg').count(), text: await preview.textContent(), busy: await preview.getAttribute('aria-busy'), oldTex };
+  const pending = { svg: await preview.locator('svg:not(.m3e-loading-indicator__shape)').count(), text: await preview.textContent(),
+    loader: await preview.getByRole('progressbar', { name: '正在渲染公式' }).count(), busy: await preview.getAttribute('aria-busy'), oldTex };
   await page.screenshot({ path: info.outputPath('suggestion-pending.png') });
   await release(page, true);
   await evidence(info, 'suggestion-states', { pending, failure: await preview.textContent() });
   await expect(preview).toContainText('无法渲染公式');
-  expect(pending.svg).toBe(0); expect(pending.busy).toBe('true'); expect(pending.text).toContain('正在渲染');
+  expect(pending.svg).toBe(0); expect(pending.busy).toBe('true'); expect(pending.loader).toBe(1); expect(pending.text).toBe('');
   await page.evaluate(() => { (window as any).surfaceGate.fail = false; });
   await page.keyboard.press('ArrowUp');
   await expect(preview.locator('svg')).toHaveCount(1);
@@ -153,7 +154,7 @@ test('new suggestion has explicit pending, never old SVG, and visible failure', 
   expect(samples.length).toBeGreaterThan(5);
   const pendingHosts = samples.flatMap(frame => frame.hosts).filter(host => host.busy);
   expect(pendingHosts.length).toBeGreaterThan(3);
-  expect(pendingHosts.every(host => host.labels.length === 0 && host.text.includes('正在渲染'))).toBe(true);
+  expect(pendingHosts.every(host => host.labels.length === 0 && host.loader && host.text === '')).toBe(true);
   await evidence(info, 'suggestion-frames', samples);
 });
 
@@ -213,7 +214,8 @@ test('cold tooltip keeps explicit pending and visible error without an old formu
   await tooltip(page);
   const body = page.locator('.cm-math-tooltip-body');
   await expect.poll(() => page.evaluate(() => (window as any).surfaceGate.entered)).toBeGreaterThan(0);
-  await expect(body).toContainText('正在渲染公式…');
+  await expect(body.getByRole('progressbar', { name: '正在渲染公式' })).toHaveCount(1);
+  await expect(body).toHaveText('');
   await expect(body).toHaveAttribute('aria-busy', 'true');
   await expect(body.locator('mjx-container')).toHaveCount(0);
   await release(page, true);
@@ -231,7 +233,7 @@ test('plugin renderMath rejects finishRenderMath without an orphan rejection', a
     (window as any).surfaceFinish = shaleModule.finishRenderMath().then(() => 'resolved', (error: Error) => error.message);
   });
   await expect.poll(() => page.evaluate(() => (window as any).surfaceGate.entered)).toBeGreaterThan(0);
-  const pending = await page.locator('#surface-plugin').textContent();
+  const pending = { text: await page.locator('#surface-plugin').textContent(), loader: await page.locator('#surface-plugin').getByRole('progressbar').count() };
   await tick(page); await release(page, true);
   expect(await page.evaluate(() => (window as any).surfaceFinish)).toContain('controlled-surface-failure');
   await tick(page);
@@ -239,7 +241,7 @@ test('plugin renderMath rejects finishRenderMath without an orphan rejection', a
   await evidence(info, 'plugin-rejections', { pending, unhandled });
   expect(unhandled).toEqual([]);
   await expect(page.locator('#surface-plugin')).toContainText('无法渲染公式');
-  expect(pending).toContain('正在渲染');
+  expect(pending).toEqual({ text: '', loader: 1 });
   expect(await page.evaluate(async () => { const { shaleModule } = await import('/src/lib/shale/runtime.ts'); await shaleModule.finishRenderMath(); return true; })).toBe(true);
   await page.evaluate(async () => {
     const { shaleModule } = await import('/src/lib/shale/runtime.ts');

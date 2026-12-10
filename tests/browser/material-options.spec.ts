@@ -14,7 +14,7 @@ interface Backend {
 }
 
 const test = base.extend<{ backend: Backend }>({
-  backend: async ({}, use, info) => {
+  backend: async ({ page }, use, info) => {
     const temporary = path.join(os.tmpdir(), '.agents');
     await fs.mkdir(temporary, { recursive: true });
     const directory = await fs.mkdtemp(path.join(temporary, 'material-options-'));
@@ -49,6 +49,10 @@ const test = base.extend<{ backend: Backend }>({
       const url = JSON.parse(await fs.readFile(endpoint, 'utf8')).url;
       await use({ directory, vault, data, url, process: child });
     } finally {
+      // The real application socket can enqueue configuration rereads after a
+      // successful save. Stop its page while the backend still answers, then
+      // drain the proxy callbacks before shutting down the server.
+      if (!page.isClosed()) { await page.goto('about:blank'); await page.unrouteAll({ behavior: 'wait' }); }
       if (child.exitCode === null) {
         const closed = new Promise<void>(resolve => child.once('close', () => resolve()));
         child.kill(); await closed;
@@ -83,7 +87,15 @@ test.beforeEach(async ({ page, backend }) => {
     const response = await route.fetch({ url: backend.url + url.pathname + url.search });
     await route.fulfill({ response });
   });
-  await page.routeWebSocket('**/ws', () => {});
+  await page.routeWebSocket('**/ws', socket => {
+    const upstream = new WebSocket(backend.url.replace('http:', 'ws:') + '/ws');
+    const pending: (string | Buffer)[] = [];
+    socket.onMessage(message => { if (upstream.readyState === WebSocket.OPEN) upstream.send(message); else pending.push(message); });
+    upstream.addEventListener('open', () => { for (const message of pending.splice(0)) upstream.send(message); });
+    upstream.addEventListener('message', event => socket.send(String(event.data)));
+    socket.onClose(() => upstream.close());
+    upstream.addEventListener('close', () => socket.close());
+  });
   await page.routeWebSocket(url => url.searchParams.has('token'), socket => socket.send(JSON.stringify({ type: 'connected' })));
   await page.goto('/');
   await expect(page.locator('.main-pane .cm-content')).toContainText('波函数');
@@ -251,7 +263,7 @@ test('tag operations, folder picker, history, trash and review use themed dialog
     const { cleanUnusedImages } = await import(modulePath);
     await cleanUnusedImages();
   });
-  await expect(page.getByText('已将 1 张未引用图片移入回收站，可随时恢复')).toBeVisible();
+  await expect(page.getByText('已将 1 个未引用附件移入回收站，可随时恢复')).toBeVisible();
   await expect(fs.stat(path.join(backend.vault, '附件', '未引用样本.png'))).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
@@ -261,15 +273,19 @@ test('phone settings use category/detail navigation and preference dialogs with 
   const settings = page.locator('.settings-modal');
   await expect(settings.locator('.settings-nav')).toBeVisible();
   await expect(settings.locator('.settings-content')).toBeHidden();
+  await expect(settings.locator('.settings-home-intro')).not.toContainText('工作方式');
+  await expect(settings.getByRole('heading', { name: '设置', exact: true })).toBeVisible();
   await page.screenshot({ animations: 'disabled', path: info.outputPath('phone-settings-home.png') });
   await settings.getByRole('button', { name: '外观', exact: true }).click();
   await expect(settings.locator('.settings-nav')).toBeHidden();
+  await expect(settings).toHaveAttribute('data-axis', 'forward');
   await expect(settings.getByRole('button', { name: '返回设置分类' })).toBeFocused();
   await expect(settings.locator('.settings-content')).toBeVisible();
   await page.screenshot({ animations: 'disabled', path: info.outputPath('phone-appearance.png') });
   await settings.getByRole('button', { name: '基础颜色', exact: true }).click();
   const choices = page.getByRole('dialog', { name: '基础颜色', exact: true });
-  await expect(choices.getByRole('radio')).toHaveCount(2);
+  await expect(choices.getByRole('radio')).toHaveCount(3);
+  await expect(choices.getByRole('radio', { name: '跟随系统', exact: true })).toBeVisible();
   await page.screenshot({ animations: 'disabled', path: info.outputPath('phone-theme-choice.png') });
   await choices.getByRole('radio', { name: '深色', exact: true }).click();
   await expect(choices).toHaveCount(0);
@@ -279,6 +295,7 @@ test('phone settings use category/detail navigation and preference dialogs with 
   await expect.poll(() => page.evaluate(async () => { const path = '/src/lib/api.ts'; return (await (await import(path)).api.getSettings()).ui.ctrlWheelFontSize; })).toBe(true);
   await page.keyboard.press('Escape');
   await expect(settings.locator('.settings-nav')).toBeVisible();
+  await expect(settings).toHaveAttribute('data-axis', 'backward');
   await page.screenshot({ animations: 'disabled', path: info.outputPath('phone-settings-home-dark.png') });
   await page.keyboard.press('Escape'); await expect(settings).toHaveCount(0);
 });
@@ -303,6 +320,12 @@ test('custom, image-derived and system colours generate full themes and persist 
   await settings.getByRole('button', { name: '外观', exact: true }).click();
   const surface = () => settings.locator('.settings-content').evaluate(el => getComputedStyle(el).backgroundColor);
   const originalSurface = await surface();
+  // Progressive disclosure: the default source shows no picker, presets or actions.
+  await expect(settings.getByRole('group', { name: '预设主题色' })).toHaveCount(0);
+  await expect(settings.getByRole('button', { name: '从图片取色' })).toHaveCount(0);
+  await expect(settings.getByRole('button', { name: '刷新系统配色' })).toHaveCount(0);
+  await expect(settings.locator('.theme-preview')).not.toContainText('Shale');
+  await settings.getByRole('combobox', { name: '颜色来源', exact: true }).selectOption('custom');
   await settings.getByRole('button', { name: '使用主题色 #7855a4', exact: true }).click();
   await expect.poll(surface).not.toBe(originalSurface);
   await expect(settings.getByRole('combobox', { name: '颜色来源', exact: true })).toHaveValue('custom');
@@ -314,6 +337,8 @@ test('custom, image-derived and system colours generate full themes and persist 
   await expect.poll(surface).not.toBe(purpleSurface);
   await settings.getByRole('combobox', { name: '颜色来源', exact: true }).selectOption('system');
   await expect(settings).toContainText('系统强调色');
+  await expect(settings.getByRole('group', { name: '预设主题色' })).toHaveCount(0);
+  await expect(settings.getByRole('button', { name: '从图片取色' })).toHaveCount(0);
   const systemSurface = await surface();
   await page.evaluate(() => (window as any).systemSeed = '#267a83');
   await settings.getByRole('button', { name: '刷新系统配色', exact: true }).click();
@@ -326,6 +351,124 @@ test('custom, image-derived and system colours generate full themes and persist 
   await page.evaluate(() => { (window as any).systemSeed = undefined; });
   await settings.getByRole('button', { name: '刷新系统配色', exact: true }).click();
   await expect(settings).toContainText('暂用已保存的备用主题色');
-  await settings.getByLabel('自定义主题色', { exact: true }).fill('#267a83');
+  await settings.locator('input[type=color][aria-label="备用主题色"]').fill('#267a83');
   await expect(settings.getByRole('combobox', { name: '颜色来源', exact: true })).toHaveValue('system');
+});
+
+test('settings open on the first page, remember the last one and search individual rows', async ({ page }) => {
+  await state(page, 'setSettings', true);
+  const settings = page.locator('.settings-modal');
+  const nav = settings.locator('.settings-nav');
+  // Task groups; 关于 is last and the first item is the default page.
+  await expect(nav.locator('.settings-nav-label')).toHaveText(['常规', '文件与内容', '自动化与扩展', '同步与备份', '系统']);
+  await expect(nav.locator('.settings-category-text > span').last()).toHaveText('关于');
+  await expect(settings.getByRole('heading', { name: '外观', exact: true })).toHaveCSS('font-size', '22px');
+  await nav.getByRole('button', { name: '调试', exact: true }).click();
+  await page.keyboard.press('Escape'); await expect(settings).toHaveCount(0);
+  await state(page, 'setSettings', true);
+  await expect(settings.getByRole('heading', { name: '调试', exact: true })).toBeVisible();
+  // A row match shows page › name › description in the content area and jumps to the row.
+  const search = settings.getByRole('searchbox', { name: '搜索设置' });
+  await expect(search).toHaveAttribute('placeholder', '搜索设置');
+  await search.fill('删除文件');
+  const results = settings.getByRole('region', { name: '设置搜索结果' });
+  const result = results.getByRole('button', { name: /删除文件时/ });
+  await expect(result).toContainText('文件与链接');
+  await expect(result).toContainText('移入回收站可恢复');
+  await result.click();
+  await expect(results).toHaveCount(0);
+  const row = settings.locator('.setting-row[data-setting-name="删除文件时"]');
+  await expect(row).toHaveClass(/is-located/);
+  await expect(row.getByRole('combobox')).toBeFocused();
+  await search.fill('完全不存在的设置');
+  await expect(settings.getByText('没有匹配的设置项')).toBeVisible();
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect(settings).toBeVisible();
+  // Phones use the same index from the category list.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(settings).toHaveClass(/settings-mobile/);
+  if (await settings.getByRole('button', { name: '返回设置分类' }).isVisible()) await settings.getByRole('button', { name: '返回设置分类' }).click();
+  await search.fill('同步地址');
+  await results.getByRole('button', { name: /同步地址/ }).click();
+  await expect(nav).toBeHidden();
+  await expect(settings.locator('.setting-row[data-setting-name="同步地址"]')).toBeVisible();
+  await page.screenshot({ animations: 'disabled', path: test.info().outputPath('phone-search-result.png') });
+});
+
+test('the base colour can follow the system appearance live', async ({ page }) => {
+  await page.evaluate(async () => { const path = '/src/lib/api.ts'; const { api } = await import(path); await api.putSettings({ ui: { theme: 'system' } }); });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('body')).toHaveClass(/theme-dark/);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('body')).toHaveClass(/theme-light/);
+  await page.evaluate(async () => { const path = '/src/lib/api.ts'; const { api } = await import(path); await api.putSettings({ ui: { theme: 'shale-light' } }); });
+});
+
+test('Git actions stop on failed autosave and a failed draft survives page navigation for retry', async ({ page }) => {
+  await page.evaluate(async () => {
+    const modulePath = '/src/lib/api.ts'; const { api } = await import(modulePath);
+    const original = api.putSettings;
+    (window as any).failGitSave = true; (window as any).gitActionCalls = 0;
+    api.putSettings = patch => patch.git && (window as any).failGitSave ? Promise.reject(new Error('保存连接失败')) : original(patch);
+    api.gitSync = async () => { (window as any).gitActionCalls++; return { ok: true, log: [] }; };
+  });
+  await state(page, 'setSettings', true);
+  const settings = page.locator('.settings-modal');
+  await settings.getByRole('button', { name: 'Git 备份与版本', exact: true }).click();
+  const branch = settings.getByRole('textbox', { name: '分支', exact: true });
+  await branch.fill('feature/md3');
+  await expect(settings.getByRole('alert')).toContainText('保存连接失败');
+  await settings.getByRole('button', { name: '立即同步', exact: true }).click();
+  await expect(settings.getByText('请先修正并保存设置，再执行操作。')).toBeVisible();
+  expect(await page.evaluate(() => (window as any).gitActionCalls)).toBe(0);
+  await settings.getByRole('button', { name: '外观', exact: true }).click();
+  await settings.getByRole('button', { name: 'Git 备份与版本', exact: true }).click();
+  await expect(branch).toHaveValue('feature/md3');
+  await expect(settings.getByText('保存失败：保存连接失败', { exact: true })).toBeVisible();
+  await page.evaluate(() => { (window as any).failGitSave = false; });
+  await settings.getByRole('button', { name: '重试保存', exact: true }).click();
+  await expect(settings.getByRole('button', { name: '重试保存', exact: true })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(async () => { const modulePath = '/src/lib/api.ts'; return (await (await import(modulePath)).api.getSettings()).git.branch; })).toBe('feature/md3');
+  await settings.getByRole('button', { name: '立即同步', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).gitActionCalls)).toBe(1);
+});
+
+test('closing settings with Escape saves an edited token without waiting for blur or the typing pause', async ({ page, backend }) => {
+  await state(page, 'setSettings', true);
+  const settings = page.locator('.settings-modal');
+  await settings.getByRole('button', { name: 'Git 备份与版本', exact: true }).click();
+  await settings.getByRole('textbox', { name: '访问令牌 (PAT)', exact: true }).fill('fixture-token-on-close');
+  await page.keyboard.press('Escape');
+  await expect(settings).toHaveCount(0);
+  await expect.poll(async () => JSON.parse(await fs.readFile(path.join(backend.vault, '.shale/git.jsonc'), 'utf8')).token).toBe('fixture-token-on-close');
+});
+
+
+test('the native close barrier saves pending settings and preserves a failed draft until explicit discard', async ({ page }) => {
+  await state(page, 'setSettings', true);
+  const settings = page.locator('.settings-modal');
+  await settings.getByRole('button', { name: 'Git 备份与版本', exact: true }).click();
+  const branch = settings.getByRole('textbox', { name: '分支', exact: true });
+  await branch.fill('before-quit');
+  await page.evaluate(async () => { const path = '/src/lib/store.ts'; await (await import(path)).saveWorkspaceBeforeExit(); });
+  await expect.poll(() => page.evaluate(async () => { const path = '/src/lib/api.ts'; return (await (await import(path)).api.getSettings()).git.branch; })).toBe('before-quit');
+  await page.evaluate(async () => {
+    const path = '/src/lib/api.ts'; const { api } = await import(path);
+    const original = api.putSettings; (window as any).restoreSettingsPut = () => { api.putSettings = original; };
+    api.putSettings = patch => patch.git ? Promise.reject(new Error('关闭保存失败')) : original(patch);
+  });
+  await branch.fill('failed-before-quit');
+  const closingError = await page.evaluate(async () => {
+    try { const path = '/src/lib/store.ts'; await (await import(path)).saveWorkspaceBeforeExit(); return ''; }
+    catch (error) { return String(error); }
+  });
+  expect(closingError).toContain('设置尚未保存');
+  await expect(branch).toHaveValue('failed-before-quit');
+  await expect(settings.getByText('保存失败：关闭保存失败', { exact: true })).toBeVisible();
+  await settings.getByRole('button', { name: '放弃未保存的更改', exact: true }).click();
+  await expect(branch).toHaveValue('before-quit');
+  await page.evaluate(async () => {
+    (window as any).restoreSettingsPut(); const path = '/src/lib/store.ts'; await (await import(path)).saveWorkspaceBeforeExit();
+  });
 });

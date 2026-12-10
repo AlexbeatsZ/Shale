@@ -12,6 +12,7 @@ import { decorationInputsChanged } from '../decorationDependencies';
 import { boundBlocks, activeBlockReplacements, blockEffectViews, type BoundBlock } from './model';
 import { attachBlockStyles, createEffectRun } from './runtime';
 import type { JavascriptRun } from '../javascript/lifetime';
+import { createLoadingElement } from '../loadingElement';
 
 type Identity = { range: SourceSpan; target: BoundBlock; model: MarkdownModel };
 const mounts = new WeakMap<HTMLElement, { stop(): void }>();
@@ -52,7 +53,8 @@ class EffectWidget extends WidgetType {
       const output = doc.createElement('div');
       const stage = doc.createElement('div'); stage.append(output);
       stage.style.visibility = 'hidden'; stage.style.height = '0'; stage.style.overflow = 'hidden';
-      const pending = doc.createElement('span'); pending.setAttribute('role', 'status'); pending.textContent = '正在渲染…';
+      const pending = doc.createElement('span'); pending.setAttribute('role', 'status');
+      pending.append(createLoadingElement(doc, { size: 'inline', label: '正在渲染' }));
       if (!complete) host.prepend(pending);
       host.prepend(stage);
       const current = createEffectRun(output, contextOf(view), () => {

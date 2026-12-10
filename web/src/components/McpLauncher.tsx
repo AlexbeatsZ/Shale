@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { McpLauncherState } from '../../../desktop/src/mcpLauncher';
 import { NoteLinkSection as Section } from './NoteLinks';
+import LoadingIndicator from './LoadingIndicator';
 
 /** Connection is secondary to context and proposals: collapsed once connected, open with the fix when not. */
 export default function McpLauncher() {
@@ -26,7 +27,9 @@ export default function McpLauncher() {
   if (!bridge) return null;
   const failed = Boolean(error) || state?.ok === false || (state !== undefined && !state.available);
   const connected = Boolean(state?.connected || state?.ok);
-  const status = busy ? '正在处理…' : !state && !error ? '检查中…' : failed ? '连接失败' : connected ? '已连接' : '未连接';
+  // Waiting shows only the loader beside the title; settled states keep their words.
+  const waiting = busy || (!state && !error);
+  const status = waiting ? '' : failed ? '连接失败' : connected ? '已连接' : '未连接';
   const expanded = open ?? (failed || (state !== undefined && !connected));
   const perform = async (action: 'connect' | 'save' | 'copy') => {
     if (pending.current) return;
@@ -48,7 +51,8 @@ export default function McpLauncher() {
     finally { pending.current = false; setBusy(false); }
   };
   return <div className="mcp-connection" role="group" aria-label="MCP 连接" aria-busy={busy} data-state={failed ? 'failed' : connected ? 'connected' : 'idle'}>
-    <Section title="连接" count={status} open={expanded} onToggle={() => setOpen(!expanded)}><div className="mcp-launcher">
+    <Section title="连接" count={status} open={expanded} onToggle={() => setOpen(!expanded)}
+      actions={waiting ? <LoadingIndicator size="inline" label={busy ? '正在处理连接' : '正在检查连接'} /> : undefined}><div className="mcp-launcher">
       {state && !state.available && <div className="editor-error" role="alert">安装包缺少内置 MCP 组件，请重新安装 Shale。</div>}
       {error && <div className="editor-error" role="alert">{error}</div>}
       <div className="mcp-launcher-actions">

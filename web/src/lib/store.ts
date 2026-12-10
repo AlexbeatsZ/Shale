@@ -1,3 +1,4 @@
+import { flushPendingSettings } from './settingsAutosave';
 import { restorePdfDarkPreferences } from './pdf/preferences';
 import { manualSave } from './writing/format';
 import { create } from 'zustand';
@@ -257,8 +258,10 @@ interface AppState {
   revealInTree: (path: string) => void;
 
   toast: string;
+  /** The toast waits on a running action: show the loader beside its name. */
+  toastBusy: boolean;
   /** Show a toast. ms=0 keeps it until another notify() replaces it. */
-  notify: (msg: string, ms?: number) => void;
+  notify: (msg: string, ms?: number, options?: { busy?: boolean }) => void;
 
   openFile: (path: string, recordHistory?: boolean, viewId?: string, options?: { preserveHomepage?: boolean; tabId?: string; parkSplit?: boolean }) => Promise<void>;
   openHomepage: (viewId?: string) => Promise<void>;
@@ -535,6 +538,7 @@ export async function flushWorkspaceState(): Promise<void> {
 }
 
 export async function saveWorkspaceBeforeExit(): Promise<void> {
+  if (!await flushPendingSettings()) throw new Error('设置尚未保存，请修正、重试或放弃未保存的设置更改后再关闭');
   await documents.pathsSettled();
   for (const snapshot of documents.snapshots()) {
     if (!snapshot.dirty && !snapshot.saving && !snapshot.conflict && !snapshot.locked) continue;
@@ -1021,8 +1025,9 @@ export const useStore = create<AppState>()(
       },
 
       toast: '',
-      notify: (msg, ms = 2500) => {
-        set({ toast: msg });
+      toastBusy: false,
+      notify: (msg, ms = 2500, options) => {
+        set({ toast: msg, toastBusy: Boolean(options?.busy) });
         if (ms > 0) {
           window.setTimeout(() => set((s) => (s.toast === msg ? { toast: '' } : {})), ms);
         }

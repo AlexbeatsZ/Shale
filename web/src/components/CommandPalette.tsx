@@ -13,6 +13,7 @@ import { sharedApp, pluginRevision, subscribePlugins } from '../lib/plugins';
 import { useStore } from '../lib/store';
 import { virtualMemberFor } from '../lib/virtualDocuments';
 import { queueVirtualReading } from '../lib/virtualReading';
+import { useExitGhost } from '../lib/exitGhost';
 
 interface Cmd {
   id: string;
@@ -176,6 +177,7 @@ export default function CommandPalette() {
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [sel, open]);
   useEffect(() => setSel(value => Math.max(0, Math.min(value, items.length - 1))), [items.length]);
+  const exitRef = useExitGhost<HTMLDivElement>('palette');
 
   const commandsMode = mode === 'commands' || q.startsWith('>');
   const filters = parseSearchQuery(q);
@@ -244,7 +246,7 @@ export default function CommandPalette() {
   };
 
   return (
-    <div className="modal-bg palette-backdrop" onClick={() => setOpen(false)}>
+    <div ref={exitRef} className="modal-bg palette-backdrop" onClick={() => setOpen(false)}>
       <div className={`modal palette-modal ${commandsMode ? 'palette-commands' : 'palette-files'}`} role="dialog" aria-modal="true"
         aria-label={commandsMode ? '命令面板' : mode === 'headings' ? '搜索标题' : mode === 'templates' ? '选择模板' : '快速打开'}
         onClick={(e) => e.stopPropagation()}>
