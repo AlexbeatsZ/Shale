@@ -257,6 +257,13 @@ try {
   await tab('one').click({ button: 'right' });
   await page.getByRole('menuitem', { name: '设置分组（3 个标签页）', exact: true }).hover();
   await page.getByRole('menuitemcheckbox', { name: '红色', exact: true }).click();
+  await expect(tabs.locator('[data-tab-group="red"]')).toHaveCount(0);
+  await unchanged();
+  // Choosing the current color explicitly clears it. Restore the same group
+  // before exercising cyclic swaps in the split layout.
+  await tab('one').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '设置分组（3 个标签页）', exact: true }).hover();
+  await page.getByRole('menuitemcheckbox', { name: '红色', exact: true }).click();
   await expect(tabs.locator('[data-tab-group="red"]')).toHaveCount(3);
   await tab('one').press(groupMod + '+Shift+X');
   await expect(page.locator('.workspace .split-pane input[aria-label="网页地址"]')).toHaveValue(origin + '/three');
@@ -280,7 +287,7 @@ try {
   await newTab.locator('.close').click();
   await expect(guests()).toHaveCount(3);
   await assertBackground();
-  console.log(JSON.stringify({ ok: true, background, loads: Object.fromEntries(loads), guests: Object.fromEntries(identities), colorGroups: true, singlePaneForeground: true, guestShortcutForwarding: true, cyclicSwap: true, duplicate: true, restoredLayouts: records, independentTracks }, null, 2));
+  console.log(JSON.stringify({ ok: true, background, loads: Object.fromEntries(loads), guests: Object.fromEntries(identities), colorGroups: true, clearAndRestoreGroup: true, singlePaneForeground: true, guestShortcutForwarding: true, cyclicSwap: true, duplicate: true, restoredLayouts: records, independentTracks }, null, 2));
 } finally {
   if (app) await app.close();
   await new Promise(resolve => server.close(resolve));

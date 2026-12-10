@@ -1,0 +1,109 @@
+{
+  "processes": [],
+  "version": "0.2.11.0",
+  "vault": "C:\\Users\\Meta\\Documents\\Shale\\STEM",
+  "base": "C:\\Users\\Meta\\AppData\\Local\\Temp\\.agents\\shale-md3-0212",
+  "tunnelCache": [
+    {
+      "FullName": "C:\\Users\\Meta\\source\\repos\\Shale\\desktop\\.gen\\tunnel\\x64\\cloudflared-manifest.json",
+      "Length": 1040
+    },
+    {
+      "FullName": "C:\\Users\\Meta\\source\\repos\\Shale\\desktop\\.gen\\tunnel\\x64\\cloudflared.exe",
+      "Length": 40116224
+    },
+    {
+      "FullName": "C:\\Users\\Meta\\source\\repos\\Shale\\desktop\\.gen\\tunnel\\x64\\LICENSE",
+      "Length": 10758
+    },
+    {
+      "FullName": "C:\\Users\\Meta\\source\\repos\\Shale\\desktop\\.gen\\tunnel\\x64\\NOTICE",
+      "Length": 551
+    },
+    {
+      "FullName": "C:\\Users\\Meta\\source\\repos\\Shale\\desktop\\.gen\\tunnel\\x64\\THIRD-PARTY-LICENSES.txt",
+      "Length": 16542
+    },
+    {
+      "FullName": "C:\\Users\\Meta\\source\\repos\\Shale\\desktop\\.gen\\tunnel\\x64\\tunnel-client-v0.0.19-windows-amd64-licenses.txt",
+      "Length": 16542
+    },
+    {
+      "FullName": "C:\\Users\\Meta\\source\\repos\\Shale\\desktop\\.gen\\tunnel\\x64\\tunnel-client-v0.0.19-windows-amd64.spdx.json",
+      "Length": 274494
+    },
+    {
+      "FullName": "C:\\Users\\Meta\\source\\repos\\Shale\\desktop\\.gen\\tunnel\\x64\\tunnel-client.exe",
+      "Length": 26478592
+    },
+    {
+      "FullName": "C:\\Users\\Meta\\source\\repos\\Shale\\desktop\\.gen\\tunnel\\x64\\version.txt",
+      "Length": 6
+    }
+  ],
+  "profile": "C:\\Users\\Meta\\AppData\\Roaming\\Shale",
+  "tools": [
+    {
+      "name": "node",
+      "path": "C:\\Users\\Meta\\scoop\\apps\\nodejs-lts\\current\\node.exe"
+    },
+    {
+      "name": "npm",
+      "path": "C:\\Users\\Meta\\scoop\\apps\\nodejs-lts\\current\\npm.ps1"
+    },
+    {
+      "name": "git",
+      "path": "C:\\Program Files\\Git\\cmd\\git.exe"
+    },
+    {
+      "name": "tar",
+      "path": "C:\\WINDOWS\\system32\\tar.exe"
+    },
+    {
+      "name": "fnm",
+      "path": "C:\\Users\\Meta\\scoop\\shims\\fnm.exe"
+    }
+  ],
+  "host": "META-OMEN",
+  "cache": [
+    {
+      "Name": "5ea8d8a9b31b6adae9bf3c2dbe1ac40908da7b96143379b3ba53f43037430952",
+      "Length": null
+    },
+    {
+      "Name": "electron-v33.4.11-win32-x64.zip",
+      "Length": 115028145
+    },
+    {
+      "Name": "electron-v45.5.0-win32-x64.zip",
+      "Length": 158528093
+    }
+  ],
+  "builderCache": [
+    {
+      "Name": "7zip@1.0.0"
+    },
+    {
+      "Name": "downloads"
+    },
+    {
+      "Name": "nsis"
+    },
+    {
+      "Name": "nsis-3.0.4.1"
+    },
+    {
+      "Name": "nsis-resources-3.4.1"
+    },
+    {
+      "Name": "winCodeSign"
+    }
+  ],
+  "head": "461cc7e6609f7e6850b5f1eb1fc497cae5111ad0",
+  "install": "C:\\Users\\Meta\\AppData\\Local\\Programs\\Shale\\Shale.exe",
+  "nodeModules": true,
+  "gitStatus": [
+    "## main...origin/main [behind 186]",
+    " M AGENTS.md"
+  ]
+}

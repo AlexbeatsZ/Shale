@@ -1,0 +1,37 @@
+{
+  "version": "0.2.12",
+  "signature": {
+    "identity": "Local Development Code Signing",
+    "identifier": "io.github.alexbeatsz.shale",
+    "certificateLeaf": true,
+    "deepStrict": true
+  },
+  "beforeLaunchPreservation": {
+    "checked": 18,
+    "unchanged": 18
+  },
+  "userscript": {
+    "id": "userscript-84cde1a9",
+    "oldVersion": "0.5.4",
+    "version": "0.5.5",
+    "enabled": true,
+    "identityGrantsMatchesUpdateURLsAndGMValuesPreserved": true,
+    "GMEntries": 6
+  },
+  "health": {
+    "ok": true,
+    "pid": 32346
+  },
+  "runningPids": [
+    "32340",
+    "32346"
+  ],
+  "normalQuitBeforeInstall": true,
+  "dailyWorkspace": {
+    "existingTabsAndSplitRestored": true,
+    "notePresent": true,
+    "chatgptPageRendered": true,
+    "conversationNavigation": "The prior ChatGPT conversation briefly renders then returns to chatgpt.com home after live navigation; no root cause established. Chrome same URL and same-class layout copy passed. This independent site/session issue remains open."
+  },
+  "temporaryPrivateSnapshotAndOldAppRemoved": true
+}

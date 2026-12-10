@@ -5,6 +5,8 @@ import os from 'node:os';
 import { _electron as electron, expect } from '@playwright/test';
 
 const [executablePath] = process.argv.slice(2);
+// Windows requires a visible native compositor for screenshots and physical focus.
+const background = process.platform === 'darwin';
 if (!executablePath) throw new Error('Pass the signed application executable');
 const base = path.join(os.tmpdir(), '.agents'); await fs.mkdir(base, { recursive: true });
 const directory = await fs.mkdtemp(path.join(base, 'shale-material-native-'));
@@ -23,8 +25,9 @@ const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
 const primary = process.platform === 'darwin' ? 'Meta' : 'Control';
 let app;
 try {
-  app = await electron.launch({ executablePath, args: [`--user-data-dir=${profile}`, '--use-mock-keychain', '--shale-test-background'], cwd: directory, env, timeout: 120000 });
+  app = await electron.launch({ executablePath, args: [`--user-data-dir=${profile}`, '--use-mock-keychain', ...(background ? ['--shale-test-background'] : [])], cwd: directory, env, timeout: 120000 });
   const page = await app.firstWindow();
+  if (!background) await page.bringToFront();
   const launcher = page.locator('.workspace-launcher');
   await expect(launcher).toBeVisible({ timeout: 60000 });
   await expect(launcher).not.toContainText(/让想法|在这里生长|记下灵感|从一页新的笔记开始/);
@@ -51,7 +54,7 @@ try {
         assert.equal(action.radius, first.radius);
         assert.ok(Math.abs(action.width - first.width) < 1);
       }
-      if (output && width !== 320) await launcher.screenshot({ path: path.join(output, `native-home-${theme}-${width}.png`), animations: 'disabled' });
+      if (output && width !== 320) await page.screenshot({ path: path.join(output, `native-home-${theme}-${width}.png`), animations: 'disabled', clip: await launcher.boundingBox() ?? undefined });
     }
   }
   await page.setViewportSize({ width: 1280, height: 860 });
@@ -107,10 +110,11 @@ try {
     await page.keyboard.press(primary + '+p');
     await page.locator('.palette-input').fill(title);
     await page.keyboard.press('Enter');
+    await expect(page.locator('.palette-backdrop:not([aria-hidden="true"])')).toHaveCount(0);
   };
   const openFile = async filename => {
     await page.locator('.tab-add').focus(); await page.keyboard.press(primary + '+o');
-    await page.locator('.palette-input').fill(filename);
+    await page.locator('.palette-input').fill(filename.replace(/\.md$/i, ''));
     await page.getByRole('option').filter({ hasText: filename }).click();
     const document = page.locator(`.workspace .main-pane [data-document-id="${filename}"]`).first();
     await expect(document.locator('.cm-content').first()).toBeVisible(); return document;
@@ -151,10 +155,10 @@ try {
   }
   console.log('PASS packaged heading/list commands replace the current style through the real palette and disk save');
   if (output) await page.screenshot({ path: path.join(output, 'native-editor-actions.png'), animations: 'disabled' });
-  assert.deepEqual(await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; return { visible: window.isVisible(), focused: window.isFocused() }; }), { visible: false, focused: false });
+  assert.deepEqual(await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; return { visible: window.isVisible(), focused: window.isFocused() }; }), { visible: !background, focused: !background });
   await Promise.all([app.waitForEvent('close', { timeout: 25000 }), app.evaluate(({ app }) => { setImmediate(() => app.quit()); })]);
   app = undefined;
-  console.log('Packaged Material: launcher actions, system accent, dynamic theme, phone settings, inverse snackbar, table edits, heading/list commands, background window and normal quit passed');
+  console.log('Packaged Material: launcher actions, system accent, dynamic theme, phone settings, inverse snackbar, table edits, heading/list commands, native window visibility and normal quit passed');
 } finally {
   if (app) await app.close();
   await fs.rm(directory, { recursive: true, force: true });

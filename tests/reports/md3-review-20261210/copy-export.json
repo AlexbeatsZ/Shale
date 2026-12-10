@@ -1,0 +1,42 @@
+{
+  "copyFix": {
+    "version": "3.5.6-local",
+    "source": "b6695b3a7b917f68a7ebf6854ef1d9c1348a05ca",
+    "release": 476454602,
+    "unit": 32,
+    "sync": 4
+  },
+  "integrated": {
+    "version": "0.5.5",
+    "source": "b1504ef7cfa09dc144ff4150cbd81c1a25321361",
+    "release": 476460629,
+    "unit": 273,
+    "navigation": 21,
+    "extensionE2E": 20,
+    "userscriptE2E": 12,
+    "publicStableFiles": 8,
+    "publicExact": true
+  },
+  "chrome": {
+    "from": "0.5.4",
+    "to": "0.5.5",
+    "uuid": "6c8ff6cc-a80e-4e19-ad8b-0745d912969d",
+    "canonicalMultiSite": true,
+    "originalIdentityEnabledPermissionsGMKept": true,
+    "updateMethod": "Tampermonkey official File > Check for updates",
+    "realCard": "代谢调控的三个层次",
+    "HTMLClipboardCharacters": 166841,
+    "ShaleClipboardCharacters": 143398,
+    "component": {
+      "tag": "box",
+      "index": 3,
+      "parent": false
+    },
+    "bothCopyUIReceiptsPassed": true,
+    "noConversationSentOrPrivateExportSaved": true
+  },
+  "limits": [
+    "The precise purple screenshot card was not found in the provided conversation current contents; a real same-class box/text/icon card passed.",
+    "Old saved HTML contains its embedded old player and is not rewritten automatically."
+  ]
+}

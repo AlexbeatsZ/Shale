@@ -1,0 +1,206 @@
+{
+  "host": "Mac",
+  "version": "0.2.12",
+  "runtimeSource": "588c66330e3a3d138656b7d2a03fac733f7bb327",
+  "application": "desktop/release/0.2.12/mac-arm64/Shale.app",
+  "background": true,
+  "material": {
+    "passed": true,
+    "checks": [
+      "launcher uniform actions in light/dark and 1280/390/320 widths",
+      "native system accent IPC and custom theme under production CSP",
+      "settings row search and follow-system choice",
+      "phone category/detail navigation",
+      "inverse snackbar actual colors",
+      "one pointer click adds a row/column while committing cell draft; saved on disk",
+      "heading/list style replacement via real command palette and disk save",
+      "background hidden window and normal quit"
+    ],
+    "snackbar": {
+      "background": "rgb(223, 228, 221)",
+      "color": "rgb(44, 50, 46)"
+    },
+    "testCorrections": [
+      "file helper queries base filename because default search matches titles without extension"
+    ]
+  },
+  "webviewer": {
+    "passed": true,
+    "checks": [
+      "guest hotkey config refresh",
+      "native context menu and OS clipboard",
+      "note drop on page",
+      "side tabs and stable sidebar expansion",
+      "guest isolation and navigation",
+      "file/URL userscript imports",
+      "scheduled automatic update",
+      "permission review",
+      "workspace persistence and normal quit"
+    ]
+  },
+  "webviewerLifecycle": {
+    "ok": true,
+    "background": true,
+    "loads": {
+      "/one": 2,
+      "/two": 1,
+      "/three": 1
+    },
+    "guests": {
+      "one": {
+        "id": 2,
+        "instance": "93142f91-cc8c-43a7-be65-4e6600c3af10",
+        "draft": "draft-one",
+        "scroll": 200,
+        "history": {
+          "kept": true
+        }
+      },
+      "two": {
+        "id": 3,
+        "instance": "cb8aa7b9-8875-4ef4-b3fa-b233731ee3cd",
+        "draft": "draft-two",
+        "scroll": 200,
+        "history": {
+          "kept": true
+        }
+      },
+      "three": {
+        "id": 4,
+        "instance": "af10d871-3f84-43c6-a87f-3f51ce7563fc",
+        "draft": "draft-three",
+        "scroll": 200,
+        "history": {
+          "kept": true
+        }
+      }
+    },
+    "colorGroups": true,
+    "clearAndRestoreGroup": true,
+    "singlePaneForeground": true,
+    "guestShortcutForwarding": true,
+    "cyclicSwap": true,
+    "duplicate": true,
+    "restoredLayouts": [
+      {
+        "ratio": 0.5,
+        "orientation": "right",
+        "visibleLayouts": [
+          {
+            "address": "http://127.0.0.1:53971/two",
+            "split": true,
+            "slot": "main",
+            "share": 0.5
+          },
+          {
+            "address": "http://127.0.0.1:53971/one",
+            "split": true,
+            "slot": "split",
+            "share": 0.5
+          },
+          {
+            "address": "http://127.0.0.1:53971/two",
+            "split": true,
+            "slot": "main",
+            "share": 0.5
+          },
+          {
+            "address": "http://127.0.0.1:53971/one",
+            "split": true,
+            "slot": "split",
+            "share": 0.5
+          }
+        ],
+        "settled": [
+          {
+            "id": 3,
+            "width": 640,
+            "height": 770,
+            "slot": "main"
+          },
+          {
+            "id": 2,
+            "width": 640,
+            "height": 770,
+            "slot": "split"
+          }
+        ]
+      },
+      {
+        "ratio": 0.62,
+        "orientation": "down",
+        "visibleLayouts": [
+          {
+            "address": "http://127.0.0.1:53971/two",
+            "split": true,
+            "slot": "main",
+            "share": 0.6191066997518611
+          },
+          {
+            "address": "http://127.0.0.1:53971/one",
+            "split": true,
+            "slot": "split",
+            "share": 0.37965260545905705
+          },
+          {
+            "address": "http://127.0.0.1:53971/two",
+            "split": true,
+            "slot": "main",
+            "share": 0.6191066997518611
+          },
+          {
+            "address": "http://127.0.0.1:53971/one",
+            "split": true,
+            "slot": "split",
+            "share": 0.37965260545905705
+          }
+        ],
+        "settled": [
+          {
+            "id": 3,
+            "width": 1280,
+            "height": 463,
+            "slot": "main"
+          },
+          {
+            "id": 2,
+            "width": 1280,
+            "height": 270,
+            "slot": "split"
+          }
+        ]
+      }
+    ],
+    "independentTracks": {
+      "before": 640,
+      "during": 640
+    }
+  },
+  "limits": [
+    "Mac tests used hidden background windows; physical native focus/fullscreen were not exercised",
+    "Narrow Electron viewport checks do not replace Android physical touch acceptance"
+  ],
+  "rawLogs": [
+    "material.log",
+    "webviewer.log",
+    "webviewer-lifecycle.log"
+  ],
+  "screenshots": [
+    "native-custom-theme.png",
+    "native-editor-actions.png",
+    "native-home-dark-1280.png",
+    "native-home-dark-390.png",
+    "native-home-light-1280.png",
+    "native-home-light-390.png",
+    "native-phone-interface.png"
+  ],
+  "testCorrections": [
+    "lifecycle now verifies selecting the active group color clears it, then restores the group before swap checks"
+  ],
+  "visualReview": [
+    "Custom purple appearance page shows outlined compact fields, progressive custom controls and navigation groups",
+    "390px phone interface detail has back/close, grouped switches and wrapped descriptions",
+    "Dark phone launcher contains only four uniform actions without promotional text",
+    "Dark editor keeps existing document tabs and displays the inverse snackbar with light background and dark text"
+  ]
+}

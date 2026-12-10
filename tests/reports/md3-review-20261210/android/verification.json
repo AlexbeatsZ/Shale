@@ -1,0 +1,68 @@
+{
+  "host": "Redmi K70",
+  "model": "23113RKC6C",
+  "device": "vermeer",
+  "package": "io.github.alexbeatsz.shale",
+  "currentUser": 0,
+  "before": {
+    "version": "0.2.9",
+    "versionCode": 142,
+    "running": false,
+    "firstInstallTime": "2026-11-23 23:30:54"
+  },
+  "after": {
+    "version": "0.2.12",
+    "versionCode": 145,
+    "firstInstallTime": "2026-11-23 23:30:54"
+  },
+  "install": {
+    "command": "adb -s <verified-mdns-serial> install -r --user current <Shale-0.2.12-android-arm64.apk>",
+    "result": "Success",
+    "method": "streamed",
+    "preservation": {
+      "fileCount": 26,
+      "sharedConfigFileCount": 21,
+      "missingCount": 0,
+      "changedCount": 0,
+      "addedCount": 0,
+      "bytePreserved": true
+    }
+  },
+  "startup": {
+    "launch": "am start --user current -n io.github.alexbeatsz.shale/.MainActivity",
+    "pid": 30109,
+    "endpointPid": 30109,
+    "healthStatus": 200,
+    "healthBody": {
+      "ok": true,
+      "pid": 30109
+    },
+    "mainActivityFocused": true,
+    "lockScreenShowing": false,
+    "preservation": {
+      "fileCountBefore": 26,
+      "fileCountAfter": 26,
+      "sharedConfigFileCount": 21,
+      "missingCount": 0,
+      "changedCount": 2,
+      "addedCount": 0,
+      "settingsBytesPreserved": true,
+      "workspaceBytesPreserved": true,
+      "sharedConfigBytesPreserved": false,
+      "workspaceTabCountBefore": 5,
+      "workspaceTabCountAfter": 5,
+      "changedCategories": [
+        "preferences",
+        "shared-vault-config"
+      ]
+    }
+  },
+  "boundary": [
+    "No physical touch/gesture acceptance was performed",
+    "After verified health200, wireless mDNS ADB disappeared; the old TCP transport remained offline",
+    "Install-time comparison preserved every byte of all 26 files, including 21 shared Vault configuration files",
+    "After ordinary startup, private settings and full workspace stayed byte-identical with 5 tabs; 2 files changed (one shared configuration and one preference). Their exact names/content changes could not be reread before ADB disconnected; no restoration overwrote these running-app changes",
+    "No force stop, lockscreen change, network/proxy change, or unrelated device operation was performed"
+  ],
+  "privateBackup": "Task-private archives and comparison files deleted after parent confirmed no restoration; no private data was committed."
+}

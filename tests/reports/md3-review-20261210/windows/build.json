@@ -1,0 +1,26 @@
+{
+  "commit": "588c66330e3a3d138656b7d2a03fac733f7bb327",
+  "host": "META-OMEN",
+  "files": [
+    {
+      "Name": "builder-debug.yml",
+      "Length": 7456
+    },
+    {
+      "Name": "latest.yml",
+      "Length": 358
+    },
+    {
+      "Name": "Shale-0.2.12-win-x64-setup.exe",
+      "Length": 144460721
+    },
+    {
+      "Name": "Shale-0.2.12-win-x64-setup.exe.blockmap",
+      "Length": 151855
+    }
+  ],
+  "ok": true,
+  "release": "C:\\Users\\Meta\\AppData\\Local\\Temp\\.agents\\shale-md3-0212\\source\\desktop\\release\\0.2.12",
+  "time": "2026-12-10T10:08:44.0430063Z",
+  "version": "0.2.12"
+}

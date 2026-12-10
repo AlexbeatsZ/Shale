@@ -1,0 +1,18 @@
+{
+  "runtimeSource": "588c66330e3a3d138656b7d2a03fac733f7bb327",
+  "platform": "win32-x64",
+  "session": 1,
+  "material": "visible native window; launcher screenshots use page screenshot clipped to live launcher bounds",
+  "webviewer": "visible interactive native window; native focus/fullscreen and OS clipboard",
+  "webviewerLifecycle": "visible interactive native window; same-colour group cancellation/restoration and retained guest identity",
+  "testOnlyAdjustments": [
+    "Native Material file-open helper drops extension from palette query and waits until palette closes",
+    "Windows Material requires visible compositor for screenshot and focus assertions; macOS remains background",
+    "Lifecycle restores group colour after asserting repeated selection cancels it"
+  ],
+  "observedVisualChecks": [
+    "Desktop custom palette settings match selected seed and fit within dialog",
+    "Phone settings display one detail page, Back and Close, usable controls without horizontal overflow"
+  ],
+  "productionModifiedAfterBuild": false
+}

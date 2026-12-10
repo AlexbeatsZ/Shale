@@ -1,0 +1,9 @@
+{
+  "install": "C:\\Users\\Meta\\AppData\\Local\\Programs\\Shale\\Shale.exe",
+  "host": "META-ROGALLY",
+  "base": "C:\\Users\\Meta\\AppData\\Local\\Temp\\.agents\\shale-md3-0212",
+  "profile": "C:\\Users\\Meta\\AppData\\Roaming\\Shale",
+  "processes": [],
+  "vault": "C:\\Users\\Meta\\Documents\\Shale",
+  "version": "0.2.11.0"
+}

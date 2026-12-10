@@ -1,0 +1,76 @@
+{
+  "feeds": [
+    {
+      "name": "latest-mac.yml",
+      "status": 200,
+      "bytes": 350,
+      "exact": true
+    },
+    {
+      "name": "latest.yml",
+      "status": 200,
+      "bytes": 358,
+      "exact": true
+    }
+  ],
+  "releases": [
+    {
+      "tag": "v0.2.12",
+      "id": 476475420,
+      "draft": false,
+      "prerelease": false,
+      "source": "588c66330e3a3d138656b7d2a03fac733f7bb327",
+      "assets": [
+        {
+          "name": "latest-mac.yml",
+          "size": 350,
+          "state": "uploaded"
+        },
+        {
+          "name": "latest.yml",
+          "size": 358,
+          "state": "uploaded"
+        },
+        {
+          "name": "Shale-0.2.12-mac-arm64.dmg",
+          "size": 184427827,
+          "state": "uploaded"
+        },
+        {
+          "name": "Shale-0.2.12-mac-arm64.zip",
+          "size": 178909010,
+          "state": "uploaded"
+        },
+        {
+          "name": "Shale-0.2.12-mac-arm64.zip.blockmap",
+          "size": 188062,
+          "state": "uploaded"
+        },
+        {
+          "name": "Shale-0.2.12-win-x64-setup.exe",
+          "size": 144460721,
+          "state": "uploaded"
+        },
+        {
+          "name": "Shale-0.2.12-win-x64-setup.exe.blockmap",
+          "size": 151855,
+          "state": "uploaded"
+        }
+      ]
+    },
+    {
+      "tag": "android-v0.2.12",
+      "id": 476475522,
+      "draft": false,
+      "prerelease": true,
+      "source": "588c66330e3a3d138656b7d2a03fac733f7bb327",
+      "assets": [
+        {
+          "name": "Shale-0.2.12-android-arm64.apk",
+          "size": 144524264,
+          "state": "uploaded"
+        }
+      ]
+    }
+  ]
+}
