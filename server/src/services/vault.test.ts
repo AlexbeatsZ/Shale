@@ -100,6 +100,53 @@ it('direct file operations own their update events and schedule one commit after
   expect(scheduleAutoCommitOnSave).toHaveBeenCalledTimes(5);
 });
 
+it('copies binary bytes without overwriting a target created immediately before the copy', async () => {
+  const source = Buffer.from([0, 255, 0, 72, 133]);
+  const from = path.join(state.root, 'image.png');
+  const occupied = path.join(state.root, 'image copy.png');
+  await fs.writeFile(from, source);
+  const copyFile = fs.copyFile.bind(fs);
+  vi.spyOn(fs, 'copyFile').mockImplementationOnce(async (source, destination, mode) => {
+    await fs.writeFile(destination, 'external bytes', { flag: 'wx' });
+    return copyFile(source, destination, mode);
+  });
+
+  await expect(copy('image.png', 'image copy.png')).rejects.toMatchObject({ status: 409, code: 'COPY_TARGET_EXISTS' });
+  expect(await fs.readFile(occupied, 'utf8')).toBe('external bytes');
+  expect(queueFileUpdate).not.toHaveBeenCalled();
+  await expect(copy('image.png', 'image copy 1.png')).resolves.toEqual(['image copy 1.png']);
+  expect(await fs.readFile(path.join(state.root, 'image copy 1.png'))).toEqual(source);
+});
+
+it('reserves a folder copy without merging into an existing directory', async () => {
+  await fs.mkdir(path.join(state.root, 'notes.v1', 'child'), { recursive: true });
+  await fs.writeFile(path.join(state.root, 'notes.v1', 'child', 'README'), 'source');
+  await fs.mkdir(path.join(state.root, 'notes.v1 copy'));
+  await fs.writeFile(path.join(state.root, 'notes.v1 copy', 'edited.md'), 'keep');
+
+  await expect(copy('notes.v1', 'notes.v1 copy')).rejects.toMatchObject({ status: 409, code: 'COPY_TARGET_EXISTS' });
+  expect(await fs.readdir(path.join(state.root, 'notes.v1 copy'))).toEqual(['edited.md']);
+  await expect(copy('notes.v1', 'notes.v1/recursive')).rejects.toMatchObject({ status: 400 });
+  await expect(copy('notes.v1', 'notes.v1 copy 1')).resolves.toEqual(['notes.v1 copy 1/child/README']);
+  expect(await fs.readFile(path.join(state.root, 'notes.v1 copy 1', 'child', 'README'), 'utf8')).toBe('source');
+});
+
+it('reports an interrupted folder copy and preserves files created under the claimed destination', async () => {
+  const from = path.join(state.root, 'source');
+  const to = path.join(state.root, 'copy');
+  await fs.mkdir(from);
+  await fs.writeFile(path.join(from, 'note.md'), 'source');
+  vi.spyOn(fs, 'cp').mockImplementationOnce(async () => {
+    await fs.writeFile(path.join(to, 'external.md'), 'external');
+    throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+  });
+
+  await expect(copy('source', 'copy')).rejects.toThrow('复制到 copy 时中断，副本目录可能包含部分内容。 disk full');
+  expect(await fs.readFile(path.join(to, 'external.md'), 'utf8')).toBe('external');
+  expect(queueFileUpdate).toHaveBeenCalledWith('copy', 'addDir');
+  expect(scheduleAutoCommitOnSave).not.toHaveBeenCalled();
+});
+
 it('folder and binary writes retain their existing non-Git behavior', async () => {
   await createFolder('attachments');
   await writeFileBuffer('attachments/image.bin', Buffer.from([0, 255, 1]));

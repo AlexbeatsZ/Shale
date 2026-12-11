@@ -1,4 +1,4 @@
-import { promises as fs } from 'node:fs';
+import { constants, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { queueFileUpdate, type FileUpdateResult } from './fileupdates.js';
 import { indexedFilesUnder } from './fileindex.js';
@@ -122,10 +122,39 @@ export async function rename(from: string, to: string, baseRevision?: string, af
 export async function copy(from: string, to: string): Promise<string[]> {
   const absFrom = await resolveInVault(from);
   const absTo = await resolveInVault(to);
-  if ((await fs.stat(absFrom)).isFile()) assertFileTitle(to);
   await withPathWrites([absFrom, absTo], async () => {
-    await fs.mkdir(path.dirname(absTo), { recursive: true });
-    await fs.cp(absFrom, absTo, { recursive: true, errorOnExist: true, force: false });
+    const source = await fs.lstat(absFrom);
+    const sourceType = source.isSymbolicLink() ? await fs.stat(absFrom) : source;
+    if (sourceType.isFile()) assertFileTitle(to);
+    const parent = path.dirname(absTo);
+    if (source.isDirectory()) assertOutsideCopySource(absFrom, absTo);
+    await fs.mkdir(parent, { recursive: true });
+    if (source.isDirectory()) {
+      assertOutsideCopySource(await fs.realpath(absFrom), await fs.realpath(parent));
+      // Claim the directory before copying children. Recursive cp can merge
+      // with an existing directory on older runtimes even with force disabled.
+      await createCopyTarget(() => fs.mkdir(absTo), to);
+      try {
+        for (const name of await fs.readdir(absFrom)) {
+          await fs.cp(path.join(absFrom, name), path.join(absTo, name), {
+            recursive: true, errorOnExist: true, force: false, mode: constants.COPYFILE_EXCL,
+          });
+        }
+        await fs.chmod(absTo, source.mode);
+      } catch (error) {
+        // The watcher observes any copied children. Keep the partial result
+        // because another writer may have added data under the claimed path.
+        void queueFileUpdate(to, 'addDir');
+        throw new Error(`复制到 ${to} 时中断，副本目录可能包含部分内容。 ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      }
+    } else if (source.isSymbolicLink()) {
+      const link = path.resolve(path.dirname(absFrom), await fs.readlink(absFrom));
+      await createCopyTarget(() => fs.symlink(link, absTo, sourceType.isDirectory() ? 'dir' : 'file'), to);
+    } else if (source.isFile()) {
+      await createCopyTarget(() => fs.copyFile(absFrom, absTo, constants.COPYFILE_EXCL), to);
+    } else {
+      await fs.cp(absFrom, absTo, { errorOnExist: true, force: false, mode: constants.COPYFILE_EXCL });
+    }
   });
   const root = await getVaultRoot();
   const out: string[] = [];
@@ -148,6 +177,22 @@ export async function copy(from: string, to: string): Promise<string[]> {
   void queueFileUpdate(to, 'add');
   scheduleAutoCommitOnSave();
   return out;
+}
+
+function assertOutsideCopySource(source: string, destination: string): void {
+  const relative = path.relative(source, destination);
+  if (relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative))
+    throw Object.assign(new Error('无法将文件夹复制至其自身'), { status: 400 });
+}
+
+async function createCopyTarget(create: () => Promise<void>, to: string): Promise<void> {
+  try {
+    await create();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+      throw Object.assign(new Error(`副本目标已存在：${to}`), { status: 409, code: 'COPY_TARGET_EXISTS' });
+    throw error;
+  }
 }
 
 /** Permanently delete a file or folder (no trash). */

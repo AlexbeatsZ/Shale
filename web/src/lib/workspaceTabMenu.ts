@@ -1,4 +1,3 @@
-import { api } from './api';
 import { useStore, viewKey, type ContextMenuItem } from './store';
 import { isMacOS } from './platform';
 import { workspaceContent } from './workspaceContent';
@@ -14,7 +13,7 @@ import { documents } from './documents';
 import { printDocument } from './printDocument';
 import { createVaultRenderContext } from './vaultRenderContext';
 import { promptInput } from './shale/ui';
-import { deleteWorkspaceFile } from './workspaceFileActions';
+import { deleteWorkspaceFile, duplicateWorkspaceFile } from './workspaceFileActions';
 
 const separator: ContextMenuItem = { label: '', separator: true };
 
@@ -40,7 +39,6 @@ export function openWorkspaceTabMenu(event: { clientX: number; clientY: number; 
     }
   };
   if (realPath) {
-    const folder = kind === 'folder' || kind === 'virtual';
     const md = kind === 'text' && /\.(md|markdown)$/i.test(realPath);
     if (items.length) items.push(separator);
     if (md) items.push({ id: 'file:backlinks', label: '文档中的反向链接', icon: 'link',
@@ -51,17 +49,7 @@ export function openWorkspaceTabMenu(event: { clientX: number; clientY: number; 
         if (to && to !== realPath) await state.renamePath(realPath, to);
       }) },
       { id: 'file:move', label: '移动文件至…', icon: 'folder', onClick: () => state.setMovePath(realPath) },
-      { id: 'file:duplicate', label: '创建副本', icon: 'file-plus', onClick: handle(async () => {
-        const slash = realPath.lastIndexOf('/'), dot = realPath.lastIndexOf('.');
-        const ext = !folder && dot > slash + 1 ? realPath.slice(dot) : '';
-        const stem = ext ? realPath.slice(0, -ext.length) : realPath;
-        const exists = (path: string) => state.filePaths.includes(path);
-        let to = stem + ' copy' + ext;
-        for (let number = 2; exists(to); number++) to = stem + ' copy ' + number + ext;
-        await api.copy(realPath, to);
-        await state.loadTree();
-        state.notify('已创建副本');
-      }) },
+      { id: 'file:duplicate', label: '创建副本', icon: 'file-plus', onClick: () => duplicateWorkspaceFile(realPath) },
       { label: state.bookmarks.includes(realPath) ? '移除书签' : '添加书签', icon: 'bookmark', onClick: () => state.toggleBookmark(realPath) },
     );
     if (md) items.push(

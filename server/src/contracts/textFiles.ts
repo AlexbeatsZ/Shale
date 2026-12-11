@@ -5,5 +5,9 @@ export function isTextPath(path: string): boolean {
   return !!path && !path.includes('://') && !path.endsWith('/') && !binaryExtension.test(path);
 }
 
+export function isMarkdownPath(path: string): boolean {
+  return isTextPath(path) && /\.(?:md|markdown)$/i.test(path);
+}
+
 /** Kept as a matcher for media callers; the policy is shared with the native API. */
 export const textPathMatcher = { test: isTextPath };

@@ -165,8 +165,11 @@ Session记录上次稳定模型。光标仍在[!type]内部时不查全库、不
 
 core提供retypedCalloutIds、renameDefinition、rewriteContentLinks。只改语法拥有的定义、
 wiki/嵌入、Markdown URL和链接定义，保留别名及其他正文；注释/代码样本不参与。
-候选来源复用catalog的真实links和已打开Session，/api/content-reference-files仅返回候选路径，
-并不另建索引。所有参与者以最新analysis/version预检查，冲突/移动锁/重复或目标ID碰撞先失败。
+候选来源复用catalog的真实links和已打开的Markdown Session，/api/content-reference-files仅返回候选路径，
+并不另建索引。`.md`和`.markdown`均参与，普通文本与代码会话保持字面内容。已打开的脏会话使用当前缓冲，
+磁盘索引命中的干净会话在计算补丁前刷新。所有Markdown候选检查来源ID重复和目标ID碰撞。来源及存在实际引用补丁的文档
+以最新analysis/version预检查冲突和移动锁；无关会话的冲突或锁不参与本次改型。
+磁盘审阅提交只许可所选来源冲突；写入引用前再次核对同一磁盘候选，其他参与文档仍需先解决冲突。
 租约部分读取失败也须释放已成功部分。DocumentSession.editTogether预校验全部补丁，
 延迟通知直到所有内存模型完成；来源ID补丁加入原输入Undo组，后续Undo反向更新引用。
 

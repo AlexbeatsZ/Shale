@@ -1,5 +1,5 @@
 import { confirmAction } from '../lib/shale/ui';
-import { deleteWorkspaceFile } from '../lib/workspaceFileActions';
+import { copyWorkspaceFile, deleteWorkspaceFile, duplicateWorkspaceFile, parentDir } from '../lib/workspaceFileActions';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, type TreeSort, type ContextMenuItem } from '../lib/store';
 import { extendFileMenu } from '../lib/shale/menus';
@@ -72,11 +72,6 @@ function fileIcon(node: TreeNode): string | null {
   return 'paperclip';
 }
 
-function parentDir(path: string): string {
-  const i = path.lastIndexOf('/');
-  return i < 0 ? '' : path.slice(0, i);
-}
-
 /** Files covered by a selection; folders include their saved descendants. */
 function selectedFiles(selection: string[]): string[] {
   return useStore.getState().filePaths.filter(path => selection.some(parent => path === parent || path.startsWith(parent + '/')));
@@ -134,22 +129,6 @@ function visibleOrder(): string[] {
   return [...document.querySelectorAll<HTMLElement>('.tree-row[data-path]')]
     .map((el) => el.dataset.path!)
     .filter(Boolean);
-}
-
-/**
- * Pick a name for `base` inside `targetDir` that doesn't collide with an
- * existing child — appends " copy" / " copy N" before the extension, like Shale.
- */
-function uniqueChildName(tree: TreeNode | null, targetDir: string, base: string): string {
-  const folder = targetDir ? findNode(tree, targetDir) : tree;
-  const taken = new Set((folder?.children ?? []).map((c) => c.name.toLowerCase()));
-  if (!taken.has(base.toLowerCase())) return base;
-  const dot = base.lastIndexOf('.');
-  const stem = dot > 0 ? base.slice(0, dot) : base;
-  const ext = dot > 0 ? base.slice(dot) : '';
-  let name = `${stem} copy${ext}`;
-  for (let i = 1; taken.has(name.toLowerCase()); i++) name = `${stem} copy ${i}${ext}`;
-  return name;
 }
 
 function Node({ node, depth }: { node: TreeNode; depth: number }) {
@@ -214,16 +193,6 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
   const doRename = () => setRenamingPath(node.path);
   const doDelete = () => deleteWorkspaceFile(node.path);
 
-  const doCopy = async () => {
-    const r = await api.read(node.path).catch(() => null);
-    if (!r) return;
-    const content = typeof r === 'string' ? r : r.content;
-    const dot = node.path.lastIndexOf('.');
-    const copyPath = dot > 0 ? `${node.path.slice(0, dot)} copy${node.path.slice(dot)}` : `${node.path} copy`;
-    await api.write(copyPath, content);
-    await loadTree();
-    notify("已创建副本");
-  };
   const doMove = () => setMovePath(node.path);
 
   const doClipboard = (mode: 'copy' | 'cut') => () => {
@@ -235,7 +204,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
     if (!clip) return;
     const targetDir = isFolder ? node.path : parentDir(node.path);
     // Never paste a folder into itself or one of its own descendants.
-    if (clip.path === targetDir || targetDir === clip.path || targetDir.startsWith(`${clip.path}/`)) {
+    if (clip.path === targetDir || targetDir.startsWith(`${clip.path}/`)) {
       notify("无法粘贴至其自身");
       return;
     }
@@ -254,14 +223,11 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
       return;
     }
     // copy — recursive server-side copy (works for both files and folders).
-    const name = uniqueChildName(useStore.getState().tree, targetDir, base);
-    const to = targetDir ? `${targetDir}/${name}` : name;
     try {
-      await api.copy(clip.path, to);
-      await loadTree();
+      await copyWorkspaceFile(clip.path, targetDir);
       notify("已粘贴");
-    } catch (e: any) {
-      notify(e?.message ?? "粘贴失败");
+    } catch (error) {
+      notify(`${clip.path}：粘贴失败。 ${error instanceof Error ? error.message : String(error)}`);
     }
   };
 
@@ -325,7 +291,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
           { id: 'file:open-to-side', label: "在右侧打开", onClick: () => openToSide(node.path) },
           { label: '', separator: true },
           { id: 'file:bookmark', label: bookmarks.includes(node.path) ? "移除书签" : "添加书签", onClick: () => toggleBookmark(node.path) },
-          { id: 'file:duplicate', label: "创建副本", onClick: doCopy },
+          { id: 'file:duplicate', label: "创建副本", onClick: () => duplicateWorkspaceFile(node.path) },
           { label: '', separator: true },
           { id: 'file:copy', label: "复制", onClick: doClipboard('copy') },
           { id: 'file:cut', label: "剪切", onClick: doClipboard('cut') },
@@ -514,7 +480,6 @@ export default function FileTree() {
   const syncConflicts = useSyncConflicts();
   const tree = useMemo(() => rawTree ? sortTree(withIncomingConflicts(rawTree, syncConflicts), treeSort) : rawTree,
     [rawTree, syncConflicts, treeSort]);
-  const loadTree = useStore((s) => s.loadTree);
   const notify = useStore((s) => s.notify);
   const clipboard = useStore((s) => s.clipboard);
   const setClipboard = useStore((s) => s.setClipboard);
@@ -586,13 +551,11 @@ export default function FileTree() {
       }
       return;
     }
-    const name = uniqueChildName(useStore.getState().tree, '', base);
     try {
-      await api.copy(clip.path, name);
-      await loadTree();
+      await copyWorkspaceFile(clip.path, '');
       notify("已粘贴");
-    } catch (e: any) {
-      notify(e?.message ?? "粘贴失败");
+    } catch (error) {
+      notify(`${clip.path}：粘贴失败。 ${error instanceof Error ? error.message : String(error)}`);
     }
   };
 
