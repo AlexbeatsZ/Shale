@@ -502,6 +502,30 @@ test('empty writing numbers block the native close barrier until discarded', asy
   expect(await saveBeforeExit()).toBe('');
 });
 
+test('formatter help presents emphasis and references without exposing locale markup', async ({ page }, info) => {
+  await state(page, 'setSettings', true);
+  const settings = page.locator('.settings-modal');
+  await settings.getByRole('button', { name: '文档格式化', exact: true }).click();
+  const quotes = settings.getByRole('group', { name: '引用块前后空行', exact: true });
+  const latex = settings.getByRole('group', { name: 'Latex 块前后空行', exact: true });
+  await expect(quotes.locator('strong')).toHaveText('注意，这里嵌套引用块也会有对应的空行');
+  await expect(latex.locator('strong')).toHaveText('Latex 块标记符 $ 数量');
+  await expect(settings.locator('.setting-row .desc').filter({ hasText: /<\/?(?:b|code|a)\b/ })).toHaveCount(0);
+  await latex.evaluate(row => row.scrollIntoView({ block: 'center' }));
+  await settings.locator('.settings-content').screenshot({ path: info.outputPath('formatter-help.png') });
+
+  const languages = settings.getByRole('group', { name: '编程语言', exact: true });
+  await expect(languages.getByRole('link', { name: '这里' })).toHaveAttribute('href', 'https://prismjs.com/#supported-languages');
+  await expect(settings.locator('.setting-row .desc code').first()).toBeAttached();
+
+  await settings.getByRole('searchbox', { name: '搜索设置' }).fill('嵌套引用块');
+  const result = settings.getByRole('region', { name: '设置搜索结果' }).getByRole('button', { name: /引用块前后空行/ });
+  await expect(result).toContainText('注意，这里嵌套引用块也会有对应的空行');
+  await expect(result).not.toContainText('<b>');
+  await result.click();
+  await expect(quotes).toHaveClass(/is-located/);
+});
+
 test('snippet paths flush on Escape and retain failed drafts for retry and discard', async ({ page, backend }) => {
   await fs.mkdir(path.join(backend.vault, 'alternate-snippets'));
   const saved = async () => (await (await fetch(backend.url + '/api/writing')).json()).latex.snippetsFileLocation;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useWriting, updateWriting, refreshWriting, writingCMSettings, writingSettings } from '../lib/writing/config';
 import { DEFAULT_SETTINGS, NATIVE_SNIPPETS_DIRECTORY } from '../lib/writing/latex/settings/settings';
 import { request } from '../lib/api';
@@ -9,6 +9,7 @@ import { DropdownOption, TextAreaOption } from '../lib/writing/linter/option';
 import MathSettings from './MathSettings';
 import { SettingError, SettingGroup, SettingRow, SettingsDraftActions } from './SettingRow';
 import ConfigurationFile from './ConfigurationFile';
+import { formatterHelp } from './formatterHelp';
 
 type Field = `latex/${string}` | `linter/${'lintOnSave' | 'lintOnFileChange'}` | `rule/${string}/${string}`;
 type Value = string | number | boolean;
@@ -52,7 +53,7 @@ export default function WritingSettings({ formatting = false }: { formatting?: b
     catch (cause) { setActionError(String(cause)); }
   };
   const raw = { ...DEFAULT_SETTINGS, ...settings.latex };
-  const checkbox = (name: string, key: Field, value: boolean, desc?: string) => (
+  const checkbox = (name: string, key: Field, value: boolean, desc?: ReactNode) => (
     <SettingRow name={name} key={key} desc={desc} error={saver.errors[key]}>
       <input type="checkbox" checked={Boolean(saver.draft[key] ?? value)} onChange={event => saver.change(key, event.target.checked)} />
     </SettingRow>
@@ -80,15 +81,16 @@ export default function WritingSettings({ formatting = false }: { formatting?: b
       {Object.entries({ YAML: '文档属性', Heading: '标题', Footnote: '脚注', Content: '正文', Spacing: '空白与排版', Paste: '粘贴' }).map(([type, title]) => (
         <SettingGroup key={type} title={title}>
           {formatRules.filter(rule => rule.type === type).map(rule => <div className="formatting-rule" key={rule.alias}>
-            {checkbox(rule.getName(), `rule/${rule.alias}/enabled`, Boolean(fmt.ruleConfigs[rule.alias]?.enabled), rule.getDescription())}
+            {checkbox(formatterHelp(rule.getName()).text, `rule/${rule.alias}/enabled`, Boolean(fmt.ruleConfigs[rule.alias]?.enabled), formatterHelp(rule.getDescription()).content)}
             {rule.options.slice(1).filter(option => !option.hidden).map(option => {
               const current = fmt.ruleConfigs[rule.alias]?.[option.configKey] ?? option.defaultValue;
               const field = `rule/${rule.alias}/${option.configKey}` as const;
               const draft = saver.draft[field] ?? current;
               const advanced = typeof current === 'object' || option instanceof TextAreaOption;
-              return <SettingRow key={option.configKey} name={option.getName()} error={saver.errors[field]} desc={advanced
-                ? `${option.getDescription()} 在 writing.jsonc 中配置 linter.ruleConfigs.${rule.alias}.${option.configKey}。`
-                : option.getDescription()}>
+              const help = formatterHelp(option.getDescription()).content;
+              return <SettingRow key={option.configKey} name={formatterHelp(option.getName()).text} error={saver.errors[field]} desc={advanced
+                ? <>{help} 在 writing.jsonc 中配置 linter.ruleConfigs.{rule.alias}.{option.configKey}。</>
+                : help}>
                 {advanced ? <span className="setting-config-status">配置文件</span>
                   : typeof current === 'boolean' ? <input type="checkbox" checked={Boolean(draft)} onChange={event => saver.change(field, event.target.checked)} />
                   : option instanceof DropdownOption ? <select value={draft} onChange={event => saver.change(field, event.target.value)}>

@@ -211,6 +211,9 @@ exclusive-create/revision semantics; opening never creates or replaces a file.
   and draft recovery. The writing service still reports configuration-read and
   direct-write errors. Create actions require a successful flush. Explicit
   reload can refresh the saved configuration while a failed draft awaits retry.
+  Formatter help supplied by the bundled Linter locale preserves line breaks,
+  emphasis, inline code and HTTPS references in detail rows. Search displays
+  the same wording as text so each result remains a single navigation button.
   Missing native configuration uses native defaults, without reading old app or
   plugin settings. Snippets default to .shale/snippets; an absent
   directory is empty and is not created on read. Existing explicit source paths

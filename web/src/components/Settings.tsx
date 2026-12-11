@@ -38,6 +38,7 @@ import { NAV_GROUPS, PLUGIN_TABS_GROUP, DEFAULT_SECTION, SECTION_ICONS, SECTION_
 import { useAutosave } from '../lib/settingsAutosave';
 import { usePresence, MOTION_EXIT_MS } from '../lib/motion';
 import { formatRules } from '../lib/writing/format';
+import { formatterHelp } from './formatterHelp';
 import { mathPackages } from '@shale/markdown-core';
 import { GitPreferencesSchema, type GitPreferences } from '../../../server/src/contracts/gitPreferences';
 import { useIsMobile } from '../lib/useIsMobile';
@@ -175,7 +176,7 @@ export default function Settings() {
   }, [locate, presence.mounted, mobile]);
 
   const searchIndex = useMemo<SettingsIndexEntry[]>(() => [...SETTINGS_INDEX,
-    ...formatRules.map(rule => ({ section: 'formatting' as const, name: rule.getName(), desc: rule.getDescription(), keywords: '格式化 linter' })),
+    ...formatRules.map(rule => ({ section: 'formatting' as const, name: formatterHelp(rule.getName()).text, desc: formatterHelp(rule.getDescription()).text, keywords: '格式化 linter' })),
     ...mathPackages.map(entry => ({ section: 'writing' as const, name: entry.name, keywords: 'mathjax 宏包' })),
   ], []);
   const query = navQuery.trim();
