@@ -70,6 +70,7 @@ test('reviews a differing disk version and retries backup and CAS failures witho
     const { useStore } = await import('/src/lib/store.ts');
     useStore.setState({ rightOpen: false });
   });
+  await expect(page.locator('.dock-right')).toBeHidden();
   await expect(retry).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('disk-review-failure-narrow.png') });
   await page.setViewportSize(viewport);
