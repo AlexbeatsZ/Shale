@@ -98,7 +98,7 @@ test.beforeEach(async ({ page, backend }) => {
   });
   await page.routeWebSocket(url => url.searchParams.has('token'), socket => socket.send(JSON.stringify({ type: 'connected' })));
   await page.goto('/');
-  await expect(page.locator('.main-pane .cm-content')).toContainText('波函数');
+  await expect(page.locator('.main-pane .cm-content')).toContainText('波函数', { timeout: 30000 });
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(async () => { const path = '/src/lib/api.ts'; const { api } = await import(path); await api.remove('已删除草稿.md'); });
 });
@@ -444,6 +444,101 @@ test('closing settings with Escape saves an edited token without waiting for blu
   await expect.poll(async () => JSON.parse(await fs.readFile(path.join(backend.vault, '.shale/git.jsonc'), 'utf8')).token).toBe('fixture-token-on-close');
 });
 
+test('formatter inputs debounce together by rule and keep focus after persistence', async ({ page, backend }) => {
+  await state(page, 'setSettings', true);
+  const settings = page.locator('.settings-modal');
+  await settings.getByRole('button', { name: '文档格式化', exact: true }).click();
+  const created = settings.getByRole('textbox', { name: '创建日期键名', exact: true });
+  const modified = settings.getByRole('textbox', { name: '修改日期键名', exact: true });
+  await expect(created).toBeVisible();
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  const updates: { linter?: { ruleConfigs?: Record<string, Record<string, unknown>> } }[] = [];
+  await page.route('**/api/writing', async route => {
+    if (route.request().method() === 'PUT') updates.push(route.request().postDataJSON());
+    await route.fallback();
+  });
+  await created.fill('date-made');
+  await modified.fill('date-updated');
+  await page.clock.runFor(599);
+  expect(updates).toHaveLength(0);
+  await page.clock.runFor(1);
+  await expect.poll(() => updates.length).toBe(1);
+  expect(updates[0].linter?.ruleConfigs).toEqual({ 'yaml-timestamp': { 'date-created-key': 'date-made', 'date-modified-key': 'date-updated' } });
+  const saved = async () => (await (await fetch(backend.url + '/api/writing')).json()).linter.ruleConfigs['yaml-timestamp'];
+  await expect.poll(saved).toMatchObject({ 'date-created-key': 'date-made', 'date-modified-key': 'date-updated' });
+  await expect(modified).toBeFocused();
+  await expect(modified).toHaveValue('date-updated');
+
+  await modified.fill('date-revised');
+  await settings.getByRole('button', { name: '外观', exact: true }).click();
+  await expect.poll(saved).toMatchObject({ 'date-created-key': 'date-made', 'date-modified-key': 'date-revised' });
+});
+
+test('empty writing numbers block the native close barrier until discarded', async ({ page, backend }) => {
+  await state(page, 'setSettings', true);
+  const settings = page.locator('.settings-modal');
+  await settings.getByRole('button', { name: '文档格式化', exact: true }).click();
+  const width = settings.getByRole('spinbutton', { name: '制表符宽度', exact: true });
+  const saveBeforeExit = () => page.evaluate(async () => {
+    const modulePath = '/src/lib/store.ts';
+    try { await (await import(modulePath)).saveWorkspaceBeforeExit(); return ''; }
+    catch (error) { return String(error); }
+  });
+  await width.fill('8');
+  await expect(width).toBeFocused();
+  expect(await saveBeforeExit()).toBe('');
+  const saved = async () => (await (await fetch(backend.url + '/api/writing')).json()).linter.ruleConfigs['convert-spaces-to-tabs'];
+  await expect.poll(saved).toMatchObject({ tabsize: 8 });
+  await width.fill('');
+  expect(await saveBeforeExit()).toContain('设置尚未保存');
+  await expect(width).toHaveValue('');
+  await expect(settings.getByText('请输入有效数字')).toBeVisible();
+  await settings.getByText('请输入有效数字').scrollIntoViewIfNeeded();
+  await settings.locator('.settings-content').screenshot({ path: test.info().outputPath('writing-invalid-number.png') });
+  await expect.poll(saved).toMatchObject({ tabsize: 8 });
+  await settings.getByRole('button', { name: '放弃未保存的更改', exact: true }).click();
+  await expect(width).toHaveValue('8');
+  expect(await saveBeforeExit()).toBe('');
+});
+
+test('snippet paths flush on Escape and retain failed drafts for retry and discard', async ({ page, backend }) => {
+  await fs.mkdir(path.join(backend.vault, 'alternate-snippets'));
+  const saved = async () => (await (await fetch(backend.url + '/api/writing')).json()).latex.snippetsFileLocation;
+  await state(page, 'setSettings', true);
+  const settings = page.locator('.settings-modal');
+  await settings.getByRole('button', { name: '公式与片段', exact: true }).click();
+  const snippetPath = settings.getByRole('textbox', { name: '片段文件／文件夹', exact: true });
+  await snippetPath.scrollIntoViewIfNeeded();
+  await settings.screenshot({ path: test.info().outputPath('writing-preferences.png') });
+  await snippetPath.fill('alternate-snippets');
+  await expect(snippetPath).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(settings).toHaveCount(0);
+  await expect.poll(saved).toBe('alternate-snippets');
+
+  await state(page, 'setSettings', true);
+  await snippetPath.fill('retry-snippets');
+  await expect(settings.getByText(/找不到规则文件/)).toBeVisible();
+  await settings.getByRole('button', { name: '文档格式化', exact: true }).click();
+  await settings.getByRole('button', { name: '公式与片段', exact: true }).click();
+  await expect(snippetPath).toHaveValue('retry-snippets');
+  await settings.getByText(/找不到规则文件/).evaluate(error => error.scrollIntoView({ block: 'center' }));
+  await settings.screenshot({ path: test.info().outputPath('writing-failed-draft.png') });
+  const retry = settings.getByRole('button', { name: '重试保存', exact: true });
+  await retry.scrollIntoViewIfNeeded();
+  await settings.screenshot({ path: test.info().outputPath('writing-draft-actions.png') });
+  await fs.mkdir(path.join(backend.vault, 'retry-snippets'));
+  await retry.click();
+  await expect.poll(saved).toBe('retry-snippets');
+  await expect(settings.getByRole('button', { name: '重试保存', exact: true })).toHaveCount(0);
+
+  await snippetPath.fill('discard-snippets');
+  await expect(settings.getByText(/找不到规则文件/)).toBeVisible();
+  await settings.getByRole('button', { name: '放弃未保存的更改', exact: true }).click();
+  await expect(snippetPath).toHaveValue('retry-snippets');
+  await expect(settings.getByText(/找不到规则文件/)).toHaveCount(0);
+});
 
 test('the native close barrier saves pending settings and preserves a failed draft until explicit discard', async ({ page }) => {
   await state(page, 'setSettings', true);

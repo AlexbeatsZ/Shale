@@ -27,61 +27,23 @@ export interface GitStatus {
   clean: boolean;
 }
 
-async function git(): Promise<SimpleGit> {
+async function git(readOnly = false): Promise<SimpleGit> {
   const root = await getVaultRoot();
-  await fs.mkdir(root, { recursive: true });
+  if (!readOnly) await fs.mkdir(root, { recursive: true });
   // `timeout.block`: abort a command that produces no output for this long, so a
   // dead network push/pull can't hang forever and wedge the serial queue below.
   // Git LFS otherwise hides progress on piped stdout. A healthy multi-GB upload
   // then looks silent for 120s and gets aborted by the existing idle timeout.
-  return simpleGit({ baseDir: root, trimmed: true, timeout: { block: 120_000 }, config: ['lfs.forceprogress=1'] });
+  const client = simpleGit({ baseDir: root, trimmed: true, timeout: { block: 120_000 }, config: ['lfs.forceprogress=1'] });
+  // Ordinary Git status can refresh and write the index. This query needs only a snapshot.
+  return readOnly ? client.customBinary(['git', '--no-optional-locks']) : client;
 }
 
-// ---------------------------------------------------------------------------
-// Serialized git access + stale-lock self-healing
-//
-// Auto-sync (every 30s), the debounced commit-on-save, and the manual /git/*
-// routes all drive git on the SAME repo. Run two at once and their `git add`/
-// `commit` collide on `.git/index.lock` ("Another git process seems to be
-// running") — and a command killed mid-write leaves that lock behind, which then
-// wedges EVERY later op (the "completely dead" state). Funnelling all mutating
-// ops through one async queue removes the race; clearing a stale lock at the head
-// of each op heals a leftover from a crash or an external Shale-git process.
-// ---------------------------------------------------------------------------
+// Serialize Shale operations. Git retains ownership of locks shared with external processes.
 let gitQueue: Promise<unknown> = Promise.resolve();
 
-/** A lock a live git process holds is gone within a second for a notes vault; one
- *  older than this is orphaned. Generous enough that even an external LFS commit
- *  in flight is never yanked, small enough that a crash leftover self-heals fast. */
-const STALE_LOCK_MS = 15_000;
-
-async function clearStaleLocks(): Promise<void> {
-  const gitDir = path.join(await getVaultRoot(), '.git');
-  for (const name of ['index.lock', 'HEAD.lock', 'config.lock']) {
-    const lock = path.join(gitDir, name);
-    try {
-      const { mtimeMs } = await fs.stat(lock);
-      const age = Date.now() - mtimeMs;
-      if (age >= STALE_LOCK_MS) {
-        await fs.rm(lock, { force: true });
-        console.warn(`[git] cleared stale ${name} (age ${Math.round(age / 1000)}s)`);
-      }
-    } catch {
-      /* lock absent — nothing to clear */
-    }
-  }
-}
-
-/** Run `fn` with exclusive access to the vault repo, after self-healing any stale
- *  lock. Ops queue (never overlap); a rejecting op doesn't poison the queue. */
-function withGitLock<T>(fn: () => Promise<T>, cleanupLocks = true): Promise<T> {
-  const result = gitQueue.then(async () => {
-    const release = beginBackgroundVaultWrite();
-    try {
-      if (cleanupLocks) await clearStaleLocks();
-      return await fn();
-    } finally { release(); }
-  });
+function queueGit<T>(fn: () => Promise<T>): Promise<T> {
+  const result = gitQueue.then(fn);
   gitQueue = result.then(
     () => undefined,
     () => undefined,
@@ -89,10 +51,18 @@ function withGitLock<T>(fn: () => Promise<T>, cleanupLocks = true): Promise<T> {
   return result;
 }
 
+function withGitLock<T>(fn: () => Promise<T>): Promise<T> {
+  return queueGit(async () => {
+    const release = beginBackgroundVaultWrite();
+    try { return await fn(); }
+    finally { release(); }
+  });
+}
+
 // Public, serialized git operations. Each delegates to its private *Impl below;
 // callers that already hold the lock (e.g. syncImpl) call the *Impl directly to
 // avoid re-entering the queue and dead-locking.
-export const status = (): Promise<GitStatus> => withGitLock(statusImpl);
+export const status = (): Promise<GitStatus> => queueGit(statusImpl);
 export const pull = (): Promise<string> => withGitLock(async () => { await requireGitTransport(); return pullImpl(); });
 export const push = (): Promise<string> => withGitLock(pushImpl);
 export const commitAll = (message?: string): Promise<string> => withGitLock(() => commitAllImpl(message));
@@ -103,6 +73,9 @@ export const sync = (message?: string): Promise<{ ok: boolean; log: string[] }> 
 
 /** Connection files hold access tokens. Git backup never records them; file sync still carries them between devices. */
 const CREDENTIAL_CONFIGURATION_PATHS = [FILE_SYNC_CONFIGURATION_PATH, GIT_CONFIGURATION_PATH];
+// An exact-match glob avoids git add treating an ignored file as explicitly requested.
+const CREDENTIAL_ADD_EXCLUSIONS = CREDENTIAL_CONFIGURATION_PATHS.map(file =>
+  `:(exclude,top,glob)${file.replace(/\.jsonc$/, '.json[c]')}`);
 
 /** Exclude the connection files and untrack copies committed by earlier versions; working files stay. */
 async function excludeCredentialConfigurations(client: SimpleGit): Promise<void> {
@@ -165,6 +138,7 @@ export function recordSyncConflict(root: string, snapshot: ConflictSnapshot): Pr
     try {
       for (const side of ['local', 'remote'] as const) {
         await isolated.raw(parent ? ['read-tree', parent] : ['read-tree', '--empty']);
+        await isolated.raw(['update-index', '--force-remove', '--', ...CREDENTIAL_CONFIGURATION_PATHS]);
         for (const file of snapshot.files.filter(entry => !CREDENTIAL_CONFIGURATION_PATHS.includes(entry.path))) {
           const source = file[side];
           if (source) {
@@ -182,7 +156,7 @@ export function recordSyncConflict(root: string, snapshot: ConflictSnapshot): Pr
     } finally {
       await fs.unlink(indexFile).catch(error => { if (error.code !== 'ENOENT') throw error; });
     }
-  }, false);
+  });
 }
 
 /** Compose an authenticated remote URL from settings (PAT embedded). */
@@ -207,9 +181,9 @@ async function isRepo(g: SimpleGit): Promise<boolean> {
   }
 }
 
-export async function lfsAvailable(): Promise<boolean> {
+export async function lfsAvailable(client?: SimpleGit): Promise<boolean> {
   try {
-    const g = await git();
+    const g = client ?? await git();
     await g.raw(['lfs', 'version']);
     return true;
   } catch {
@@ -239,10 +213,7 @@ export async function ensureLfsAttributes(): Promise<void> {
     existing
       .split('\n')
       .map((l) => l.trim())
-      .filter(Boolean)
-      // Drop any leftover git merge-conflict markers so resolving a .gitattributes
-      // conflict by regenerating never bakes `<<<<<<<`/`=======`/`>>>>>>>` into the file.
-      .filter((l) => !/^(<{7}|={7}|>{7})/.test(l)),
+      .filter(Boolean),
   );
   for (const p of s.lfsPatterns) {
     lines.add(`${p} filter=lfs diff=lfs merge=lfs -text`);
@@ -269,6 +240,7 @@ async function initImpl(): Promise<void> {
     await g.init();
     await g.checkoutLocalBranch(s.branch || 'main').catch(() => {});
   }
+  await requireFinishedMerge(g);
   await configureIdentity(g);
   const remote = await authedRemote();
   if (remote) {
@@ -301,7 +273,7 @@ async function cloneImpl(): Promise<void> {
 
 async function statusImpl(): Promise<GitStatus> {
   const s = await gitPreferences();
-  const g = await git();
+  const g = await git(true);
   // checkIsRepo returns false for a normal non-repository directory. Runtime or
   // permission failures must reach the status UI instead of claiming Git is off.
   const repo = await g.checkIsRepo();
@@ -316,7 +288,7 @@ async function statusImpl(): Promise<GitStatus> {
       modified: 0,
       notAdded: 0,
       conflicted: [],
-      lfsAvailable: await lfsAvailable(),
+      lfsAvailable: await lfsAvailable(g),
       remote: s.remote,
       clean: true,
     };
@@ -332,7 +304,7 @@ async function statusImpl(): Promise<GitStatus> {
     modified: st.modified.length,
     notAdded: st.not_added.length,
     conflicted: st.conflicted,
-    lfsAvailable: await lfsAvailable(),
+    lfsAvailable: await lfsAvailable(g),
     remote: s.remote,
     clean: st.isClean(),
   };
@@ -373,8 +345,46 @@ export async function showFile(hash: string, filePath: string): Promise<string> 
   return g.show([`${hash}:${filePath}`]);
 }
 
-async function pullImpl(): Promise<string> {
+async function hasMergeHead(g: SimpleGit): Promise<boolean> {
+  const file = await g.raw(['rev-parse', '--git-path', 'MERGE_HEAD']);
+  try {
+    await fs.access(path.resolve(await getVaultRoot(), file.trim()));
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+const manualConflicts = (files: string[]) =>
+  Object.assign(new Error(`Conflicts need manual resolution: ${files.join(', ')}`), { status: 409 });
+
+async function requireFinishedMerge(g: SimpleGit): Promise<void> {
+  const { conflicted } = await g.status();
+  if (conflicted.length) throw manualConflicts(conflicted);
+  if (await hasMergeHead(g)) {
+    throw Object.assign(new Error('Finish or abort the current Git merge before continuing'), { status: 409 });
+  }
+}
+
+// The shared file-sync protocol also recognizes these exact device layout files.
+const GENERATED_WORKSPACE_FILES = new Set(['.shale/workspace.json', '.shale/workspace-mobile.json']);
+
+async function finishGeneratedMerge(g: SimpleGit, status: StatusResult): Promise<void> {
+  for (const file of status.files.filter(file => status.conflicted.includes(file.path))) {
+    if (file.index === 'D') await g.raw(['rm', '--', file.path]);
+    else {
+      await g.raw(['checkout', '--ours', '--', file.path]);
+      await g.add(['--', file.path]);
+    }
+  }
+  await excludeCredentialConfigurations(g);
+  await g.raw(['commit', '--no-edit']);
+}
+
+async function pullImpl(allowGeneratedMerge = false): Promise<string> {
   const g = await git();
+  await requireFinishedMerge(g);
   await ensureLfsAttributes();
   const s = await gitPreferences();
   // Pull must use the authenticated remote too. push() set-urls before pushing but
@@ -386,12 +396,25 @@ async function pullImpl(): Promise<string> {
   // remote that already has commits have no common ancestor; without this, the
   // first pull aborts with "refusing to merge unrelated histories" and sync can
   // never converge. Harmless (no-op) once the histories share a base.
-  const res = await g.pull('origin', s.branch || 'main', {
-    '--no-rebase': null,
-    '--allow-unrelated-histories': null,
-  });
-  if (await lfsAvailable()) await g.raw(['lfs', 'pull']).catch(() => {});
-  return `Pulled: ${res.summary.changes} changes, +${res.summary.insertions}/-${res.summary.deletions}`;
+  let message: string;
+  try {
+    const res = await g.pull('origin', s.branch || 'main', {
+      '--no-rebase': null,
+      '--allow-unrelated-histories': null,
+    });
+    message = `Pulled: ${res.summary.changes} changes, +${res.summary.insertions}/-${res.summary.deletions}`;
+  } catch (error) {
+    if (!await hasMergeHead(g)) throw error;
+    const status = await g.status();
+    if (!status.conflicted.length) throw error;
+    if (!allowGeneratedMerge || !status.conflicted.every(file => GENERATED_WORKSPACE_FILES.has(file))) {
+      throw manualConflicts(status.conflicted);
+    }
+    await finishGeneratedMerge(g, status);
+    message = 'Pulled (auto-resolved generated-file conflicts)';
+  }
+  if (await lfsAvailable(g)) await g.raw(['lfs', 'pull']).catch(() => {});
+  return message;
 }
 
 /**
@@ -458,10 +481,11 @@ export function describeChanges(st: StatusResult): { subject: string; body: stri
 
 async function commitAllImpl(message?: string): Promise<string> {
   const g = await git();
+  await requireFinishedMerge(g);
   await configureIdentity(g);
   await ensureLfsAttributes();
   await excludeCredentialConfigurations(g);
-  await g.add('.');
+  await g.add(['--', '.', ...CREDENTIAL_ADD_EXCLUSIONS]);
   const st = await g.status();
   if (st.staged.length === 0 && st.isClean()) return 'Nothing to commit';
   const { subject, body } = describeChanges(st);
@@ -494,51 +518,15 @@ export function scheduleAutoCommitOnSave(): void {
       // Full sync (pull→merge→push), not a bare push: pushing without first
       // integrating the remote is exactly what left the repo permanently rejected
       // ("fetch first") once another device had pushed in the meantime.
-      if (s.remote) await sync().catch((e) => console.warn('[git] auto-sync failed:', redactUrlCreds(e?.message)));
+      if (s.remote) {
+        const result = await sync();
+        if (!result.ok) console.warn('[git] auto-sync failed:', result.log.join(' | '));
+      }
       else await commitAll();
     } catch (e: any) {
       console.warn('[git] auto-commit failed:', redactUrlCreds(e.message));
     }
   }, 5000);
-}
-
-/** Auto-resolve conflicts in machine-generated files so multi-device sync converges
- *  without manual intervention: regenerate .gitattributes, keep our copy of Shale
- *  UI state (.shale/**). Returns true only if ALL conflicts were resolved. */
-async function resolveNoiseConflicts(g: SimpleGit): Promise<boolean> {
-  const st = await g.status();
-  if (!st.conflicted.length) return true;
-  let remaining = 0;
-  for (const f of st.conflicted) {
-    if (f === '.gitattributes') {
-      await ensureLfsAttributes();
-      await g.add(['.gitattributes']);
-    } else if (f.startsWith('.shale/')) {
-      await g.raw(['checkout', '--ours', '--', f]).catch(() => {});
-      await g.add([f]);
-    } else {
-      remaining++;
-    }
-  }
-  return remaining === 0;
-}
-
-/** If a previous sync left an unfinished/conflicted merge, get back to a clean state
- *  so the next sync isn't permanently stuck on "you have unmerged files". */
-async function recoverMerge(g: SimpleGit): Promise<void> {
-  const root = await getVaultRoot();
-  try {
-    await fs.access(path.join(root, '.git', 'MERGE_HEAD'));
-  } catch {
-    return; // not mid-merge
-  }
-  if (await resolveNoiseConflicts(g)) {
-    await g.raw(['commit', '--no-edit']).catch(() => {});
-  } else {
-    await g.raw(['merge', '--abort']).catch(async () => {
-      await g.raw(['reset', '--merge']).catch(() => {});
-    });
-  }
 }
 
 /** Convenience: stage+commit+pull+push in one go. Reports conflicts. Runs entirely
@@ -551,22 +539,15 @@ async function syncImpl(message?: string): Promise<{ ok: boolean; log: string[] 
     await initImpl();
     log.push('Initialized repository');
   }
-  await recoverMerge(g); // unwedge a prior stuck merge before doing anything
-  log.push(await commitAllImpl(message || ''));
   try {
-    log.push(await pullImpl());
-  } catch (e: any) {
-    // Pull hit a merge conflict. Auto-resolve generated-file noise and finish the
-    // merge; only bail (cleanly, not wedged) if real note conflicts remain.
-    if (await resolveNoiseConflicts(g)) {
-      await g.raw(['commit', '--no-edit']).catch(() => {});
-      if (await lfsAvailable()) await g.raw(['lfs', 'pull']).catch(() => {});
-      log.push('Pulled (auto-resolved generated-file conflicts)');
-    } else {
-      const st = await g.status();
-      await g.raw(['merge', '--abort']).catch(() => {});
-      return { ok: false, log: [...log, `Conflicts need manual resolution: ${st.conflicted.join(', ')}`] };
-    }
+    log.push(await commitAllImpl(message));
+  } catch (error) {
+    return { ok: false, log: [...log, `Commit failed: ${redactUrlCreds(error instanceof Error ? error.message : error)}`] };
+  }
+  try {
+    log.push(await pullImpl(true));
+  } catch (error) {
+    return { ok: false, log: [...log, `Pull failed: ${redactUrlCreds(error instanceof Error ? error.message : error)}`] };
   }
   try {
     log.push(await pushImpl());

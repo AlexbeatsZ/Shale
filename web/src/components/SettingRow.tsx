@@ -101,10 +101,10 @@ export function SettingGroup({ title, desc, children, className = '' }: {
 /** Shared recovery actions keep invalid/failed drafts explicit and allow normal app exit. */
 export function SettingsDraftActions({ saver, onDiscard }: {
   saver: { retryable: boolean; canDiscard: boolean; flush: () => Promise<boolean>; discard: () => boolean };
-  onDiscard: () => void;
+  onDiscard?: () => void;
 }) {
   return saver.retryable || saver.canDiscard ? <div className="setting-actions">
     {saver.retryable && <button type="button" className="btn secondary" onClick={() => { void saver.flush(); }}>重试保存</button>}
-    <button type="button" className="btn secondary" disabled={!saver.canDiscard} onClick={() => { if (saver.discard()) onDiscard(); }}>放弃未保存的更改</button>
+    <button type="button" className="btn secondary" disabled={!saver.canDiscard} onClick={() => { if (saver.discard()) onDiscard?.(); }}>放弃未保存的更改</button>
   </div> : null;
 }

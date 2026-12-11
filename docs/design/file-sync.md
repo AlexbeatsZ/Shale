@@ -127,6 +127,22 @@ rejects the update, the successful device backup remains available; never pull, 
 force-push or overwrite the other device's repository history to make this succeed.
 Manual pull/clone is blocked while native synchronization owns file transport.
 
+When Git owns transport, Shale serializes its operations and reads status with
+Git's optional locks disabled. Git owns the repository's locks. A write blocked
+by an external Git process reports Git's error and can be retried after that
+process releases its lock. Recovery of an abandoned lock belongs to the
+repository operator.
+
+Commit, pull and push failures report their stage. Push follows a successful
+pull. For an empty remote, use the separate commit and push actions to publish
+the initial branch. When a pull started by one-click sync leaves a merge with
+conflicts confined to `.shale/workspace.json` and
+`.shale/workspace-mobile.json`, keep the local device layouts and finish the
+merge. Git keeps all conflict stages when any conflicted path holds user
+content such as snippet sources, JSONC configuration or `.gitattributes`. An unfinished
+merge remains available to finish or abort with Git. Shale's sync and commit
+actions return the existing conflict or merge error until then.
+
 ## Automatic resolution and conflict review (2026-11-22)
 
 A two-sided difference is resolved without asking only when no edit can be lost, and the local
@@ -271,9 +287,12 @@ settings bytes are not silently imported or assigned to a different Vault.
 Both connection files can hold tokens, so Git backup excludes them: each commit
 writes `/.shale/sync.jsonc` and `/.shale/git.jsonc`
 to the repository's `.git/info/exclude` and untracks copies committed by earlier
-versions (`git rm --cached`, working files stay). Conflict branches skip them too.
-No token is stored in Git history or encrypted; the files stay plain device/Vault
-data. Tokens are masked in API responses. Leave the Git token empty to use
+versions (`git rm --cached`, working files stay). Commit staging uses the same
+exclusions even when a Vault's .gitignore explicitly includes the files.
+Conflict branch trees omit both paths, including copies inherited from an old HEAD.
+New Shale backups omit these files. Earlier Git history can retain copies and
+is not rewritten. The files stay plain device/Vault data. Tokens are masked
+in API responses. Leave the Git token empty to use
 the device's existing Git credential helper. Git configuration is read by Git/API operations, not every editor
 input or ordinary application-settings read.
 

@@ -188,7 +188,7 @@ export function ensureWriting() {
   }));
 }
 let writes: Promise<unknown> = Promise.resolve();
-export function updateWriting(patch: Partial<WritingSettings>) {
+export function updateWriting(patch: Partial<WritingSettings>, { reportFailure = true } = {}) {
   writes = writes
     .catch(() => {})
     .then(async () => {
@@ -225,7 +225,7 @@ export function updateWriting(patch: Partial<WritingSettings>) {
         error = '';
         changed();
       } catch (cause) {
-        if (generation === startingGeneration) {
+        if (reportFailure && generation === startingGeneration) {
           error = `此次保存未生效：${String(cause)}`;
           changed();
         }

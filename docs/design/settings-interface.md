@@ -204,6 +204,13 @@ exclusive-create/revision semantics; opening never creates or replaces a file.
 
 - WritingSettings calls updateWriting/refreshWriting. Advanced LaTeX, snippets,
   custom regexes and formatter arrays live in .shale/writing.jsonc.
+  Formula/snippet and formatter pages use the shared autosave queues and show
+  drafts over the current saved settings. Formatter edits are scoped to the
+  edited option inside each rule. The same updateWriting service serializes,
+  validates, compiles and persists those changes. Autosave owns field save errors
+  and draft recovery. The writing service still reports configuration-read and
+  direct-write errors. Create actions require a successful flush. Explicit
+  reload can refresh the saved configuration while a failed draft awaits retry.
   Missing native configuration uses native defaults, without reading old app or
   plugin settings. Snippets default to .shale/snippets; an absent
   directory is empty and is not created on read. Existing explicit source paths
