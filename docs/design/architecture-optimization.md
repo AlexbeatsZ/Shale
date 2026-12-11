@@ -19,9 +19,11 @@ original validation scope.
 - Text, binary and plugin data writes share the existing canonical-path queue.
   Unique temporary files plus rename replace normal writes; exclusive creation
   links a completed temporary file without overwriting an existing destination.
-  Binary writes neither read old bytes nor hash them. Hard-link support remains
-  a filesystem requirement for exclusive creation; unsupported filesystems fail
-  rather than falling back to an overwrite or exposing partially written data.
+  Binary writes neither read old bytes nor hash them. Android shared FUSE
+  storage may reject hard links. `createWithoutReplace` then checks that the
+  target is absent and renames the staged file under the Shale path queue.
+  Vault copies claim each top-level destination with `COPYFILE_EXCL` for
+  regular files and exclusive `mkdir` for folders.
 - The existing indexing queue reports indexed/failed/skipped. A saved Tag Page
   returns its path even when indexing fails. The dialog warns and can retry open
   without another create; background errors reach the existing notification UI.
