@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +9,11 @@ const base = path.join(os.tmpdir(), '.agents'); await fs.mkdir(base, { recursive
 const scratch = await fs.mkdtemp(path.join(base, 'shale-text-files-'));
 const vault = path.join(scratch, 'vault'), profile = path.join(scratch, 'profile');
 await fs.mkdir(vault); await fs.mkdir(profile);
+await fs.mkdir(path.join(vault, '.shale'));
+await fs.writeFile(path.join(vault, '.shale', 'git.jsonc'), JSON.stringify({
+  enabled: true, autoSync: false, autoCommitOnSave: false, branch: 'main',
+}));
+execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: vault });
 const sources = {
   'sample.py': '# Python source\nvalue = "..."\nprint(value)\n',
   'sample.txt': '# literal heading\n\n**literal bold** ...  1.25\n',
