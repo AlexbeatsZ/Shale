@@ -5,7 +5,7 @@ import { documents } from './documents';
 import { isMarkdownPath } from '../../../server/src/contracts/textFiles';
 
 const baselines = new WeakMap<DocumentSession, MarkdownModel>();
-const running = new WeakMap<DocumentSession, Promise<void>>();
+const running = new WeakMap<DocumentSession, { task: Promise<void>; permit?: () => boolean }>();
 const editing = new WeakSet<DocumentSession>();
 const pending = new WeakMap<DocumentSession, { sessions: DocumentSession[] }>();
 export const isCalloutTypeEditing = (session: DocumentSession) => editing.has(session);
@@ -82,10 +82,19 @@ export async function applyCalloutReferenceRenames(source: DocumentSession, mode
 /** Registry invokes this before source persistence, never for each transient type keystroke. */
 export function synchronizeCalloutReferences(session: DocumentSession, canResolveSourceConflict?: () => boolean): Promise<void> {
   if (!isMarkdownPath(session.id)) return Promise.resolve();
-  const existing=running.get(session);if(existing)return existing;
-  const job=performSynchronization(session, canResolveSourceConflict).finally(()=>running.delete(session));running.set(session,job);return job;
+  const existing = running.get(session);
+  if (existing) {
+    if (!canResolveSourceConflict || canResolveSourceConflict === existing.permit) return existing.task;
+    // An editor-triggered save preparation may have started before the
+    // conflict. The reviewed commit must use its own current-candidate check.
+    return existing.task.catch(() => {}).then(() => synchronizeCalloutReferences(session, canResolveSourceConflict));
+  }
+  const task = performSynchronization(session, canResolveSourceConflict).finally(() => running.delete(session));
+  running.set(session, { task, permit: canResolveSourceConflict });
+  return task;
 }
 async function performSynchronization(session: DocumentSession, canResolveSourceConflict?: () => boolean): Promise<void> {
+  if (canResolveSourceConflict) assertSourceReview(session, canResolveSourceConflict);
   trackCalloutReferences(session);
   {
     const before=baselines.get(session)!,model=session.analysis,renames=retypedCalloutIds(before,model,session.id);

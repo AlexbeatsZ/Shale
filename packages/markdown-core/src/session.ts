@@ -13,6 +13,8 @@ export interface DocumentSnapshot {
   readonly conflict: boolean;
   readonly locked?: boolean;
 }
+type SaveBase = Readonly<{ raw: string; revision: string | undefined }>;
+export type DiskReviewSave = { revision: string | undefined; isCurrent: () => boolean };
 export type DocumentWriter = (id: string, raw: string, baseRevision?: string) => Promise<{ revision?: string }>;
 export interface EditHistoryState { owner: string; before: unknown; after: unknown }
 export interface SessionEdit {
@@ -27,8 +29,7 @@ type UndoGroup = { edits: SourceChange[][]; origin: string; at: number; state?: 
 /** One session per document. Views own selections; only this object owns saves. */
 export class DocumentSession {
   private source: SourceDocument;
-  private savedRaw: string;
-  private revision: string | undefined;
+  private base: SaveBase;
   private version = 0;
   private saving = false;
   private conflict = false;
@@ -48,12 +49,13 @@ export class DocumentSession {
 
   constructor(private documentId: string, raw: string, revision: string | undefined, private writer: DocumentWriter) {
     this.source = new SourceDocument(raw);
-    this.savedRaw = raw;
-    this.revision = revision;
+    this.base = { raw, revision };
     this.current = this.createSnapshot();
   }
 
   get snapshot(): DocumentSnapshot { return this.current; }
+  /** Identity of the acknowledged disk baseline, including rewrites with an unchanged revision. */
+  get saveBase(): SaveBase { return this.base; }
   get id(): string { return this.documentId; }
   /** Validate the entire in-memory batch before publishing any session notifications. */
   static editTogether(edits: readonly SessionEdit[]): void {
@@ -158,10 +160,10 @@ export class DocumentSession {
 
   /** External updates are accepted only when they cannot discard local work. */
   acceptExternal(raw: string, revision?: string): boolean {
-    if (raw === this.savedRaw) {
+    if (raw === this.base.raw) {
       // Identical bytes: only the remembered identity (and a stale conflict flag) can be out of date.
-      const stale = revision !== this.revision || this.conflict && !this.current.dirty;
-      if (revision !== undefined) this.revision = revision;
+      const stale = revision !== this.base.revision || this.conflict && !this.current.dirty;
+      if (revision !== undefined && revision !== this.base.revision) this.base = { raw, revision };
       if (!this.current.dirty) this.conflict = false;
       if (stale) this.emit();
       return true;
@@ -170,8 +172,7 @@ export class DocumentSession {
     const source = new SourceDocument(raw);
     const changes = changesBetween(this.source.text, source.text);
     this.source = source;
-    this.savedRaw = raw;
-    this.revision = revision;
+    this.base = { raw, revision };
     this.version++;
     this.undoStack = [];
     this.redoStack = [];
@@ -187,15 +188,18 @@ export class DocumentSession {
    * `raw === null` means the file was deleted; the local text is kept and re-creates it.
    */
   reconcileDisk(raw: string | null, revision?: string): 'rebased' | 'review' {
-    if (raw === null || raw === this.source.raw || raw === this.savedRaw) this.rebase(raw ?? '', raw === null ? undefined : revision);
-    else return 'review';
-    return 'rebased';
+    if (raw === null || raw === this.source.raw || raw === this.base.raw) {
+      if (raw === null || raw !== this.base.raw || revision !== this.base.revision || this.conflict)
+        this.rebase(raw ?? '', raw === null ? undefined : revision);
+      return 'rebased';
+    }
+    if (!this.conflict) { this.conflict = true; this.emit(); }
+    return 'review';
   }
 
   /** Adopt a disk version as the new save base while keeping the current text; the next save writes over it. */
   rebase(raw: string, revision: string | undefined): void {
-    this.savedRaw = raw;
-    this.revision = revision;
+    this.base = { raw, revision };
     this.conflict = false;
     this.emit();
   }
@@ -206,29 +210,34 @@ export class DocumentSession {
     this.emit();
   }
 
-  save(expectedRaw?: string): Promise<void> {
+  save(expectedRaw?: string, diskReview?: DiskReviewSave): Promise<void> {
     if (expectedRaw !== undefined && this.source.raw !== expectedRaw)
       return Promise.reject(new Error('Reviewed content changed before save; edits were preserved'));
-    if (this.conflict) return Promise.reject(Object.assign(new Error('磁盘上的版本与本机不同，保存已暂停，未保存内容仍保留；请在笔记顶部审阅两个版本'), { code: 'DISK_REVIEW_PENDING' }));
+    if (diskReview && (!this.conflict || this.pending || !diskReview.isCurrent()))
+      return Promise.reject(new Error('磁盘版本审阅状态已变化，请重试'));
+    if (this.conflict && !diskReview)
+      return Promise.reject(Object.assign(new Error('磁盘上的版本与本机不同，保存已暂停，未保存内容仍保留；请在笔记顶部审阅两个版本'), { code: 'DISK_REVIEW_PENDING' }));
+    // A failed reviewed write keeps the original baseline and conflict.
     this.requested = true;
-    if (!this.pending) this.pending = this.persist().finally(() => { this.pending = undefined; });
+    this.pending ??= this.persist(diskReview).finally(() => { this.pending = undefined; });
     return this.pending;
   }
 
   /** Await an existing writer without requesting another save or formatting. */
   whenSaved(): Promise<void> { return this.pending ?? Promise.resolve(); }
 
-  private async persist(): Promise<void> {
+  private async persist(review?: { revision: string | undefined }): Promise<void> {
     this.saving = true;
     this.emit();
     try {
       while (this.requested) {
         this.requested = false;
-        if (this.source.raw === this.savedRaw) continue;
+        if (!review && this.source.raw === this.base.raw) continue;
         const raw = this.source.raw;
-        const result = await this.writer(this.id, raw, this.revision);
-        this.savedRaw = raw;
-        this.revision = result.revision;
+        // Even when adopting the exact disk bytes, check that the reviewed revision is current.
+        const result = await this.writer(this.id, raw, review ? review.revision : this.base.revision);
+        this.base = { raw, revision: result.revision };
+        if (review) { this.conflict = false; review = undefined; }
       }
     } catch (error) {
       // Only a revision mismatch means the disk differs. Other 409s (maintenance lease, Vault switch) are
@@ -260,7 +269,7 @@ export class DocumentSession {
   private createSnapshot(): DocumentSnapshot {
     return Object.freeze({ id: this.id, version: this.version, text: this.source.text, raw: this.source.raw,
       historyState: this.historyState,
-      revision: this.revision, dirty: this.source.raw !== this.savedRaw, saving: this.saving, conflict: this.conflict, locked: this.editLocks > 0 });
+      revision: this.base.revision, dirty: this.source.raw !== this.base.raw, saving: this.saving, conflict: this.conflict, locked: this.editLocks > 0 });
   }
   private emit(batches: readonly (readonly SourceChange[])[] = []): void {
     this.current = this.createSnapshot();

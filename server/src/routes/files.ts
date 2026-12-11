@@ -59,10 +59,11 @@ filesRouter.get(
       res.status(400).json({ error: 'path required' });
       return;
     }
-    // Shale-style resolution: if the exact path doesn't exist (e.g. an embed
-    // `![[image.jpg]]` that lives in Attachments/), resolve it by basename.
-    if (req.query.sourcePath || !(await exists(rel))) {
-      const resolved = resolveFile(rel, String(req.query.sourcePath ?? ''));
+    // Only link resources opt into name lookup. File-identity reads have no
+    // fallback if the requested path has been removed or moved.
+    const sourcePath = req.query.sourcePath;
+    if (typeof sourcePath === 'string' && (sourcePath || !(await exists(rel)))) {
+      const resolved = resolveFile(rel, sourcePath);
       if (resolved) rel = resolved;
     }
     if (req.query.htmlPreview === '1') {

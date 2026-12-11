@@ -163,6 +163,11 @@ source): local lines red, server hunks green with per-hunk accept/reject. When n
 the note is saved and the path resolves as `local` (unchanged) or `merged` (current file kept on
 the remote base, uploaded next pass). Added/deleted/binary files use the file-level panel.
 Resolution may cover a subset of paths; the rest stay in the same conflict.
+Text review keeps decisions until the final save and resolve request are acknowledged.
+A failure displays the affected file's error and offers to retry completion without replaying
+accepted hunks. A different retained conflict starts its own review. Disk and sync review use
+the same completion controls and keep their underlying save and resolution protocols.
+
 
 ## Liveness: one problem never stops the whole Vault (2026-11-25)
 

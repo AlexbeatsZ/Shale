@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
       }
       return route.fulfill({ json: settings });
     }
-    if (name === '/api/files/content') return route.fulfill({ json: { content: notes[url.searchParams.get('path')!] ?? '', revision: 'fixture', vault: 'browser-fixture' } });
+    if (name === '/api/files/content') return route.fulfill({ json: { path: url.searchParams.get('path'), content: notes[url.searchParams.get('path')!] ?? '', revision: 'fixture', vault: 'browser-fixture' } });
     if (name === '/api/settings/css-snippets') return route.fulfill({ json: { snippets: [], vault: 'browser-fixture' } });
     if (name === '/api/file-sync') return route.fulfill({ json: { status: { enabled: false } } });
     if (name === '/api/catalog') return route.fulfill({ json: { entries: Object.keys(notes).map(path => ({ path, title: path.slice(0, -3), kind: 'file', aliases: [], tags: [], headings: [] })) } });

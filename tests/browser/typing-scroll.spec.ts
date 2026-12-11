@@ -5,12 +5,13 @@ for (const vim of [false, true]) test(`typing keeps the caret and viewport stabl
     `## 段落 ${i}\n\n正文与行内公式 \\(E_g\\), 接着继续解释.\n\n\\[\\boxed{E_i=\\frac{${i}+1}{2}\\Delta}\\]\n\n> [!proof] 证明\n> 推导正文, 包含 $x^2$.\n\n继续写作位置 ${i} sentinel.\n\n`).join('');
   let raw = source;
   await page.route('**/api/**', async route => {
-    const path = new URL(route.request().url()).pathname;
+    const url = new URL(route.request().url());
+    const { pathname: path } = url;
     if (path === '/api/vault-identity' || path === '/api/writing') return route.fallback();
     if (path === '/api/settings/' || path === '/api/settings') return route.fulfill({ json: { ui: { vimEnabled: vim, vimInputMethod: false } } });
     if (path === '/api/files/content') {
       if (route.request().method() === 'PUT') raw = route.request().postDataJSON().content;
-      return route.fulfill({ json: { content: raw, revision: 'fixture', vault: 'browser-fixture' } });
+      return route.fulfill({ json: { path: url.searchParams.get('path'), content: raw, revision: 'fixture', vault: 'browser-fixture' } });
     }
     return route.fulfill({ json: { backlinks: [], links: [], types: {}, entries: [], hits: [], matches: [] } });
   });

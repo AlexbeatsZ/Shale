@@ -114,19 +114,24 @@ export class ApiError extends Error {
   }
 }
 
+const fileContentUrl = (path: string) => `/api/files/content?path=${encodeURIComponent(path)}`;
+const rawFileUrl = (path: string) => `${fileContentUrl(path)}&vault=${encodeURIComponent(vaultIdentity ?? 'unbound')}`;
+
 export const api = {
   // files
   tree: () => req<TreeNode>('/api/files/'),
+  /** Read a known Vault-relative file identity. Resolve links before reading their target. */
   read: async (path: string, vault?: string, signal?: AbortSignal) => {
     if (!TEXT_EXT_RE.test(path)) throw new ApiError('此文件不支持文本编辑，请以附件方式打开', 415);
     const expected = vault ?? await vaultRequestIdentity();
     const file = await req<{ path: string; content: string; revision?: string; vault: string }>(
-      `/api/files/content?path=${encodeURIComponent(path)}`,
+      fileContentUrl(path),
       { vault: expected, signal },
     );
     if (!file || typeof file !== 'object' || typeof file.content !== 'string' || typeof file.vault !== 'string' || !file.vault)
       throw new ApiError('无效的文本文档响应，未创建文档会话', 502);
     if (file.vault !== expected) { invalidateVaultRequests(); throw new ApiError('文档来自其他 Vault，已保留当前会话', 409, 'VAULT_CHANGED'); }
+    if (file.path !== path) throw new ApiError('文本文档路径与请求不一致，已保留当前会话', 502);
     return file;
   },
   write: (path: string, content: string, baseRevision?: string, vault?: string) =>
@@ -136,9 +141,9 @@ export const api = {
       vault,
     }),
   /** Unsaved-text safety copy in application data; `disk` keeps the other version before it is replaced. */
-  saveDraft: (path: string, content: string, kind: 'draft' | 'disk' = 'draft') =>
-    req<{ ok: true }>('/api/drafts', { method: 'POST', body: JSON.stringify({ path, content, kind }) }, false),
-  clearDraft: (path: string) => req<{ ok: true }>(`/api/drafts?path=${encodeURIComponent(path)}`, { method: 'DELETE' }, false),
+  saveDraft: (path: string, content: string, kind: 'draft' | 'disk' = 'draft', vault?: string) =>
+    req<{ ok: true }>('/api/drafts', { method: 'POST', body: JSON.stringify({ path, content, kind }), vault }, false),
+  clearDraft: (path: string, vault?: string) => req<{ ok: true }>(`/api/drafts?path=${encodeURIComponent(path)}`, { method: 'DELETE', vault }, false),
   createFolder: (path: string) =>
     req<{ ok: true }>('/api/files/folder', { method: 'POST', body: JSON.stringify({ path }) }),
   enableVirtualDocument: (folder: string) => req<{ ok: true }>('/api/files/virtual-document', {
@@ -176,8 +181,8 @@ export const api = {
     fd.append('file', file);
     return req<{ ok: true; path: string; size: number }>('/api/files/upload', { method: 'POST', body: fd });
   },
-  rawUrl: (path: string, sourcePath = '') =>
-    `/api/files/content?path=${encodeURIComponent(path)}&sourcePath=${encodeURIComponent(sourcePath)}&vault=${encodeURIComponent(vaultIdentity ?? 'unbound')}`,
+  rawUrl: rawFileUrl,
+  linkResourceUrl: (target: string, sourcePath: string) => `${rawFileUrl(target)}&sourcePath=${encodeURIComponent(sourcePath)}`,
 
   catalog: () => req<{ entries: CatalogEntry[] }>('/api/catalog'),
   // search & links

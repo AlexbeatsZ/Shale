@@ -34,7 +34,10 @@ it('bootstraps once and carries the captured identity on file, structural and ra
   await api.write('same.md', 'local', 'same revision', 'vault-A');
   await api.rename('same.md', 'renamed.md'); await api.remove('same.md'); await api.createText('new.md', 'new');
   expect(fetcher.mock.calls.filter(([url]) => url === '/api/vault-identity')).toHaveLength(1);
+  expect(api.rawUrl('image.png')).not.toContain('sourcePath');
   expect(api.rawUrl('image.png')).toContain('vault=vault-A');
+  expect(api.linkResourceUrl('image.png', 'notes/a.md')).toContain('sourcePath=notes%2Fa.md');
+  expect(api.linkResourceUrl('image.png', '')).toContain('sourcePath=');
   expect(api.uploadUrl()).toContain('vault=vault-A');
 });
 
@@ -89,6 +92,8 @@ it.each([
   () => new Response('%PDF-1.7', { headers: { 'Content-Type': 'application/pdf' } }),
   () => Response.json({ path: 'note.md', content: 'missing identity' }),
   () => Response.json({ path: 'note.md', content: null, vault: 'vault-A' }),
+  () => Response.json({ path: 'new/note.md', content: 'a different file', vault: 'vault-A' }),
+  () => Response.json({ content: 'missing path', vault: 'vault-A' }),
 ])('reports an invalid text response without treating it as a Vault switch', async response => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/vault-identity' ? Response.json({ vault: 'vault-A' }) :
     url.startsWith('/api/files/content?') ? response() : Response.json({ ok: true })));

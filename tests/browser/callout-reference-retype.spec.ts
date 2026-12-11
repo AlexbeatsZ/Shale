@@ -10,7 +10,7 @@ for(const type of ['tip','custom-proof'])for(const commit of ['selection','save'
   if(url.pathname==='/api/resolve')return route.fulfill({json:{status:'missing',path:null,targetOccurrences:[]}});
   if(url.pathname==='/api/files/content'){
    const path=url.searchParams.get('path')!;
-   if(method==='GET')return route.fulfill({json:{content:files.get(path)??'',revision:'r0',vault:'browser-fixture'}});
+   if(method==='GET')return route.fulfill({json:{path,content:files.get(path)??'',revision:'r0',vault:'browser-fixture'}});
    const body=route.request().postDataJSON();files.set(body.path,body.content);writes.push(body.content);return route.fulfill({json:{revision:'r1'}});
   }
   if(url.pathname==='/api/native-features')return route.fulfill({json:{tags:{folderTags:{enabled:false}},lint:{}}});

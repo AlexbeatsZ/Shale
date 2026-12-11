@@ -315,3 +315,12 @@ Live 保留原始定义的可编辑位置，引用处展示编号并支持正文
 导航、位置历史、预览和脚注闭环，并新增核心与浏览器样例。测试不能替代原 Vault、原生窗口、
 物理键鼠/IME、移动端和长期验收。首轮未打包；后续已完成0.1.24生产构建、安装和独立原生验证，
 实际覆盖范围及未验证部分见文首和 tests/reports/link-navigation-20261024.md。
+
+## Link targets and file identity
+
+Document sessions and other callers that already know a Vault-relative path read exactly
+that path. A missing file does not bind its tab to a same-named file elsewhere. The text
+client verifies the returned path and Vault before it uses the content. Note links and
+embeds resolve targets first. Media and HTML embeds use a resource URL with the originating
+note's `sourcePath`, which explicitly invokes link lookup. Standalone attachments use exact
+resource URLs.

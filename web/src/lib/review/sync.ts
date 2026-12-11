@@ -1,18 +1,15 @@
 import { createElement, useSyncExternalStore } from 'react';
-import { SourceDocument, rebaseReview, reviewHunks, type ReviewHunk } from '@shale/markdown-core';
+import { SourceDocument } from '@shale/markdown-core';
 import { documents } from '../documents';
 import { useStore } from '../store';
 import { resolveSyncConflict, subscribeSyncConflicts, syncConflictSnapshot } from '../syncConflicts';
-import type { ReviewCandidate, ReviewSource } from './view';
+import { acceptRemaining, createConflictReview, finishConflictReview, pendingHunks, recordDecisions, ReviewCompletion,
+  type ConflictDecision, type ConflictReview } from './conflict';
+import type { ReviewSource } from './view';
 
-/**
- * A text sync conflict reviewed like an MCP proposal: this device's text is the baseline and the
- * server's version is the candidate. Accepted hunks are edited into the note through the editor;
- * once no hunk is pending the note is saved and the conflict is resolved with the reviewed text.
- */
-type Entry = { key: string; candidate: ReviewCandidate };
+/** Text sync review edits the local note before resolving the path over the remote base. */
+type Entry = ConflictReview & { conflictId: string; remote: string };
 const entries = new Map<string, Entry>();
-let busy = false; let error = '';
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach(listener => listener());
 const subscribe = (listener: () => void) => {
@@ -20,81 +17,71 @@ const subscribe = (listener: () => void) => {
   return () => { listeners.delete(listener); stop(); };
 };
 
-function candidate(path: string): ReviewCandidate | null {
+function currentReview(path: string): Entry | undefined {
   const file = syncConflictSnapshot().get(path);
-  if (!file || file.relatedPaths?.length || file.action !== 'modify' || file.localText === null || file.remoteText === null) { entries.delete(path); return null; }
-  const key = `${file.conflictId}:${file.localText.length}:${file.remoteText.length}`;
-  let entry = entries.get(path);
-  if (entry?.key !== key) {
-    entry = { key, candidate: { id: `sync:${path}`, baseline: file.localText, hunks: reviewHunks(file.localText, file.remoteText) } };
-    entries.set(path, entry);
-  }
-  return entry.candidate;
-}
-
-const pending = (entry: ReviewCandidate) => entry.hunks.filter(hunk => hunk.decision === 'pending');
-
-function setDecision(path: string, ids: string[], decision: ReviewHunk['decision']) {
-  const entry = entries.get(path); if (!entry) return;
-  entry.candidate = { ...entry.candidate, hunks: entry.candidate.hunks.map(hunk => ids.includes(hunk.id) ? { ...hunk, decision } : hunk) };
-}
-
-async function finish(path: string) {
-  const entry = entries.get(path);
-  if (!entry || pending(entry.candidate).length) return;
-  busy = true; error = ''; notify();
-  try {
-    await documents.saveLeaving(path);
-    const text = documents.get(path)?.snapshot.text ?? '';
-    const unchanged = text === new SourceDocument(entry.candidate.baseline).text;
-    await resolveSyncConflict(path, unchanged ? 'local' : 'merged');
+  if (!file || file.relatedPaths?.length || file.action !== 'modify' || file.localText === null || file.remoteText === null) {
     entries.delete(path);
-  } catch (failure) { error = (failure as Error).message; useStore.getState().notify(error, 6000); }
-  finally { busy = false; notify(); }
+    return;
+  }
+  const current = entries.get(path);
+  if (current?.conflictId === file.conflictId && current.remote === file.remoteText && current.progress.candidate.baseline === file.localText)
+    return current.progress.phase === 'complete' ? undefined : current;
+  const entry = { conflictId: file.conflictId, remote: file.remoteText, ...createConflictReview('sync', file.localText, file.remoteText) };
+  entries.set(path, entry);
+  return entry;
 }
 
-/** Applies every still-pending hunk (decision 'accepted') or drops them ('rejected'), then resolves. */
-export async function decideRemainingSync(path: string, decision: 'accepted' | 'rejected') {
-  const entry = entries.get(path); if (!entry || busy) return;
-  const ids = pending(entry.candidate).map(hunk => hunk.id);
-  if (decision === 'accepted') {
-    const session = documents.get(path);
-    if (!session) return;
-    const baseline = new SourceDocument(entry.candidate.baseline).text;
-    const hunks = entry.candidate.hunks.map(hunk => ({ ...hunk,
-      from: new SourceDocument(entry.candidate.baseline.slice(0, hunk.from)).text.length,
-      to: new SourceDocument(entry.candidate.baseline.slice(0, hunk.to)).text.length, insert: hunk.insert.replace(/\r\n|\r/g, '\n') }));
-    const placed = rebaseReview(baseline, hunks, session.snapshot.text);
-    if (!placed) { useStore.getState().notify('笔记在冲突后改动了相同的行，请逐块处理', 6000); return; }
-    let text = session.snapshot.text;
-    for (const hunk of [...placed].reverse()) if (hunk.decision === 'pending') text = text.slice(0, hunk.from) + hunk.insert + text.slice(hunk.to);
-    session.setRawText(session.snapshot.raw.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text, 'sync.accept');
+const report = (error: string) => useStore.getState().notify(error, 6000);
+const finish = (path: string, entry: Entry) => finishConflictReview(entry, async () => {
+  const session = documents.get(path);
+  if (!session) throw new Error('笔记会话已变化，请重新打开并重试');
+  await documents.saveLeaving(path);
+  if (currentReview(path) !== entry || documents.get(path) !== session) throw new Error('同步冲突审阅状态已变化，请重试');
+  if (session.snapshot.conflict || session.snapshot.dirty || session.snapshot.saving || session.snapshot.locked)
+    throw new Error('请先保存笔记，再完成同步冲突审阅');
+  const unchanged = session.snapshot.text === new SourceDocument(entry.progress.candidate.baseline).text;
+  await resolveSyncConflict(path, unchanged ? 'local' : 'merged');
+}, notify, report);
+
+async function decideRemainingSync(path: string, entry: Entry, decision: ConflictDecision) {
+  const session = documents.get(path);
+  if (!session || currentReview(path) !== entry || entry.progress.phase === 'committing') return;
+  const ids = pendingHunks(entry.progress.candidate).map(hunk => hunk.id);
+  if (decision === 'accepted' && !acceptRemaining(entry, session, 'sync.accept')) {
+    report('笔记在冲突后改动了相同的行，请逐块处理');
+    return;
   }
-  setDecision(path, ids, decision); notify();
-  await finish(path);
+  recordDecisions(entry, ids, decision);
+  notify();
+  await finish(path, entry);
 }
 
 function SyncReviewToolbar({ path }: { path: string }) {
-  useSyncExternalStore(subscribe, () => entries.get(path)?.candidate);
-  const entry = entries.get(path); if (!entry) return null;
-  const left = pending(entry.candidate).length;
+  const progress = useSyncExternalStore(subscribe, () => currentReview(path)?.progress);
+  const entry = currentReview(path);
+  if (!entry || !progress) return null;
+  const left = pendingHunks(progress.candidate).length, busy = progress.phase === 'committing';
   return createElement('div', { className: 'native-review-bar', role: 'region', 'aria-label': '同步冲突审阅' },
     createElement('span', { className: 'sync-conflict-badge is-modify' }, '同步冲突'),
     createElement('span', null, `本机 ↔ 服务器 · 剩余 ${left} 块`),
-    left > 0 && createElement('button', { className: 'btn', disabled: busy, onClick: () => { void decideRemainingSync(path, 'accepted'); } }, '接受剩余'),
-    left > 0 && createElement('button', { className: 'btn secondary', disabled: busy, onClick: () => { void decideRemainingSync(path, 'rejected'); } }, '拒绝剩余'),
-    error && createElement('span', { role: 'alert' }, error));
+    left > 0 && createElement('button', { className: 'btn', disabled: busy, onClick: () => { void decideRemainingSync(path, entry, 'accepted'); } }, '接受剩余'),
+    left > 0 && createElement('button', { className: 'btn secondary', disabled: busy, onClick: () => { void decideRemainingSync(path, entry, 'rejected'); } }, '拒绝剩余'),
+    createElement(ReviewCompletion, { progress, retry: () => {
+      if (currentReview(path) === entry) void finish(path, entry);
+    } }));
 }
 
 export const syncReviewSource: ReviewSource = {
   subscribe,
-  candidate,
-  busy: () => busy,
+  candidate: path => currentReview(path)?.progress.candidate ?? null,
+  busy: path => currentReview(path)?.progress.phase === 'committing',
   decide(view, decision, hunk, path) {
-    if (!entries.has(path) || busy) return;
+    const entry = currentReview(path);
+    if (!entry || entry.progress.phase === 'committing') return;
     if (decision === 'accepted') view.dispatch({ changes: { from: hunk.from, to: hunk.to, insert: hunk.insert }, userEvent: 'input.sync' });
-    setDecision(path, [hunk.id], decision); notify();
-    void finish(path);
+    recordDecisions(entry, [hunk.id], decision);
+    notify();
+    void finish(path, entry);
   },
   toolbar: path => createElement(SyncReviewToolbar, { path }),
 };

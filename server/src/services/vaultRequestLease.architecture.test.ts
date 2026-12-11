@@ -27,6 +27,7 @@ vi.mock('./fileupdates.js', () => ({ queueFileUpdate: async () => ({ status: 'in
 import { guardVaultMutations, withVaultMaintenance, bindMaintenanceClients, maintenanceClientMessage, beginBackgroundVaultWrite, vaultGeneration } from './vaultMaintenance.js';
 import { vaultConfigurationIdentity } from './vaultConfiguration.js';
 import { filesRouter } from '../routes/files.js';
+import { indexFile, unindexFile } from './fileindex.js';
 import { asyncHandler, errorHandler } from '../middleware/error.js';
 import { nativeFeatureSettings } from './nativeFeatureSettings.js';
 import { requireLocal, isLocalRequest } from '../middleware/localAccess.js';
@@ -113,6 +114,21 @@ it('rejects stale same-path same-revision writes and structural requests without
     expect(await fs.readFile(path.join(fixture, root, 'same.md'), 'utf8')).toBe('same bytes');
     expect(await fs.readdir(path.join(fixture, root))).toEqual(['same.md']);
   }
+});
+
+it('keeps exact reads separate from explicit link resource resolution', async () => {
+  const target = 'new/link-identity.md';
+  await fs.mkdir(path.join(state.root, 'new'));
+  await fs.writeFile(path.join(state.root, target), 'same name in another folder');
+  indexFile(target);
+  try {
+    const vault = await vaultConfigurationIdentity();
+    const content = `${url}/api/files/content?path=link-identity.md`;
+    const options = { headers: { 'X-Vault-Identity': vault.vault } };
+    expect((await fetch(content, options)).status).toBe(404);
+    expect(await (await fetch(content + '&sourcePath=', options)).json()).toMatchObject({ path: target });
+    expect(await (await fetch(content + '&sourcePath=new%2Fsource.md', options)).json()).toMatchObject({ path: target });
+  } finally { unindexFile(target); }
 });
 
 it('keeps a disconnected HTTP write leased until its physical rename finishes', async () => {

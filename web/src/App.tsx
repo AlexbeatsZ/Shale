@@ -294,7 +294,8 @@ export default function App() {
       if (backgroundSave) return;
       const saves: Promise<unknown>[] = [];
       for (const snapshot of documents.snapshots()) {
-        if (snapshot.dirty && !snapshot.conflict && !snapshot.locked) saves.push(documents.get(snapshot.id)!.save().catch(error => useStore.getState().notify(String(error))));
+        if (snapshot.conflict) saves.push(documents.retryConflictDraft(snapshot.id));
+        else if (snapshot.dirty && !snapshot.locked) saves.push(documents.get(snapshot.id)!.save().catch(error => useStore.getState().notify(String(error))));
       }
       saves.push(flushPendingSettings().then(saved => { if (!saved) useStore.getState().notify('设置尚未保存，请修正、重试或放弃未保存的更改。', 0); }));
       saves.push(flushWorkspaceState().catch(() => {}));

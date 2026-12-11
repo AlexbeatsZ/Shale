@@ -28,7 +28,7 @@ export function createVaultRenderContext(path: string, services: Services): Rend
     },
     tagHover: (tag, event) => { if (tagPreferences().wranglerEnabled) showNativeTagHover(tag, event); },
     tagLeave: hideNativeTagHover,
-    rawUrl: target => api.rawUrl(target, path),
+    rawUrl: target => api.linkResourceUrl(target, path),
     tags: async () => searchTags(),
     properties: () => api.properties().then(r => r.properties).catch(() => []),
     propertyTypes: propertyTypesSnapshot,

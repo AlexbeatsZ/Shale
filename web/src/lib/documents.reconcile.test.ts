@@ -4,6 +4,10 @@ const server = vi.hoisted(() => ({
   file: { content: 'base', revision: 'r1' } as { content: string; revision: string } | null,
   writes: [] as { raw: string; base?: string }[],
   failures: [] as unknown[],
+  readOnce: undefined as Promise<{ path: string; content: string; revision: string; vault: string }> | undefined,
+  writeRevision: undefined as string | undefined,
+  draftFailure: undefined as string | undefined,
+  draftGate: undefined as Promise<void> | undefined,
   drafts: [] as { content: string; kind: string }[],
   cleared: 0,
 }));
@@ -13,6 +17,7 @@ vi.mock('./api', () => {
     ApiError,
     api: {
       read: async () => {
+        if (server.readOnce) { const read = server.readOnce; server.readOnce = undefined; return read; }
         if (!server.file) throw new ApiError('missing', 404);
         return { path: 'a.md', ...server.file, vault: 'v' };
       },
@@ -20,23 +25,31 @@ vi.mock('./api', () => {
         const failure = server.failures.shift();
         if (failure) throw failure;
         server.writes.push({ raw, base });
-        server.file = { content: raw, revision: `r${server.writes.length + 1}` };
+        server.file = { content: raw, revision: server.writeRevision ?? `r${server.writes.length + 1}` };
         return { ok: true, revision: server.file.revision };
       },
-      saveDraft: async (_path: string, content: string, kind = 'draft') => { server.drafts.push({ content, kind }); return { ok: true }; },
+      saveDraft: async (_path: string, content: string, kind = 'draft') => {
+        if (server.draftFailure === kind) throw new Error('disk full');
+        if (kind === 'draft') await server.draftGate;
+        server.drafts.push({ content, kind });
+        return { ok: true };
+      },
       clearDraft: async () => { server.cleared++; return { ok: true }; },
     },
   };
 });
 vi.mock('./tags/folderSession', async () => ({ WorkspaceDocumentSession: (await import('@shale/markdown-core')).DocumentSession }));
-import { documents } from './documents';
+import { DocumentRegistry } from './documents';
+let documents: DocumentRegistry;
 
 const failure = (status: number, code?: string) => Object.assign(new Error(`http ${status}`), { status, code });
 const settle = async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); };
 
 beforeEach(() => {
   vi.useFakeTimers();
-  Object.assign(server, { file: { content: 'base', revision: 'r1' }, writes: [], failures: [], drafts: [], cleared: 0 });
+  Object.assign(server, { file: { content: 'base', revision: 'r1' }, writes: [], failures: [], drafts: [], cleared: 0,
+    readOnce: undefined, writeRevision: undefined, draftFailure: undefined, draftGate: undefined });
+  documents = new DocumentRegistry();
   documents.onError = vi.fn(); documents.onNotice = vi.fn();
 });
 afterEach(() => { vi.useRealTimers(); });
@@ -102,4 +115,123 @@ it('leaving a note under disk review is allowed and keeps the text in the sessio
   await settle(900);
   await expect(documents.saveLeaving('a.md')).resolves.toBeUndefined();
   expect(documents.get('a.md')?.snapshot.raw).toBe('mine');
+});
+
+async function openConflict() {
+  const session = await documents.open('a.md');
+  session.setText('mine');
+  server.file = { content: 'theirs', revision: 'r7' };
+  await documents.refresh('a.md');
+  await documents.reconcile('a.md');
+  return session;
+}
+
+it('a late reconciliation cannot replace an acknowledged review save even if the revision token repeats', async () => {
+  const session = await openConflict();
+  const before = session.snapshot.revision!;
+  let returnOld!: (value: Awaited<NonNullable<typeof server.readOnce>>) => void;
+  server.readOnce = new Promise(resolve => { returnOld = resolve; });
+  const reading = documents.reconcile('a.md');
+  await settle(0);
+  expect(server.readOnce).toBeUndefined();
+  server.writeRevision = before;
+  await documents.finishDiskReview('a.md');
+  returnOld({ path: 'a.md', content: 'theirs', revision: 'r7', vault: 'v' });
+  await reading;
+  expect(session.snapshot).toMatchObject({ raw: 'mine', conflict: false, dirty: false, revision: before });
+  expect(server.file?.content).toBe('mine');
+  expect(session.undo()).toBe(true);
+  expect(session.snapshot.raw).toBe('base');
+});
+
+it('backs up subsequent conflict edits and undo and flushes the latest text before closing a tab', async () => {
+  const session = await openConflict();
+  expect(server.drafts.at(-1)?.content).toBe('mine');
+  session.setText('more edits');
+  expect(documents.draftStatus('a.md')).toBe('pending');
+  await settle(900);
+  expect(server.drafts.at(-1)?.content).toBe('more edits');
+  expect(documents.draftStatus('a.md')).toBe('saved');
+  session.undo();
+  await settle(900);
+  expect(server.drafts.at(-1)?.content).toBe('mine');
+  session.redo();
+  await documents.saveLeaving('a.md');
+  expect(server.drafts.at(-1)?.content).toBe('more edits');
+  expect(server.writes).toHaveLength(0);
+});
+
+it('reports a failed conflict draft, retains the session on close, and retries with the latest version', async () => {
+  server.draftFailure = 'draft';
+  const session = await openConflict();
+  session.setText('new edits');
+  await documents.saveLeaving('a.md');
+  expect(documents.draftStatus('a.md')).toBe('failed');
+  expect(documents.onNotice).toHaveBeenCalledWith(expect.stringContaining('恢复草稿保存失败'), true);
+  expect(documents.onNotice).not.toHaveBeenCalledWith(expect.stringContaining('已备份'), true);
+  expect(documents.get('a.md')?.snapshot.raw).toBe('new edits');
+  expect(server.drafts).toHaveLength(0);
+  server.draftFailure = undefined;
+  await settle(4000);
+  expect(server.drafts.at(-1)?.content).toBe('new edits');
+  expect(documents.draftStatus('a.md')).toBe('saved');
+});
+
+it('orders draft cleanup behind an in-flight backup when the review save succeeds', async () => {
+  const session = await openConflict();
+  let release!: () => void;
+  server.draftGate = new Promise<void>(resolve => { release = resolve; });
+  session.setText('last edit');
+  await settle(900);
+  const finishing = documents.finishDiskReview('a.md');
+  await finishing;
+  expect(server.cleared).toBe(0);
+  release();
+  await settle(0);
+  expect(server.cleared).toBe(1);
+  expect(session.snapshot).toMatchObject({ raw: 'last edit', conflict: false, dirty: false });
+});
+
+it('retains the disk review across backup and final write failures and reuses the archived version', async () => {
+  const session = await openConflict();
+  server.draftFailure = 'disk';
+  await expect(documents.finishDiskReview('a.md')).rejects.toThrow('无法保存磁盘版本的备份');
+  expect(session.snapshot).toMatchObject({ conflict: true, dirty: true, revision: 'r1' });
+  const review = documents.diskConflict('a.md');
+  server.draftFailure = undefined;
+  server.failures.push(failure(503));
+  await expect(documents.finishDiskReview('a.md')).rejects.toThrow('http 503');
+  expect(session.snapshot).toMatchObject({ conflict: true, dirty: true, revision: 'r1' });
+  expect(documents.diskConflict('a.md')).toBe(review);
+  await expect(session.save()).rejects.toMatchObject({ code: 'DISK_REVIEW_PENDING' });
+  await documents.finishDiskReview('a.md');
+  expect(server.drafts.filter(draft => draft.kind === 'disk')).toEqual([{ content: 'theirs', kind: 'disk' }]);
+  expect(server.writes).toEqual([{ raw: 'mine', base: 'r7' }]);
+  expect(documents.diskConflict('a.md')).toBeUndefined();
+});
+
+it('starts a different review when the disk changes again during finalization', async () => {
+  const session = await openConflict();
+  server.file = { content: 'different disk', revision: 'r8' };
+  server.failures.push(failure(409, 'REVISION_CONFLICT'));
+  await expect(documents.finishDiskReview('a.md')).rejects.toMatchObject({ code: 'REVISION_CONFLICT' });
+  expect(session.snapshot).toMatchObject({ raw: 'mine', conflict: true });
+  expect(documents.diskConflict('a.md')).toEqual({ raw: 'different disk', revision: 'r8' });
+  expect(server.writes).toEqual([]);
+});
+
+it('discards a read that predates a rejected reviewed CAS even when the save baseline is unchanged', async () => {
+  const session = await openConflict();
+  let returnOld!: (value: Awaited<NonNullable<typeof server.readOnce>>) => void;
+  server.readOnce = new Promise(resolve => { returnOld = resolve; });
+  const reading = documents.reconcile('a.md');
+  await settle(0);
+  server.file = { content: 'new disk', revision: 'r8' };
+  server.failures.push(failure(409, 'REVISION_CONFLICT'));
+  const finishing = expect(documents.finishDiskReview('a.md')).rejects.toMatchObject({ code: 'REVISION_CONFLICT' });
+  await settle(0);
+  returnOld({ path: 'a.md', content: 'mine', revision: 'older', vault: 'v' });
+  await Promise.all([reading, finishing]);
+  expect(session.snapshot).toMatchObject({ conflict: true, dirty: true, raw: 'mine', revision: 'r1' });
+  expect(documents.diskConflict('a.md')).toEqual({ raw: 'new disk', revision: 'r8' });
 });

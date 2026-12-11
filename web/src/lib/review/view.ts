@@ -1,6 +1,7 @@
 import { StateEffect, StateField, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet } from '@codemirror/view';
-import { SourceDocument, rebaseReview, type ReviewHunk } from '@shale/markdown-core';
+import type { ReviewHunk } from '@shale/markdown-core';
+import { placeReview } from './conflict';
 import { contextOf, nonExecutingContext } from '../renderContext';
 import { reviewSnapshot, subscribeReview, decideReview } from './client';
 import { createElement, type ReactElement } from 'react';
@@ -19,7 +20,7 @@ export type ReviewCandidate = { id: string; baseline: string; hunks: ReviewHunk[
 export type ReviewSource = {
   subscribe(listener: () => void): () => void;
   candidate(path: string): ReviewCandidate | null;
-  busy(): boolean;
+  busy(path: string): boolean;
   decide(view: EditorView, decision: 'accepted' | 'rejected', hunk: Placed, path: string): void;
   toolbar(path: string): ReactElement;
 };
@@ -42,8 +43,11 @@ class ReviewToolbarWidget extends WidgetType {
   ignoreEvent() { return true; }
 }
 
+type Decision = 'accepted' | 'rejected';
+type DecidePlaced = (view: EditorView, proposal: string, hunk: string, decision: Decision) => void;
+
 class CandidateWidget extends WidgetType {
-  constructor(readonly proposal: string, readonly hunk: Placed, readonly busy: boolean, readonly source: ReviewSource, readonly path: string) { super(); }
+  constructor(readonly proposal: string, readonly hunk: Placed, readonly busy: boolean, readonly decide: DecidePlaced) { super(); }
   eq(other: CandidateWidget) { return this.proposal === other.proposal && this.hunk.id === other.hunk.id && this.hunk.insert === other.hunk.insert && this.busy === other.busy; }
   toDOM(view: EditorView) {
     const root = document.createElement('div'); root.className = 'native-review-candidate';
@@ -55,8 +59,8 @@ class CandidateWidget extends WidgetType {
     const actions = root.appendChild(document.createElement('div')); actions.className = 'native-review-actions';
     const button = (text: string, run: () => void) => { const b = actions.appendChild(document.createElement('button'));
       b.textContent = text; b.type = 'button'; b.className = text === '接受' ? 'btn' : 'btn secondary'; b.disabled = this.busy; b.onclick = run; return b; };
-    button('接受', () => this.source.decide(view, 'accepted', this.hunk, this.path));
-    button('拒绝', () => this.source.decide(view, 'rejected', this.hunk, this.path));
+    button('接受', () => this.decide(view, this.proposal, this.hunk.id, 'accepted'));
+    button('拒绝', () => this.decide(view, this.proposal, this.hunk.id, 'rejected'));
     const body = root.appendChild(document.createElement('div'));
     const context = nonExecutingContext(contextOf(view));
     context.allowBlockEffects = false;
@@ -79,6 +83,20 @@ class CandidateWidget extends WidgetType {
 
 /** Only actual document/range changes affect decorations; selection-only updates are free. */
 export function reviewExtension(path: string, source: ReviewSource): Extension {
+  const decide: DecidePlaced = (view, proposal, hunkId, decision) => {
+    // CodeMirror can reuse the element after mapping its position. The current
+    // editor state owns the range, while the source owns pending decisions.
+    const current = view.state.field(field, false), displayed = current?.proposal;
+    const active = source.candidate(path);
+    if (!current || displayed?.id !== proposal || active?.id !== proposal || active.inactive || source.busy(path) || active.baseline !== displayed.baseline) return;
+    const displayedHunk = displayed.hunks.find(item => item.id === hunkId);
+    const pending = active.hunks.find(item => item.id === hunkId && item.decision === 'pending');
+    if (!displayedHunk || !pending || pending.from !== displayedHunk.from || pending.to !== displayedHunk.to
+      || pending.insert !== displayedHunk.insert) return;
+    const hunk = current.hunks.find(item => item.id === hunkId);
+    if (!hunk || hunk.conflict || view.state.sliceDoc(hunk.from, hunk.to) !== hunk.original) return;
+    source.decide(view, decision, hunk, path);
+  };
   const build = (state: import('@codemirror/state').EditorState, proposal: ReviewCandidate | null, hunks: Placed[]): ReviewView => {
     const ranges: Range<Decoration>[] = [];
     if (proposal) ranges.push(Decoration.widget({ widget: new ReviewToolbarWidget(path, source), block: true, side: -1 }).range(0));
@@ -89,7 +107,7 @@ export function reviewExtension(path: string, source: ReviewSource): Extension {
         for (let n = state.doc.lineAt(h.from).number; n <= last; n++) ranges.push(Decoration.line({ class: 'native-review-removed' }).range(state.doc.line(n).from));
       }
       const at = h.to > h.from ? state.doc.lineAt(h.to - 1).to : h.from;
-      ranges.push(Decoration.widget({ widget: new CandidateWidget(proposal!.id, h, source.busy(), source, path), block: true,
+      ranges.push(Decoration.widget({ widget: new CandidateWidget(proposal!.id, h, source.busy(path), decide), block: true,
         side: h.to > h.from || at === state.doc.length ? 1 : -1 }).range(at));
     }
     return { proposal, hunks, decorations: Decoration.set(ranges, true) };
@@ -98,13 +116,7 @@ export function reviewExtension(path: string, source: ReviewSource): Extension {
     const p = source.candidate(path);
     if (!p) return build(state, null, []);
     if (p.inactive) return build(state, p, []);
-    const normalized = new SourceDocument(p.baseline);
-    const hunks = p.hunks.map(h => ({ ...h,
-      from: new SourceDocument(p.baseline.slice(0, h.from)).text.length,
-      to: new SourceDocument(p.baseline.slice(0, h.to)).text.length,
-      insert: h.insert.replace(/\r\n|\r/g, '\n'),
-    }));
-    const placed = rebaseReview(normalized.text, hunks, state.doc.toString());
+    const placed = placeReview(p, state.doc.toString());
     return build(state, p, placed?.filter(h => h.decision === 'pending').map(h => ({ ...h, original: state.sliceDoc(h.from, h.to) })) ?? []);
   };
   const field = StateField.define<ReviewView>({

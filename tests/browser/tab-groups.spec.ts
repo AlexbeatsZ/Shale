@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
     }
     if (url.pathname === '/api/files/content') {
       if (route.request().method() === 'PUT') { const body = route.request().postDataJSON(); contents[body.path] = body.content; return route.fulfill({ json: { revision: 'saved' } }); }
-      return route.fulfill({ json: { content: contents[url.searchParams.get('path')!] ?? '', revision: 'base', vault: 'browser-fixture' } });
+      return route.fulfill({ json: { path: url.searchParams.get('path'), content: contents[url.searchParams.get('path')!] ?? '', revision: 'base', vault: 'browser-fixture' } });
     }
     if (url.pathname === '/api/files/tree') return route.fulfill({ json: { name: 'Fixture', type: 'folder', path: '', children: Object.keys(contents).map(path => ({ name: path, path, type: 'file' })) } });
     return route.fulfill({ json: { types: {}, backlinks: [], enabled: false, hits: [], matches: [] } });
