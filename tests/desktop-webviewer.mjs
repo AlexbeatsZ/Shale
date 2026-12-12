@@ -500,11 +500,11 @@ try {
   await expect.poll(() => updateRequests, { timeout: 75000, intervals: [1000] }).toBeGreaterThan(previousRequests);
   await command('内置浏览器：管理用户脚本');
   await expect(entry).toContainText('2.0.0');
-  await expect(entry).toContainText('updated');
+  await expect(entry.getByRole('group', { name: '检查更新', exact: true })).toContainText('已更新');
   version = '3.0.0';
-  await entry.getByRole('button', { name: '更新', exact: true }).click();
+  await entry.getByRole('button', { name: '检查更新', exact: true }).click();
   await expect(entry.getByText('待更新版本 3.0.0', { exact: true })).toBeVisible();
-  await expect(entry).toContainText('approval-required');
+  await expect(entry.getByRole('group', { name: '检查更新', exact: true })).toContainText('新版本等待批准');
   await page.getByRole('button', { name: '关闭设置' }).click();
   await refresh.click();
   await expect.poll(() => evaluateGuest('document.body?.dataset.fixtureScript')).toBe('2.0.0');

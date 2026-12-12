@@ -8,9 +8,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
-const executable = path.resolve(process.argv[2] ?? '');
 assert(process.argv[2], 'Pass the packaged executable');
-await fs.access(executable);
+const executable = await fs.realpath(process.argv[2]);
 const resources = process.platform === 'darwin' ? path.resolve(path.dirname(executable), '..', 'Resources') : path.join(path.dirname(executable), 'resources');
 const tunnel = path.join(resources, 'mcp-tunnel', process.platform === 'win32' ? 'tunnel-client.exe' : 'tunnel-client');
 const tunnelVersion = execFileSync(tunnel, ['-v'], { encoding: 'utf8', windowsHide: true }).trim();
@@ -67,8 +66,9 @@ try {
   }
   await panel.getByRole('button', { name: '连接', exact: true }).click();
   await expect(panel.locator('.section-head')).toContainText('连接失败', { timeout: 10000 });
-  await expect(panel.getByRole('alert')).toHaveText('请先在连接设置中填写 Tunnel ID 和运行密钥');
-  await panel.getByRole('button', { name: '连接设置', exact: true }).click();
+  await panel.getByText('查看详情', { exact: true }).click();
+  await expect(panel.getByText('请先在连接设置中填写 Tunnel ID 和运行密钥', { exact: true })).toBeVisible();
+  await expect(panel.getByRole('button', { name: '连接设置', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await panel.getByRole('textbox', { name: '隧道 ID', exact: true }).fill('tunnel_fixture123');
   await panel.getByLabel('运行密钥').fill('fixture-not-a-real-key');
   await panel.getByRole('button', { name: '保存', exact: true }).click();
