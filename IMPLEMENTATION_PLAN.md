@@ -4,7 +4,7 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-12（PRD 1.124 / 0.2.14 交付）
+Cập nhật lần cuối: 2026-12-12（PRD 1.124 / 0.2.14 交付及 Android 原位更新）
 
 ### 审阅界面与文件操作收敛（PRD 1.124）
 
@@ -17,7 +17,9 @@ Cập nhật lần cuối: 2026-12-12（PRD 1.124 / 0.2.14 交付）
 - [x] 文件树、目录页、书签与最近文件使用同一内部路径数组协议，移除旧单路径协议。
 - [x] 保存连接后安全克隆，首次备份补齐缺失 `origin`，覆盖并发、新旧内容与真实本地 Git 远端。克隆的前后台维护分类共用，真实渲染器与普通写入的握手已验证。
 - [x] 共享渲染器、完整应用窄屏/桌面及正式包回归。公开发布桌面 Latest 和 Android 预发布，回读 GitHub 资产及 Mac、OMEN、ROG 原位版本。
-- [ ] 设备可达后补验 Android 物理触控。日用 Vault 真实远端同步失败的验收仍待实际场景。
+- [x] Redmi K70 和小米 Pad 6 Pro 恢复 ADB 后，使用已发布的 Android APK 原位更新至 0.2.14/code 147，并核对安装身份和启动前配置。
+- [ ] Redmi K70 解锁后重试启动，回读 WebView 和 `healthz`。锁屏两次启动均停在原生失败页，小米 Pad 6 Pro 冷启动和健康检查已通过。
+- [ ] Android 物理触控与日用 Vault 真实远端同步失败仍待实际场景验收。
 
 ### 前端 UI/UX 与 MD3 后续调整（2026-12-11）
 
@@ -1260,6 +1262,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-12: Redmi K70 与小米 Pad 6 Pro 恢复 ADB 后，从 0.2.12 和 0.2.10 分别原位更新至 0.2.14/code 147。保留签名、UID 和首装时间，首次启动前与安装前相比各 26 份配置校验一致。Pad 6 Pro 冷启动和健康检查通过，K70 锁屏启动未通过，待解锁后重试。见 `tests/reports/review-delivery-20261212.md`。
 
 - 2026-12-12: 交付 0.2.14。修复真实连接时克隆等待自身写入，Mac 和 Windows 实包均跑通纯 ASCII 与中文含空格路径。桌面和 Android APK 已公开，Mac、OMEN、ROG 原位更新通过。设备边界见 `tests/reports/review-delivery-20261212.md`。
 
