@@ -17,6 +17,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-12 PRD 1.124 / 0.2.14 / code 147（运行源码 `d73c929f`）：审阅动作与失败恢复、应用字阶、内部文件拖放及 Git 克隆/首次备份修复已发布。991 项单元、52 项 Chromium 回归、三端类型、Mac/Windows 各六组实包通过，涵盖纯 ASCII 和中文含空格的真实 Git 路径。桌面 Latest 七资产、Android 生产签名非调试 APK 公开，双标签与源码一致，公开更新清单逐字节匹配。Mac/OMEN/ROG 原位更新，18/58/2 份所核对配置等保持。Mac 日用及两台 Windows 隔离启动 HTTP 200，Windows 日用保持关闭。见 `tests/reports/review-delivery-20261212.md`。
 - 2026-12-11 PRD1.123/0.2.13/code146（运行源码023a1c8）：13项审查修复及格式化说明已交付。976全量单元、55联合浏览器、三端类型、两桌面正式包专项及WebViewer/生命周期通过。桌面Latest七资产和Android生产签名非调试APK公开，双标签匹配源码、公开更新清单逐字节一致。Mac/OMEN/ROG原位更新，28/58/2份配置等保持。Mac日用及两台Windows隔离启动health200，Windows日用保持关闭。K70无ADB，平板本批未更新。报告 `tests/reports/shale-review-remediation-20261211.md`。
 - 2026-12-10 PRD1.121–1.122/0.2.12/code145（运行源码588c663）：MD3加载/动效/设置自动保存与inverse提示条、标题列表互斥、重复选色解组、表格一次点击已交付；949全单元、设置最终12浏览器及失败项复验、Mac/Windows各3组正式包通过。桌面latest七资产/Android一APK公开，标签精确源码、公开清单逐字节匹配。Mac/OMEN/ROG/K70原位更新，安装时18/58/2/26份配置保持；Mac/K70当前进程health200，Windows保持关闭。Mac Shale/Chrome脚本原身份更新0.5.5，真实Chrome纯布局图双格式复制通过。报告tests/reports/md3-review-20261210.md；下列独立网页/真机边界仍开放。
 - 2026-12-07 PRD1.118–1.120/0.2.11/code144（运行源码8ebe85d）：编号前缀补全、HTML可见卡片尺寸、四个Option/Alt成对括号命令、取消退出保留HTTP/浏览器服务、附件清理语法误判/明确状态及用户脚本手动检查安装已交付。935单元、最终13关联/4清理通知浏览器、Mac/Windows各10正式包专项及退出取消/完整WebViewer/生命周期通过；Mac固定证书及Android原签名非调试release/lintVital通过。桌面latest七资产/Android一APK公开且两标签精确指向运行源码，公开更新清单逐字节核对。Mac/OMEN/ROG原位更新，配置16/53/2份保持；Mac健康/真实ChatGPT显示及正常退出通过，Windows两台保持关闭。ADB离线未更新Android，原临时Mac恢复服务已正常停止。报告tests/reports/reference-resize-feedback-20261207.md。
@@ -90,7 +91,7 @@
 - 日常 Android 仅用非调试 release/tabletRelease。两变体 debuggable/JNI/BuildConfig.DEBUG 均为 false，WebView 调试关闭；Android 1024MiB 堆，跳过全文 JSON 缓存。原签名密钥在 OMEN，更换 applicationId 后需要迁移私有数据与权限，不可当原位 APK 更新。
 
 ## Active Work
-- PRD 1.124 正在收敛磁盘/同步/MCP 正文审阅外壳、恢复通知生命周期和内部文件拖放协议，同时修复保存 Git 连接后克隆及缺少 `origin`。验收按完整应用深浅主题和真实正常入口执行，正式包和设备状态以对应回执为准。独立 UI/UX 待确认项见 `IMPLEMENTATION_PLAN.md`。
+- PRD 1.124 的 Android 真机触控与日用 Vault 真实远端同步失败仍待验收。K70 未枚举，Pad 6 Pro 的 ADB 为 offline，本轮两台均未更新。桌面实包与浏览器窄屏验收见 `tests/reports/review-delivery-20261212.md`。
 - 2026-12-11 前端 UI/UX、文案与 MD3 审查优化已合入源码（`93dac06`，含 0.2.13 窄屏磁盘审阅失败状态视觉修复，980 单元 + 浏览器/截图目视核验通过）；后续 8 项 UI/UX 调整（#1–#8，含 #2 同行选择按钮方案 C、#5 文档格式化子选项按主开关显隐方案 B）均已由用户确认并写入 `IMPLEMENTATION_PLAN.md`，待指令后再实施。Android真机触屏及系统终止后恢复、真实Vault冲突和真实远端同步失败仍待验收。
 - 关闭标签后的历史保留、应用内草稿找回和副本是否包含未保存缓冲仍是独立产品决定。
 - 2026-12-10 日用Mac原ChatGPT对话在0.2.12重启后短暂显示原对话又返回站点主页，原因未确认；隔离WebViewer三组与Chrome同URL复制通过不等于该真实站点会话已修复。原tabs/分屏和笔记保持，未改用户笔记。K70启动health200后ADB断联；安装瞬间26文件全保持，启动后settings/uistate/5tabs保持，但1共享配置和1preferences变动未在断联前查明，不恢复覆盖。平板本轮不更新；逐项真实触屏/启动动画未验。手机当前无Git运行环境，状态修正不是新增Git能力。
