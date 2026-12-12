@@ -23,7 +23,7 @@ export function useSystemTheme() { return useSyncExternalStore(fn => { listeners
 export function refreshSystemTheme(options: { quiet?: boolean } = {}): Promise<SystemThemeColors> {
   if (pending) return pending;
   if (!options.quiet && !system.checking) { system = { ...system, checking: true }; listeners.forEach(fn => fn()); }
-  return pending = host.themeColors().catch(() => ({ label: '暂时无法读取系统配色，当前使用备用主题色' })).then(value => {
+  return pending = host.themeColors().catch(() => ({ label: '暂时无法读取系统配色' })).then(value => {
     system = { ...value, checking: false }; listeners.forEach(fn => fn()); return system;
   }).finally(() => { pending = undefined; });
 }

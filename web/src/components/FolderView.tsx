@@ -42,9 +42,9 @@ export default function FolderView({ path, navigationId }: { path: string; navig
           </button>
         </div>
         <div className="folder-view-meta">
-          {folders.length} folder{folders.length === 1 ? '' : 's'} · {files.length} file{files.length === 1 ? '' : 's'}
+          {folders.length} 个文件夹 · {files.length} 个文件
         </div>
-        {node?.virtualDocumentError && <p role="alert">{node.virtualDocumentError}</p>}
+        {node?.virtualDocumentError && <p className="editor-error" role="alert">{node.virtualDocumentError}</p>}
         {ordered.length === 0 ? (
           <p className="folder-empty">此文件夹为空。</p>
         ) : (

@@ -69,9 +69,9 @@ export function SettingRow({ name, desc, children, className = '', error }: {
   const errorId = error ? `${id}-error` : undefined;
   const invalid = errorId ? { 'aria-invalid': true, 'aria-describedby': errorId } : {};
   return <>
-    <div className={`setting-row ${choice ? 'is-choice' : toggle ? 'is-toggle' : ''} ${className}`} role="group" aria-labelledby={id} data-setting-name={textOf(name)}>
+    <div className={`setting-row ${choice ? 'is-choice' : toggle ? 'is-toggle' : ''} ${error ? 'has-error' : ''} ${className}`} role="group" aria-labelledby={id} data-setting-name={textOf(name)}>
       {choice ? <SelectPreference field={field as ReactElement<SelectHTMLAttributes<HTMLSelectElement>>} name={name} desc={desc} id={id} fieldId={fieldId!} /> : <>
-        <div className="info"><label className="name" id={id} htmlFor={fieldId}>{name}</label>{desc && <div className="desc">{desc}</div>}</div>
+        <div className="info">{fieldId ? <label className="name" id={id} htmlFor={fieldId}>{name}</label> : <span className="name" id={id}>{name}</span>}{desc && <div className="desc">{desc}</div>}</div>
         <div className="control">{field ? cloneElement(field, { id: fieldId, ...invalid }) : children}</div>
       </>}
     </div>
@@ -104,7 +104,7 @@ export function SettingsDraftActions({ saver, onDiscard }: {
   onDiscard?: () => void;
 }) {
   return saver.retryable || saver.canDiscard ? <div className="setting-actions">
-    {saver.retryable && <button type="button" className="btn secondary" onClick={() => { void saver.flush(); }}>重试保存</button>}
+    {saver.retryable && <button type="button" className="btn" onClick={() => { void saver.flush(); }}>重试保存</button>}
     <button type="button" className="btn secondary" disabled={!saver.canDiscard} onClick={() => { if (saver.discard()) onDiscard?.(); }}>放弃未保存的更改</button>
   </div> : null;
 }

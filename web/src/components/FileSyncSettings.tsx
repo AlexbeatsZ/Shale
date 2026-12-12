@@ -4,6 +4,7 @@ import { request } from '../lib/api';
 import { SettingError, SettingGroup, SettingRow, SettingsDraftActions } from './SettingRow';
 import { useStore } from '../lib/store';
 import { useAutosave } from '../lib/settingsAutosave';
+import { formatUserError } from '../lib/userError';
 import { FileSyncPreferencesSchema, type FileSyncPreferences, type FileSyncStatus } from '../../../server/src/contracts/fileSync';
 import { defaultPort } from '../../../sync-server/protocol.mjs';
 
@@ -27,6 +28,14 @@ export default function FileSyncSettings() {
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
+  const loadConnection = () => {
+    setLoadError('');
+    return request<Connection>('/api/file-sync').then(value => {
+      const preferences = { ...value.preferences, ...saver.draft };
+      setConnection({ ...value, preferences });
+      setAddresses(preferences.endpoints.join('\n')); setIntervalText(Number.isNaN(preferences.intervalSec) ? '' : String(preferences.intervalSec));
+    }).catch(failure => setLoadError(formatUserError(failure, '读取同步设置失败')));
+  };
   useEffect(() => {
     let active = true;
     void request<Connection>('/api/file-sync').then(value => {
@@ -34,7 +43,7 @@ export default function FileSyncSettings() {
       const preferences = { ...value.preferences, ...saver.draft };
       setConnection({ ...value, preferences });
       setAddresses(preferences.endpoints.join('\n')); setIntervalText(Number.isNaN(preferences.intervalSec) ? '' : String(preferences.intervalSec));
-    }).catch(failure => { if (active) setLoadError(failure.message); });
+    }).catch(failure => { if (active) setLoadError(formatUserError(failure, '读取同步设置失败')); });
     return () => { active = false; };
   }, []);
   // Preferences apply as they change; the endpoint keeps the whole preference object.
@@ -64,21 +73,21 @@ export default function FileSyncSettings() {
       });
       const value = await request<Connection>('/api/file-sync');
       setConnection(current => current && { ...current, status: value.status });
-    } catch (failure) { setActionError((failure as Error).message); }
+    } catch (failure) { setActionError(formatUserError(failure)); }
     finally { setBusy(false); }
   };
   const status = connection?.status;
   return <div>
     <h2>文件同步</h2>
-    {!connection ? loadError ? <SettingError>{loadError}</SettingError> : <div className="loading-state"><LoadingIndicator label="正在读取同步设置" compact /></div> : <>
+    {!connection ? loadError ? <><SettingError>{loadError}</SettingError><div className="setting-actions"><button type="button" className="btn secondary" onClick={() => void loadConnection()}>重试</button></div></> : <div className="loading-state"><LoadingIndicator label="正在读取同步设置" compact /></div> : <>
       <SettingGroup title="连接">
         <SettingRow name="启用文件同步" error={errors.enabled}><input type="checkbox" checked={connection.preferences.enabled} onChange={event => update('enabled', event.target.checked)} /></SettingRow>
-        <SettingRow name="同步地址" desc="每行一个，严格按填写顺序尝试" error={errors.endpoints}>
+        <SettingRow name="同步地址" desc="每行一个地址，按顺序依次尝试连接。" error={errors.endpoints}>
           <textarea className="text-input" rows={5} value={addresses}
             placeholder={`192.168.1.10:${defaultPort}\nhttps://example.com/shale-sync/v1/`}
             onChange={event => { setAddresses(event.target.value); saver.change('endpoints', endpointList(event.target.value), true); }} />
         </SettingRow>
-        <SettingRow name="访问令牌" desc="随 Vault 保存；请使用私有仓库" error={errors.token}>
+        <SettingRow name="访问令牌" desc="保存在当前仓库配置中，请勿公开分享仓库。" error={errors.token}>
           {/* Secret edits use the same delayed save and close flush as other text fields. */}
           <input className="text-input" type="password" autoComplete="new-password" value={connection.preferences.token}
             onChange={event => update('token', event.target.value, true)} />
@@ -97,7 +106,7 @@ export default function FileSyncSettings() {
         setActionError('');
         void request<Connection>('/api/file-sync').then(value => {
           setConnection(value); setAddresses(value.preferences.endpoints.join('\n')); setIntervalText(String(value.preferences.intervalSec));
-        }).catch(cause => setActionError(String(cause)));
+        }).catch(cause => setActionError(formatUserError(cause)));
       }} />
       <SettingError>{actionError}</SettingError>
       <SettingGroup title="状态">
@@ -105,11 +114,11 @@ export default function FileSyncSettings() {
         {status?.activeEndpoint && <SettingRow name="当前地址"><span>{status.activeEndpoint}</span></SettingRow>}
         {status?.lastSuccess && <SettingRow name="上次完成"><time>{new Date(status.lastSuccess).toLocaleString()}</time></SettingRow>}
         {status?.conflictDirectory && <SettingRow name="保留的冲突文件"><span>{status.conflictDirectory}</span></SettingRow>}
-        {!!status?.conflictBranches.length && <SettingRow name="冲突分支"><span>{status.conflictBranches.join('\n')}</span></SettingRow>}
+        {!!status?.conflictBranches.length && <SettingRow name="冲突分支"><span className="setting-multiline">{status.conflictBranches.join('\n')}</span></SettingRow>}
+        {status?.phase === 'conflict' && <div className="setting-actions">
+          <button type="button" className="btn secondary" disabled={busy} onClick={() => void action('recheck')}>重新比较</button>
+        </div>}
       </SettingGroup>
-      {status?.phase === 'conflict' && <div className="setting-actions">
-        <button type="button" className="btn secondary" disabled={busy} onClick={() => void action('recheck')}>重新比较</button>
-      </div>}
       {!!status?.recentResolutions.length && <SettingGroup title="最近自动处理">
         {status.recentResolutions.map(item => <SettingRow key={`${item.at}-${item.path}`} name={item.path}
           desc={new Date(item.at).toLocaleString()}><span>{resolutionLabels[item.kind]}</span></SettingRow>)}

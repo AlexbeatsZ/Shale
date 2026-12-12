@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { request, type VaultConfigurationSource } from '../lib/api';
 import { useSearch } from '../lib/search';
 import { useStore } from '../lib/store';
+import { formatUserError } from '../lib/userError';
+import LoadingIndicator from './LoadingIndicator';
 import { SettingEmpty, SettingError, SettingGroup } from './SettingRow';
 import ConfigurationFile from './ConfigurationFile';
 
@@ -24,7 +26,7 @@ export default function McpSettings() {
     let live = true;
     const load = () => request<McpPreferencesState>('/api/settings/mcp')
       .then(value => { if (live) { setState(value); setError(''); } })
-      .catch(cause => { if (live) setError(String(cause)); });
+      .catch(cause => { if (live) setError(formatUserError(cause)); });
     const changed = (event: Event) => { if ((event as CustomEvent<{ path?: string }>).detail?.path === CONFIGURATION_PATH) void load(); };
     void load();
     window.addEventListener('vault-configuration-changed', changed);
@@ -38,11 +40,11 @@ export default function McpSettings() {
     try {
       setState(await request<McpPreferencesState>('/api/settings/mcp', { method: 'PUT',
         body: JSON.stringify({ source: state.source, preferences: { instructionNotes: next } }) }));
-    } catch (cause) { setError(String(cause)); } finally { setBusy(false); }
+    } catch (cause) { setError(formatUserError(cause)); } finally { setBusy(false); }
   }
   function add() {
     const path = draft.trim();
-    if (!known.has(path)) { setError('请从列表中选择 Vault 里已有的 Markdown 笔记'); return; }
+    if (!known.has(path)) { setError('请从列表中选择仓库中已有的 Markdown 笔记'); return; }
     if (notes.includes(path)) { setError('这篇笔记已经在列表中'); return; }
     setDraft(''); void save([...notes, path]);
   }
@@ -50,15 +52,12 @@ export default function McpSettings() {
 
   return <section>
     <h2>MCP</h2>
-    <SettingGroup title="说明笔记" desc={<>
-      选中的笔记会作为固定说明交给通过 MCP 连接的 AI：连接时服务器说明里列出它们的链接，
-      每次读取上下文（<code>shale_get_context</code>）时附上当前全文，并要求 AI 在写入、修改或提议修改笔记时遵守。
-      修改列表后需要重新连接 MCP，连接时的链接才会更新；全文总是读取最新保存的版本。
-    </>}>
+    <SettingGroup title="说明笔记" desc="选中的笔记会作为固定说明提供给通过 MCP 连接的 AI，始终读取最新保存的内容。修改列表后需重新连接 MCP 生效。">
+      {!state && !error && <div className="loading-state"><LoadingIndicator label="正在读取 MCP 设置" compact /></div>}
       {state && !notes.length && <SettingEmpty>还没有选择说明笔记。</SettingEmpty>}
       {notes.length > 0 && <ul className="mcp-instruction-notes">
-        {notes.map(path => <li key={path} className="setting-folder-rule">
-          <span className={known.has(path) ? undefined : 'mod-warning'} title={path}>
+        {notes.map(path => <li key={path} className="mcp-instruction-note-item">
+          <span className={known.has(path) ? 'mcp-instruction-note-path' : 'mcp-instruction-note-path mod-warning'} title={path}>
             {path}{known.has(path) ? '' : '（找不到这篇笔记）'}
           </span>
           <button type="button" className="btn secondary" disabled={!known.has(path)} onClick={() => open(path)}>打开</button>
@@ -66,7 +65,7 @@ export default function McpSettings() {
         </li>)}
       </ul>}
       <datalist id="mcp-instruction-note-options">{markdown.map(path => <option key={path} value={path} />)}</datalist>
-      <form className="setting-folder-rule" onSubmit={event => { event.preventDefault(); add(); }}>
+      <form className="mcp-instruction-note-form" onSubmit={event => { event.preventDefault(); add(); }}>
         <input className="text-input" aria-label="添加说明笔记" list="mcp-instruction-note-options" value={draft}
           placeholder="输入笔记名或路径，从列表中选择" disabled={busy || !state || notes.length >= LIMIT}
           onChange={event => { setDraft(event.target.value); setError(''); }} />
@@ -74,7 +73,7 @@ export default function McpSettings() {
       </form>
       {notes.length >= LIMIT && <p className="setting-description">最多 {LIMIT} 篇。</p>}
       <SettingError>{error}</SettingError>
-      <ConfigurationFile path={CONFIGURATION_PATH} desc="列表随 Vault 保存，其他设备同步后共用。" />
+      <ConfigurationFile path={CONFIGURATION_PATH} desc="随当前仓库同步。" />
     </SettingGroup>
   </section>;
 }

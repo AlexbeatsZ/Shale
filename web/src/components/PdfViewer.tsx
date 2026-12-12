@@ -67,7 +67,7 @@ export default function PdfViewer({ path, viewId = 'main', tabId }: { path: stri
   const stale = useStore(state => state.vaultSessionStale);
   const session = usePagedSession(path, viewId);
   const waited = useRef(false);
-  if (stale) return <div className="pdf-message" role="alert">Vault 已切换，请重新加载应用；旧文档会话保留</div>;
+  if (stale) return <div className="pdf-message editor-error" role="alert">仓库已切换，请重新加载应用；当前已打开的内容暂时保留。</div>;
   // A cached resource may become ready before Reader mounts. Keep the wait from
   // the outer session lookup so that replacing its loader still fades in once.
   if (!session) waited.current = true;

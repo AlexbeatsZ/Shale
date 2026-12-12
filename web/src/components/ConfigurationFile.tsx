@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import Icon from './Icon';
 import { SettingRow } from './SettingRow';
+import { useStore } from '../lib/store';
+import { formatUserError } from '../lib/userError';
 
 /** Configuration files use the desktop's single external-open boundary. */
 export default function ConfigurationFile({ path, name = '配置文件', desc, onOpen, children }: {
@@ -11,14 +13,20 @@ export default function ConfigurationFile({ path, name = '配置文件', desc, o
   const open = onOpen ?? (desktop ? () => desktop.openVaultPath(path) : undefined);
   const run = (work: () => Promise<unknown>) => {
     setError('');
-    void Promise.resolve().then(work).catch(cause => setError(String(cause)));
+    void Promise.resolve().then(work).catch(cause => setError(formatUserError(cause)));
   };
+  const copy = () => run(async () => {
+    await navigator.clipboard.writeText(path);
+    useStore.getState().notify('已复制路径');
+  });
   return <>
     <SettingRow name={name} desc={<>{desc}{desc && <br />}<code>{path}</code></>} error={error}>
-      {children}
-      {open && <button type="button" title="在外部打开" aria-label={`在外部打开${name}`}
-        onClick={() => run(open)}><Icon name="folder" size={16} /></button>}
-      <button type="button" title="复制路径" aria-label={`复制${name}路径`} onClick={() => run(() => navigator.clipboard.writeText(path))}><Icon name="copy" size={16} /></button>
+      <div className="config-file-actions">
+        {children}
+        {open && <button type="button" className="tool-btn" title="在外部打开" aria-label={`在外部打开${name}`}
+          onClick={() => run(open)}><Icon name="folder" size={16} /></button>}
+        <button type="button" className="tool-btn" title="复制路径" aria-label={`复制${name}路径`} onClick={copy}><Icon name="copy" size={16} /></button>
+      </div>
     </SettingRow>
   </>;
 }

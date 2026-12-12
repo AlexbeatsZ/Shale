@@ -215,7 +215,7 @@ export class ConfirmationModal extends Modal {
   private actionsEl = createDiv({ cls: 'modal-actions', parent: this.modalEl });
   cancelButton = new ButtonComponent(this.actionsEl).setButtonText('取消').onClick(() => this.close());
   confirmButton = new ButtonComponent(this.actionsEl)
-    .setButtonText('Confirm')
+    .setButtonText('确定')
     .setCta()
     .onClick(() => {
       this.resolve?.(true);
@@ -857,6 +857,12 @@ export class Menu extends Component {
       };
     }
     document.body.append(this.dom);
+    const rect = this.dom.getBoundingClientRect();
+    const clampedX = Math.max(8, Math.min(pos.x, window.innerWidth - rect.width - 8));
+    const clampedY = Math.max(8, Math.min(pos.y, window.innerHeight - rect.height - 8));
+    this.dom.style.left = `${clampedX}px`;
+    this.dom.style.top = `${clampedY}px`;
+    this.dom.style.transformOrigin = `${clampedY < pos.y ? 'bottom' : 'top'} ${clampedX < pos.x ? 'right' : 'left'}`;
     this.closeListener = (e: Event) => {
       if (!this.containsTarget(e.target as Node)) this.hide();
     };

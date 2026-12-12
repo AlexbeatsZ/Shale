@@ -10,6 +10,6 @@ export function gitStatusLabel(status: GitStatusView | null, { android = false, 
   if (!status.enabled) return '未启用 Git';
   if (!status.isRepo) return 'Git 仓库未初始化';
   return status.clean
-    ? `git ${status.branch}${status.ahead ? ` ↑${status.ahead}` : ''}${status.behind ? ` ↓${status.behind}` : ''}`
+    ? `Git ${status.branch}${status.ahead ? ` ↑${status.ahead}` : ''}${status.behind ? ` ↓${status.behind}` : ''}`
     : `${status.modified + status.notAdded} 项未提交`;
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { GRAPH_PATH, useStore } from '../lib/store';
 import { openWebViewer } from '../lib/openWebViewer';
 import { hasWebViewer, isMacOS } from '../lib/platform';
+import { formatUserError } from '../lib/userError';
 import Icon from './Icon';
 
 /** Shared empty-workspace/new-dock-tab launcher; all actions use existing commands. */
@@ -14,7 +15,7 @@ export default function WorkspaceLauncher({ viewId = 'main' }: { viewId?: string
   const modifier = isMacOS() ? '⌘' : 'Ctrl';
   const sidebarId = viewId.startsWith('sidebar:') ? viewId.slice(8) : undefined;
   const openGraph = () => useStore.getState().openFile(GRAPH_PATH, true, viewId);
-  const launch = (action: Promise<unknown>) => void action.catch(cause => setError(String(cause)));
+  const launch = (action: Promise<unknown>) => void action.catch(cause => setError(formatUserError(cause)));
   return <div className={`workspace-launcher${sidebarId ? ' is-compact' : ''}`}>
     <div className="launch-actions">
       <button type="button" className="launch-action" onClick={() => launch(useStore.getState().newNote(undefined, viewId))}><Icon name="square-pen" size={20} /><span>新建笔记</span><kbd>{modifier} + N</kbd></button>

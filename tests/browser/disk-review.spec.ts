@@ -55,12 +55,14 @@ test('reviews a differing disk version and retries backup and CAS failures witho
   await slot.locator('.native-review-candidate').first().getByRole('button', { name: '拒绝' }).click();
   await expect(bar).toContainText('剩余 1 块');
   await slot.locator('.native-review-candidate').first().getByRole('button', { name: '接受' }).click();
-  await expect(bar).toContainText('剩余 0 块');
+  await expect(bar).toContainText('差异已全部选择，保存失败');
+  await expect(bar).not.toContainText('剩余 0 块');
+  await expect(bar).not.toContainText('红：本机');
   await expect(bar.getByRole('alert')).toContainText('无法保存磁盘版本的备份');
   const retry = bar.getByRole('button', { name: '重试完成审阅' });
   failDiskBackup = false;
   await retry.click();
-  await expect(bar.getByRole('alert')).toContainText('write unavailable');
+  await expect(bar.getByRole('alert')).toContainText('文件写入服务暂不可用');
   await expect(slot.locator('.native-review-candidate')).toHaveCount(0);
   await expect(retry).toHaveCSS('white-space', 'nowrap');
   await page.screenshot({ path: test.info().outputPath('disk-review-failure.png') });

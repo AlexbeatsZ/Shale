@@ -6,6 +6,7 @@ import { useVirtualReading } from '../lib/virtualReading';
 import { api } from '../lib/api';
 import { isAndroid } from '../lib/platform';
 import { gitStatusLabel, type GitStatusView } from '../lib/gitStatusLabel';
+import { formatUserError } from '../lib/userError';
 import SyncActivity from './SyncActivity';
 import LoadingIndicator from './LoadingIndicator';
 import PluginElements from './PluginElements';
@@ -56,8 +57,8 @@ export default function StatusBar() {
       notify(r.ok ? "已同步 ✓" : `同步：${r.log.at(-1)}`);
       await loadTree();
       await refresh();
-    } catch (e: any) {
-      notify(`同步失败：${e.message}`);
+    } catch (e) {
+      notify(`同步失败：${formatUserError(e)}`);
     } finally {
       setSyncing(false);
     }

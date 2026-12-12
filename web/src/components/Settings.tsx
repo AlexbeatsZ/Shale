@@ -47,6 +47,7 @@ import { documentAppearance, typingPointerGuardDelay, UiSettingsSchema, type UiS
 import { FilePlacementSchema, type FilePlacement } from '../../../server/src/contracts/filePlacement';
 import { ensureLineNumbers, useLineNumbers, type LineNumberStyle } from '../lib/lineNumberSettings';
 import { saveMarkdownSyntax, MARKDOWN_SYNTAX_PATH, type MarkdownSyntaxState } from '../lib/markdownSyntax';
+import { formatUserError } from '../lib/userError';
 import type { MarkdownSyntaxOptions } from '@shale/markdown-core';
 
 /** The last page stays selected while the app runs (Android Settings keeps its back stack). */
@@ -65,6 +66,7 @@ export default function Settings() {
   const setOpen = useStore((s) => s.setSettings);
   const [section, setSection] = useState<Section>(() => rememberedPage.section);
   const [settings, setSettings] = useState<any>(null);
+  const [settingsError, setSettingsError] = useState('');
   const [pluginTab, setPluginTab] = useState<string | null>(() => rememberedPage.pluginTab);
   const [features, setFeatures] = useState<NativeFeaturePreferences | null>(null);
   const [featureError, setFeatureError] = useState('');
@@ -83,7 +85,7 @@ export default function Settings() {
     window.addEventListener('resize', center);
     return () => window.removeEventListener('resize', center);
   }, [open]);
-  const vaultName = useStore(s => s.tree?.name ?? 'Vault');
+  const vaultName = useStore(s => s.tree?.name ?? '仓库');
   const goBack = () => mobile && mobileDetail ? showDetail(false) : setOpen(false);
   useDialogEscape(open, goBack);
   useEffect(() => { if (!presence.mounted) { setMobileDetailState(false); setAxis(null); setNavQuery(''); setLocate(null); } }, [presence.mounted]);
@@ -100,7 +102,7 @@ export default function Settings() {
     if (!open) return;
     let live = true;
     setFeatures(null); setFeatureError('');
-    void readNativeFeatures().then(value => { if (live) setFeatures(value); }).catch(error => { if (live) setFeatureError(String(error)); });
+    void readNativeFeatures().then(value => { if (live) setFeatures(value); }).catch(error => { if (live) setFeatureError(formatUserError(error)); });
     return () => { live = false; };
   }, [open]);
   useEffect(() => {
@@ -126,12 +128,20 @@ export default function Settings() {
     return () => window.removeEventListener('plugin-settings-open', listener);
   }, []);
 
+  const loadSettings = useCallback(() => {
+    setSettingsError('');
+    return api.getSettings().then(value => { setSettings(value); setSettingsError(''); })
+      .catch(cause => setSettingsError(formatUserError(cause, '读取设置失败')));
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     let active = true, changed = false;
-    const update = (event: Event) => { changed = true; setSettings((event as CustomEvent).detail); };
+    setSettingsError('');
+    const update = (event: Event) => { changed = true; setSettings((event as CustomEvent).detail); setSettingsError(''); };
     window.addEventListener('settings-changed', update);
-    void api.getSettings().then(value => { if (active && !changed) setSettings(value); }).catch(() => {});
+    void api.getSettings().then(value => { if (active && !changed) setSettings(value); })
+      .catch(cause => { if (active && !changed) setSettingsError(formatUserError(cause, '读取设置失败')); });
     return () => { active = false; window.removeEventListener('settings-changed', update); };
   }, [open]);
 
@@ -266,7 +276,9 @@ export default function Settings() {
           </div>
           {!mobile && searchResults && <div className="settings-content settings-search-panel">{searchResults}</div>}
           <div className="settings-content" hidden={(mobile && !mobileDetail) || (!mobile && !!searchResults)} style={activePlugin ? { display: 'none' } : undefined}>
-            {!settings && ['vault', 'appearance', 'git'].includes(section) && <div className="loading-state"><LoadingIndicator label="正在读取设置" /></div>}
+            {!settings && ['vault', 'appearance', 'git'].includes(section) && (settingsError
+              ? <div><h2>{labels[section]}</h2><SettingError>{settingsError}</SettingError><div className="setting-actions"><button type="button" className="btn secondary" onClick={() => void loadSettings()}>重试</button></div></div>
+              : <div className="loading-state"><LoadingIndicator label="正在读取设置" compact /></div>)}
             {section === 'search' && <SearchSettingsPanel />}
             {section === 'hotkeys' && <HotkeySettings />}
             {section === 'automation' && <AutomationSettings />}
@@ -314,7 +326,7 @@ function PluginSettingsTab({ id, hidden }: { id: string; hidden: boolean }) {
     try {
       tab.display();
     } catch (e) {
-      setError(String(e));
+      setError(formatUserError(e));
     }
     return () => {
       tab.hide();
@@ -349,7 +361,7 @@ function VaultSettings({ s, reload }: { s: any; reload: () => Promise<unknown> }
       // The server has switched its watcher/index and saved each Vault's layout.
       // Only clean sessions passed the lease; a fresh page opens the new layout.
       window.location.reload();
-    } catch (error) { setSwitchError(String(error)); setSwitching(false); }
+    } catch (error) { setSwitchError(formatUserError(error)); setSwitching(false); }
   };
   const saveDeleteMode = async (mode: string) => {
     const previous = deleteMode;
@@ -357,10 +369,10 @@ function VaultSettings({ s, reload }: { s: any; reload: () => Promise<unknown> }
     try {
       await api.putSettings({ vault: { deleteMode: mode } });
       await reload();
-    } catch (cause) { setDeleteMode(previous); setDeleteError(`保存失败：${String(cause)}`); }
+    } catch (cause) { setDeleteMode(previous); setDeleteError(`保存失败：${formatUserError(cause)}`); }
   };
   const browse = async (dir?: string) =>
-    setBrowser(await api.browse(dir).catch((e) => ({ error: e.message })));
+    setBrowser(await api.browse(dir).catch((e) => ({ error: formatUserError(e) })));
   return (
     <div>
       <h2>文件与链接</h2>
@@ -377,12 +389,16 @@ function VaultSettings({ s, reload }: { s: any; reload: () => Promise<unknown> }
         <SettingError>{switchError}</SettingError>
         {browser && !browser.error && (
           <div className="settings-folder-browser" role="group" aria-label="浏览文件夹">
-            <div className="settings-folder-dir">{browser.dir}</div>
+            <div className="settings-folder-dir">
+              <span>{browser.dir}</span>
+              <button type="button" className="tool-btn" title="收起文件夹列表" aria-label="收起文件夹列表" onClick={() => setBrowser(null)}><Icon name="x" size={14} /></button>
+            </div>
             <div className="settings-folder-entry">
               <button type="button" className="settings-folder-open" aria-label="上一级文件夹" onClick={() => browse(browser.parent)}>
                 <Icon name="folder" size={15} /><span>..</span>
               </button>
             </div>
+            {browser.folders.length === 0 && <SettingEmpty>此目录下没有子文件夹。</SettingEmpty>}
             {browser.folders.map((f: any) => (
               <div className="settings-folder-entry" key={f.path}>
                 <button type="button" className="settings-folder-open" title={f.path} aria-label={`打开 ${f.name}`} onClick={() => browse(f.path)}>
@@ -398,7 +414,7 @@ function VaultSettings({ s, reload }: { s: any; reload: () => Promise<unknown> }
       <SettingGroup title="文件删除">
         <Row
           name="删除文件时"
-          desc="移入回收站可恢复；永久删除会立即移除文件。"
+          desc="移入回收站可恢复；永久删除将无法恢复。"
           error={deleteError}
         >
           <select
@@ -406,7 +422,7 @@ function VaultSettings({ s, reload }: { s: any; reload: () => Promise<unknown> }
             value={deleteMode}
             onChange={(e) => void saveDeleteMode(e.target.value)}
           >
-            <option value="trash">移入 .trash 回收站（可恢复）</option>
+            <option value="trash">移入回收站（可恢复）</option>
             <option value="permanent">永久删除</option>
           </select>
         </Row>
@@ -445,7 +461,7 @@ function FileLocationSettings({ vault, onSaved }: { vault: unknown; onSaved: () 
         <option value="" disabled>选择仓库中的文件夹…</option>
         {folders.map(folder => <option key={folder.path} value={folder.path}>{folder.path}</option>)}
       </select></Row>
-      <Row name="新建文件夹路径" desc="相对于仓库的路径；也可输入新路径，创建笔记时自动建立目录。" error={errors.newFileFolder}><input className="text-input" aria-label="新建文件夹路径" placeholder="如 Notes/Inbox" list={folderList} value={value.newFileFolder} onChange={event => patch('newFileFolder', event.target.value, true)} /></Row>
+      <Row name="新建文件夹路径" desc="仓库相对路径；目录不存在时在新建时自动创建。" error={errors.newFileFolder}><input className="text-input" aria-label="新建文件夹路径" placeholder="如 Notes/Inbox" list={folderList} value={value.newFileFolder} onChange={event => patch('newFileFolder', event.target.value, true)} /></Row>
     </>}
     <Row name="附件的默认位置" error={errors.attachmentLocation}><select className="text-input" aria-label="附件的默认位置" value={value.attachmentLocation} onChange={event => patch('attachmentLocation', event.target.value as FilePlacement['attachmentLocation'])}>
       <option value="root">仓库根目录</option><option value="current">当前文件所在文件夹</option><option value="folder">指定文件夹</option><option value="subfolder">当前文件夹下的子文件夹</option>
@@ -512,13 +528,14 @@ function GitSettings({ s, reload }: { s: any; reload: () => unknown }) {
         ? [`${label}${r.ok ? '完成' : '失败'}`, ...r.log]
         : [String(r?.message ?? JSON.stringify(r))];
       append(lines.flatMap((line) => String(line).split('\n')));
-      if (r?.ok === false) setActionError(`${label}失败，请查看同步日志。`);
+      if (r?.ok === false) setActionError(`${label}失败，请查看下方日志。`);
     } catch (cause) {
-      const message = `${label}失败：${String(cause instanceof Error ? cause.message : cause)}`;
+      const message = `${label}失败：${formatUserError(cause)}`;
       append([message]); setActionError(message);
     } finally { setActionBusy(false); }
   };
   const primary = nativeSync ? '立即备份' : '立即同步';
+  const logTitle = nativeSync ? '备份日志' : '同步日志';
   return (
     <div>
       <h2>Git 备份与版本</h2>
@@ -526,13 +543,13 @@ function GitSettings({ s, reload }: { s: any; reload: () => unknown }) {
       <Row name="启用 Git" error={errors.enabled}>
         <input type="checkbox" checked={g.enabled} onChange={(e) => set('enabled', e.target.checked)} />
       </Row>
-      <Row name="远程 URL" desc="https://github.com/owner/repo.git" error={errors.remote}>
-        <input className="text-input" value={g.remote} onChange={(e) => set('remote', e.target.value, true)} />
+      <Row name="远程 URL" desc="远程仓库地址" error={errors.remote}>
+        <input className="text-input" placeholder="https://github.com/owner/repo.git" value={g.remote} onChange={(e) => set('remote', e.target.value, true)} />
       </Row>
       <Row name="分支" error={errors.branch}>
         <input className="text-input" value={g.branch} onChange={(e) => set('branch', e.target.value, true)} />
       </Row>
-      <Row name="访问令牌 (PAT)" desc="可留空使用本机 Git 凭据；保持掩码以保留当前值" error={errors.token}>
+      <Row name="访问令牌 (PAT)" desc="留空时使用本机 Git 凭据；不修改则保留原令牌。" error={errors.token}>
         {/* Secret edits use the same delayed save and close flush as other text fields. */}
         <input className="text-input" type="password" autoComplete="new-password" value={g.token}
           onChange={(e) => set('token', e.target.value, true)} />
@@ -545,103 +562,107 @@ function GitSettings({ s, reload }: { s: any; reload: () => unknown }) {
       </Row>
       </SettingGroup>
       <SettingGroup title={nativeSync ? '备份方式' : '同步方式'}>
-      <Row name={nativeSync ? '定时备份' : '自动同步'} desc={nativeSync ? '定期提交，并推送到此设备的备份分支' : '按下方间隔定期执行 pull+commit+push'} error={errors.autoSync}>
+      <Row name={nativeSync ? '定时备份' : '自动同步'} desc={nativeSync ? '定期提交并推送到此设备的备份分支' : '按下方间隔自动拉取、提交并推送'} error={errors.autoSync}>
         <input type="checkbox" checked={g.autoSync} onChange={(e) => set('autoSync', e.target.checked)} />
       </Row>
-      {!nativeSync && <Row name="保存时自动提交" desc="每次编辑约 5 秒后提交 (+push)" error={errors.autoCommitOnSave}>
+      {!nativeSync && <Row name="保存时自动提交" desc="保存后约 5 秒自动提交并推送" error={errors.autoCommitOnSave}>
         <input type="checkbox" checked={g.autoCommitOnSave} onChange={(e) => set('autoCommitOnSave', e.target.checked)} />
       </Row>}
       <Row name="间隔（秒）" error={errors.intervalSec}>
         <input className="text-input" type="number" min={60} max={86400} value={intervalText}
           onChange={(e) => { setIntervalText(e.target.value); set('intervalSec', e.target.value.trim() ? Number(e.target.value) : Number.NaN, true); }} />
       </Row>
-      <Row name="Git LFS 规则" desc="通过 LFS 跟踪的空格分隔 glob 规则" error={errors.lfsPatterns}>
-        <input className="text-input" value={lfsText}
+      <Row name="Git LFS 规则" desc="使用 Git LFS 跟踪的文件匹配规则，以空格分隔" error={errors.lfsPatterns}>
+        <input className="text-input" placeholder="如 *.pdf *.zip" value={lfsText}
           onChange={(e) => { setLfsText(e.target.value); set('lfsPatterns', e.target.value.split(/\s+/).filter(Boolean), true); }} />
       </Row>
       </SettingGroup>
       <div className="setting-actions">
         <button type="button" className="btn" disabled={actionBusy} onClick={() => run(() => api.gitSync(), primary)}>{primary}</button>
         <button type="button" className="btn secondary" disabled={actionBusy} onClick={() => run(api.gitInit, '初始化仓库')}>初始化仓库</button>
-        <button type="button" className="btn secondary" disabled={actionBusy || nativeSync} onClick={() => run(api.gitClone, '克隆')}>克隆</button>
-        <button type="button" className="btn secondary" disabled={actionBusy || nativeSync} onClick={() => run(api.gitPull, '拉取')}>拉取</button>
+        {!nativeSync && <>
+          <button type="button" className="btn secondary" disabled={actionBusy} onClick={() => run(api.gitClone, '克隆')}>克隆</button>
+          <button type="button" className="btn secondary" disabled={actionBusy} onClick={() => run(api.gitPull, '拉取')}>拉取</button>
+        </>}
         <button type="button" className="btn secondary" disabled={actionBusy} onClick={() => run(() => api.gitCommit(), '提交')}>提交</button>
         <button type="button" className="btn secondary" disabled={actionBusy} onClick={() => run(api.gitPush, '推送')}>推送</button>
+        {actionBusy && <LoadingIndicator label="正在执行 Git 操作" compact />}
       </div>
       <SettingsDraftActions saver={saver} onDiscard={() => { setG({ ...s.git }); setIntervalText(String(s.git.intervalSec)); setLfsText(s.git.lfsPatterns.join(' ')); setActionError(''); }} />
-      {actionBusy && <LoadingIndicator label="正在执行 Git 操作" compact />}
       <SettingError>{actionError}</SettingError>
-      <div className="settings-log-head" data-setting-name="同步日志">
-        <span>同步日志</span>
-        {log.length > 0 && (
-          <button type="button" className="btn secondary" onClick={() => setLog([])}>
-            清空
-          </button>
-        )}
-      </div>
-      <textarea
-        ref={logRef}
-        className="settings-log"
-        aria-label="同步日志"
-        readOnly
-        placeholder="暂无 Git 活动"
-        value={log.join('\n')}
-      />
+      <SettingGroup title={logTitle}>
+        <div className="settings-log-head" data-setting-name="同步日志">
+          <span>{logTitle}</span>
+          {log.length > 0 && (
+            <button type="button" className="btn secondary" onClick={() => setLog([])}>
+              清空
+            </button>
+          )}
+        </div>
+        <textarea
+          ref={logRef}
+          className="settings-log"
+          aria-label={logTitle}
+          readOnly
+          placeholder="暂无操作记录"
+          value={log.join('\n')}
+        />
+      </SettingGroup>
     </div>
   );
 }
 
 function Plugins() {
   useSyncExternalStore(subscribePlugins, pluginRevision);
-  const [plugins, setPlugins] = useState<any[]>([]);
+  const [plugins, setPlugins] = useState<any[] | null>(null);
+  const [loadError, setLoadError] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const load = () =>
-    api
+  const load = () => {
+    setLoadError('');
+    return api
       .listPlugins()
       .then((r) => setPlugins(r.plugins))
-      .catch(() => {});
+      .catch((cause) => setLoadError(formatUserError(cause, '读取插件列表失败')));
+  };
   useEffect(() => {
-    load();
+    void load();
   }, []);
   return (
     <div>
       <h2>第三方插件</h2>
       <SettingGroup title="已安装插件">
-        {plugins.length === 0 && <SettingEmpty>尚未在 .shale/plugins 安装插件</SettingEmpty>}
-        {plugins.map((p) => (
-          <Fragment key={p.id}>
-          <div className="setting-row" data-setting-name={p.name}>
-            <div className="info">
-              <div className="name">
-                {p.name} <span className="setting-version">v{p.version}</span>
-              </div>
-              <div className="desc">{p.description}</div>
-              <div className="desc" role="status">
-                {pluginStatuses.get(p.id)?.state === 'loading' ? <LoadingIndicator label="正在加载插件" compact /> : pluginStateLabels[pluginStatuses.get(p.id)?.state ?? 'disabled']}
-                {pluginStatuses.get(p.id)?.error ? `: ${pluginStatuses.get(p.id)!.error}` : ''}
-              </div>
-            </div>
-            <div className="control">
-              <input
-                type="checkbox"
-                disabled={Boolean(nativePluginReplacements[p.id])}
-                checked={nativePluginReplacements[p.id] ? false : p.enabled}
-                onChange={async (e) => {
-                  setErrors(({ [p.id]: _, ...rest }) => rest);
-                  try {
-                    await setPluginEnabled(p.id, e.target.checked);
-                    await load();
-                  } catch (error) {
-                    setErrors(current => ({ ...current, [p.id]: String(error) }));
-                  }
-                }}
-                aria-label={`启用 ${p.name}`}
-              />
-            </div>
-          </div>
-          <SettingError>{errors[p.id]}</SettingError>
-          </Fragment>
-        ))}
+        <ConfigurationFile name="插件文件夹" path=".shale/plugins" />
+        {plugins === null && !loadError && <div className="loading-state"><LoadingIndicator label="正在读取插件列表" compact /></div>}
+        <SettingError>{loadError}</SettingError>
+        {plugins && plugins.length === 0 && <SettingEmpty>尚未安装第三方插件。</SettingEmpty>}
+        {plugins?.map((p) => {
+          const status = pluginStatuses.get(p.id);
+          const statusNode = status?.state === 'loading'
+            ? <LoadingIndicator label="正在加载插件" size="inline" />
+            : `${pluginStateLabels[status?.state ?? 'disabled']}${status?.error ? `：${formatUserError(status.error)}` : ''}`;
+          return <Row
+            key={p.id}
+            name={<>{p.name} <span className="setting-version">v{p.version}</span></>}
+            desc={<>{p.description && <>{p.description}<br /></>}<span role="status">{statusNode}</span></>}
+            error={errors[p.id]}
+          >
+            <input
+              type="checkbox"
+              disabled={Boolean(nativePluginReplacements[p.id])}
+              checked={nativePluginReplacements[p.id] ? false : p.enabled}
+              onChange={async (e) => {
+                setErrors(({ [p.id]: _, ...rest }) => rest);
+                try {
+                  await setPluginEnabled(p.id, e.target.checked);
+                  await load();
+                } catch (error) {
+                  setErrors(current => ({ ...current, [p.id]: formatUserError(error) }));
+                }
+              }}
+              aria-label={`启用 ${p.name}`}
+            />
+          </Row>;
+        })}
       </SettingGroup>
     </div>
   );
@@ -649,7 +670,7 @@ function Plugins() {
 
 type PluginState = NonNullable<ReturnType<typeof pluginStatuses.get>>['state'];
 const pluginStateLabels: Record<PluginState, string> = {
-  loading: '正在加载', loaded: '已加载', disabled: '未启用', error: '加载失败', unsupported: '不支持', builtin: '已由原生功能替代',
+  loading: '', loaded: '已加载', disabled: '未启用', error: '加载失败', unsupported: '不支持', builtin: '已由原生功能替代',
 };
 
 const THEME_PRESETS = ['#456b55', '#4758b8', '#7855a4', '#a23e55', '#916322', '#267a83'];
@@ -688,11 +709,11 @@ function Appearance({ s }: { s: any }) {
     setError(''); void readCssSnippets().then(value => {
       setSnippets(value);
       window.dispatchEvent(new CustomEvent('vault-configuration-changed', { detail: { path: '.shale/snippets' } }));
-    }).catch(cause => setError(String(cause)));
+    }).catch(cause => setError(formatUserError(cause)));
   };
   useEffect(() => {
     let active = true;
-    void readCssSnippets().then(value => { if (active) setSnippets(value); }).catch(cause => { if (active) setError(String(cause)); });
+    void readCssSnippets().then(value => { if (active) setSnippets(value); }).catch(cause => { if (active) setError(formatUserError(cause)); });
     return () => { active = false; };
   }, []);
   const save = (patch: Partial<UiSettings>) => {
@@ -717,14 +738,14 @@ function Appearance({ s }: { s: any }) {
         </select>
       </Row>
       </SettingGroup>
-      <SettingGroup title="主题色" desc="选择颜色来源，自动生成搭配的背景、文字和控件色板。">
-        <Row name="颜色来源" desc="默认配色、自定义主题色或跟随系统配色，同时生成浅色与深色方案。" error={errors.themeColorSource}>
-          <select value={source} onChange={event => void save({ themeColorSource: event.target.value as UiSettings['themeColorSource'] })}>
+      <SettingGroup title="主题色">
+        <Row name="颜色来源" desc="自动生成配套的浅色与深色界面色板。" error={errors.themeColorSource}>
+          <select className="text-input" value={source} onChange={event => void save({ themeColorSource: event.target.value as UiSettings['themeColorSource'] })}>
             <option value="default">默认配色</option><option value="custom">自定义主题色</option><option value="system">跟随系统配色</option>
           </select>
         </Row>
         {source === 'custom' && <>
-          <Row name="自定义主题色" desc="选择颜色或预设，也可从本地图片提取；只保存颜色值。" error={errors.themeSeed}>
+          <Row name="自定义主题色" desc="选择颜色、预设，或从本地图片取色（不保存原图）。" error={errors.themeSeed}>
             <input type="color" aria-label="自定义主题色" value={seed} onChange={event => void save({ themeSeed: event.target.value, themeColorSource: 'custom' })} />
           </Row>
           <div className="theme-color-presets" role="group" aria-label="预设主题色">
@@ -733,13 +754,13 @@ function Appearance({ s }: { s: any }) {
               onClick={() => void save({ themeSeed: color, themeColorSource: 'custom' })} />)}
           </div>
           <div className="setting-actions theme-color-actions">
-            <button type="button" disabled={extracting} onClick={() => imageInput.current?.click()}>从图片取色</button>
+            <button type="button" className="btn secondary" disabled={extracting} onClick={() => imageInput.current?.click()}>从图片取色</button>
             {extracting && <LoadingIndicator label="正在从图片提取主题色" compact />}
             <input ref={imageInput} hidden type="file" accept="image/*" aria-label="选择取色图片" onChange={event => {
               const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
               setExtracting(true); setColorError('');
               void themeSeedFromImage(file).then(themeSeed => save({ themeSeed, themeColorSource: 'custom' }))
-                .catch(error => setColorError(String(error))).finally(() => setExtracting(false));
+                .catch(error => setColorError(formatUserError(error))).finally(() => setExtracting(false));
             }} />
           </div>
           <SettingError>{colorError}</SettingError>
@@ -747,7 +768,7 @@ function Appearance({ s }: { s: any }) {
         {source === 'system' && <>
           <Row name="系统配色" desc={systemTheme.checking ? <LoadingIndicator label="正在检查系统配色" compact />
             : `${systemTheme.label}${!systemTheme.seed ? '；暂用已保存的备用主题色' : ''}`}>
-            <button type="button" disabled={systemTheme.checking} onClick={() => { void refreshSystemTheme(); }}>刷新系统配色</button>
+            <button type="button" className="btn secondary" disabled={systemTheme.checking} onClick={() => { void refreshSystemTheme(); }}>刷新系统配色</button>
           </Row>
           <Row name="备用主题色" desc="系统配色不可用时使用。" error={errors.themeSeed}>
             <input type="color" aria-label="备用主题色" value={seed} onChange={event => void save({ themeSeed: event.target.value })} />
@@ -758,7 +779,7 @@ function Appearance({ s }: { s: any }) {
         </div>
       </SettingGroup>
       <SettingGroup title="正文">
-        <Row name="Ctrl＋滚轮调整正文字号" desc="默认关闭。开启后，在 Markdown 编辑和阅读区域按住 Ctrl 滚动鼠标滚轮可调整正文字号。" error={errors.ctrlWheelFontSize}>
+        <Row name="Ctrl＋滚轮调整正文字号" desc="在 Markdown 编辑和阅读区域按住 Ctrl 滚动滚轮可缩放正文字号。" error={errors.ctrlWheelFontSize}>
           <input type="checkbox" checked={ctrlWheelFontSize}
             onChange={event => { setCtrlWheelFontSize(event.target.checked); void save({ ctrlWheelFontSize: event.target.checked }); }} />
         </Row>
@@ -766,12 +787,12 @@ function Appearance({ s }: { s: any }) {
           <input className="text-input" type="number" min={documentAppearance.fontTextSize.min} max={documentAppearance.fontTextSize.max}
             step={1} value={fontTextSize} onChange={event => changeNumber('fontTextSize', event.target.value)} />
         </Row>
-        <Row name="正文列宽（含左右边距）" desc={`编辑和阅读共用，${documentAppearance.fileLineWidth.min}–${documentAppearance.fileLineWidth.max} px；默认 700 px，扣除两侧各 32 px 边距后正文为 636 px。窄窗口自动收窄。`} error={errors.fileLineWidth}>
+        <Row name="正文列宽（含左右边距）" desc={`${documentAppearance.fileLineWidth.min}–${documentAppearance.fileLineWidth.max} px（含两侧各 32 px 边距，默认 700 px）；窄窗口自动适配。`} error={errors.fileLineWidth}>
           <input className="text-input" type="number" min={documentAppearance.fileLineWidth.min} max={documentAppearance.fileLineWidth.max}
             step={1} value={fileLineWidth} onChange={event => changeNumber('fileLineWidth', event.target.value)} />
         </Row>
         <Row name="恢复默认正文外观" desc="正文字号 18 px，正文列宽 700 px。">
-          <button type="button" disabled={saving} onClick={() => {
+          <button type="button" className="btn secondary" disabled={saving} onClick={() => {
             setFontTextSize(String(documentAppearance.fontTextSize.default)); setFileLineWidth(String(documentAppearance.fileLineWidth.default));
             void save({ fontTextSize: documentAppearance.fontTextSize.default, fileLineWidth: documentAppearance.fileLineWidth.default });
           }}>恢复默认</button>
@@ -779,21 +800,28 @@ function Appearance({ s }: { s: any }) {
       </SettingGroup>
       <CalloutSettings />
       <SettingGroup title="CSS 样式片段">
-        <ConfigurationFile name="图片自定义属性" path=".shale/embeds.css">
-          <span>在此文件定义 .embed-property-NAME 样式，NAME 会出现在图片的“添加属性”菜单。</span>
-        </ConfigurationFile>
+        <ConfigurationFile name="图片自定义属性" path=".shale/embeds.css" desc="定义 .embed-property-名称 规则，即可在图片的“添加属性”菜单中使用。" />
         <ConfigurationFile name="片段文件夹" path=".shale/snippets">
-          <button type="button" disabled={busy} onClick={reloadSnippets}>刷新</button>
+          <button type="button" className="btn secondary" disabled={busy} onClick={reloadSnippets}>刷新</button>
         </ConfigurationFile>
-        <Row name="搜索片段"><input type="search" placeholder="搜索片段…" value={query} onChange={event => setQuery(event.target.value)} /></Row>
-        {!snippets?.snippets.length && <SettingEmpty>暂无 CSS 片段。将 .css 文件放入此文件夹后刷新。</SettingEmpty>}
-        {snippets?.snippets.filter(snippet => snippet.name.toLowerCase().includes(query.toLowerCase())).map(snippet => <Row key={snippet.name} name={snippet.name}>
-          <input type="checkbox" disabled={busy} checked={snippet.enabled} onChange={event => {
-            setBusy(true); setError('');
-            void setCssSnippetEnabled(snippets.source, snippet.name, event.target.checked).then(setSnippets)
-              .catch(cause => setError(String(cause))).finally(() => setBusy(false));
-          }} />
-        </Row>)}
+        {!snippets && !error && <div className="loading-state"><LoadingIndicator label="正在读取样式片段" compact /></div>}
+        {snippets && snippets.snippets.length > 0 && (
+          <Row name="搜索片段"><input className="text-input" type="search" placeholder="搜索片段…" value={query} onChange={event => setQuery(event.target.value)} /></Row>
+        )}
+        {snippets && !snippets.snippets.length && <SettingEmpty>暂无 CSS 片段。将 .css 文件放入此文件夹后刷新。</SettingEmpty>}
+        {(() => {
+          const filteredSnippets = snippets?.snippets.filter(snippet => snippet.name.toLowerCase().includes(query.toLowerCase())) ?? [];
+          if (snippets && snippets.snippets.length > 0 && !filteredSnippets.length) {
+            return <SettingEmpty>没有匹配的 CSS 片段。</SettingEmpty>;
+          }
+          return filteredSnippets.map(snippet => <Row key={snippet.name} name={snippet.name}>
+            <input type="checkbox" disabled={busy} checked={snippet.enabled} onChange={event => {
+              setBusy(true); setError('');
+              void setCssSnippetEnabled(snippets!.source, snippet.name, event.target.checked).then(setSnippets)
+                .catch(cause => setError(formatUserError(cause))).finally(() => setBusy(false));
+            }} />
+          </Row>);
+        })()}
         <SettingError>{error}</SettingError>
       </SettingGroup>
     </div>
@@ -837,7 +865,7 @@ function TypingPointerGuardSettings({ ui }: { ui: Partial<UiSettings> }) {
   return <>
     <SettingGroup title="触控板防误触">
       <SettingsDraftActions saver={saver} onDiscard={() => { setEnabled(persistedEnabled); setDelay(String(persistedDelay)); }} />
-      <Row name="打字时忽略触控板点击" desc="按键后的一段时间内，忽略触控板或鼠标的按下与点击，避免手掌误触移动光标或切走焦点。按住 Shift、Ctrl、Option/Alt 或 ⌘ 的点击，触摸屏、笔、指针移动和滚动不受影响。" error={saver.errors.typingPointerGuard}>
+      <Row name="打字时忽略触控板点击" desc="打字后短暂忽略触控板或鼠标点击，防止手掌误触（组合键点击、滚动与触屏不受影响）。" error={saver.errors.typingPointerGuard}>
         <input type="checkbox" checked={enabled}
           onChange={event => { setEnabled(event.target.checked); saver.change('typingPointerGuard', event.target.checked); }} />
       </Row>
@@ -858,16 +886,16 @@ function EditorSettings() {
     <h2>编辑器</h2>
     <NativeVimSettings />
     <SettingGroup title="文档视图">
-      <Row name="行号" desc="绝对行号从 1 开始；相对行号以光标所在行为 0，上下显示距离。阅读视图不显示行号。" error={error}>
-        <select aria-label="行号" value={lineNumbers} onChange={event => {
+      <Row name="行号" desc="仅在编辑视图显示；相对行号以当前光标行为 0。" error={error}>
+        <select className="text-input" aria-label="行号" value={lineNumbers} onChange={event => {
           setError('');
           void api.putSettings({ ui: { lineNumbers: event.target.value as LineNumberStyle } })
-            .catch(cause => setError(`保存失败：${String(cause)}`));
+            .catch(cause => setError(`保存失败：${formatUserError(cause)}`));
         }}>
           <option value="off">关闭</option><option value="absolute">绝对行号（1、2、3…）</option><option value="relative">相对行号（光标行 0）</option>
         </select>
       </Row>
-      <Row name="默认编辑视图" desc="新打开文档时使用的模式，可在文档右下角单独切换。"><select value={viewMode} onChange={event => useStore.setState({ defaultViewMode: event.target.value as typeof viewMode })}>
+      <Row name="默认编辑视图" desc="新打开文档时使用的模式，可在文档右下角单独切换。"><select className="text-input" value={viewMode} onChange={event => useStore.setState({ defaultViewMode: event.target.value as typeof viewMode })}>
         <option value="live">实时预览</option><option value="source">源码模式</option><option value="reading">阅读视图</option>
       </select></Row>
     </SettingGroup>
@@ -881,7 +909,7 @@ function MarkdownSyntaxSettings() {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const load = useCallback(() => {
-    api.getMarkdownSyntax().then(value => { setState(value); setError(value.error); }, cause => setError(`读取失败：${String(cause)}`));
+    api.getMarkdownSyntax().then(value => { setState(value); setError(value.error); }, cause => setError(`读取失败：${formatUserError(cause)}`));
   }, []);
   useEffect(() => {
     load();
@@ -893,11 +921,11 @@ function MarkdownSyntaxSettings() {
     if (!state || saving) return;
     setSaving(true); setError('');
     saveMarkdownSyntax(state, configuration, saveWorkspaceBeforeExit).catch(cause => {
-      setSaving(false); setError(`保存失败：${String(cause)}`); load();
+      setSaving(false); setError(`保存失败：${formatUserError(cause)}`); load();
     });
   };
-  return <SettingGroup title="Markdown 语法" desc={<>保存在当前 Vault 的 <code>{MARKDOWN_SYNTAX_PATH}</code>，随同步应用到其他设备；编辑、阅读、搜索与附件引用使用同一设置。更改后保存工作区并重新加载窗口。</>}>
-    <Row name="缩进代码块" desc="开启时，行首缩进 4 个空格或 1 个 Tab 的段落按代码块显示（CommonMark 默认）。关闭后这类文字按普通段落解析；``` 围栏代码块不受影响。" error={error}>
+  return <SettingGroup title="Markdown 语法" desc="随当前仓库同步；更改后将自动保存并重新加载窗口。">
+    <Row name="缩进代码块" desc="开启时，行首缩进 4 空格或 1 个 Tab 解析为代码块；关闭后仅识别 ``` 围栏代码块。" error={error}>
       <input type="checkbox" aria-label="缩进代码块" disabled={!state || saving} checked={state?.configuration.indentedCode ?? true}
         onChange={event => change({ ...state!.configuration, indentedCode: event.target.checked })} />
     </Row>
@@ -908,7 +936,7 @@ function MarkdownSyntaxSettings() {
 function About() {
   return <div>
     <h2>关于 Shale</h2>
-    <p>面向个人知识管理与写作的笔记应用，提供 Markdown 编辑、公式与片段、文档格式化、搜索、白板和可配置工作流。</p>
+    <p className="setting-description">本地优先的个人知识库与 Markdown 写作应用。</p>
     <SettingGroup title="项目">
       <Row name="项目仓库" desc="个人维护与定制版本"><a href="https://github.com/AlexbeatsZ/shale" target="_blank" rel="noreferrer">AlexbeatsZ/shale</a></Row>
       <Row name="GitHub"><a href="https://github.com/AlexbeatsZ" target="_blank" rel="noreferrer">AlexbeatsZ</a></Row>
@@ -931,7 +959,7 @@ function SearchSettingsPanel() {
   const [error, setError] = useState('');
   const save = (patch: Parameters<typeof updateSearch>[0]) => {
     setError('');
-    void updateSearch(patch).catch((e) => setError(String(e)));
+    void updateSearch(patch).catch((e) => setError(formatUserError(e)));
   };
   const text = useAutosave<SearchTextFields>({ scope: 'search', onDetachedError: detachedSaveError,
     validate: validateSearchText,
@@ -955,7 +983,7 @@ function SearchSettingsPanel() {
   return (
     <div>
       <h2>搜索</h2>
-      <SettingGroup title="搜索" desc="文件与正文搜索共用 #标签、-#排除；多个标签以空格分隔。#父标签 同时包含子标签。">
+      <SettingGroup title="搜索选项" desc="支持 #标签 和 -#排除，多个以空格分隔；#父标签 自动包含子标签。">
       {toggles.map(([key, label]) => (
         <Row key={key} name={label}>
           <input
@@ -970,8 +998,8 @@ function SearchSettingsPanel() {
       <Row name="模糊音规则" desc="例如 zh=z, n=l；留空表示不启用模糊音" error={text.errors.fuzzyRules}>
         <input className="text-input" value={rules} onChange={(e) => { setRules(e.target.value); text.change('fuzzyRules', e.target.value, true); }} />
       </Row>
-      <Row name="历史文件选择键" error={text.errors.historyKeys}>
-        <input className="text-input" value={historyKeys} onChange={(e) => { setHistoryKeys(e.target.value); text.change('historyKeys', e.target.value, true); }} />
+      <Row name="历史文件选择键" desc="快速切换历史文件时使用的按键序列" error={text.errors.historyKeys}>
+        <input className="text-input" placeholder="如 1234567890" value={historyKeys} onChange={(e) => { setHistoryKeys(e.target.value); text.change('historyKeys', e.target.value, true); }} />
       </Row>
       </SettingGroup>
     </div>

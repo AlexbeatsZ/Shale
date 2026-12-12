@@ -246,8 +246,8 @@ export default function SearchPanel() {
         {q && (
           <div className="search-meta">
             <span>
-              {shown.length} note{shown.length === 1 ? '' : 's'}
-              {totalMatches > 0 && `· ${totalMatches}${visible < shown.length ? '+' : ''} 处匹配`}
+              {shown.length} 篇笔记
+              {totalMatches > 0 && ` · ${totalMatches}${visible < shown.length ? '+' : ''} 处匹配`}
             </span>
             <span className="grow" />
             <div className="search-sort">
@@ -296,7 +296,7 @@ export default function SearchPanel() {
                 </button>
                 <span className="rg-title" {...preview(h.path)} onClick={() => openFile(h.path)}>
                   {h.title}
-                  {h.matchedField && <small> · {h.matchedField}</small>}
+                  {h.matchedField && <small> · {({ title: '标题', headings: '大纲', tags: '标签', path: '路径', body: '正文' } as Record<string, string>)[h.matchedField] ?? h.matchedField}</small>}
                 </span>
                 {m && m.count > 0 && <span className="rg-badge">{m.count}</span>}
               </div>
@@ -328,7 +328,7 @@ export default function SearchPanel() {
         <div ref={sentinel} />
         {visible < shown.length && (
           <div className="search-more">
-            正在显示 {visible} of {shown.length}…
+            已显示 {visible} / {shown.length}
           </div>
         )}
       </div>

@@ -3,6 +3,7 @@ import { confirmAction } from '../lib/shale/ui';
 import { useEffect, useState } from 'react';
 import { useStore } from '../lib/store';
 import { api, type GitCommit } from '../lib/api';
+import { formatUserError } from '../lib/userError';
 import Icon from './Icon';
 import { useDialogEscape } from '../lib/useDialogEscape';
 import { useExitGhost } from '../lib/exitGhost';
@@ -18,48 +19,67 @@ export default function VersionHistory() {
 
   const [commits, setCommits] = useState<GitCommit[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [preview, setPreview] = useState('');
+  const [preview, setPreview] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const exitRef = useExitGhost<HTMLDivElement>('version-history');
 
   useEffect(() => {
     if (!path) return;
+    let active = true;
     setLoading(true);
     setError('');
     setSelected(null);
-    setPreview('');
+    setPreview(null);
+    setPreviewError('');
     api
       .gitLog(path)
       .then((r) => {
+        if (!active) return;
         setCommits(r.commits);
         if (r.commits[0]) setSelected(r.commits[0].hash);
       })
-      .catch((e) => setError(e.message || '加载历史失败'))
-      .finally(() => setLoading(false));
+      .catch((e) => { if (active) setError(formatUserError(e, '加载历史失败')); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [path]);
 
   useEffect(() => {
-    if (!path || !selected) return;
+    if (!path || !selected) {
+      setPreview(null);
+      setPreviewError('');
+      setPreviewLoading(false);
+      return;
+    }
+    let active = true;
+    setPreview(null);
+    setPreviewError('');
+    setPreviewLoading(true);
     api
       .gitShow(selected, path)
-      .then((r) => setPreview(r.content))
-      .catch(() => setPreview('（无法加载此版本）'));
+      .then((r) => { if (active) setPreview(r.content); })
+      .catch((e) => { if (active) setPreviewError(formatUserError(e, '无法加载此版本')); })
+      .finally(() => { if (active) setPreviewLoading(false); });
+    return () => { active = false; };
   }, [path, selected]);
 
   useDialogEscape(!!path, () => close(null));
   if (!path) return null;
 
+  const canRestore = Boolean(selected && commits.length > 0 && !previewLoading && !previewError && preview !== null);
+
   const restore = async () => {
-    if (!selected) return;
+    if (!canRestore || preview === null) return;
     if (!await confirmAction('还原此版本？当前内容将被覆盖。', { title: '还原历史版本', confirmText: '还原', warning: true })) return;
     try {
       await api.write(path, preview);
       if (path === activePath) await openFile(path);
       notify("已还原早期版本");
       close(null);
-    } catch (e: any) {
-      notify(e.message || "恢复失败");
+    } catch (e) {
+      notify(formatUserError(e, "恢复失败"));
     }
   };
 
@@ -93,7 +113,7 @@ export default function VersionHistory() {
                 onClick={() => setSelected(c.hash)}
               >
                 <div className="vh-item-msg">
-                  {i === 0 && <span className="vh-latest">最新</span>}{c.message || "(无说明)"}
+                  {i === 0 && <span className="vh-latest">最新</span>}{c.message || "（无说明）"}
                 </div>
                 <div className="vh-item-meta">
                   {fmtDate(c.date)} · {c.author}
@@ -102,14 +122,16 @@ export default function VersionHistory() {
             ))}
           </div>
           <div className="vh-preview">
-            <pre>{preview}</pre>
+            {previewLoading ? <div className="vh-empty loading-state"><LoadingIndicator label="正在读取历史版本" compact /></div>
+              : previewError ? <div className="vh-empty editor-error" role="alert">{previewError}</div>
+                : <pre>{preview ?? ''}</pre>}
           </div>
         </div>
         <div className="vh-foot">
           <button className="btn secondary" onClick={() => close(null)}>
             关闭
           </button>
-          <button className="btn" onClick={restore} disabled={!selected || commits.length === 0}>
+          <button className="btn" onClick={restore} disabled={!canRestore}>
             还原此版本
           </button>
         </div>

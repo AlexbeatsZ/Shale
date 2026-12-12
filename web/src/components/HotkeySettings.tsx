@@ -4,7 +4,8 @@ import { bindingFromString, eventHotkey, hotkeyLabel, hotkeySignature, hasHotkey
   type Hotkey, type HotkeyPlatform } from '@shale/search-core';
 import { sharedApp, pluginRevision, subscribePlugins } from '../lib/plugins';
 import { consumeHotkeySettingsRequest, peekHotkeySettingsRequest, matchName, updateHotkeys, useSearch, refreshHotkeys } from '../lib/search';
-import { SettingError, SettingGroup, SettingRow } from './SettingRow';
+import { SettingEmpty, SettingError, SettingGroup, SettingRow } from './SettingRow';
+import { formatUserError } from '../lib/userError';
 import Icon from './Icon';
 import '../styles/hotkeys.css';
 
@@ -64,7 +65,7 @@ export default function HotkeySettings() {
   const save = async (id: string, bindings: Hotkey[] | null, platform: HotkeyPlatform) => {
     setBusy(id); setError('');
     try { await updateHotkeys(id, bindings, platform); setRecording(null); }
-    catch (failure) { setError(String(failure)); await refreshHotkeys(); }
+    catch (failure) { setError(formatUserError(failure)); await refreshHotkeys(); }
     finally { setBusy(''); }
   };
   const append = (command: typeof catalog[number], platform: HotkeyPlatform, binding: Hotkey | null) => {
@@ -73,21 +74,22 @@ export default function HotkeySettings() {
     if (command[platform].some(existing => hotkeySignature(existing, platform === 'mac') === hotkeySignature(binding, platform === 'mac'))) { setRecording(null); return; }
     void save(command.id, [...command[platform], binding], platform);
   };
+  const conflictCount = catalog.filter(conflicted).length;
   return <div className="hotkey-settings">
     <h2>快捷键</h2>
-    <p className="setting-description">Windows 和 Mac 共用一份随仓库同步的快捷键。Mac 默认跟随 Windows：Ctrl → Command，Alt → Option；系统接管的切应用、窗口切换等组合改用 Control；应用菜单动作默认不分配按键。Mac 单独设置后保持独立。</p>
-    <p className="setting-description">文字录入：Ctrl+K 表示通用主修饰键，Command+K 明确使用 Command，Control+K 明确使用实体 Control。支持多组按键；空列表禁用。Windows 列也用于 Linux / Android 外接键盘。</p>
+    <p className="setting-description">快捷键随仓库同步；Mac 默认将 Ctrl/Alt 映射为 Command/Option，也可单独设置。</p>
     <div className="hotkey-toolbar">
-      <div className="hotkey-search"><Icon name="search" size={16} /><input ref={search} type="search" value={query} placeholder="搜索命令、ID 或快捷键…" aria-label="搜索快捷键" onChange={event => setQuery(event.target.value)} /></div>
-      <select aria-label="快捷键筛选" value={filter} onChange={event => setFilter(event.target.value as Filter)}>
-        <option value="all">全部</option><option value="assigned">已分配</option><option value="unassigned">未分配</option><option value="custom">自定义 / 已迁移</option><option value="conflicts">冲突</option><option value="unavailable">不可用</option>
+      <div className="hotkey-search"><Icon name="search" size={16} /><input ref={search} type="search" value={query} placeholder="搜索命令或快捷键…" aria-label="搜索快捷键" onChange={event => setQuery(event.target.value)} /></div>
+      <select className="text-input" aria-label="快捷键筛选" value={filter} onChange={event => setFilter(event.target.value as Filter)}>
+        <option value="all">全部</option><option value="assigned">已分配</option><option value="unassigned">未分配</option><option value="custom">已自定义</option><option value="conflicts">冲突</option><option value="unavailable">不可用</option>
       </select>
     </div>
-    <p className="hotkey-summary" role="status">显示 {filtered.length} / {catalog.length} 项 · {catalog.filter(command => command.installed).length} 个可用命令 · {catalog.filter(conflicted).length} 项冲突</p>
+    <p className="hotkey-summary" role="status">共 {filtered.length} / {catalog.length} 项{conflictCount > 0 ? ` · ${conflictCount} 项冲突` : ''}</p>
     <SettingError>{error}</SettingError>
     <SettingError>{hotkeyError}</SettingError>
     <SettingGroup className="hotkey-list">
-      {filtered.map(command => <SettingRow key={command.id} className={command.installed ? '' : 'hotkey-unavailable'} name={<><span>{command.name}</span>{!command.installed && <span className="hotkey-status">不可用</span>}</>} desc={<code>{command.id}</code>}>
+      {!filtered.length && <SettingEmpty>没有匹配的命令。</SettingEmpty>}
+      {filtered.map(command => <SettingRow key={command.id} className={command.installed ? '' : 'hotkey-unavailable'} name={<><span>{command.name}</span>{!command.installed && <span className="hotkey-status">不可用</span>}</>}>
         <div className="hotkey-platforms">
           {platforms.map(platform => {
             const bindings = command[platform], mac = platform === 'mac', own = Object.hasOwn(hotkeys.platforms?.[platform] ?? {}, command.id);
@@ -97,13 +99,13 @@ export default function HotkeySettings() {
               <div className="hotkey-bindings">{bindings.map((binding, index) => {
                 const conflicts = conflictNames(command.id, binding, platform), reserved = mac && isReservedMacHotkey(binding);
                 return <span className={`hotkey-binding${conflicts.length || reserved ? ' hotkey-conflict' : ''}`} key={index} title={reserved ? '此组合由 macOS 系统保留，建议改用 Control' : conflicts.length ? `与 ${conflicts.join('、')} 冲突；调整后才能执行` : undefined}>
-                  <kbd>{hotkeyLabel(binding, mac)}</kbd><button type="button" aria-label={`移除 ${label} 的 ${hotkeyLabel(binding, mac)}`} disabled={!!busy} onClick={() => void save(command.id, bindings.filter((_, at) => at !== index), platform)}>×</button>
+                  <kbd>{hotkeyLabel(binding, mac)}</kbd><button type="button" aria-label={`移除 ${label} 的 ${hotkeyLabel(binding, mac)}`} disabled={!!busy} onClick={() => void save(command.id, bindings.filter((_, at) => at !== index), platform)}><Icon name="x" size={12} /></button>
                 </span>;
               })}{!bindings.length && <span className="hotkey-empty">未分配</span>}</div>
               <div className="hotkey-actions">
                 <button type="button" className="hotkey-icon-button" title="添加快捷键" aria-label={`为 ${label} 添加快捷键`} disabled={!!busy || !hotkeys.vault || bindings.length >= 32} onClick={() => { setCombination(''); setRecording({ id: command.id, platform }); }}><Icon name="plus" size={15} /></button>
-                {bindings.length > 0 && <button type="button" title="禁用此平台快捷键" aria-label={`禁用 ${label} 的快捷键`} disabled={!!busy} onClick={() => void save(command.id, [], platform)}>禁用</button>}
-                {own && <button type="button" title="恢复继承" aria-label={`恢复 ${label} 的继承`} disabled={!!busy} onClick={() => void save(command.id, null, platform)}>恢复继承</button>}
+                {bindings.length > 0 && <button type="button" className="btn secondary" title="禁用此平台快捷键" aria-label={`禁用 ${label} 的快捷键`} disabled={!!busy} onClick={() => void save(command.id, [], platform)}>禁用</button>}
+                {own && <button type="button" className="btn secondary" title="恢复默认" aria-label={`恢复 ${label} 的默认设置`} disabled={!!busy} onClick={() => void save(command.id, null, platform)}>恢复默认</button>}
               </div>
               {recording?.id === command.id && recording.platform === platform && <div className="hotkey-recording">
                 <input ref={recorder} data-hotkey-recorder readOnly className="hotkey-recorder" placeholder="按下组合键；Esc 取消" aria-label={`录入 ${label} 的快捷键`} onKeyDown={event => {
@@ -117,9 +119,9 @@ export default function HotkeySettings() {
                   if (binding) append(command, platform, binding);
                 }} />
                 <form onSubmit={event => { event.preventDefault(); append(command, platform, bindingFromString(combination)); }}>
-                  <input data-hotkey-recorder aria-label={`输入 ${label} 的组合键`} placeholder="例如 Control+K" value={combination} onChange={event => setCombination(event.target.value)} />
-                  <button type="submit" disabled={!!busy}>添加</button>
-                  <button type="button" onClick={() => setRecording(null)}>取消</button>
+                  <input data-hotkey-recorder aria-label={`输入 ${label} 的组合键`} placeholder="文字录入，如 Ctrl+K / Command+K / Control+K" value={combination} onChange={event => setCombination(event.target.value)} />
+                  <button type="submit" className="btn" disabled={!!busy}>添加</button>
+                  <button type="button" className="btn secondary" onClick={() => setRecording(null)}>取消</button>
                 </form>
               </div>}
             </div>;
@@ -127,6 +129,5 @@ export default function HotkeySettings() {
         </div>
       </SettingRow>)}
     </SettingGroup>
-    {!filtered.length && <p className="hotkey-empty">没有匹配的命令。</p>}
   </div>;
 }

@@ -47,17 +47,30 @@ function DiskReviewToolbar({ path }: { path: string }) {
   const entry = currentReview(path);
   if (!entry || !progress) return null;
   const left = pendingHunks(progress.candidate).length, busy = progress.phase === 'committing';
-  const draftMessage = draft === 'saved' ? '恢复草稿已保存' : draft === 'failed' ? '恢复草稿保存失败，编辑仍保留在会话中' : '恢复草稿待保存';
+  const summary = left > 0
+    ? `剩余 ${left} 块 · 保存已暂停`
+    : progress.phase === 'failed' ? '差异已全部选择，保存失败'
+      : busy ? '正在完成审阅' : '差异已全部选择';
+  const draftMessage = draft === 'saved' ? '恢复草稿已保存'
+    : draft === 'failed' ? '恢复草稿保存失败，编辑仍保留在页面中'
+      : left > 0 ? '恢复草稿待保存' : '';
   return createElement('div', { className: 'native-review-bar', role: 'region', 'aria-label': '磁盘版本审阅' },
-    createElement('span', { className: 'sync-conflict-badge is-modify' }, '磁盘版本不同'),
-    createElement('span', null, `红色：本机未保存内容 · 绿色：磁盘版本 · 剩余 ${left} 块；保存已暂停`),
-    createElement('span', { role: draft === 'failed' ? 'alert' : 'status' }, draftMessage),
-    draft === 'failed' && createElement('button', { className: 'btn secondary', onClick: () => { void documents.retryConflictDraft(path); } }, '重试保存草稿'),
-    left > 0 && createElement('button', { className: 'btn', disabled: busy, onClick: () => { void decideRemainingDisk(path, entry, 'accepted'); } }, '接受剩余'),
-    left > 0 && createElement('button', { className: 'btn secondary', disabled: busy, onClick: () => { void decideRemainingDisk(path, entry, 'rejected'); } }, '保留本机剩余'),
-    createElement(ReviewCompletion, { progress, retry: () => {
-      if (currentReview(path) === entry) void finish(path, entry);
-    } }));
+    createElement('div', { className: 'native-review-header' },
+      createElement('span', { className: 'sync-conflict-badge is-modify' }, '磁盘版本不同'),
+      createElement('span', { className: 'native-review-summary' }, summary),
+      left > 0 && createElement('span', { className: 'native-review-legend' }, '红：本机 · 绿：磁盘'),
+      draftMessage && createElement('span', {
+        className: draft === 'failed' ? 'native-review-draft is-error' : 'native-review-draft',
+        role: draft === 'failed' ? 'alert' : 'status',
+      }, draftMessage)),
+    createElement('div', { className: 'native-review-bar-actions' },
+      draft === 'failed' && createElement('button', { className: 'btn secondary', onClick: () => { void documents.retryConflictDraft(path); } }, '重试保存草稿'),
+      left > 0 && createElement('button', { className: 'btn secondary', disabled: busy, onClick: () => { void decideRemainingDisk(path, entry, 'rejected'); } }, '保留本机剩余'),
+      left > 0 && createElement('button', { className: 'btn', disabled: busy, onClick: () => { void decideRemainingDisk(path, entry, 'accepted'); } }, '接受剩余'),
+      createElement(ReviewCompletion, { progress, retry: () => {
+        if (currentReview(path) === entry) void finish(path, entry);
+      } })),
+    progress.error && createElement('div', { className: 'native-review-error', role: 'alert' }, progress.error));
 }
 
 export const diskReviewSource: ReviewSource = {

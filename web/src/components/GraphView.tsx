@@ -1032,7 +1032,7 @@ export default function GraphView({ navigationId }: { navigationId?: string }) {
         </div>
 
         <div className="graph-hint">
-          {stats.shown} / {stats.total} 篇笔记 · {stats.orphans} 个孤立节点 · 滚动以缩放 · 拖拽以平移 · 点击标签以搜索
+          {stats.shown} 个节点（共 {stats.total} 篇笔记）· {stats.orphans} 个孤立节点 · 滚动以缩放 · 拖拽以平移 · 点击标签以搜索
         </div>
 
         {buildError && (
@@ -1108,7 +1108,7 @@ function FilterPanel({
       >
         <input
           className="text-input"
-          placeholder="搜索文件..."
+          placeholder="搜索文件…"
           value={s.search}
           onChange={(e) => patch({ search: e.target.value })}
         />
@@ -1119,7 +1119,7 @@ function FilterPanel({
       </Section>
 
       <Section title="分组">
-        <button className="btn" style={{ width: '100%' }} onClick={addGroup}>
+        <button className="btn secondary" style={{ width: '100%' }} onClick={addGroup}>
           新建分组
         </button>
         {s.groups.map((g, i) => (
@@ -1148,8 +1148,8 @@ function FilterPanel({
         <Slider label="文字淡出阈值" min={-3} max={3} step={0.1} value={s.textFade} onChange={(v) => patch({ textFade: v })} />
         <Slider label="节点大小" min={0.1} max={5} step={0.1} value={s.nodeSize} onChange={(v) => patch({ nodeSize: v })} />
         <Slider label="连线粗细" min={0.1} max={5} step={0.1} value={s.linkThickness} onChange={(v) => patch({ linkThickness: v })} />
-        <button className="btn" style={{ width: '100%', marginTop: 6 }} onClick={onAnimate}>
-          动画
+        <button className="btn secondary" style={{ width: '100%', marginTop: 6 }} onClick={onAnimate}>
+          播放布局动画
         </button>
       </Section>
 

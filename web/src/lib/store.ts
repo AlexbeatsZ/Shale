@@ -260,8 +260,11 @@ interface AppState {
   toast: string;
   /** The toast waits on a running action: show the loader beside its name. */
   toastBusy: boolean;
-  /** Show a toast. ms=0 keeps it until another notify() replaces it. */
+  /** Persistent toasts (ms=0) expose an explicit dismiss action. */
+  toastPersistent: boolean;
+  /** Show a toast. ms=0 keeps it until dismissed or replaced. */
   notify: (msg: string, ms?: number, options?: { busy?: boolean }) => void;
+  dismissToast: () => void;
 
   openFile: (path: string, recordHistory?: boolean, viewId?: string, options?: { preserveHomepage?: boolean; tabId?: string; parkSplit?: boolean }) => Promise<void>;
   openHomepage: (viewId?: string) => Promise<void>;
@@ -1026,10 +1029,12 @@ export const useStore = create<AppState>()(
 
       toast: '',
       toastBusy: false,
+      toastPersistent: false,
+      dismissToast: () => set({ toast: '', toastBusy: false, toastPersistent: false }),
       notify: (msg, ms = 2500, options) => {
-        set({ toast: msg, toastBusy: Boolean(options?.busy) });
+        set({ toast: msg, toastBusy: Boolean(options?.busy), toastPersistent: ms === 0 && !options?.busy });
         if (ms > 0) {
-          window.setTimeout(() => set((s) => (s.toast === msg ? { toast: '' } : {})), ms);
+          window.setTimeout(() => set((s) => (s.toast === msg ? { toast: '', toastBusy: false, toastPersistent: false } : {})), ms);
         }
       },
 

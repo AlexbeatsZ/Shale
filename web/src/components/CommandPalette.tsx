@@ -323,8 +323,8 @@ export default function CommandPalette() {
           </div>}
         </div>
         <div className="palette-footer">
-          {commandsMode ? <><span><kbd>Alt N</kbd>复制名称</span><span><kbd>Alt I</kbd>复制 ID</span><span><kbd>Ctrl O</kbd>快捷键设置</span></>
-            : mode === 'files' ? <><span><kbd>↵</kbd>打开文件</span><span><kbd>Alt ↵</kbd>在右侧打开</span>
+          {commandsMode ? <><span><kbd>{isMacOS() ? '⌥ N' : 'Alt N'}</kbd>复制名称</span><span><kbd>{isMacOS() ? '⌥ I' : 'Alt I'}</kbd>复制 ID</span><span><kbd>{isMacOS() ? '⌘ O' : 'Ctrl O'}</kbd>快捷键设置</span></>
+            : mode === 'files' ? <><span><kbd>↵</kbd>打开文件</span><span><kbd>{isMacOS() ? '⌥ ↵' : 'Alt ↵'}</kbd>在右侧打开</span>
               <span><kbd>Shift ↵</kbd>创建新文件</span><span className="palette-query-help">#标签 · -#排除 · 空格组合</span></>
             : <><span><kbd>↑ ↓</kbd>选择</span><span><kbd>↵</kbd>{mode === 'templates' ? '插入模板' : '跳转标题'}</span><span><kbd>Esc</kbd>关闭</span></>}
         </div>

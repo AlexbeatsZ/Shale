@@ -113,7 +113,7 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
     }} />;
   return aggregate ? <div className={configuration ? 'virtual-configuration-editor' : 'virtual-text-source'}
     data-virtual-loading={editorView ? undefined : true}>
-    {snapshot.conflict && <p role="alert">此文件在磁盘上有另一个版本，保存已暂停且内容已备份；请在下方逐块审阅。</p>}
+    {snapshot.conflict && (embedded || fragment) && <p className="editor-error" role="alert">此文件在磁盘上有另一个版本，保存已暂停；请在原文件中逐块审阅。</p>}
     {view}
   </div> : view;
 }

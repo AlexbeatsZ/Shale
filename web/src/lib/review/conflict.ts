@@ -1,7 +1,8 @@
-import { createElement, Fragment } from 'react';
+import { createElement } from 'react';
 import { SourceDocument, rebaseReview, reviewHunks, type DocumentSession } from '@shale/markdown-core';
 import type { ReviewCandidate } from './view';
 import LoadingIndicator from '../../components/LoadingIndicator';
+import { formatUserError } from '../userError';
 
 export type ConflictDecision = 'accepted' | 'rejected';
 type ConflictProgress = {
@@ -53,7 +54,7 @@ export async function finishConflictReview(review: ConflictReview, commit: () =>
     await commit();
     review.progress = { candidate, phase: 'complete' };
   } catch (failure) {
-    const error = failure instanceof Error ? failure.message : String(failure);
+    const error = formatUserError(failure, '完成审阅失败，请重试');
     review.progress = { candidate, phase: 'failed', error };
     report(error);
   } finally { notify(); }
@@ -62,7 +63,6 @@ export async function finishConflictReview(review: ConflictReview, commit: () =>
 export function ReviewCompletion({ progress, retry }: { progress: ConflictProgress; retry: () => void }) {
   if (progress.phase === 'complete' || pendingHunks(progress.candidate).length) return null;
   if (progress.phase === 'committing') return createElement(LoadingIndicator, { size: 'inline', label: '正在完成审阅' });
-  return createElement(Fragment, null,
-    createElement('button', { className: 'btn native-review-finish', onClick: retry }, progress.phase === 'failed' ? '重试完成审阅' : '完成审阅'),
-    progress.error && createElement('span', { role: 'alert' }, progress.error));
+  return createElement('button', { className: 'btn native-review-finish', onClick: retry },
+    progress.phase === 'failed' ? '重试完成审阅' : '完成审阅');
 }

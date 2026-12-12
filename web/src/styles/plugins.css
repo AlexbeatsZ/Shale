@@ -9,14 +9,14 @@
   overflow: auto;
 }
 .plugin-editor-suggest {
-  background: var(--background-primary);
+  background: var(--md-sys-color-surface-container, var(--background-primary));
   color: var(--text-normal);
   border: 1px solid var(--background-modifier-border);
-  box-shadow: 0 6px 24px #0003;
-  border-radius: 6px;
+  box-shadow: var(--shadow);
+  border-radius: var(--md-sys-shape-corner-large, 16px);
   max-height: 60vh;
   overflow: auto;
-  padding: 6px;
+  padding: 4px;
 }
 .plugin-menu { max-height: 60vh; overflow: auto; }
 .plugin-menu .menu-item {
@@ -24,7 +24,7 @@
   width: 100%;
   text-align: left;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--md-sys-color-on-surface, var(--text-normal));
   border: 0;
   padding: 5px 8px;
 }
@@ -44,7 +44,7 @@
   align-items: center;
 }
 .setting-item-heading {
-  font-weight: 600;
+  font-weight: 500;
 }
 .plugin-code-block {
   position: relative;

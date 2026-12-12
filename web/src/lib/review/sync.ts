@@ -61,14 +61,22 @@ function SyncReviewToolbar({ path }: { path: string }) {
   const entry = currentReview(path);
   if (!entry || !progress) return null;
   const left = pendingHunks(progress.candidate).length, busy = progress.phase === 'committing';
+  const summary = left > 0
+    ? `剩余 ${left} 块`
+    : progress.phase === 'failed' ? '差异已全部选择，提交失败'
+      : busy ? '正在完成审阅' : '差异已全部选择';
   return createElement('div', { className: 'native-review-bar', role: 'region', 'aria-label': '同步冲突审阅' },
-    createElement('span', { className: 'sync-conflict-badge is-modify' }, '同步冲突'),
-    createElement('span', null, `本机 ↔ 服务器 · 剩余 ${left} 块`),
-    left > 0 && createElement('button', { className: 'btn', disabled: busy, onClick: () => { void decideRemainingSync(path, entry, 'accepted'); } }, '接受剩余'),
-    left > 0 && createElement('button', { className: 'btn secondary', disabled: busy, onClick: () => { void decideRemainingSync(path, entry, 'rejected'); } }, '拒绝剩余'),
-    createElement(ReviewCompletion, { progress, retry: () => {
-      if (currentReview(path) === entry) void finish(path, entry);
-    } }));
+    createElement('div', { className: 'native-review-header' },
+      createElement('span', { className: 'sync-conflict-badge is-modify' }, '同步冲突'),
+      createElement('span', { className: 'native-review-summary' }, summary),
+      left > 0 && createElement('span', { className: 'native-review-legend' }, '红：本机 · 绿：服务器')),
+    createElement('div', { className: 'native-review-bar-actions' },
+      left > 0 && createElement('button', { className: 'btn secondary', disabled: busy, onClick: () => { void decideRemainingSync(path, entry, 'rejected'); } }, '拒绝剩余'),
+      left > 0 && createElement('button', { className: 'btn', disabled: busy, onClick: () => { void decideRemainingSync(path, entry, 'accepted'); } }, '接受剩余'),
+      createElement(ReviewCompletion, { progress, retry: () => {
+        if (currentReview(path) === entry) void finish(path, entry);
+      } })),
+    progress.error && createElement('div', { className: 'native-review-error', role: 'alert' }, progress.error));
 }
 
 export const syncReviewSource: ReviewSource = {

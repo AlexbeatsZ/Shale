@@ -451,7 +451,7 @@ try {
   const settings = page.getByRole('region', { name: '内置浏览器用户脚本' });
   await expect(settings).toBeVisible();
   const script = name => settings.locator('.setting-group').filter({ has: page.getByRole('heading', { name, exact: true }) });
-  const urlRow = settings.getByRole('group', { name: '.user.js URL' });
+  const urlRow = settings.getByRole('group', { name: '从网址导入' });
   await urlRow.getByRole('textbox').fill(origin + '/redirect.user.js');
   await urlRow.getByRole('button', { name: '导入', exact: true }).click();
   const entry = script('URL fixture');
@@ -466,7 +466,7 @@ try {
   await entry.getByRole('button', { name: '批准当前版本权限' }).click();
   await enable(entry.getByRole('checkbox', { name: '启用脚本' }));
   await enable(entry.getByRole('checkbox', { name: '允许自动更新' }));
-  await enable(settings.getByRole('checkbox', { name: '自动更新调度' }));
+  await enable(settings.getByRole('checkbox', { name: '定期检查更新' }));
 
   await expect(settings).toHaveAttribute('aria-busy', 'false');
   await settings.getByLabel('从文件导入用户脚本').setInputFiles({

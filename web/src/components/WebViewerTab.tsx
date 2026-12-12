@@ -4,6 +4,7 @@ import { parseWebViewerUrl, webViewerPartition } from '../../../desktop/src/webV
 import { activateNavigation } from '../lib/activeEditor';
 import { openWebViewer, updateCentralWebViewer } from '../lib/openWebViewer';
 import { useStore } from '../lib/store';
+import { formatUserError } from '../lib/userError';
 import { useActivePage } from '../lib/useActivePage';
 import { sharedApp } from '../lib/plugins';
 import { subscribeSearch } from '../lib/search';
@@ -123,7 +124,7 @@ export default function WebViewerTab({ id, url, active, sidebar = false }: { id:
       }
       void view.loadURL(target).catch(error => {
         if (destroyed || attempt !== generation || desired !== target || error?.code === 'ERR_ABORTED') return;
-        if (timer !== undefined) finish(`页面加载失败（${error?.code ?? '请重试'}）`);
+        if (timer !== undefined) finish(`页面加载失败：${formatUserError(error?.code ?? error, '请重试')}`);
       });
     };
     navigate.current = (target, retry = false) => {
@@ -165,7 +166,7 @@ export default function WebViewerTab({ id, url, active, sidebar = false }: { id:
     view.addEventListener('page-title-updated', event => syncTitle(event.title));
     view.addEventListener('did-fail-load', event => {
       if (event.isMainFrame && event.errorCode !== -3 && current(event.validatedURL)) {
-        finish(`页面加载失败（${event.errorDescription}）`);
+        finish(`页面加载失败：${formatUserError(event.errorDescription, '请重试')}`);
       }
     });
     view.addEventListener('render-process-gone', () => finish('网页进程已退出，请刷新页面'));
@@ -179,7 +180,7 @@ export default function WebViewerTab({ id, url, active, sidebar = false }: { id:
     const unsubscribe = bridge.onOpenTab(target => {
       // Only the tab that owns this guest may open its popup.
       if (!ready || document.getElementById('root')?.inert || target.guestId !== view.getWebContentsId()) return;
-      void openWebViewer(viewId(), target.url, true).catch(error => useStore.getState().notify(String(error)));
+      void openWebViewer(viewId(), target.url, true).catch(error => useStore.getState().notify(formatUserError(error)));
     });
     const restoreAfterClose = () => {
       if (ready) updateAddress(view.getURL());

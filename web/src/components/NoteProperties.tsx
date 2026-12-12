@@ -4,6 +4,7 @@ import { propertyTypesSnapshot, subscribePropertyTypes } from '../lib/propertyTy
 import { createPropertyEditor, disposePropertyEditor } from '../lib/propertyEditor';
 import { createVaultRenderContext } from '../lib/vaultRenderContext';
 import { useStore } from '../lib/store';
+import { formatUserError } from '../lib/userError';
 
 export default function NoteProperties({ path }: { path: string | null }) {
   const target = path && /\.(md|markdown)$/i.test(path) ? path : null;
@@ -31,7 +32,7 @@ export default function NoteProperties({ path }: { path: string | null }) {
   }, [session, yaml, types, snapshot.locked, stale]);
   return <>
     <div className="nav-header"><span className="nav-title">属性</span></div>
-    {error && <div className="panel-empty" role="alert">{error.message}</div>}
+    {error && <div className="editor-error" role="alert">{formatUserError(error)}</div>}
     {!target && <div className="panel-empty">打开 Markdown 文档查看属性</div>}
     <div ref={host} className="sidebar-body note-properties" />
   </>;

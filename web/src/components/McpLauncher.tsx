@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { McpLauncherState } from '../../../desktop/src/mcpLauncher';
 import { NoteLinkSection as Section } from './NoteLinks';
 import LoadingIndicator from './LoadingIndicator';
+import { formatUserError } from '../lib/userError';
 
 /** Connection is secondary to context and proposals: collapsed once connected, open with the fix when not. */
 export default function McpLauncher() {
@@ -21,7 +22,7 @@ export default function McpLauncher() {
     let mounted = true;
     void bridge.inspect().then(result => {
       if (mounted) { setState(result); setTunnelId(result.tunnelId); }
-    }, reason => { if (mounted) setError(String(reason)); });
+    }, reason => { if (mounted) setError(formatUserError(reason)); });
     return () => { mounted = false; };
   }, [bridge]);
   if (!bridge) return null;
@@ -47,7 +48,7 @@ export default function McpLauncher() {
           setOpen(result.ok ? false : true);
         }
       }
-    } catch (reason) { setError(String(reason)); setOpen(true); }
+    } catch (reason) { setError(formatUserError(reason)); setOpen(true); }
     finally { pending.current = false; setBusy(false); }
   };
   return <div className="mcp-connection" role="group" aria-label="MCP 连接" aria-busy={busy} data-state={failed ? 'failed' : connected ? 'connected' : 'idle'}>
@@ -62,11 +63,11 @@ export default function McpLauncher() {
       </div>
       {message && <span className="mcp-launcher-message" role="status">{message}</span>}
       {settingsOpen && <form className="mcp-connection-settings" onSubmit={event => { event.preventDefault(); void perform('save'); }}>
-        <label>Tunnel ID<input className="text-input" value={tunnelId} onChange={event => setTunnelId(event.target.value)} autoComplete="off" disabled={busy} /></label>
+        <label>隧道 ID<input className="text-input" value={tunnelId} onChange={event => setTunnelId(event.target.value)} autoComplete="off" disabled={busy} /></label>
         <label>运行密钥<input className="text-input" type="password" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder={state?.hasKey ? '已保存；留空保留' : ''} autoComplete="new-password" disabled={busy} /></label>
         <button type="submit" className="btn" disabled={busy}>保存</button>
       </form>}
-      {state?.output && <details open={state.ok === false}><summary>运行结果</summary><pre>{state.output}</pre></details>}
+      {state?.output && <details><summary>查看详情</summary><pre>{state.output}</pre></details>}
     </div></Section>
   </div>;
 }

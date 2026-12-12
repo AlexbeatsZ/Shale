@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useExitGhost } from '../lib/exitGhost';
 import { useStore } from '../lib/store';
 import { pruneDescendants } from '../lib/tree';
+import { formatUserError } from '../lib/userError';
+import Icon from './Icon';
 
 /**
  * Shale's "Move file to…" folder suggester: type to filter folders, ↑↓ to
@@ -81,8 +83,8 @@ export default function FolderPicker() {
       try {
         await renamePath(src, to);
         moved++;
-      } catch (e: any) {
-        notify(e?.message ?? "移动失败");
+      } catch (e) {
+        notify(formatUserError(e, "移动失败"));
       }
     }
     useStore.getState().setSelected([]);
@@ -117,19 +119,32 @@ export default function FolderPicker() {
   return (
     <div ref={exitRef} className="modal-bg" onClick={() => setMovePath(null)}>
       <div className="modal folder-picker-modal" role="dialog" aria-modal="true" aria-label="移动到文件夹" onClick={(e) => e.stopPropagation()}>
-        <input
-          className="palette-input"
-          aria-label="文件夹名称"
-          placeholder={froms.length > 1 ? `移动 ${froms.length} 项至哪个文件夹？` : "输入文件夹名称"}
-          autoFocus
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={onKey}
-        />
-        <div className="palette-list" ref={listRef}>
+        <div className="palette-search-row">
+          <Icon name="search" size={16} />
+          <input
+            className="palette-input"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="folder-picker-list"
+            aria-label="文件夹名称"
+            placeholder={froms.length > 1 ? `移动 ${froms.length} 项至哪个文件夹？` : "输入文件夹名称"}
+            autoFocus
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={onKey}
+          />
+          {q && (
+            <button type="button" className="tool-btn" aria-label="清空输入" onClick={() => setQ('')}>
+              <Icon name="x" size={15} />
+            </button>
+          )}
+        </div>
+        <div className="palette-list" id="folder-picker-list" role="listbox" ref={listRef}>
           {matches.map((f, i) => (
             <div
               key={f || '/'}
+              role="option"
+              aria-selected={i === sel}
               className={`palette-item ${i === sel ? 'sel' : ''}`}
               onMouseEnter={() => setSel(i)}
               onClick={() => move(f)}
@@ -140,25 +155,25 @@ export default function FolderPicker() {
             </div>
           ))}
           {canCreate && (
-            <div className="palette-item" onMouseEnter={() => setSel(-1)} onClick={() => move(typed)}>
-              <span>创建 “{typed}”</span>
-              <span className="kbd">⇧↵</span>
+            <div role="option" aria-selected={sel === -1} className="palette-item" onMouseEnter={() => setSel(-1)} onClick={() => move(typed)}>
+              <span>创建「{typed}」</span>
+              <kbd className="kbd">⇧↵</kbd>
             </div>
           )}
           {matches.length === 0 && !canCreate && <div className="palette-empty">无文件夹</div>}
         </div>
         <div className="palette-footer">
           <span>
-            <span className="kbd">↑↓</span> 导航
+            <kbd className="kbd">↑↓</kbd> 导航
           </span>
           <span>
-            <span className="kbd">↵</span> 移动
+            <kbd className="kbd">↵</kbd> 移动
           </span>
           <span>
-            <span className="kbd">⇧↵</span> 创建
+            <kbd className="kbd">⇧↵</kbd> 创建
           </span>
           <span>
-            <span className="kbd">esc</span> 关闭
+            <kbd className="kbd">Esc</kbd> 关闭
           </span>
         </div>
       </div>

@@ -5,6 +5,7 @@ import { documents } from '../documents';
 import { getActiveEditor } from '../activeEditor';
 import { contextOf } from '../renderContext';
 import { useStore } from '../store';
+import { formatUserError } from '../userError';
 import type { McpSelection, McpContextItem } from '../../../../server/src/contracts';
 export type { McpSelection, McpContextItem } from '../../../../server/src/contracts';
 
@@ -28,9 +29,9 @@ function updateContext(patch: Partial<McpContextState>) { contextState = { ...co
 export function showReviews() { update({ panel: false }); useStore.getState().setRightPanel('mcp'); void reloadReviews().catch(report); }
 export function hideReviews() { update({ panel: false }); }
 export function showReviewList() { update({ selected: null }); showReviews(); }
-function report(error: unknown) { update({ error: String(error) }); }
+function report(error: unknown) { update({ error: formatUserError(error) }); }
 function reportContext(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = formatUserError(error);
   updateContext({ error: message });
   useStore.getState().notify(message);
 }
@@ -74,7 +75,7 @@ export function captureMcpContextTarget(explicitView?: EditorView | null, explic
       ? [{ kind: 'rendered' as const, text: readingText }]
       : [];
   const error = view && contextOf(view).sourceFragment && !view.state.selection.main.empty
-    ? '请在原笔记中添加选区，嵌入片段没有整篇源码坐标'
+    ? '请在原笔记中选中内容，嵌入片段暂不支持直接添加选区'
     : selections.length > 20 || selections.some(selection => selection.text.length > 16384)
       ? '选区过大，请减少到 20 处以内，每处不超过 16384 字符' : undefined;
   return { path, version: session?.snapshot.version, selections, error };
@@ -165,7 +166,7 @@ export function bindOperationWorkspace(socket: WebSocket): () => void {
     if (msg.type !== 'operations-request' || typeof msg.id !== 'string') return;
     try {
       const workspace = useStore.getState();
-      if (workspace.vaultSessionStale) throw new Error('Vault 已切换，请重新加载工作区');
+      if (workspace.vaultSessionStale) throw new Error('仓库已切换，请重新加载工作区');
       let result: unknown;
       if (msg.kind === 'capture') {
         const active = getActiveEditor(), activePath = active ? contextOf(active).sourcePath : workspace.currentPath();
@@ -179,7 +180,7 @@ export function bindOperationWorkspace(socket: WebSocket): () => void {
           open: workspace.tabs.map(t => t.path).slice(0, 100), recent: workspace.recent.slice(0, 30),
           document: snapshot ? { path: snapshot.id, raw: snapshot.raw, revision: snapshot.revision, version: snapshot.version,
             dirty: snapshot.dirty, saving: snapshot.saving || !!snapshot.locked, conflict: snapshot.conflict } : null };
-        if (snapshot && snapshot.raw.length > 1024 * 1024) throw new Error('工作区文档超过 1 Mi 字符上限');
+        if (snapshot && snapshot.raw.length > 1024 * 1024) throw new Error('文档内容超过 1 MB 上限');
       } else if (msg.kind === 'pdf') {
         const { runPdfOperation } = await import('../pdf/operations');
         result = await runPdfOperation(msg.args?.name, msg.args?.input);
@@ -188,7 +189,7 @@ export function bindOperationWorkspace(socket: WebSocket): () => void {
         if (!expected || typeof raw !== 'string' || raw.length > 1024 * 1024) throw new Error('无效审阅写入');
         const { readNativeFeatures } = await import('../nativeFeaturePreferences');
         await readNativeFeatures();
-        if (useStore.getState().vaultSessionStale) throw new Error('Vault 已切换');
+        if (useStore.getState().vaultSessionStale) throw new Error('仓库已切换');
         const session = documents.get(expected.path);
         const snapshot = session?.snapshot;
         if (!session || !snapshot || snapshot.raw !== expected.raw || snapshot.version !== expected.version ||
@@ -201,7 +202,7 @@ export function bindOperationWorkspace(socket: WebSocket): () => void {
         const op = msg.args?.operation;
         if (!op || typeof op.path !== 'string') throw new Error('无效的文件候选');
         if (op.kind === 'create' && typeof op.content === 'string' && op.content.length <= 1024 * 1024) {
-          if (documents.get(op.path)) throw new Error('目标路径已有文档会话');
+          if (documents.get(op.path)) throw new Error('目标文件已打开');
           await workspace.createNote(op.path, op.content, false);
         } else if (op.kind === 'rename' && typeof op.to === 'string' && typeof op.base_revision === 'string') {
           const current = await api.read(op.path);

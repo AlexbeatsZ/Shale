@@ -5,8 +5,8 @@ import Icon from './Icon';
 import SidebarTabPanels from './SidebarTabPanels';
 
 const TITLES: Record<string, string> = {
-  files: 'Files',
-  search: 'Search',
+  files: '文件',
+  search: '搜索',
 };
 
 export default function Sidebar({ open }: { open: boolean }) {
@@ -24,7 +24,7 @@ export default function Sidebar({ open }: { open: boolean }) {
   const autoReveal = useStore((s) => s.autoReveal);
   const toggleAutoReveal = useStore((s) => s.toggleAutoReveal);
   const openContextMenu = useStore((s) => s.openContextMenu);
-  const vaultName = tree?.name || 'Vault';
+  const vaultName = tree?.name || '仓库';
 
   const allCollapsed = expanded.length === 0;
   const toggleCollapseAll = () => setExpanded(allCollapsed ? collectFolderPaths(tree) : []);
@@ -76,9 +76,6 @@ export default function Sidebar({ open }: { open: boolean }) {
             >
               <Icon name={allCollapsed ? 'chevrons-up-down' : 'chevrons-down-up'} size={16} />
             </button>
-            <button className="nav-action" title="回收站" onClick={() => setTrash(true)}>
-              <Icon name="trash" size={16} />
-            </button>
           </>
         )}
       </div>}
@@ -96,6 +93,7 @@ export default function Sidebar({ open }: { open: boolean }) {
             { label: '切换仓库…', icon: 'folder-open', onClick: () => { setSettings(true); window.dispatchEvent(new Event('vault-settings-open')); } },
           ] });
         }}><Icon name="chevrons-up-down" size={15} /><span>{vaultName}</span></button>
+        <button title="回收站" aria-label="回收站" onClick={() => setTrash(true)}><Icon name="trash" size={16} /></button>
         <button title="设置" aria-label="设置" onClick={() => setSettings(true)}><Icon name="settings" size={16} /></button>
       </div>
     </div>

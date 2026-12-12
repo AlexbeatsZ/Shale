@@ -42,6 +42,7 @@ import { configureDebug, debugEnabled, recordDebug } from './lib/debug';
 import { defaultUiSettings, type UiSettings } from '../../server/src/contracts/uiSettings';
 import { configureMarkdownWheelZoom, type DocumentFontPreview } from './lib/markdownWheelZoom';
 import { installTypingPointerGuard } from './lib/typingPointerGuard';
+import { formatUserError } from './lib/userError';
 
 export default function App() {
   const loadTree = useStore((s) => s.loadTree);
@@ -55,6 +56,8 @@ export default function App() {
   const save = useStore((s) => s.save);
   const toast = useStore((s) => s.toast);
   const toastBusy = useStore((s) => s.toastBusy);
+  const toastPersistent = useStore((s) => s.toastPersistent);
+  const dismissToast = useStore((s) => s.dismissToast);
   const [ui, setUi] = useState<UiSettings>(defaultUiSettings);
   const [fontPreview, setFontPreview] = useState<number | null>(null);
   useMaterialTheme(ui);
@@ -122,15 +125,15 @@ export default function App() {
     void refreshSearch().catch(console.error);
     const stopWritingFiles=watchExternalWritingSources();
     const stopWritingNavigation=bindWritingNavigation();
-    void ensureWriting().catch(error=>useStore.getState().notify(String(error)));
+    void ensureWriting().catch(error=>useStore.getState().notify(formatUserError(error)));
     useStore
       .getState()
       .loadUiState() // restore workspace from server + open note(s)
       .catch(() => {});
     loadPlugins().catch(() => {});
     // websocket live updates
-    const stopPropertyTypes = initializePropertyTypes(error => useStore.getState().notify(String(error)));
-    const stopCallouts = initializeCalloutConfiguration(error => useStore.getState().notify('Callout 配置：' + String(error)));
+    const stopPropertyTypes = initializePropertyTypes(error => useStore.getState().notify(formatUserError(error)));
+    const stopCallouts = initializeCalloutConfiguration(error => useStore.getState().notify('Callout 配置：' + formatUserError(error)));
     let treeTimer: number | undefined;
     let indexTimer: number | undefined;
     let syncSeen: { conflict: string; resolution: string; problem: string } | undefined;
@@ -141,7 +144,7 @@ export default function App() {
           // A deleted-then-recreated or renamed-in file arrives as `add`; the open session must follow it too.
           if ((msg.event === 'change' || msg.event === 'add') && documents.get(msg.path)) {
             try { await documents.refreshQuietly(msg.path); }
-            catch (error) { useStore.getState().notify(String(error)); }
+            catch (error) { useStore.getState().notify(formatUserError(error)); }
           }
           writingFileChanged(msg.path);
           notifyMenuConfigurationFileChanged(msg.path);
@@ -157,7 +160,7 @@ export default function App() {
         } else if (msg.type === 'vault-changed') {
           invalidateVaultRequests();
           useStore.setState({ vaultSessionStale: true });
-          useStore.getState().notify('Vault 已切换，请重新加载应用后继续编辑；当前文档会话暂时保留。', 0);
+          useStore.getState().notify('仓库已切换，请重新加载应用后继续编辑；当前未保存的编辑仍保留在页面中。', 0);
           clearNativeFeaturePreferences();
           stopMenus();
           stopMenus = initializeNativeMenus();
@@ -166,22 +169,22 @@ export default function App() {
           loadTree();
           notifyIndexChanged();
         } else if (msg.type === 'native-features-changed') {
-          void readNativeFeatures().catch(error => useStore.getState().notify(String(error)));
+          void readNativeFeatures().catch(error => useStore.getState().notify(formatUserError(error)));
           notifyIndexChanged();
         } else if (msg.type === 'automation-changed') {
-          void sharedApp.automation.reload().catch(error => useStore.getState().notify(String(error)));
+          void sharedApp.automation.reload().catch(error => useStore.getState().notify(formatUserError(error)));
         } else if (msg.type === 'vault-configuration-changed') {
           if (msg.path === '.shale/hotkeys.jsonc') void refreshHotkeys();
           if (msg.path === MARKDOWN_SYNTAX_PATH) void markdownSyntaxChanged(useStore.getState().notify);
           writingFileChanged(msg.path);
           if (msg.path === '.shale/automation.jsonc')
-            void sharedApp.automation.reload().catch(error => useStore.getState().notify(String(error)));
+            void sharedApp.automation.reload().catch(error => useStore.getState().notify(formatUserError(error)));
           window.dispatchEvent(new CustomEvent('vault-configuration-changed', { detail: { path: msg.path, event: msg.event } }));
         } else if (msg.type === 'index') {
           window.clearTimeout(indexTimer);
           indexTimer = window.setTimeout(notifyIndexChanged, 800);
         } else if (msg.type === 'index-error') {
-          useStore.getState().notify(`文件索引失败：${msg.path}；已保存内容保留。${msg.error}`, 0);
+          useStore.getState().notify(`文件索引失败：${msg.path}；已保存内容保留。${formatUserError(msg.error, '')}`, 0);
         } else if (msg.type === 'file-sync') {
           window.dispatchEvent(new CustomEvent('file-sync-status', { detail: msg }));
           // Surface conflicts and automatic merges instead of leaving them inside the settings page.
@@ -216,7 +219,7 @@ export default function App() {
       // Filesystem events sent while disconnected were lost: reread the tree and every open document.
       loadTree();
       for (const snapshot of documents.snapshots())
-        void documents.refreshQuietly(snapshot.id).catch(error => useStore.getState().notify(String(error)));
+        void documents.refreshQuietly(snapshot.id).catch(error => useStore.getState().notify(formatUserError(error)));
       notifyIndexChanged();
       void refreshSyncConflicts().catch(() => {});
     };
@@ -295,7 +298,7 @@ export default function App() {
       const saves: Promise<unknown>[] = [];
       for (const snapshot of documents.snapshots()) {
         if (snapshot.conflict) saves.push(documents.retryConflictDraft(snapshot.id));
-        else if (snapshot.dirty && !snapshot.locked) saves.push(documents.get(snapshot.id)!.save().catch(error => useStore.getState().notify(String(error))));
+        else if (snapshot.dirty && !snapshot.locked) saves.push(documents.get(snapshot.id)!.save().catch(error => useStore.getState().notify(formatUserError(error))));
       }
       saves.push(flushPendingSettings().then(saved => { if (!saved) useStore.getState().notify('设置尚未保存，请修正、重试或放弃未保存的更改。', 0); }));
       saves.push(flushWorkspaceState().catch(() => {}));
@@ -324,7 +327,7 @@ export default function App() {
       } catch (error) {
         if (generation === closeGeneration) {
           cancelClose();
-          useStore.getState().notify(`关闭已取消：${String(error)}`, 0);
+          useStore.getState().notify(`关闭已取消：${formatUserError(error)}`, 0);
         }
         throw error;
       }
@@ -463,7 +466,7 @@ export default function App() {
       <ReviewHost />
       <ContextMenu />
       <FolderPicker />
-      <Snackbar open={!!toast} busy={toastBusy}>
+      <Snackbar open={!!toast} busy={toastBusy} onDismiss={toastPersistent ? dismissToast : undefined}>
         {toastBusy && <LoadingIndicator size="inline" label={toast} />}{toast}
       </Snackbar>
     </div>

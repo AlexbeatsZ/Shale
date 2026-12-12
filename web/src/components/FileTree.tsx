@@ -8,6 +8,7 @@ import { findNode, pruneDescendants } from '../lib/tree';
 import { nativeBatchTagMenuItems, openTagOperation } from '../lib/tags/actions';
 import { menuModifiers } from '../lib/configuredMenus/transform';
 import Icon from './Icon';
+import { formatUserError } from '../lib/userError';
 import { fileManagerMenuItems } from '../lib/revealInFileManager';
 import SelectionBar from './SelectionBar';
 import { useSyncConflict, useSyncConflicts, withIncomingConflicts } from '../lib/syncConflicts';
@@ -197,7 +198,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
 
   const doClipboard = (mode: 'copy' | 'cut') => () => {
     setClipboard({ path: node.path, mode });
-    notify(mode === 'cut' ? "剪切" : "已复制");
+    notify(mode === 'cut' ? "已剪切" : "已复制");
   };
   const doPaste = async () => {
     const clip = useStore.getState().clipboard;
@@ -217,8 +218,8 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
         await renamePath(clip.path, to);
         setClipboard(null);
         notify("已移动");
-      } catch (e: any) {
-        notify(e?.message ?? "粘贴失败");
+      } catch (e) {
+        notify(formatUserError(e, "粘贴失败"));
       }
       return;
     }
@@ -227,7 +228,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
       await copyWorkspaceFile(clip.path, targetDir);
       notify("已粘贴");
     } catch (error) {
-      notify(`${clip.path}：粘贴失败。 ${error instanceof Error ? error.message : String(error)}`);
+      notify(`${clip.path}：粘贴失败（${formatUserError(error)}）`);
     }
   };
 
@@ -271,7 +272,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
               else await api.enableVirtualDocument(node.path);
               await loadTree();
               if (!node.virtualDocument) await openFile(node.path);
-            } catch (error) { notify(String(error)); }
+            } catch (error) { notify(formatUserError(error)); }
           } },
           { id: 'file:new-note', label: "新建笔记", onClick: () => newNote(node.path) },
           { id: 'file:new-folder', label: "新建文件夹", onClick: () => newFolder(node.path) },
@@ -375,7 +376,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
           <span className="name">{node.virtualDocument?.title ?? node.name.replace(/\.(md|markdown)$/, '')}</span>
         )}
         {bookmarks.includes(node.path) && <Icon name="bookmark" size={12} className="bm-star" />}
-        {conflict && <span className="sync-conflict-letter" title="同步冲突">{conflict.action === 'add' ? 'A' : conflict.action === 'delete' ? 'D' : 'M'}</span>}
+        {conflict && <span className="sync-conflict-letter" title={conflict.action === 'add' ? '同步冲突：服务器新增' : conflict.action === 'delete' ? '同步冲突：服务器删除' : '同步冲突：双方修改'}>{conflict.action === 'add' ? 'A' : conflict.action === 'delete' ? 'D' : 'M'}</span>}
       </div>
     </div>
   );
@@ -546,8 +547,8 @@ export default function FileTree() {
         await useStore.getState().renamePath(clip.path, base);
         setClipboard(null);
         notify("已移动");
-      } catch (e: any) {
-        notify(e?.message ?? "粘贴失败");
+      } catch (e) {
+        notify(formatUserError(e, "粘贴失败"));
       }
       return;
     }
@@ -555,7 +556,7 @@ export default function FileTree() {
       await copyWorkspaceFile(clip.path, '');
       notify("已粘贴");
     } catch (error) {
-      notify(`${clip.path}：粘贴失败。 ${error instanceof Error ? error.message : String(error)}`);
+      notify(`${clip.path}：粘贴失败（${formatUserError(error)}）`);
     }
   };
 
@@ -577,11 +578,8 @@ export default function FileTree() {
   if (!tree) return <div className="panel-empty"><LoadingIndicator label="正在读取文件列表" compact /></div>;
   if (!tree.children?.length)
     return (
-      <div
-        onContextMenu={onRootContext}
-        style={{ padding: 12, color: 'var(--text-faint)', minHeight: '100%' }}
-      >
-        仓库为空。
+      <div className="panel-empty" onContextMenu={onRootContext} style={{ minHeight: '100%' }}>
+        仓库为空
       </div>
     );
   return (

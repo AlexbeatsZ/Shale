@@ -7,6 +7,7 @@ import { SidebarPanelState, useSidebarValue, type SidebarMemory } from '../lib/s
 import { Text } from '@codemirror/state';
 import { documents } from '../lib/documents';
 import { useStore, viewKey } from '../lib/store';
+import { formatUserError } from '../lib/userError';
 import OutlineTree, { markdownOutline } from './OutlineTree';
 import { useActivePage } from '../lib/useActivePage';
 import { extractMetadata } from '@shale/markdown-core';
@@ -85,7 +86,7 @@ function openMcpItem(item: McpContextItem, selection = item.selections?.[0]): vo
       return Math.min(line.to, line.from + point.ch);
     };
     await useStore.getState().navigate(item.path, { range: { from: offset(selection.from), to: offset(selection.to) }, text: selection.text });
-  })().catch(error => useStore.getState().notify(String(error)));
+  })().catch(error => useStore.getState().notify(formatUserError(error)));
 }
 
 function McpPanel() {
@@ -112,7 +113,7 @@ function McpPanel() {
             <Icon name="plus" size={14} />
           </button>
         }>
-          {ctx.error && <div className="panel-empty" role="alert">{ctx.error}</div>}
+          {ctx.error && <div className="editor-error" role="alert">{ctx.error}</div>}
           {ctx.items.length === 0 && <div className="panel-empty">暂无待发送上下文</div>}
           {ctx.items.map((item) => (
             <div key={item.id} className="mention-box mcp-context-item" data-context-id={item.id} data-context-kind={item.kind}>
@@ -168,11 +169,11 @@ function McpPanel() {
           ))}
         </Section>
         <Section title="候选修改" count={review.proposals.length} open={openReview} onToggle={() => setOpenReview(!openReview)}>
-          {review.error && <div className="panel-empty" role="alert">{review.error}</div>}
+          {review.error && <div className="editor-error" role="alert">{review.error}</div>}
           {review.proposals.length === 0 && <div className="panel-empty">暂无候选修改</div>}
           {review.proposals.map((p) => (
             <button type="button" key={p.id} className="mention-box mcp-review-item" onClick={() => {
-              void selectReview(p.id).catch(error => useStore.getState().notify(String(error)));
+              void selectReview(p.id).catch(error => useStore.getState().notify(formatUserError(error)));
             }}>
               <div className="mention-src">{p.title}</div>
               <div className="mcp-context-path">

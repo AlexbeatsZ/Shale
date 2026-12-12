@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { defaultMathConfiguration, mathPackages } from '@shale/markdown-core';
 import { updateWriting, useWriting } from '../lib/writing/config';
+import { formatUserError } from '../lib/userError';
 import { SettingError, SettingGroup, SettingRow } from './SettingRow';
 import ConfigurationFile from './ConfigurationFile';
 
@@ -10,12 +11,12 @@ export default function MathSettings() {
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const update = (value: Parameters<typeof updateWriting>[0]) => {
     setBusy(true); setError('');
-    void updateWriting(value).catch(cause => setError(`保存失败：${String(cause)}`)).finally(() => setBusy(false));
+    void updateWriting(value).catch(cause => setError(`保存失败：${formatUserError(cause)}`)).finally(() => setBusy(false));
   };
   return <SettingGroup title="MathJax 宏包与自定义命令">
-    <ConfigurationFile path=".shale/math.jsonc" desc="在外部编辑导言区和宏包选项；保存后自动加载。" />
+    <ConfigurationFile path=".shale/math.jsonc" desc="在外部编辑导言区和宏包选项，保存后自动生效。" />
     <fieldset disabled={busy || !settings.mathSource}>
-      {settings.mathSource && !settings.mathSource.exists && <SettingRow name="创建数学配置" desc="将当前宏包和导言区配置保存到仓库。"><button type="button" onClick={() => update({ math })}>创建配置文件</button></SettingRow>}
+      {settings.mathSource && !settings.mathSource.exists && <SettingRow name="创建数学配置" desc="将当前宏包和导言区配置保存到仓库。"><button type="button" className="btn secondary" onClick={() => update({ math })}>创建配置文件</button></SettingRow>}
       {mathPackages.map(entry => <SettingRow name={entry.name} key={entry.id}>
         <input type="checkbox" checked={math.packages.includes(entry.id)} onChange={event => update({ math: { ...math,
           packages: event.target.checked ? [...math.packages, entry.id] : math.packages.filter(id => id !== entry.id),

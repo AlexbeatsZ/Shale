@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { SyncConflictFile } from '../../../server/src/contracts/fileSync';
 import { useStore } from '../lib/store';
 import { resolveSyncConflict, syncConflictUrl } from '../lib/syncConflicts';
+import { formatUserError } from '../lib/userError';
 
 const actionLabels: Record<SyncConflictFile['action'], string> = { add: '将新增', delete: '将删除', modify: '将修改' };
 
@@ -35,17 +36,17 @@ export default function SyncConflictPanel({ file }: { file: SyncConflictFile }) 
     try {
       await resolveSyncConflict(file.path, choice);
       await useStore.getState().loadTree();
-    } catch (error) { useStore.getState().notify((error as Error).message, 6000); }
+    } catch (error) { useStore.getState().notify(formatUserError(error, '处理同步冲突失败'), 6000); }
     finally { setBusy(false); }
   };
   return <section className="sync-conflict-panel" aria-label="同步冲突">
     <header className="sync-conflict-title">
       <span className={`sync-conflict-badge is-${file.action}`}>{actionLabels[file.action]}</span>
-      <span className="sync-conflict-toggle">同步冲突</span>
+      <span className="sync-conflict-label">同步冲突</span>
       <button className="btn secondary" disabled={busy} onClick={() => void choose('local')}>{file.relatedPaths?.length ? '整组保留本机' : '保留本机'}</button>
       <button className="btn" disabled={busy} onClick={() => void choose('remote')}>{file.relatedPaths?.length ? '整组采用服务器' : '采用服务器'}</button>
     </header>
-    {!!file.relatedPaths?.length && <p>关联路径 {file.relatedPaths.join('、')}</p>}
+    {!!file.relatedPaths?.length && <p className="sync-conflict-related">同时影响关联文件：{file.relatedPaths.join('、')}</p>}
     {file.image && <Preview file={file} />}
     {file.text && <Diff file={file} />}
   </section>;

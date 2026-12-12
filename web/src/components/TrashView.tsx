@@ -3,6 +3,7 @@ import { confirmAction } from '../lib/shale/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { useStore } from '../lib/store';
 import { api, type TrashItem } from '../lib/api';
+import { formatUserError } from '../lib/userError';
 import Icon from './Icon';
 import { useDialogEscape } from '../lib/useDialogEscape';
 import { useExitGhost } from '../lib/exitGhost';
@@ -25,7 +26,7 @@ export default function TrashView() {
     api
       .listTrash()
       .then((r) => setItems(r.items))
-      .catch((e) => notify(e.message || "加载回收站失败"))
+      .catch((e) => notify(formatUserError(e, "加载回收站失败")))
       .finally(() => setLoading(false));
   }, [notify]);
 
@@ -44,8 +45,8 @@ export default function TrashView() {
       notify(`已恢复 ${r.restored}`);
       await loadTree();
       refresh();
-    } catch (e: any) {
-      notify(e.message || "恢复失败");
+    } catch (e) {
+      notify(formatUserError(e, "恢复失败"));
     } finally {
       setBusy(false);
     }
@@ -59,8 +60,8 @@ export default function TrashView() {
       await api.deleteTrashItem(it.path);
       notify("已永久删除");
       refresh();
-    } catch (e: any) {
-      notify(e.message || "删除失败");
+    } catch (e) {
+      notify(formatUserError(e, "删除失败"));
     } finally {
       setBusy(false);
     }
@@ -74,8 +75,8 @@ export default function TrashView() {
       await api.emptyTrash();
       notify("回收站已清空");
       refresh();
-    } catch (e: any) {
-      notify(e.message || "清空回收站失败");
+    } catch (e) {
+      notify(formatUserError(e, "清空回收站失败"));
     } finally {
       setBusy(false);
     }
@@ -124,6 +125,7 @@ export default function TrashView() {
                   </div>
                 </div>
                 <button
+                  type="button"
                   className="btn secondary trash-act"
                   title="恢复至原始位置"
                   disabled={busy}
@@ -133,13 +135,13 @@ export default function TrashView() {
                 </button>
                 <button
                   type="button"
-                  className="tool-btn trash-del"
+                  className="btn danger trash-act trash-del"
                   title="永久删除"
                   aria-label={`永久删除 ${it.name}`}
                   disabled={busy}
                   onClick={() => remove(it)}
                 >
-                  <Icon name="trash" size={14} />
+                  删除
                 </button>
               </div>
             ))}

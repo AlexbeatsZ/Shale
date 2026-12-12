@@ -7,5 +7,5 @@ it('distinguishes runtime support, disabled preferences, uninitialized repositor
   expect(gitStatusLabel(ready, { error: 'HTTP 503' })).toBe('Git 状态读取失败');
   expect(gitStatusLabel({ ...ready, enabled: false })).toBe('未启用 Git');
   expect(gitStatusLabel({ ...ready, isRepo: false })).toBe('Git 仓库未初始化');
-  expect(gitStatusLabel({ ...ready, ahead: 2 })).toBe('git main ↑2');
+  expect(gitStatusLabel({ ...ready, ahead: 2 })).toBe('Git main ↑2');
 });
