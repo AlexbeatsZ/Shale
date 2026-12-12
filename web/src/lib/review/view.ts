@@ -57,17 +57,18 @@ class CandidateWidget extends WidgetType {
     lifetime.register(() => { cleanup?.(); cleanup = undefined; });
     root.dataset.reviewHunk = this.hunk.id;
     const actions = root.appendChild(document.createElement('div')); actions.className = 'review-hunk-actions';
-    const button = (text: string, kind: 'tonal' | 'text', run: () => void) => {
-      const element = actions.appendChild(document.createElement('button'));
+    const choices = actions.appendChild(document.createElement('div')); choices.className = 'review-choices';
+    const button = (parent: HTMLElement, text: string, run: () => void) => {
+      const element = parent.appendChild(document.createElement('button'));
       element.type = 'button';
-      element.className = `review-button is-${kind}`;
+      element.className = 'review-button is-text';
       element.textContent = text;
       element.disabled = this.busy;
       element.onclick = run;
       return element;
     };
-    button('接受', 'tonal', () => this.decide(view, this.proposal, this.hunk.id, 'accepted'));
-    button('拒绝', 'text', () => this.decide(view, this.proposal, this.hunk.id, 'rejected'));
+    button(choices, '接受', () => this.decide(view, this.proposal, this.hunk.id, 'accepted'));
+    button(choices, '拒绝', () => this.decide(view, this.proposal, this.hunk.id, 'rejected'));
     const body = root.appendChild(document.createElement('div'));
     body.className = 'review-hunk-body';
     const context = nonExecutingContext(contextOf(view));
@@ -87,7 +88,7 @@ class CandidateWidget extends WidgetType {
         context, autoFocus: false });
     };
     if (this.hunk.insert && context.mountFragment) {
-      const toggle = button('查看源码', 'text', () => {
+      const toggle = button(actions, '查看源码', () => {
         source = !source;
         toggle.textContent = source ? '查看预览' : '查看源码';
         draw();

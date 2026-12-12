@@ -55,10 +55,8 @@ export default function ReviewHost() {
         <ReviewButton disabled={state.busy} onClick={hideReviews}>关闭</ReviewButton>
         {state.busy && <LoadingIndicator size="inline" label="正在确认操作结果" />}
         {op.applying && <ReviewButton disabled={state.busy} onClick={showReviews}>核对候选状态</ReviewButton>}
-        {!op.applying && op.decision === 'pending' && <>
-          <ReviewButton disabled={state.busy} onClick={() => { void decideReview('rejected'); }}>拒绝</ReviewButton>
-          <ReviewButton kind="filled" disabled={state.busy} onClick={() => { void decideReview('accepted'); }}>接受</ReviewButton>
-        </>}
+        {!op.applying && op.decision === 'pending' && <ReviewChoices reject="拒绝" accept="接受" disabled={state.busy}
+          decide={decision => { void decideReview(decision); }} />}
       </div>
     </div>
   </div>;

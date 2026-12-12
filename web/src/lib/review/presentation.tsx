@@ -44,10 +44,10 @@ export function ReviewRow({ title, detail, icon, failure, secondary, actions }: 
 export function ReviewChoices({ reject = '拒绝剩余', accept = '接受剩余', disabled, decide }: {
   reject?: string; accept?: string; disabled?: boolean; decide: (choice: ConflictDecision) => void;
 }) {
-  return <>
+  return <div className="review-choices">
     <ReviewButton disabled={disabled} onClick={() => decide('rejected')}>{reject}</ReviewButton>
-    <ReviewButton kind="filled" disabled={disabled} icon="check" onClick={() => decide('accepted')}>{accept}</ReviewButton>
-  </>;
+    <ReviewButton disabled={disabled} onClick={() => decide('accepted')}>{accept}</ReviewButton>
+  </div>;
 }
 
 export function ReviewPending({ count, target }: { count: number; target: string }) {

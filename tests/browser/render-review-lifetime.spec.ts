@@ -90,7 +90,7 @@ test('real preview and source toggles retain raw bytes and revive the red and gr
   await expect(review.locator('mjx-container')).toHaveCount(1);
   await page.evaluate(() => {
     const root = document.querySelector('[data-slot="0"] .native-review-candidate')!;
-    for (let count = 0; count < 3; count++) (root.querySelector('.review-hunk-actions button:last-child') as HTMLButtonElement).click();
+    for (let count = 0; count < 3; count++) (root.querySelector('.review-hunk-actions > button') as HTMLButtonElement).click();
   });
   await expect(review.locator('pre')).toHaveText(candidate);
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(raw);

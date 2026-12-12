@@ -204,6 +204,26 @@ test('application surfaces use the same typography roles at desktop and phone wi
   await page.screenshot({ animations: 'disabled', path: info.outputPath('typography-settings-phone.png') });
 });
 
+async function expectPeerChoices(scope: Locator, labels: string[], width: number) {
+  const choices = scope.locator('.review-choices');
+  const buttons = choices.getByRole('button');
+  await expect(buttons).toHaveText(labels);
+  await expect(choices.locator('svg')).toHaveCount(0);
+  const [first, second] = await buttons.evaluateAll(elements => elements.map(el => {
+    const { color, backgroundColor, border, fontSize, fontWeight, lineHeight, padding } = getComputedStyle(el);
+    const { width, height, top, left, right } = el.getBoundingClientRect();
+    return { left, right, style: { color, backgroundColor, border, fontSize, fontWeight, lineHeight, padding, width, height, top } };
+  }));
+  expect(first.style).toEqual(second.style);
+  expect(first.style.border).toContain('1px solid');
+  expect(first.style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  expect(first.style.height).toBeGreaterThanOrEqual(width <= 768 ? 48 : 32);
+  expect(first.style.width).toBeGreaterThanOrEqual(width <= 768 ? 48 : 32);
+  expect(first.left).toBeGreaterThanOrEqual(0);
+  expect(first.right).toBeLessThan(second.left);
+  expect(second.right).toBeLessThanOrEqual(width);
+}
+
 test('inline review controls follow interface typography while compared text follows the reading size', async ({ page, backend }, info) => {
   const note = '量子化学.md';
   await page.evaluate(async note => {
@@ -223,13 +243,16 @@ test('inline review controls follow interface typography while compared text fol
   }, note);
   const review = page.getByRole('region', { name: '磁盘版本审阅' });
   const sample = page.locator('.review-hunk-body .cm-content').filter({ hasText: '保留磁盘侧的修改' });
-  for (const [width, size] of [[1440, 26], [390, 18]]) {
+  for (const theme of ['light', 'dark']) for (const [width, size] of [[1440, 26], [390, 18], [320, 18]]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.evaluate(async fontTextSize => {
+    await page.evaluate(async ({ fontTextSize, theme }) => {
       const path = '/src/lib/api.ts';
       const { api } = await import(path);
-      await api.putSettings({ ui: { fontTextSize } });
-    }, size);
+      await api.putSettings({ ui: { fontTextSize, theme: 'shale-' + theme } });
+    }, { fontTextSize: size, theme });
+    await expect(page.locator('body')).toHaveClass(new RegExp('theme-' + theme));
+    await expectPeerChoices(review, ['保留本机', '采用磁盘'], width);
+    await expectPeerChoices(page.locator('.review-hunk-actions').first(), ['接受', '拒绝'], width);
     await expectTypography(review.locator('.review-status-title').first(), 'label');
     await expectTypography(review.locator('.review-status-detail').first(), 'support');
     await expectTypography(review.getByRole('button', { name: '采用磁盘', exact: true }), 'label');
@@ -240,7 +263,7 @@ test('inline review controls follow interface typography while compared text fol
         type('.review-hunk-body .cm-content') === type('.main-pane .cm-content')];
     });
     expect(families).toEqual([true, true]);
-    await page.screenshot({ animations: 'disabled', path: info.outputPath(`typography-review-${width}.png`) });
+    await page.screenshot({ animations: 'disabled', path: info.outputPath(`typography-review-${theme}-${width}.png`) });
   }
 });
 
@@ -378,6 +401,10 @@ test('tag operations, folder picker, history, trash and review use themed dialog
     await page.evaluate(async () => { const path = '/src/lib/review/client.ts'; const { selectReview } = await import(path); await selectReview('style-fixture'); });
     const review = page.getByRole('dialog', { name: '笔记操作审阅' });
     await expect(review).toContainText('记录观察');
+    // The dialog scales up from 96%; measure touch targets after it settles.
+    await expect(review).toHaveCSS('transform', 'none');
+    await expectPeerChoices(review, ['拒绝', '接受'], width);
+    await expect(review.getByRole('button', { name: '返回列表' })).toHaveCSS('border-top-width', '0px');
     await fit(page, '.native-review-list');
     if (width === 1440) await page.screenshot({ animations: 'disabled', path: info.outputPath('review-light.png') });
     await review.getByRole('button', { name: '关闭', exact: true }).click();

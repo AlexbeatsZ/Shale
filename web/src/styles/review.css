@@ -62,6 +62,14 @@
   cursor: pointer;
   transition: background-color var(--transition), color var(--transition);
 }
+.review-choices {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  max-width: 100%;
+}
+.review-choices .review-button { border: 1px solid var(--md-sys-color-outline); }
+.review-choices .review-button:disabled { border-color: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent); }
 .review-button.is-filled {
   background: var(--md-sys-color-primary);
   color: var(--md-sys-color-on-primary);
@@ -91,7 +99,7 @@
   border-radius: 0 var(--md-sys-shape-corner-small) var(--md-sys-shape-corner-small) 0;
 }
 .review-hunk-actions { margin-block-end: 4px; }
-.review-hunk-actions button:last-child { margin-inline-start: auto; }
+.review-hunk-actions > .review-button { margin-inline-start: auto; }
 .review-hunk-body > pre {
   margin: 0;
   font-family: var(--font-mono);

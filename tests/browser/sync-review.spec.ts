@@ -41,6 +41,10 @@ test('retries the finalized text sync conflict against the original decisions', 
   const slot = page.locator('.workspace');
   const bar = slot.getByRole('region', { name: '同步冲突审阅' });
   await expect(bar).toContainText('剩余 2 块');
+  const choices = bar.locator('.review-choices button');
+  await expect(choices).toHaveText(['保留本机', '采用服务器']);
+  const [localChoice, remoteChoice] = await choices.evaluateAll(items => items.map(item => item.getBoundingClientRect().width));
+  expect(localChoice).toEqual(remoteChoice);
   await expect(slot.locator('.native-review-candidate')).toHaveCount(2);
   await expect(slot.locator('.native-review-removed').first()).toContainText('一阶修正只需要求');
   await slot.locator('.native-review-candidate').first().getByRole('button', { name: '接受' }).click();

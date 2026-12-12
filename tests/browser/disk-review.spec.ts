@@ -60,6 +60,8 @@ test('reviews a differing disk version and retries backup and CAS failures witho
   await expect(bar).not.toContainText('剩余 0 块');
   await expect(bar.locator('.review-sides')).toHaveCount(0);
   const retry = bar.getByRole('button', { name: '重试保存', exact: true });
+  await expect(retry).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(retry.locator('svg')).toHaveCount(1);
   failDiskBackup = false;
   await retry.click();
   await expect(bar.getByRole('alert')).toContainText('笔记写入失败');
