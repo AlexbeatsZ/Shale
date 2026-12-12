@@ -1,5 +1,5 @@
 import { test as base, expect } from './test';
-import { expectPeerChoices } from './review-choice';
+import { clickChoiceGap, expectPeerChoices } from './review-choice';
 import type { Locator, Page } from '@playwright/test';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { promises as fs } from 'node:fs';
@@ -258,6 +258,67 @@ test('inline review controls follow interface typography while compared text fol
   await hunkActions.getByRole('button', { name: '查看预览', exact: true }).click();
   await expect(sample).toBeVisible();
   expect(await fs.readFile(file, 'utf8')).toBe(diskVersion);
+});
+
+test('opens related text conflicts in the file-level panel and applies the whole group together', async ({ page, backend }, info) => {
+  const note = '量子化学.md', related = '研究资料/研究计划.md';
+  const originals = await Promise.all([note, related].map(name => fs.readFile(path.join(backend.vault, name), 'utf8')));
+  const updated = '这里是同步服务返回的段落。';
+  const resolved: unknown[] = [], writes: unknown[] = [];
+  const originalParagraphs = ['从波函数出发，理解分子的结构与性质。', '整理思路，记录实验，连接新的发现。'];
+  const files = [note, related].map((name, index) => {
+    const localText = originals[index];
+    const original = originalParagraphs[index];
+    const remoteText = localText.replace(original, updated);
+    return {
+      path: name, conflictId: 'grouped', action: 'modify', hasBase: true, localChanged: true, remoteChanged: true,
+      localText, remoteText, localSize: localText.length, remoteSize: remoteText.length,
+      text: true, image: false, relatedPaths: [index === 0 ? related : note], truncated: false,
+      diff: [{ type: 'del', lines: [original] }, { type: 'add', lines: [updated] }],
+    };
+  });
+  await page.route('**/api/file-sync/conflict', route =>
+    route.fulfill({ json: { conflict: resolved.length ? null : { id: 'grouped', files } } }));
+  await page.route('**/api/file-sync/resolve', route => {
+    resolved.push(route.request().postDataJSON());
+    return route.fulfill({ json: {} });
+  });
+  await page.route('**/api/files/content', route => {
+    if (route.request().method() !== 'GET') writes.push(route.request().postDataJSON());
+    return route.fallback();
+  });
+  await page.evaluate(async () => {
+    const { refreshSyncConflicts } = await import('/src/lib/syncConflicts.ts');
+    await refreshSyncConflicts();
+  });
+  const slot = page.locator('.workspace');
+  const panel = slot.getByRole('region', { name: '整组同步冲突', exact: true });
+  await expect(panel).toContainText(`同时影响关联文件：${related}`);
+  const addition = panel.locator('.sync-diff-line.is-add');
+  await expect(addition).toContainText(updated);
+  await expect(slot.getByRole('region', { name: '同步冲突审阅' })).toHaveCount(0);
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(async theme => {
+      const { api } = await import('/src/lib/api.ts');
+      await api.putSettings({ ui: { theme: `shale-${theme}` } });
+    }, theme);
+    await expect(page.locator('body')).toHaveClass(new RegExp(`theme-${theme}`));
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      if (width <= 768) await expect(page.locator('.app')).toHaveClass(/mobile/);
+      await expectPeerChoices(panel, ['保留本机', '采用服务器'], width);
+      await expect(addition).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ animations: 'disabled', path: info.outputPath(`sync-file-review-${theme}-${width}.png`) });
+    }
+  }
+  await clickChoiceGap(panel);
+  expect(resolved).toEqual([]);
+  expect(writes).toEqual([]);
+  await panel.getByRole('button', { name: '采用服务器', exact: true }).click();
+  await expect(panel).toHaveCount(0);
+  expect(resolved).toEqual([{ choice: 'files', files: { [note]: 'remote', [related]: 'remote' } }]);
+  expect(writes).toEqual([]);
+  expect(await Promise.all([note, related].map(name => fs.readFile(path.join(backend.vault, name), 'utf8')))).toEqual(originals);
 });
 
 for (const theme of ['light', 'dark']) {
