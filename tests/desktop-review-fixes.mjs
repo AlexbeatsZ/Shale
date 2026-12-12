@@ -81,7 +81,6 @@ try {
     if (request.method() !== 'POST') return route.continue();
     const body = request.postDataJSON();
     if (body.path === 'Review.md' && body.kind === 'draft' && failDraft) {
-      failDraft = false;
       return route.fulfill({ status: 507, json: { error: '测试：暂时无法保存恢复草稿' } });
     }
     if (body.path === 'Review.md' && body.kind === 'disk' && failArchive) {
@@ -101,21 +100,34 @@ try {
   await change({ from: start, to: start + 'Original line.'.length, insert: 'Local revision.' });
   await fs.writeFile(note, theirs);
   const review = page.getByRole('region', { name: '磁盘版本审阅' });
+  const recoveryToast = page.locator('.toast:not([aria-hidden="true"])').filter({ hasText: /恢复草稿保存失败|在磁盘上有另一个版本|磁盘版本备份失败/ });
   await expect(review).toContainText('恢复草稿保存失败');
+  await expect(recoveryToast).toHaveCount(0);
+  await row('notes.v1/README').click();
+  await expect(review).toHaveCount(0);
+  await expect(recoveryToast).toContainText('恢复草稿保存失败');
+  await row('Review.md').click();
+  await expect(review).toContainText('恢复草稿保存失败');
+  await expect(recoveryToast).toHaveCount(0);
+  failDraft = false;
   await review.getByRole('button', { name: '重试保存草稿' }).click();
   await expect(review).toContainText('恢复草稿已保存');
+  await expect(recoveryToast).toHaveCount(0);
   await expect.poll(() => fs.readFile(path.join(draftDirectory, 'draft.txt'), 'utf8')).toBe(mine);
   await change({ from: 0, insert: prefix });
   await expect.poll(() => fs.readFile(path.join(draftDirectory, 'draft.txt'), 'utf8')).toBe(prefix + mine);
   await page.locator('.native-review-candidate').getByRole('button', { name: '接受', exact: true }).click();
   await expect.poll(editorText).toBe(prefix + theirs);
-  const retryReview = review.getByRole('button', { name: '重试完成审阅' });
+  const retryReview = review.getByRole('button', { name: '重试保存', exact: true });
   await expect(retryReview).toBeVisible();
+  await expect(review).toContainText('磁盘版本备份失败');
+  await expect(recoveryToast).toHaveCount(0);
   assert.equal(await fs.readFile(note, 'utf8'), theirs);
   await capture('disk-review-retry.png');
   await retryReview.click();
   await expect.poll(() => fs.readFile(note, 'utf8')).toBe(prefix + theirs);
   await expect(review).toHaveCount(0);
+  await expect(recoveryToast).toHaveCount(0);
   const archives = (await fs.readdir(draftDirectory)).filter(name => name.startsWith('disk-'));
   assert.equal(archives.length, 1);
   assert.equal(await fs.readFile(path.join(draftDirectory, archives[0]), 'utf8'), theirs);

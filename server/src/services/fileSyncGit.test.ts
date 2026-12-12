@@ -4,18 +4,27 @@ import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { simpleGit } from 'simple-git';
+import express from 'express';
+import type { WebSocket } from 'ws';
+import chokidar from 'chokidar';
 
 const fixture = vi.hoisted(() => ({ root: '', settings: { git: { enabled: true, autoCommitOnSave: true, authorName: 'Fixture', authorEmail: 'fixture@localhost', lfsPatterns: [] as string[], remote: '', branch: 'main', token: '' } } }));
-vi.mock('./vaultFile.js', async importOriginal => ({ ...await importOriginal<typeof import('./vaultFile.js')>(), getVaultRoot: async () => fixture.root }));
-vi.mock('./vaultMaintenance.js', () => ({ beginBackgroundVaultWrite: () => () => {} }));
+vi.mock('./settings.js', () => ({ getSettings: async () => ({ vault: { path: fixture.root } }) }));
 
 let directory: string;
+let temporaryBase: string;
 beforeEach(async () => {
   vi.resetModules();
-  const base = path.join(os.tmpdir(), '.agents'); await fs.mkdir(base, { recursive: true });
-  directory = await fs.mkdtemp(path.join(base, 'shale-sync-git-test-'));
+  const base = path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', '.agents');
+  await fs.mkdir(base, { recursive: true });
+  temporaryBase = await fs.realpath(base);
+  directory = await fs.mkdtemp(path.join(temporaryBase, 'shale-sync-git-test-'));
   fixture.root = path.join(directory, 'vault'); await fs.mkdir(fixture.root);
+  vi.stubEnv('DATA_DIR', path.join(directory, 'app-data'));
+  vi.stubEnv('VAULT_PATH', fixture.root);
   fixture.settings.git.remote = '';
+  fixture.settings.git.token = '';
+  fixture.settings.git.branch = 'main';
   await fs.mkdir(path.join(fixture.root, '.shale'), { recursive: true });
   await fs.writeFile(path.join(fixture.root, '.shale/sync.jsonc'), JSON.stringify({ enabled: true, endpoints: ['http://127.0.0.1:18744'], token: 'fixture-only-git-token-0123456789-abcdef' }));
   await fs.writeFile(path.join(fixture.root, '.shale/git.jsonc'), JSON.stringify(fixture.settings.git));
@@ -26,7 +35,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.useRealTimers();
-  if (!path.resolve(directory).startsWith(path.join(os.tmpdir(), '.agents', 'shale-sync-git-test-'))) throw new Error('Unsafe fixture');
+  vi.unstubAllEnvs();
+  if (path.dirname(directory) !== temporaryBase || !path.basename(directory).startsWith('shale-sync-git-test-')) throw new Error('Unsafe fixture');
   await fs.rm(directory, { recursive: true, force: true });
 });
 
@@ -99,13 +109,19 @@ describe('Git as backup, not file transport', { timeout: 30000 }, () => {
     const remote = path.join(directory, 'remote.git'); await fs.mkdir(remote); await simpleGit(remote).init(true);
     fixture.settings.git.remote = remote;
     await fs.writeFile(path.join(fixture.root, '.shale/git.jsonc'), JSON.stringify(fixture.settings.git));
-    await simpleGit(fixture.root).addRemote('origin', remote);
+    const local = simpleGit(fixture.root);
+    await fs.writeFile(path.join(fixture.root, 'already.md'), 'existing version');
+    await local.add('already.md'); await local.commit('Existing version before origin');
+    const originalHead = await local.revparse('HEAD');
     await fs.writeFile(path.join(fixture.root, 'note.md'), 'local backup');
     const git = await import('./git.js');
     expect((await git.sync()).ok).toBe(true);
     const branches = (await simpleGit(remote).raw(['for-each-ref', '--format=%(refname:short)', 'refs/heads'])).trim().split('\n');
     expect(branches).toHaveLength(2); expect(branches).toContain('main');
     const backup = branches.find(branch => branch.startsWith('shale-backups/'))!; expect(backup).toBeDefined();
+    for (const branch of [backup, 'main']) {
+      expect((await simpleGit(remote).raw(['merge-base', originalHead, branch])).trim()).toBe(originalHead);
+    }
     await simpleGit(remote).raw(['symbolic-ref', 'HEAD', 'refs/heads/main']);
     const clone = path.join(directory, 'from-remote'); await simpleGit().clone(remote, clone);
     await expect(fs.access(path.join(clone, '.shale/sync.jsonc'))).rejects.toThrow();
@@ -131,9 +147,159 @@ async function useGitTransport() {
   fixture.settings.git.remote = remote;
   await fs.writeFile(path.join(fixture.root, '.shale/git.jsonc'), JSON.stringify(fixture.settings.git));
   await fs.writeFile(path.join(fixture.root, '.shale/sync.jsonc'), '{"enabled":false}');
-  await simpleGit(fixture.root).addRemote('origin', remote);
   return simpleGit(remote);
 }
+
+async function cloneFixture(files: Record<string, string> = { 'notes/note.md': 'remote note' }) {
+  const bare = await useGitTransport();
+  const source = path.join(directory, 'clone-source');
+  await fs.mkdir(source);
+  const author = simpleGit(source);
+  await author.init();
+  await author.raw(['symbolic-ref', 'HEAD', 'refs/heads/main']);
+  await author.addConfig('user.name', 'Fixture'); await author.addConfig('user.email', 'fixture@localhost');
+  await author.addConfig('commit.gpgsign', 'false');
+  for (const [relative, content] of Object.entries(files)) {
+    const file = path.join(source, relative);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, content);
+  }
+  await author.add('.'); await author.commit('Remote fixture');
+  await author.addRemote('origin', fixture.settings.git.remote); await author.push('origin', 'main');
+  await fs.rm(path.join(fixture.root, '.git'), { recursive: true });
+  return { bare, author };
+}
+
+async function withCloneEndpoint(work: (request: () => Promise<Response>) => Promise<void>) {
+  const { gitRouter } = await import('../routes/git.js');
+  const { errorHandler } = await import('../middleware/error.js');
+  const { guardVaultMutations } = await import('./vaultMaintenance.js');
+  const { vaultConfigurationIdentity } = await import('./vaultConfiguration.js');
+  const { vault } = await vaultConfigurationIdentity();
+  const app = express();
+  app.use(guardVaultMutations, express.json());
+  app.use('/api/git', gitRouter);
+  app.use(errorHandler);
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await new Promise<void>(resolve => server.once('listening', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Fixture port unavailable');
+    await work(() => fetch(`http://127.0.0.1:${address.port}/api/git/clone`, { method: 'POST', headers: { 'X-Vault-Identity': vault } }));
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+}
+
+describe('Git clone into a new Vault', { timeout: 30000 }, () => {
+  it('clones through the normal route and indexes the checkout while preserving configuration and local layout', async () => {
+    const layout = '.shale/workspace.json';
+    const note = 'notes/New note.md';
+    const { author } = await cloneFixture({ [note]: '# Remote note', [layout]: '{"layout":"remote"}' });
+    await fs.writeFile(path.join(fixture.root, layout), '{"layout":"local"}');
+    const gitPath = path.join(fixture.root, '.shale/git.jsonc');
+    const syncPath = path.join(fixture.root, '.shale/sync.jsonc');
+    const gitConfig = '// save in Settings\n' + await fs.readFile(gitPath, 'utf8');
+    const syncConfig = await fs.readFile(syncPath);
+    await fs.writeFile(gitPath, gitConfig);
+    const { bindMaintenanceClients, maintenanceClientMessage } = await import('./vaultMaintenance.js');
+    const { enableFileUpdates, queueFileUpdate } = await import('./fileupdates.js');
+    const { setBroadcaster } = await import('./realtime.js');
+    const events: string[] = [];
+    const client = { readyState: 1, send(raw: string) {
+      const message = JSON.parse(raw);
+      events.push(message.phase);
+      if (message.phase === 'prepare') maintenanceClientMessage(client as WebSocket, { ...message, type: 'maintenance-ack', blockers: [] });
+    } };
+    bindMaintenanceClients(() => [client as WebSocket]);
+    enableFileUpdates();
+    setBroadcaster(message => {
+      const event = message as { type?: string; path?: string; indexed?: boolean };
+      if (event.type === 'fs' && event.path === note && event.indexed) events.push('indexed');
+    });
+    const watcher = chokidar.watch(fixture.root, { ignoreInitial: true, ignored: /[/\\]\.git(?:[/\\]|$)/ });
+    watcher.on('add', absolute => void queueFileUpdate(path.relative(fixture.root, absolute), 'add'));
+    try {
+      await new Promise<void>(resolve => watcher.once('ready', resolve));
+      await withCloneEndpoint(async request => {
+        const response = await request();
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({ isRepo: true, branch: 'main', remote: fixture.settings.git.remote });
+      });
+      expect(await fs.readFile(path.join(fixture.root, note), 'utf8')).toBe('# Remote note');
+      expect(await fs.readFile(path.join(fixture.root, layout), 'utf8')).toBe('{"layout":"local"}');
+      expect(await fs.readFile(gitPath, 'utf8')).toBe(gitConfig);
+      expect(await fs.readFile(syncPath)).toEqual(syncConfig);
+      expect(await simpleGit(fixture.root).revparse('HEAD')).toBe(await author.revparse('HEAD'));
+      const local = simpleGit(fixture.root);
+      expect((await local.raw(['check-ignore', '.shale/git.jsonc', '.shale/sync.jsonc'])).trim().split('\n')).toHaveLength(2);
+      await vi.waitFor(() => expect(events).toEqual(['prepare', 'release', 'indexed']));
+    } finally {
+      await watcher.close();
+      bindMaintenanceClients(() => []);
+      setBroadcaster(() => {});
+    }
+  });
+
+  it('refuses existing notes, tracked credentials, and a missing remote branch without writing into the Vault', async () => {
+    const { author } = await cloneFixture({ 'note.md': 'remote', '.shale/git.jsonc': '{}\n' });
+    const { clone } = await import('./git.js');
+    const existing = path.join(fixture.root, 'note.md');
+    const config = path.join(fixture.root, '.shale/git.jsonc');
+    const original = await fs.readFile(config);
+    await fs.writeFile(existing, 'local note');
+    await expect(clone()).rejects.toThrow('Vault 已有文件或目录');
+    expect(await fs.readFile(existing, 'utf8')).toBe('local note');
+    await fs.unlink(existing);
+    await expect(clone()).rejects.toThrow('Git 仓库跟踪了连接配置');
+    expect(await fs.readdir(fixture.root)).toEqual(['.shale']);
+    expect(await fs.readFile(config)).toEqual(original);
+    await fs.writeFile(config, JSON.stringify({ ...fixture.settings.git, branch: 'missing-branch' }));
+    await expect(clone()).rejects.toThrow('missing-branch');
+    expect(await fs.readdir(fixture.root)).toEqual(['.shale']);
+    expect(await author.revparse('HEAD')).toBeTruthy();
+  });
+
+  it('keeps a concurrent file and rolls back only unchanged files from a failed publication', async () => {
+    await cloneFixture({ 'a-mine.md': 'clone', 'b-edited.md': 'clone', 'c-collision.md': 'clone' });
+    const { clone } = await import('./git.js');
+    const changed = path.join(fixture.root, 'b-edited.md');
+    const collision = path.join(fixture.root, 'c-collision.md');
+    const open = fs.open.bind(fs);
+    vi.spyOn(fs, 'open').mockImplementation(async (file, flags, mode) => {
+      if (file === collision && flags === 'wx') {
+        await fs.writeFile(changed, 'changed by another writer');
+        await fs.writeFile(collision, 'created by another writer', { flag: 'wx' });
+      }
+      return open(file, flags, mode);
+    });
+    await expect(clone()).rejects.toThrow('克隆期间 Vault 出现了同名');
+    expect(await fs.readdir(fixture.root)).toEqual(['.shale', 'b-edited.md', 'c-collision.md']);
+    expect(await fs.readFile(changed, 'utf8')).toBe('changed by another writer');
+    expect(await fs.readFile(collision, 'utf8')).toBe('created by another writer');
+  });
+
+  it('rejects a stale Vault identity when the Vault switches during temporary clone preparation', async () => {
+    await cloneFixture();
+    const original = fixture.root;
+    const other = path.join(directory, 'different-vault');
+    await fs.mkdir(other);
+    const mkdtemp = fs.mkdtemp.bind(fs);
+    vi.spyOn(fs, 'mkdtemp').mockImplementation(async (...args: Parameters<typeof fs.mkdtemp>) => {
+      const result = await mkdtemp(...args);
+      if (String(args[0]).endsWith('shale-git-clone-')) fixture.root = other;
+      return result;
+    });
+    await withCloneEndpoint(async request => {
+      const response = await request();
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: 'VAULT_CHANGED' });
+    });
+    expect(await fs.readdir(original)).toEqual(['.shale']);
+    expect(await fs.readdir(other)).toEqual([]);
+  });
+});
 
 async function diverge(files: Record<string, [local: string, remote: string]>) {
   const server = await useGitTransport();
@@ -162,6 +328,79 @@ async function diverge(files: Record<string, [local: string, remote: string]>) {
 }
 
 describe('Git file transport', { timeout: 30000 }, () => {
+  it('configures a missing origin through initialization while preserving the local branch and commits', async () => {
+    await useGitTransport();
+    const service = await import('./git.js');
+    const local = simpleGit(fixture.root);
+    await fs.writeFile(path.join(fixture.root, 'note.md'), 'keep this');
+    await service.commitAll();
+    await local.checkoutLocalBranch('existing-local');
+    const originalHead = await local.revparse('HEAD');
+    await service.init();
+    expect(await local.revparse('HEAD')).toBe(originalHead);
+    expect(await local.revparse(['--abbrev-ref', 'HEAD'])).toBe('existing-local');
+    expect((await local.remote(['get-url', 'origin']))?.trim()).toBe(fixture.settings.git.remote);
+  });
+
+  it('attaches origin for the first explicit push and reattaches it for a subsequent pull', async () => {
+    const bare = await useGitTransport();
+    const service = await import('./git.js');
+    const local = simpleGit(fixture.root);
+    await fs.writeFile(path.join(fixture.root, 'original.md'), 'local first version');
+    await service.commitAll();
+    const originalHead = await local.revparse('HEAD');
+    await service.push();
+    expect(await bare.revparse('main')).toBe(originalHead);
+    const peerPath = path.join(directory, 'explicit-pull-peer');
+    await simpleGit().clone(fixture.settings.git.remote, peerPath, ['--branch', 'main']);
+    const peer = simpleGit(peerPath);
+    await peer.addConfig('user.name', 'Peer'); await peer.addConfig('user.email', 'peer@localhost');
+    await peer.addConfig('commit.gpgsign', 'false');
+    await fs.writeFile(path.join(peerPath, 'peer.md'), 'peer update');
+    await peer.add('.'); await peer.commit('Edit on peer'); await peer.push('origin', 'main');
+    await local.removeRemote('origin');
+    await expect(service.pull()).resolves.toContain('Pulled:');
+    expect(await local.revparse('HEAD')).toBe(await bare.revparse('main'));
+    expect(await fs.readFile(path.join(fixture.root, 'peer.md'), 'utf8')).toBe('peer update');
+  });
+
+  it('does not attach a Vault remote or push data to another repository through an existing custom push URL', async () => {
+    const configured = await useGitTransport();
+    const different = path.join(directory, 'different.git');
+    await fs.mkdir(different); await simpleGit(different).init(true);
+    const local = simpleGit(fixture.root);
+    await local.addRemote('origin', fixture.settings.git.remote);
+    await local.raw(['remote', 'set-url', '--push', 'origin', different]);
+    await fs.writeFile(path.join(fixture.root, 'note.md'), 'must not go to other repo');
+    const service = await import('./git.js');
+    await service.commitAll();
+    await expect(service.push()).rejects.toThrow('独立的推送地址');
+    expect((await local.remote(['get-url', '--push', 'origin']))?.trim()).toBe(different);
+    expect(await configured.raw(['for-each-ref', '--format=%(refname)', 'refs/heads'])).toBe('');
+    expect(await simpleGit(different).raw(['for-each-ref', '--format=%(refname)', 'refs/heads'])).toBe('');
+  });
+
+  it('keeps a nested Vault separate from a parent Git repository', async () => {
+    await useGitTransport();
+    const parent = simpleGit(directory);
+    await parent.init();
+    await parent.addConfig('user.name', 'Parent'); await parent.addConfig('user.email', 'parent@localhost');
+    await parent.addConfig('commit.gpgsign', 'false');
+    await fs.writeFile(path.join(directory, 'private.md'), 'parent-only document');
+    await parent.add('private.md'); await parent.commit('Parent history');
+    const head = await parent.revparse('HEAD');
+    await fs.rm(path.join(fixture.root, '.git'), { recursive: true });
+    const service = await import('./git.js');
+    expect(await service.status()).toMatchObject({ isRepo: false });
+    await expect(service.commitAll()).rejects.toThrow('当前 Vault 尚未初始化');
+    await expect(service.push()).rejects.toThrow('当前 Vault 尚未初始化');
+    await service.init();
+    expect(await service.status()).toMatchObject({ isRepo: true });
+    expect(await simpleGit(fixture.root).getRemotes()).toEqual([{ name: 'origin' }]);
+    expect(await parent.getRemotes()).toEqual([]);
+    expect(await parent.revparse('HEAD')).toBe(head);
+  });
+
   it('leaves an aged external index lock alone during status and failed commits', async () => {
     const service = await import('./git.js');
     const file = path.join(fixture.root, '.git', 'index.lock');

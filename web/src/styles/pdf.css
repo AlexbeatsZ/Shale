@@ -1,4 +1,4 @@
-.pdf-viewer { position:relative; display:flex; flex-direction:column; width:100%; height:100%; min-height:0; color:var(--text-normal); font:var(--font-ui-small,13px) var(--font-ui); }
+.pdf-viewer { position:relative; display:flex; flex-direction:column; width:100%; height:100%; min-height:0; color:var(--text-normal); font:var(--ui-type-body); }
 .pdf-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:4px; min-height:40px; padding:4px 10px; border-bottom:1px solid var(--background-modifier-border); background:var(--background-primary); }
 .pdf-toolbar.is-overlay { position:absolute; inset:0 0 auto; z-index:6; max-height:min(60%,240px); overflow:auto; box-shadow:0 3px 10px #0002; }
 .pdf-toolbar-toggle.is-active { color:var(--text-accent); }
@@ -42,7 +42,7 @@
 .pdf-thumbnail.has-matches .pdf-thumbnail-image { box-shadow:0 0 0 2px #d6a824; }
 .pdf-thumbnail-image { display:flex; align-items:center; justify-content:center; width:132px; height:171px; overflow:hidden; background:white; box-shadow:0 1px 4px #0003; pointer-events:none; }
 .pdf-thumbnail-label { display:flex; justify-content:space-between; padding-top:5px; font-variant-numeric:tabular-nums; }
-.pdf-match-count { font-size:11px; color:var(--text-accent); }
+.pdf-match-count { font:var(--ui-type-support); color:var(--text-accent); }
 .pdf-text-layer { position:absolute; inset:0; overflow:clip; line-height:1; text-align:initial; text-size-adjust:none; forced-color-adjust:none; transform-origin:0 0; --min-font-size:1; --text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv:calc(1 / var(--min-font-size)); }
 .pdf-text-layer :is(span,br) { color:transparent; position:absolute; white-space:pre; cursor:text; transform-origin:0 0; user-select:text; }
 .pdf-text-layer > :not(.markedContent),.pdf-text-layer .markedContent span:not(.markedContent) { --font-height:0; font-size:calc(var(--text-scale-factor) * var(--font-height)); --scale-x:1; --rotate:0deg; transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }

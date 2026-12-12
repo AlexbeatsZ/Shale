@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const host = vi.hoisted(() => ({ read: vi.fn(), write: vi.fn(), getUiState: vi.fn(), putUiState: vi.fn(), mutations: 0, navigation: 'main' }));
-vi.mock('./api', () => ({ ApiError: class ApiError extends Error { status = 404; }, api: { read: host.read, write: host.write, getUiState: host.getUiState, putUiState: host.putUiState }, pendingMutations: () => host.mutations }));
+vi.mock('./api', () => ({ ApiError: class ApiError extends Error { status = 404; }, api: { read: host.read, write: host.write, getUiState: host.getUiState, putUiState: host.putUiState,
+  saveDraft: async () => ({ ok: true }), clearDraft: async () => ({ ok: true }) }, pendingMutations: () => host.mutations }));
 vi.mock('./tags/folderSession', async () => ({ WorkspaceDocumentSession: (await import('@shale/markdown-core')).DocumentSession }));
 vi.mock('./writing/format', () => ({ manualSave: vi.fn() }));
 vi.mock('./fragmentNavigation', () => ({ navigateTo: vi.fn(), captureLocation: vi.fn(), cancelNavigation: vi.fn() }));
@@ -34,6 +35,17 @@ beforeEach(async () => {
 });
 
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+it('dismisses only the toast that owns the dismissal, even when a later toast reuses the text', async () => {
+  const { notify } = workspace.useStore.getState();
+  const dismissEarlier = notify('操作提示', 100);
+  const dismissCurrent = notify('操作提示', 0);
+  dismissEarlier();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(workspace.useStore.getState()).toMatchObject({ toast: '操作提示', toastPersistent: true });
+  dismissCurrent();
+  expect(workspace.useStore.getState()).toMatchObject({ toast: '', toastPersistent: false });
+});
 
 describe('workspace persistence acknowledgements', () => {
   it('restores duplicate identities and group order, persists them and drops transient selection', async () => {

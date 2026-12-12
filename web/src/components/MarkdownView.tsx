@@ -337,7 +337,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
       if (!next) return false;
       sync(next);
       const sourceSession=latest.current.documentSession;
-      if(sourceSession){markCalloutTypeEditing(sourceSession,false);queueMicrotask(()=>{void synchronizeCalloutReferences(sourceSession).catch(error=>latest.current.context.reportError?.(String(error)));});}
+      if(sourceSession){markCalloutTypeEditing(sourceSession,false);queueMicrotask(()=>{void synchronizeCalloutReferences(sourceSession, documents).catch(error=>latest.current.context.reportError?.(String(error)));});}
       return true;
     };
     const state = EditorState.create({
@@ -348,7 +348,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
           { key: 'Ctrl-a', run: view => isMacOS() && !vimAllowsInsert(view) ? false : selectDocumentBody(view) }])),
         nativeVimExtensions({ undo: () => historyAction(false), redo: () => historyAction(true), save: () => latest.current.onSave?.() }),
         indentUnit.of('    '), EditorState.tabSize.of(4), editorPhrases, navigationExtensions, linkPreview, footnoteEditor, autoBracketExtensions,
-        calloutReferenceEditing(() => latest.current.documentSession, error => context.reportError?.(String(error))),
+        calloutReferenceEditing(() => latest.current.documentSession, documents, error => context.reportError?.(String(error))),
         editorSelection, editorDebugging, softKeyboardScroll, syntaxModel.init(() => p.analysis ?? analyzeMarkdown(p.snapshot.text, p.context.sourcePath, p.snapshot.version)), documentMetadata, embeddedFormulasField, blockModel,
         contextComp.of(renderContext.of(scopedContext)),
         clipboard.extension,

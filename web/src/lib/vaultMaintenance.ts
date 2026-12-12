@@ -16,7 +16,7 @@ function maintenanceBlockers(syncPaths: boolean): { blockers: string[]; pathBloc
     blockers.push('有未保存或冲突的文档，请先保存');
   if (pendingMutations()) blockers.push('仍有写入请求未完成');
   if ((window as any).shaleDesktop?.nativePlugins)
-    blockers.push('可信原生插件可直接写入文件，请关闭该模式并在下次启动后清理');
+    blockers.push('可信原生插件可直接写入文件，请关闭该模式并重启应用后重试');
   return { blockers, pathBlockers: syncPaths ? [...new Set(documentPaths)] : undefined };
 }
 

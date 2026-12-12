@@ -134,6 +134,26 @@ by an external Git process reports Git's error and can be retried after that
 process releases its lock. Recovery of an abandoned lock belongs to the
 repository operator.
 
+Clone downloads the configured branch to a temporary directory outside the Vault
+and checks its Git tree before publication. The target may be empty or contain only
+a real `.shale/` directory with regular `git.jsonc`, `sync.jsonc`, `workspace.json`,
+or `workspace-mobile.json` files. These files keep their local bytes. Paths with
+ambiguous case or Unicode names, links, submodules, a `.shale` file, or tracked
+connection configurations cause the clone to stop. An existing note, repository,
+or any other local entry also stops the clone. Downloading holds neither the Git
+queue nor the Vault maintenance lease. Publication acquires the lease, checks the
+Vault identity and the allowed local files again, and creates files exclusively
+without replacing any destination. A failed publication rolls back only unchanged
+entries created by that attempt. Files that appeared or changed concurrently stay.
+
+Initialization, pull, push and periodic device backup use the same origin setup.
+When a Vault has no `origin`, the configured remote is added to its own repository.
+A Vault nested under another Git working tree has independent Git state. An explicit
+remote change updates an existing single `origin` URL, with the previous local
+branch and commits retained. Multiple URLs or a different explicit push URL require
+operator correction before publishing. With the remote setting empty, manual Git
+operations can still use an existing `origin`, while periodic backup stays local.
+
 Commit, pull and push failures report their stage. Push follows a successful
 pull. For an empty remote, use the separate commit and push actions to publish
 the initial branch. When a pull started by one-click sync leaves a merge with

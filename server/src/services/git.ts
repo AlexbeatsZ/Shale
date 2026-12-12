@@ -1,14 +1,17 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { hostname } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { simpleGit, type SimpleGit, type StatusResult } from 'simple-git';
 import { GIT_CONFIGURATION_PATH, gitPreferences } from './gitPreferences.js';
+import type { GitPreferences } from '../contracts/gitPreferences.js';
 import { FILE_SYNC_CONFIGURATION_PATH, fileSyncPreferences } from './fileSyncPreferences.js';
 import { getVaultRoot, vaultPathKey } from './vaultFile.js';
 import type { ConflictSnapshot } from './fileSyncEngine.js';
 import { redactUrlCreds } from '../lib/redact.js';
-import { beginBackgroundVaultWrite } from './vaultMaintenance.js';
+import { drainFileUpdates } from './fileupdates.js';
+import { checkoutEntries, cloneConflict, cloneMetadata, GENERATED_WORKSPACE_FILES, inspectCloneTarget, publishClone, sameCloneTarget } from './gitClone.js';
+import { beginBackgroundVaultWrite, withVaultMaintenance } from './vaultMaintenance.js';
 
 /** GitHub-native sync with Git LFS support (PRD FR-4). */
 
@@ -30,6 +33,10 @@ export interface GitStatus {
 async function git(readOnly = false): Promise<SimpleGit> {
   const root = await getVaultRoot();
   if (!readOnly) await fs.mkdir(root, { recursive: true });
+  return gitAt(root, readOnly);
+}
+
+function gitAt(root: string, readOnly = false): SimpleGit {
   // `timeout.block`: abort a command that produces no output for this long, so a
   // dead network push/pull can't hang forever and wedge the serial queue below.
   // Git LFS otherwise hides progress on piped stdout. A healthy multi-GB upload
@@ -67,7 +74,6 @@ export const pull = (): Promise<string> => withGitLock(async () => { await requi
 export const push = (): Promise<string> => withGitLock(pushImpl);
 export const commitAll = (message?: string): Promise<string> => withGitLock(() => commitAllImpl(message));
 export const init = (): Promise<void> => withGitLock(initImpl);
-export const clone = (): Promise<void> => withGitLock(async () => { await requireGitTransport(); return cloneImpl(); });
 export const sync = (message?: string): Promise<{ ok: boolean; log: string[] }> =>
   withGitLock(async () => await nativeSyncEnabled() ? backupImpl(message) : syncImpl(message));
 
@@ -107,7 +113,7 @@ async function backupImpl(message?: string): Promise<{ ok: boolean; log: string[
   const identity = createHash('sha256').update(`${hostname()}:${vaultPathKey(await getVaultRoot())}`).digest('hex').slice(0, 16);
   const branch = `shale-backups/${identity}`;
   try {
-    await client.remote(['set-url', 'origin', await authedRemote()]);
+    await prepareOrigin(client, settings);
     const conflicts = (await client.raw(['for-each-ref', '--format=%(refname)', 'refs/heads/shale-conflicts/'])).split('\n').filter(Boolean);
     await client.raw(['push', 'origin', `HEAD:refs/heads/${branch}`, ...conflicts.map(reference => `${reference}:${reference}`)]);
     output.push(`备份已推送到 ${branch}`);
@@ -159,26 +165,43 @@ export function recordSyncConflict(root: string, snapshot: ConflictSnapshot): Pr
   });
 }
 
-/** Compose an authenticated remote URL from settings (PAT embedded). */
-async function authedRemote(): Promise<string> {
-  const s = await gitPreferences();
-  const url = s.remote.trim();
-  if (!url) return '';
-  if (s.token && url.startsWith('https://')) {
-    // https://<token>@github.com/owner/repo.git
-    const without = url.replace(/^https:\/\//, '');
-    if (without.includes('@')) return url; // already has creds
-    return `https://${s.token}@${without}`;
+/** Compose the configured HTTPS remote with any separate token. */
+function authedRemote(settings: GitPreferences): string {
+  if (settings.token && /^https:\/\//i.test(settings.remote)) {
+    const url = new URL(settings.remote);
+    if (!url.username && !url.password) {
+      url.username = encodeURIComponent(settings.token);
+      return url.href;
+    }
   }
-  return url;
+  return settings.remote;
+}
+
+async function prepareOrigin(client: SimpleGit, settings: GitPreferences): Promise<void> {
+  const remote = authedRemote(settings);
+  if (!remote) return;
+  const remotes = await client.getRemotes();
+  if (!remotes.some(entry => entry.name === 'origin')) {
+    await client.raw(['remote', 'add', '--', 'origin', remote]);
+    return;
+  }
+  const fetch = await client.getConfig('remote.origin.url');
+  const push = await client.getConfig('remote.origin.pushurl');
+  // Do not silently push Vault data to a second URL or rewrite a custom push destination.
+  if (fetch.values.length > 1 || push.values.length > 1 || push.values.some(url => url !== remote)) {
+    throw Object.assign(new Error('Git 的 origin 配置了多个地址或独立的推送地址，请在 Git 中调整后重试。'), { status: 409 });
+  }
+  if (fetch.value !== remote) await client.raw(['remote', 'set-url', '--', 'origin', remote]);
 }
 
 async function isRepo(g: SimpleGit): Promise<boolean> {
-  try {
-    return await g.checkIsRepo();
-  } catch {
-    return false;
-  }
+  if (!await g.checkIsRepo()) return false;
+  const top = (await g.raw(['rev-parse', '--show-toplevel'])).trim();
+  return vaultPathKey(await fs.realpath(top)) === vaultPathKey(await fs.realpath(await getVaultRoot()));
+}
+
+async function requireVaultRepo(g: SimpleGit): Promise<void> {
+  if (!await isRepo(g)) throw Object.assign(new Error('当前 Vault 尚未初始化为 Git 仓库'), { status: 409 });
 }
 
 export async function lfsAvailable(client?: SimpleGit): Promise<boolean> {
@@ -191,8 +214,8 @@ export async function lfsAvailable(client?: SimpleGit): Promise<boolean> {
   }
 }
 
-async function configureIdentity(g: SimpleGit): Promise<void> {
-  const s = await gitPreferences();
+async function configureIdentity(g: SimpleGit, s?: GitPreferences): Promise<void> {
+  s ??= await gitPreferences();
   await g.addConfig('user.name', s.authorName || 'Shale');
   await g.addConfig('user.email', s.authorEmail || 'shale@localhost');
 }
@@ -241,34 +264,47 @@ async function initImpl(): Promise<void> {
     await g.checkoutLocalBranch(s.branch || 'main').catch(() => {});
   }
   await requireFinishedMerge(g);
-  await configureIdentity(g);
-  const remote = await authedRemote();
-  if (remote) {
-    const remotes = await g.getRemotes(true);
-    if (remotes.find((r) => r.name === 'origin')) {
-      await g.remote(['set-url', 'origin', remote]);
-    } else {
-      await g.addRemote('origin', remote);
-    }
-  }
+  await configureIdentity(g, s);
+  await prepareOrigin(g, s);
   await ensureLfsAttributes();
 }
 
-/** Clone the configured remote into the (empty) vault dir. */
-async function cloneImpl(): Promise<void> {
-  const s = await gitPreferences();
-  const remote = await authedRemote();
-  if (!remote) throw new Error('No remote configured');
+export async function clone(): Promise<void> {
   const root = await getVaultRoot();
-  const entries = await fs.readdir(root).catch(() => []);
-  if (entries.filter((e) => e !== '.git').length > 0) {
-    throw new Error('Vault directory not empty; cannot clone into it');
+  await requireGitTransport();
+  const original = await inspectCloneTarget(root);
+  const settings = await gitPreferences();
+  const remote = authedRemote(settings);
+  if (!remote) throw cloneConflict('请先填写 Git 远端地址');
+  const temporary = await fs.mkdtemp(path.join(tmpdir(), 'shale-git-clone-'));
+  try {
+    const checkout = path.join(temporary, 'checkout');
+    // Keep Git's remote path resolution relative to the Vault, even though the checkout is elsewhere.
+    await gitAt(root).raw(['clone', '--no-local', '--origin', 'origin', '--branch', settings.branch, '--', remote, checkout]);
+    const client = gitAt(checkout);
+    if ((await client.raw(['symbolic-ref', '-q', 'HEAD']).catch(() => '')).trim() !== `refs/heads/${settings.branch}`) {
+      throw cloneConflict(`Git 未检出设置中的分支：${settings.branch}`);
+    }
+    const entries = await checkoutEntries(client, original);
+    await configureIdentity(client, settings);
+    await excludeCredentialConfigurations(client);
+    if (await lfsAvailable(client)) await client.raw(['lfs', 'pull']).catch(() => {});
+    entries.push(...await cloneMetadata(checkout));
+
+    // The lease drains ordinary HTTP and background Git writes. The clone cannot hold their queue or writer count.
+    await withVaultMaintenance(drainFileUpdates, async () => {
+      if (vaultPathKey(await getVaultRoot()) !== vaultPathKey(root)) throw cloneConflict('克隆期间 Vault 已切换');
+      const target = await inspectCloneTarget(root);
+      if (!sameCloneTarget(original, target)) throw cloneConflict('克隆期间 Vault 配置已修改，请重试');
+      await requireGitTransport();
+      await publishClone(root, checkout, target, entries);
+    }, { unattended: true });
+  } catch (error) {
+    if (error instanceof Error) error.message = redactUrlCreds(error.message);
+    throw error;
+  } finally {
+    await fs.rm(temporary, { recursive: true, force: true });
   }
-  const g = simpleGit();
-  await g.clone(remote, root, ['--branch', s.branch || 'main']);
-  const gv = await git();
-  await configureIdentity(gv);
-  if (await lfsAvailable()) await gv.raw(['lfs', 'pull']).catch(() => {});
 }
 
 async function statusImpl(): Promise<GitStatus> {
@@ -276,7 +312,7 @@ async function statusImpl(): Promise<GitStatus> {
   const g = await git(true);
   // checkIsRepo returns false for a normal non-repository directory. Runtime or
   // permission failures must reach the status UI instead of claiming Git is off.
-  const repo = await g.checkIsRepo();
+  const repo = await isRepo(g);
   if (!repo) {
     return {
       enabled: s.enabled,
@@ -289,7 +325,7 @@ async function statusImpl(): Promise<GitStatus> {
       notAdded: 0,
       conflicted: [],
       lfsAvailable: await lfsAvailable(g),
-      remote: s.remote,
+      remote: redactUrlCreds(s.remote),
       clean: true,
     };
   }
@@ -305,7 +341,7 @@ async function statusImpl(): Promise<GitStatus> {
     notAdded: st.not_added.length,
     conflicted: st.conflicted,
     lfsAvailable: await lfsAvailable(g),
-    remote: s.remote,
+    remote: redactUrlCreds(s.remote),
     clean: st.isClean(),
   };
 }
@@ -341,6 +377,7 @@ export async function log(filePath: string, limit = 50): Promise<GitCommit[]> {
 /** File contents at a specific commit (`git show <hash>:<path>`). */
 export async function showFile(hash: string, filePath: string): Promise<string> {
   const g = await git();
+  await requireVaultRepo(g);
   // simple-git's show() takes the pathspec as one element; `<hash>:<path>`.
   return g.show([`${hash}:${filePath}`]);
 }
@@ -360,15 +397,13 @@ const manualConflicts = (files: string[]) =>
   Object.assign(new Error(`Conflicts need manual resolution: ${files.join(', ')}`), { status: 409 });
 
 async function requireFinishedMerge(g: SimpleGit): Promise<void> {
+  await requireVaultRepo(g);
   const { conflicted } = await g.status();
   if (conflicted.length) throw manualConflicts(conflicted);
   if (await hasMergeHead(g)) {
     throw Object.assign(new Error('Finish or abort the current Git merge before continuing'), { status: 409 });
   }
 }
-
-// The shared file-sync protocol also recognizes these exact device layout files.
-const GENERATED_WORKSPACE_FILES = new Set(['.shale/workspace.json', '.shale/workspace-mobile.json']);
 
 async function finishGeneratedMerge(g: SimpleGit, status: StatusResult): Promise<void> {
   for (const file of status.files.filter(file => status.conflicted.includes(file.path))) {
@@ -387,11 +422,7 @@ async function pullImpl(allowGeneratedMerge = false): Promise<string> {
   await requireFinishedMerge(g);
   await ensureLfsAttributes();
   const s = await gitPreferences();
-  // Pull must use the authenticated remote too. push() set-urls before pushing but
-  // pull() didn't, so a fresh clone's tokenless origin made pull fail auth → "Pull
-  // skipped" → the subsequent push hit a diverged remote → "fetch first" forever.
-  const remote = await authedRemote();
-  if (remote) await g.remote(['set-url', 'origin', remote]);
+  await prepareOrigin(g, s);
   // `--allow-unrelated-histories`: a vault that was `git init`'d locally and a
   // remote that already has commits have no common ancestor; without this, the
   // first pull aborts with "refusing to merge unrelated histories" and sync can
@@ -500,9 +531,9 @@ async function commitAllImpl(message?: string): Promise<string> {
 
 async function pushImpl(): Promise<string> {
   const g = await git();
+  await requireVaultRepo(g);
   const s = await gitPreferences();
-  const remote = await authedRemote();
-  if (remote) await g.remote(['set-url', 'origin', remote]);
+  await prepareOrigin(g, s);
   await g.push('origin', s.branch || 'main', ['--set-upstream']);
   return 'Pushed to origin';
 }

@@ -46,7 +46,7 @@ async function openReview(page: Page, delayed = false, rawSource = raw) {
     probe.field = extension[0];
     view.dispatch({ effects: StateEffect.appendConfig.of([Prec.highest(renderContext.of(context)), extension]) });
   }, { raw: rawSource, candidate, delayed });
-  await expect(page.locator('[data-slot="0"] .native-review-bar')).toBeVisible();
+  await expect(page.locator('[data-slot="0"] .review-bar')).toBeVisible();
   await expect(page.locator('[data-slot="0"] .native-review-candidate')).toHaveCount(1);
 }
 
@@ -56,14 +56,14 @@ test('equal replacement widgets dispose the reused React and fragment DOM owners
   const result = await page.evaluate(async () => {
     const probe = (window as any).reviewProbe;
     const before = probe.widgets();
-    const toolbar = document.querySelector('[data-slot="0"] .native-review-bar')!.parentElement!;
+    const toolbar = document.querySelector('[data-slot="0"] .review-bar')!.parentElement!;
     const candidate = document.querySelector('[data-slot="0"] .native-review-candidate')!;
     probe.view.dispatch({ selection: { anchor: probe.view.state.doc.length } });
     const selectionUnchanged = before.every((widget: any, index: number) => widget === probe.widgets()[index]);
     window.renderHarness.edit(0, [{ from: 4, to: 8, insert: 'info' }]);
     const after = probe.widgets();
     const equal = before.every((widget: any, index: number) => widget !== after[index] && widget.eq(after[index]));
-    const reused = toolbar === document.querySelector('[data-slot="0"] .native-review-bar')!.parentElement &&
+    const reused = toolbar === document.querySelector('[data-slot="0"] .review-bar')!.parentElement &&
       candidate === document.querySelector('[data-slot="0"] .native-review-candidate');
     const transferred = [(toolbar as any).cmTile?.widget === after[0], (candidate as any).cmTile?.widget === after[1]];
     probe.view.destroy();
@@ -90,7 +90,7 @@ test('real preview and source toggles retain raw bytes and revive the red and gr
   await expect(review.locator('mjx-container')).toHaveCount(1);
   await page.evaluate(() => {
     const root = document.querySelector('[data-slot="0"] .native-review-candidate')!;
-    for (let count = 0; count < 3; count++) (root.querySelector('.native-review-actions button:last-child') as HTMLButtonElement).click();
+    for (let count = 0; count < 3; count++) (root.querySelector('.review-hunk-actions button:last-child') as HTMLButtonElement).click();
   });
   await expect(review.locator('pre')).toHaveText(candidate);
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(raw);

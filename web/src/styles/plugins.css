@@ -27,10 +27,12 @@
   color: var(--md-sys-color-on-surface, var(--text-normal));
   border: 0;
   padding: 5px 8px;
+  font: var(--ui-type-body);
 }
 .suggestion-item {
   padding: 6px 10px;
   cursor: pointer;
+  font: var(--ui-type-body);
 }
 .suggestion-item:hover,
 .suggestion-item.is-selected,
@@ -43,8 +45,8 @@
   gap: 8px;
   align-items: center;
 }
-.setting-item-heading {
-  font-weight: 500;
+div.setting-item-heading.setting-row .info .setting-item-name {
+  font: var(--ui-type-section);
 }
 .plugin-code-block {
   position: relative;

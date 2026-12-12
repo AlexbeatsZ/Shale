@@ -19,5 +19,5 @@
 .view-mode-menu.virtual-group-menu{width:220px;max-width:calc(100vw - 24px)}
 .virtual-configuration-editor{flex:1;min-height:0;min-width:0;display:flex;overflow:hidden;box-sizing:border-box}
 .virtual-configuration-editor .cm-host{min-width:0}
-.virtual-document-view .virtual-configuration-editor .cm-editor .cm-content{font-family:var(--font-mono);font-size:var(--font-ui-medium);max-width:none}
+.virtual-document-view .virtual-configuration-editor .cm-editor .cm-content{font-family:var(--font-mono);font-size:15px;max-width:none}
 @media(max-width:600px){.virtual-document-cover,.virtual-source-body{padding:28px 16px}.virtual-document-cover{padding-top:44px}.app.mobile .virtual-group-trigger{width:auto;padding-inline:8px}}

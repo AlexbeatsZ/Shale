@@ -1,8 +1,13 @@
 import { retypedCalloutIds, rewriteContentLinks, renameDefinition, extractMetadata, contentTargets,
   DocumentSession, type MarkdownModel, type ReferenceRename } from '@shale/markdown-core';
 import { api } from './api';
-import { documents } from './documents';
 import { isMarkdownPath } from '../../../server/src/contracts/textFiles';
+
+export interface CalloutReferenceDocuments {
+  snapshots(): readonly { id: string }[];
+  get(path: string): DocumentSession | undefined;
+  acquire(path: string): Promise<{ session: DocumentSession; release: () => void }>;
+}
 
 const baselines = new WeakMap<DocumentSession, MarkdownModel>();
 const running = new WeakMap<DocumentSession, { task: Promise<void>; permit?: () => boolean }>();
@@ -80,20 +85,22 @@ export async function applyCalloutReferenceRenames(source: DocumentSession, mode
 }
 
 /** Registry invokes this before source persistence, never for each transient type keystroke. */
-export function synchronizeCalloutReferences(session: DocumentSession, canResolveSourceConflict?: () => boolean): Promise<void> {
+export function synchronizeCalloutReferences(session: DocumentSession, documents: CalloutReferenceDocuments,
+  canResolveSourceConflict?: () => boolean): Promise<void> {
   if (!isMarkdownPath(session.id)) return Promise.resolve();
   const existing = running.get(session);
   if (existing) {
     if (!canResolveSourceConflict || canResolveSourceConflict === existing.permit) return existing.task;
     // An editor-triggered save preparation may have started before the
     // conflict. The reviewed commit must use its own current-candidate check.
-    return existing.task.catch(() => {}).then(() => synchronizeCalloutReferences(session, canResolveSourceConflict));
+    return existing.task.catch(() => {}).then(() => synchronizeCalloutReferences(session, documents, canResolveSourceConflict));
   }
-  const task = performSynchronization(session, canResolveSourceConflict).finally(() => running.delete(session));
+  const task = performSynchronization(session, documents, canResolveSourceConflict).finally(() => running.delete(session));
   running.set(session, { task, permit: canResolveSourceConflict });
   return task;
 }
-async function performSynchronization(session: DocumentSession, canResolveSourceConflict?: () => boolean): Promise<void> {
+async function performSynchronization(session: DocumentSession, documents: CalloutReferenceDocuments,
+  canResolveSourceConflict?: () => boolean): Promise<void> {
   if (canResolveSourceConflict) assertSourceReview(session, canResolveSourceConflict);
   trackCalloutReferences(session);
   {

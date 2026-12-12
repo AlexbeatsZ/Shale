@@ -1,15 +1,14 @@
 import { beforeEach, expect,it,vi } from 'vitest';
 import { DocumentSession, retypedCalloutIds } from '@shale/markdown-core';
-const open = vi.hoisted(() => new Map<string, DocumentSession>());
 vi.mock('./api',()=>({api:{saveDraft:vi.fn(),contentReferenceFiles:vi.fn(),resolve:vi.fn()}}));
-vi.mock('./documents',()=>({documents:{
+const open = new Map<string, DocumentSession>();
+const documents = {
   snapshots: () => [...open.values()].map(session => session.snapshot),
   get: (path: string) => open.get(path),
-  acquire: vi.fn(),
-}}));
+  acquire: vi.fn<(path: string) => Promise<{ session: DocumentSession; release: () => void }>>(),
+};
 import { applyCalloutReferenceRenames, synchronizeCalloutReferences, trackCalloutReferences } from './calloutReferenceTransactions';
 import { api } from './api';
-import { documents } from './documents';
 const text='> [!proof] Title\n> body\n>\n> ^proof-energy';
 
 beforeEach(() => {
@@ -32,7 +31,7 @@ it('rewrites Markdown references while leaving literal links in open ordinary te
   vi.mocked(api.contentReferenceFiles).mockResolvedValue({ paths: [ordinary.id, ref.id] });
   vi.mocked(documents.acquire).mockResolvedValue({ session: ref, release: vi.fn() });
 
-  await synchronizeCalloutReferences(source);
+  await synchronizeCalloutReferences(source, documents);
 
   expect(source.snapshot.raw).toContain('^tip-energy');
   expect(ordinary.snapshot.raw).toBe(raw);
@@ -56,7 +55,7 @@ it('ignores unrelated conflict and move locks when saving a retyped Callout', as
   source.edit(0, [{ from: 4, to: 9, insert: 'tip' }]);
 
   try {
-    await synchronizeCalloutReferences(source);
+    await synchronizeCalloutReferences(source, documents);
     await source.save();
     expect(writeSource).toHaveBeenCalledExactlyOnceWith(source.id, text.replace('proof', 'tip').replace('proof-energy', 'tip-energy'), 'r1');
     expect(unrelated.snapshot).toMatchObject({ raw: 'keep this local edit', conflict: true });
@@ -80,7 +79,7 @@ it('refreshes an indexed clean session before testing whether its Markdown links
   trackCalloutReferences(source);
   source.edit(0, [{ from: 4, to: 9, insert: 'tip' }]);
 
-  await synchronizeCalloutReferences(source);
+  await synchronizeCalloutReferences(source, documents);
 
   expect(write).toHaveBeenCalledExactlyOnceWith(ref.id, 'now links to ![[^tip-energy]]', 'r2');
 });
@@ -96,9 +95,9 @@ it('still rejects unedited Markdown defining a duplicate ID and locked Markdown 
   source.edit(0, [{ from: 4, to: 9, insert: 'tip' }]);
 
   try {
-    await expect(synchronizeCalloutReferences(source)).rejects.toThrow('来源ID重复');
+    await expect(synchronizeCalloutReferences(source, documents)).rejects.toThrow('来源ID重复');
     open.delete(duplicate.id);
-    await expect(synchronizeCalloutReferences(source)).rejects.toThrow('正被移动');
+    await expect(synchronizeCalloutReferences(source, documents)).rejects.toThrow('正被移动');
     expect(source.snapshot.raw).toContain('^proof-energy');
     expect(ref.snapshot.raw).toBe('[[^proof-energy]]');
     expect(api.saveDraft).not.toHaveBeenCalled();
@@ -114,7 +113,7 @@ it('allows only the source conflict being reviewed and stops reference writes if
   source.edit(0, [{ from: 4, to: 9, insert: 'tip' }]);
   source.acceptExternal('disk changed', 'r2');
 
-  await expect(synchronizeCalloutReferences(source)).rejects.toThrow('存在冲突');
+  await expect(synchronizeCalloutReferences(source, documents)).rejects.toThrow('存在冲突');
   expect(ref.snapshot.raw).toBe('[[^proof-energy]]');
   expect(api.saveDraft).not.toHaveBeenCalled();
 
@@ -124,14 +123,14 @@ it('allows only the source conflict being reviewed and stops reference writes if
     reviewCurrent = false;
     return { ok: true };
   });
-  await expect(synchronizeCalloutReferences(source, canResolve)).rejects.toThrow('磁盘审阅版本已改变');
+  await expect(synchronizeCalloutReferences(source, documents, canResolve)).rejects.toThrow('磁盘审阅版本已改变');
   expect(source.snapshot).toMatchObject({ conflict: true, locked: false });
   expect(ref.snapshot.raw).toBe('[[^tip-energy]]');
   expect(write).not.toHaveBeenCalled();
-  await expect(synchronizeCalloutReferences(source, canResolve)).rejects.toThrow('磁盘审阅版本已改变');
+  await expect(synchronizeCalloutReferences(source, documents, canResolve)).rejects.toThrow('磁盘审阅版本已改变');
 
   reviewCurrent = true;
-  await synchronizeCalloutReferences(source, canResolve);
+  await synchronizeCalloutReferences(source, documents, canResolve);
   expect(write).toHaveBeenCalledExactlyOnceWith(ref.id, '[[^tip-energy]]', 'r1');
   expect(source.snapshot.conflict).toBe(true);
 });
@@ -157,7 +156,7 @@ it('releases successful leases when a different reference document fails to open
   if(path==='failed.md')throw new Error('Cannot open');
   return {session:new DocumentSession(path,'[[^proof-energy]]',undefined,async()=>({})),release};
  });
- await expect(synchronizeCalloutReferences(source)).rejects.toThrow('Cannot open');
+ await expect(synchronizeCalloutReferences(source, documents)).rejects.toThrow('Cannot open');
  expect(release).toHaveBeenCalledOnce();expect(source.snapshot.raw).toContain('^proof-energy');
 });
 
@@ -167,7 +166,7 @@ it('rejects a globally duplicated source ID before attributing its references to
  vi.mocked(api.contentReferenceFiles).mockResolvedValue({paths:[]});
  vi.mocked(api.resolve).mockResolvedValue({status:'ambiguous',path:null,candidates:['source.md','duplicate.md']} as Awaited<ReturnType<typeof api.resolve>>);
  vi.mocked(documents.acquire).mockClear();
- await expect(synchronizeCalloutReferences(source)).rejects.toThrow('来源ID重复');
+ await expect(synchronizeCalloutReferences(source, documents)).rejects.toThrow('来源ID重复');
  expect(documents.acquire).not.toHaveBeenCalled();expect(source.snapshot.raw).toContain('^proof-energy');
 });
 it('fails before changes on conflicting sessions and ID collisions',async()=>{

@@ -85,3 +85,66 @@ test('the file-tree duplicate menu copies binary files and extensionless files b
     { from: 'notes.v1/image.png', to: 'notes.v1/image copy 1.png' },
   ]);
 });
+
+test('file tree, folder entries, bookmarks and recents all move paths using the same payload', async ({ page }) => {
+  await page.goto('/__render-test');
+  await page.waitForFunction(() => Boolean(window.renderHarness));
+  await page.evaluate(async () => {
+    const [React, ReactDOM, { default: FileTree }, { default: FolderView }, { default: BookmarksPanel }, { useStore }] = await Promise.all([
+      import('/node_modules/.vite/deps/react.js'), import('/node_modules/.vite/deps/react-dom_client.js'),
+      import('/src/components/FileTree.tsx'), import('/src/components/FolderView.tsx'), import('/src/components/BookmarksPanel.tsx'),
+      import('/src/lib/store.ts'),
+    ]);
+    const file = (path: string): TreeNode => ({ path, type: 'file', name: path.split('/').at(-1)! });
+    const managed = ['a.md', 'b.md', 'bookmark.md', 'recent.md', 'Origin/child.md'];
+    const tree: TreeNode = { path: '', type: 'folder', name: 'Fixture', children: [
+      { path: 'Target', type: 'folder', name: 'Target', children: [] },
+      { path: 'Origin', type: 'folder', name: 'Origin', children: [file(managed[4])] },
+      ...managed.slice(0, 4).map(file),
+    ] };
+    const moves: { from: string; to: string }[] = [];
+    const transfers: { types: readonly string[]; paths: string }[] = [];
+    (window as any).fileDragFixture = { moves, transfers };
+    useStore.setState({ tree, filePaths: managed, expanded: ['Origin'], selected: [], bookmarks: ['bookmark.md'], recent: ['recent.md'],
+      openFile: async () => {}, renamePath: async (from: string, to: string) => { moves.push({ from, to }); } });
+    document.getElementById('root')!.hidden = true;
+    const host = document.createElement('div');
+    document.addEventListener('dragstart', event => {
+      const transfer = event.dataTransfer!;
+      transfers.push({ types: [...transfer.types], paths: transfer.getData('text/wo-paths') });
+    });
+    document.body.append(host);
+    const createElement = (React.default ?? React).createElement;
+    (ReactDOM.createRoot ?? ReactDOM.default.createRoot)(host).render(
+      createElement('div', { style: { display: 'grid', gridTemplateColumns: '260px 350px 260px', minHeight: 300 } },
+        createElement(FileTree), createElement(FolderView, { path: 'Origin' }), createElement(BookmarksPanel)),
+    );
+  });
+  const row = (path: string) => page.locator(`.tree-row[data-path="${path}"]`);
+  const target = row('Target');
+  await row('a.md').click();
+  await row('b.md').click({ modifiers: ['Shift'] });
+  await expect(page.getByRole('toolbar', { name: '所选文件操作' })).toContainText('已选 2');
+  await row('a.md').dragTo(target);
+  await page.locator('.folder-entry[title="Origin/child.md"]').dragTo(target);
+  await page.locator('.panel-item[title="bookmark.md"]').dragTo(target);
+  await page.locator('.panel-item[title="recent.md"]').dragTo(target);
+  const result = () => page.evaluate(() => (window as any).fileDragFixture);
+  await expect.poll(async () => (await result()).moves).toEqual([
+    { from: 'a.md', to: 'Target/a.md' }, { from: 'b.md', to: 'Target/b.md' }, { from: 'Origin/child.md', to: 'Target/child.md' },
+    { from: 'bookmark.md', to: 'Target/bookmark.md' }, { from: 'recent.md', to: 'Target/recent.md' },
+  ]);
+  expect((await result()).transfers).toEqual([['a.md', 'b.md'], ['Origin/child.md'], ['bookmark.md'], ['recent.md']]
+    .map(paths => ({ types: ['text/wo-paths'], paths: JSON.stringify(paths) })));
+
+  const consumed = await target.evaluate(element => {
+    const external = new DataTransfer();
+    external.setData('text/plain', 'a.md');
+    external.items.add(new File(['External data'], 'a.md', { type: 'text/plain' }));
+    const old = new DataTransfer();
+    old.setData('text/wo-path', 'a.md');
+    return [external, old].map(dataTransfer => element.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true })));
+  });
+  expect(consumed).toEqual([true, true]);
+  expect((await result()).moves).toHaveLength(5);
+});

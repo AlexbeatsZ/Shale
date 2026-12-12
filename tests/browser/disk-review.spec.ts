@@ -46,7 +46,8 @@ test('reviews a differing disk version and retries backup and CAS failures witho
   }, mine);
   const bar = slot.getByRole('region', { name: '磁盘版本审阅' });
   await expect(bar).toContainText('剩余 2 块');
-  await expect(bar).toContainText('恢复草稿保存失败');
+  await expect(bar.getByRole('alert')).toContainText('恢复草稿保存失败');
+  await expect(bar.locator('.review-row').filter({ hasText: '恢复草稿保存失败' }).getByRole('button', { name: '重试保存草稿' })).toBeVisible();
   expect(writes).toEqual([]);
   failDraft = false;
   await bar.getByRole('button', { name: '重试保存草稿' }).click();
@@ -55,14 +56,16 @@ test('reviews a differing disk version and retries backup and CAS failures witho
   await slot.locator('.native-review-candidate').first().getByRole('button', { name: '拒绝' }).click();
   await expect(bar).toContainText('剩余 1 块');
   await slot.locator('.native-review-candidate').first().getByRole('button', { name: '接受' }).click();
-  await expect(bar).toContainText('差异已全部选择，保存失败');
+  await expect(bar.getByRole('alert')).toContainText('磁盘版本备份失败');
   await expect(bar).not.toContainText('剩余 0 块');
-  await expect(bar).not.toContainText('红：本机');
-  await expect(bar.getByRole('alert')).toContainText('无法保存磁盘版本的备份');
-  const retry = bar.getByRole('button', { name: '重试完成审阅' });
+  await expect(bar.locator('.review-sides')).toHaveCount(0);
+  const retry = bar.getByRole('button', { name: '重试保存', exact: true });
   failDiskBackup = false;
   await retry.click();
+  await expect(bar.getByRole('alert')).toContainText('笔记写入失败');
   await expect(bar.getByRole('alert')).toContainText('文件写入服务暂不可用');
+  await expect(bar).not.toContainText('write unavailable');
+  await expect(page.locator('.toast').filter({ hasText: /保存失败|写入失败|备份失败|提交失败|write unavailable|sync temporarily unavailable/ })).toHaveCount(0);
   await expect(slot.locator('.native-review-candidate')).toHaveCount(0);
   await expect(retry).toHaveCSS('white-space', 'nowrap');
   await page.screenshot({ path: test.info().outputPath('disk-review-failure.png') });
@@ -74,6 +77,8 @@ test('reviews a differing disk version and retries backup and CAS failures witho
   });
   await expect(page.locator('.dock-right')).toBeHidden();
   await expect(retry).toBeVisible();
+  expect((await retry.boundingBox())?.height).toBeGreaterThanOrEqual(48);
+  expect((await retry.boundingBox())?.width).toBeGreaterThanOrEqual(48);
   await page.screenshot({ path: test.info().outputPath('disk-review-failure-narrow.png') });
   await page.setViewportSize(viewport);
   failWrite = false;
@@ -142,7 +147,7 @@ test.describe('ordinary save preparation during disk review', () => {
     }, { note, text: original.replace('[!proof]', '[!tip]') });
     const bar = slot.getByRole('region', { name: '磁盘版本审阅' });
     await expect.poll(() => lookups).toBe(1);
-    await bar.getByRole('button', { name: '保留本机剩余' }).click();
+    await bar.getByRole('button', { name: '保留本机' }).click();
     await expect(bar.locator('m3e-loading-indicator')).toBeVisible();
     expect(writes).toEqual([]);
     releaseOrdinary();

@@ -5,7 +5,9 @@ import { WorkspaceDocumentSession } from './tags/folderSession';
 
 type DiskVersion = { raw: string; revision: string | undefined };
 type DiskRead = { file: Awaited<ReturnType<typeof api.read>> } | { missing: unknown };
-type Draft = { version?: number; failedVersion?: number; pending?: Promise<void> };
+type DraftFailure = { version: number };
+type Draft = { version?: number; failure?: DraftFailure; pending?: Promise<void> };
+type RecoveryNotice = { owner: object; dismiss?: () => void };
 
 /** Workspace service, deliberately outside the renderer. */
 export class DocumentRegistry {
@@ -20,14 +22,17 @@ export class DocumentRegistry {
   private pathQueue: Promise<unknown> = Promise.resolve();
   private disks = new Map<string, DiskVersion>();
   private archivedDisks = new WeakSet<DiskVersion>();
+  private diskFailures = new WeakMap<DiskVersion, { message: string }>();
   private diskListeners = new Set<() => void>();
   private reconciling = new Map<string, Promise<void>>();
   private diskReadEpochs = new WeakMap<DocumentSession, number>();
   private saveFailures = new WeakMap<DocumentSession, number>();
   private drafts = new WeakMap<DocumentSession, Draft>();
   private draftListeners = new Set<() => void>();
-  /** Reports a document-level event the user must know about; replaced by the store. */
-  onNotice: (message: string, sticky?: boolean) => void = () => {};
+  private recoveryNotices = new Map<DocumentSession, RecoveryNotice | undefined>();
+  private recoveryNoticeScheduled = false;
+  /** The returned dismissal is bound to this notification, even when the text is reused. */
+  onNotice: (message: string, sticky?: boolean) => (() => void) | void = () => {};
   pathVersion = 0;
   private changing: { from: string; to?: string; done: Promise<unknown> } | undefined;
   private pinned = new WeakSet<DocumentSession>();
@@ -35,6 +40,7 @@ export class DocumentRegistry {
   onError: (error: unknown) => void = console.error;
   isOpen: (path: string) => boolean = () => false;
   canRefresh: (path: string) => boolean = () => true;
+  hasInlineDiskReview: (path: string) => boolean = () => false;
 
   get(path: string): DocumentSession | undefined { return this.sessions.get(path); }
   /** Current saved/unsaved state for explicit maintenance operations. */
@@ -56,6 +62,45 @@ export class DocumentRegistry {
     if (disk ? this.disks.get(path)?.revision === disk.revision && this.disks.get(path)?.raw === disk.raw : !this.disks.has(path)) return;
     if (disk) this.disks.set(path, disk); else this.disks.delete(path);
     for (const listener of this.diskListeners) listener();
+    const session = this.sessions.get(path);
+    if (session) this.trackRecoveryNotice(session);
+  }
+
+  private trackRecoveryNotice(session: DocumentSession) {
+    if (!this.recoveryNotices.has(session)) this.recoveryNotices.set(session, undefined);
+    this.refreshRecoveryNotices();
+  }
+
+  /** Re-check after the workspace and CodeMirror have had a chance to mount or hide the inline review. */
+  refreshRecoveryNotices = () => {
+    if (!this.recoveryNotices.size || this.recoveryNoticeScheduled) return;
+    this.recoveryNoticeScheduled = true;
+    setTimeout(() => {
+      this.recoveryNoticeScheduled = false;
+      for (const [session, notice] of this.recoveryNotices) {
+        const snapshot = session.snapshot;
+        const isCurrent = this.sessions.get(snapshot.id) === session;
+        const disk = isCurrent ? this.disks.get(snapshot.id) : undefined;
+        const draftFailure = isCurrent && (snapshot.dirty || snapshot.conflict) ? this.drafts.get(session)?.failure : undefined;
+        const diskFailure = disk ? this.diskFailures.get(disk) : undefined;
+        const recovery = draftFailure ?? diskFailure ?? disk;
+        if (!recovery) {
+          notice?.dismiss?.();
+          this.recoveryNotices.delete(session);
+          continue;
+        }
+        if (disk && this.hasInlineDiskReview(snapshot.id)) {
+          notice?.dismiss?.();
+          this.recoveryNotices.set(session, undefined);
+          continue;
+        }
+        if (notice?.owner === recovery) continue;
+        notice?.dismiss?.();
+        const message = draftFailure ? `${snapshot.id} 的恢复草稿保存失败，编辑仍保留在会话中`
+          : diskFailure?.message ?? `${snapshot.id} 在磁盘上有另一个版本，请在笔记顶部逐块审阅后保存`;
+        this.recoveryNotices.set(session, { owner: recovery, dismiss: this.onNotice(message, true) || undefined });
+      }
+    }, 0);
   }
 
   /**
@@ -65,21 +110,33 @@ export class DocumentRegistry {
   async finishDiskReview(path: string): Promise<void> {
     const session = this.sessions.get(path), disk = this.disks.get(path);
     if (!session || !disk) throw new Error('磁盘版本审阅状态已变化，请重试');
-    if (!this.archivedDisks.has(disk)) {
-      await api.saveDraft(path, disk.raw, 'disk', this.vaults.get(session)).then(result => {
-        if (result?.ok !== true) throw new Error('无效的备份响应');
-      }).catch(error => {
-        throw new Error(`无法保存磁盘版本的备份，已保留审阅：${error instanceof Error ? error.message : String(error)}`);
-      });
-      this.archivedDisks.add(disk);
-    }
     const isCurrent = () => this.sessions.get(path) === session && this.disks.get(path) === disk && session.snapshot.conflict;
-    if (!isCurrent()) throw new Error('磁盘版本审阅状态已变化，请重试');
-    try { await session.save(undefined, { revision: disk.revision, isCurrent }); }
-    catch (error) {
-      if ((error as { code?: string })?.code === 'REVISION_CONFLICT') {
+    try {
+      if (!this.archivedDisks.has(disk)) {
+        try {
+          const result = await api.saveDraft(path, disk.raw, 'disk', this.vaults.get(session));
+          if (result?.ok !== true) throw new Error('无效的备份响应');
+        } catch (cause) {
+          throw Object.assign(new Error(`无法保存磁盘版本的备份，已保留审阅：${cause instanceof Error ? cause.message : String(cause)}`, { cause }),
+            { code: 'DISK_BACKUP_FAILED' });
+        }
+        this.archivedDisks.add(disk);
+      }
+      if (!isCurrent()) throw new Error('磁盘版本审阅状态已变化，请重试');
+      await session.save(undefined, { revision: disk.revision, isCurrent });
+    } catch (error) {
+      const code = (error as { code?: string })?.code;
+      if (code === 'REVISION_CONFLICT' && isCurrent()) {
         this.diskReadEpochs.set(session, (this.diskReadEpochs.get(session) ?? 0) + 1);
         await this.reconcile(path);
+      }
+      if (isCurrent()) {
+        const message = code === 'DISK_BACKUP_FAILED' ? '磁盘版本备份失败' : '未能写入已审阅的内容';
+        const detail = `${path}：${message}，请打开笔记重试完成审阅`;
+        if (this.diskFailures.get(disk)?.message !== detail) {
+          this.diskFailures.set(disk, { message: detail });
+          this.trackRecoveryNotice(session);
+        }
       }
       throw error;
     }
@@ -116,7 +173,6 @@ export class DocumentRegistry {
     }
     if (disk && session.reconcileDisk(disk.content, disk.revision) === 'review') {
       this.setDisk(path, { raw: disk.content, revision: disk.revision });
-      if (!current) this.onNotice(`${path} 在磁盘上有另一个版本，请在笔记顶部逐块审阅后保存`, true);
     } else if (!disk) {
       session.reconcileDisk(null);
       this.onNotice(`${path} 在磁盘上已被删除，已保留你的版本并将重新创建`);
@@ -149,7 +205,7 @@ export class DocumentRegistry {
     if (!session) return 'pending';
     const draft = this.drafts.get(session), { version } = session.snapshot;
     if (draft?.version === version) return 'saved';
-    if (draft?.failedVersion === version) return 'failed';
+    if (draft?.failure?.version === version) return 'failed';
     return 'pending';
   }
 
@@ -179,12 +235,15 @@ export class DocumentRegistry {
         const result = await api.saveDraft(snapshot.id, snapshot.raw, 'draft', this.vaults.get(session));
         if (result?.ok !== true) throw new Error('无效的草稿响应');
         draft.version = snapshot.version;
-        draft.failedVersion = undefined;
+        draft.failure = undefined;
       } catch (error) {
-        if (draft.failedVersion === undefined) this.onNotice(`${snapshot.id} 的恢复草稿保存失败，编辑仍保留在会话中：${error instanceof Error ? error.message : String(error)}`, true);
-        draft.failedVersion = snapshot.version;
+        if (draft.failure?.version !== snapshot.version) {
+          console.warn('Recovery draft save failed', error);
+          draft.failure = { version: snapshot.version };
+        }
       }
       this.notifyDraft();
+      this.trackRecoveryNotice(session);
     });
   }
 
@@ -198,13 +257,14 @@ export class DocumentRegistry {
 
   private clearSavedDraft(session: DocumentSession) {
     const draft = this.drafts.get(session);
-    if (!draft?.pending && draft?.version === undefined && draft?.failedVersion === undefined) return;
+    if (!draft?.pending && draft?.version === undefined && !draft?.failure) return;
+    this.refreshRecoveryNotices();
     const path = session.id;
     void this.queueDraft(session, async state => {
       if (session.snapshot.dirty || session.snapshot.conflict || session.id !== path) return;
       await api.clearDraft(path, this.vaults.get(session)).catch(() => {});
       state.version = undefined;
-      state.failedVersion = undefined;
+      state.failure = undefined;
       this.notifyDraft();
     });
   }
@@ -244,7 +304,8 @@ export class DocumentRegistry {
     const pending = this.pending.get(path);
     if (pending) return pending;
     const loading = api.read(path).then((file) => {
-      const session = new WorkspaceDocumentSession(path, file.content, file.revision, (id, raw, revision) => api.write(id, raw, revision, file.vault));
+      const session = new WorkspaceDocumentSession(path, file.content, file.revision,
+        (id, raw, revision) => api.write(id, raw, revision, file.vault), this);
       this.vaults.set(session, file.vault);
       this.sessions.set(path, session);
       let previous = session.snapshot;

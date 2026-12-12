@@ -72,7 +72,7 @@ it('a real disk difference queues a diff review, keeps the text, and finishing i
   server.file = { content: 'theirs', revision: 'r7' };
   server.failures.push(failure(409, 'REVISION_CONFLICT'));
   session.setText('mine');
-  await settle(900);
+  await settle(901);
   expect(session.snapshot).toMatchObject({ conflict: true, dirty: true, raw: 'mine' });
   expect(documents.diskConflict('a.md')).toEqual({ raw: 'theirs', revision: 'r7' });
   expect(documents.onNotice).toHaveBeenCalledWith(expect.stringContaining('a.md'), true);
@@ -166,6 +166,7 @@ it('reports a failed conflict draft, retains the session on close, and retries w
   const session = await openConflict();
   session.setText('new edits');
   await documents.saveLeaving('a.md');
+  await settle(0);
   expect(documents.draftStatus('a.md')).toBe('failed');
   expect(documents.onNotice).toHaveBeenCalledWith(expect.stringContaining('恢复草稿保存失败'), true);
   expect(documents.onNotice).not.toHaveBeenCalledWith(expect.stringContaining('已备份'), true);
@@ -175,6 +176,38 @@ it('reports a failed conflict draft, retains the session on close, and retries w
   await settle(4000);
   expect(server.drafts.at(-1)?.content).toBe('new edits');
   expect(documents.draftStatus('a.md')).toBe('saved');
+});
+
+it('routes a failed recovery draft to the inline view or a background notice, then retires that notice after retry', async () => {
+  let inline = true;
+  documents.hasInlineDiskReview = path => inline && path === 'a.md';
+  const dismissFailure = vi.fn();
+  const dismissReview = vi.fn();
+  documents.onNotice = vi.fn((message: string) => message.includes('恢复草稿保存失败') ? dismissFailure : dismissReview);
+  server.draftFailure = 'draft';
+  await openConflict();
+  await settle(0);
+  expect(documents.onNotice).not.toHaveBeenCalled();
+
+  inline = false;
+  documents.refreshRecoveryNotices();
+  await settle(0);
+  expect(documents.onNotice).toHaveBeenCalledExactlyOnceWith('a.md 的恢复草稿保存失败，编辑仍保留在会话中', true);
+  await documents.retryConflictDraft('a.md');
+  await settle(0);
+  expect(documents.onNotice).toHaveBeenCalledTimes(1);
+
+  server.draftFailure = undefined;
+  await documents.retryConflictDraft('a.md');
+  await settle(0);
+  expect(dismissFailure).toHaveBeenCalledTimes(1);
+  expect(documents.draftStatus('a.md')).toBe('saved');
+  expect(documents.onNotice).toHaveBeenLastCalledWith(expect.stringContaining('请在笔记顶部逐块审阅后保存'), true);
+
+  await documents.finishDiskReview('a.md');
+  await settle(0);
+  expect(dismissReview).toHaveBeenCalledTimes(1);
+  expect(documents.onNotice).toHaveBeenCalledTimes(2);
 });
 
 it('orders draft cleanup behind an in-flight backup when the review save succeeds', async () => {
@@ -195,12 +228,17 @@ it('orders draft cleanup behind an in-flight backup when the review save succeed
 it('retains the disk review across backup and final write failures and reuses the archived version', async () => {
   const session = await openConflict();
   server.draftFailure = 'disk';
-  await expect(documents.finishDiskReview('a.md')).rejects.toThrow('无法保存磁盘版本的备份');
+  await expect(documents.finishDiskReview('a.md')).rejects.toMatchObject({ code: 'DISK_BACKUP_FAILED',
+    message: expect.stringContaining('无法保存磁盘版本的备份') });
+  await settle(0);
+  expect(documents.onNotice).toHaveBeenLastCalledWith(expect.stringContaining('磁盘版本备份失败'), true);
   expect(session.snapshot).toMatchObject({ conflict: true, dirty: true, revision: 'r1' });
   const review = documents.diskConflict('a.md');
   server.draftFailure = undefined;
   server.failures.push(failure(503));
   await expect(documents.finishDiskReview('a.md')).rejects.toThrow('http 503');
+  await settle(0);
+  expect(documents.onNotice).toHaveBeenLastCalledWith(expect.stringContaining('未能写入已审阅的内容'), true);
   expect(session.snapshot).toMatchObject({ conflict: true, dirty: true, revision: 'r1' });
   expect(documents.diskConflict('a.md')).toBe(review);
   await expect(session.save()).rejects.toMatchObject({ code: 'DISK_REVIEW_PENDING' });

@@ -1,5 +1,6 @@
 import { useStore } from '../lib/store';
 import { findNode } from '../lib/tree';
+import { writeDraggedPaths } from '../lib/filePathDrag';
 import { api, type TreeNode } from '../lib/api';
 import Icon from './Icon';
 
@@ -54,10 +55,7 @@ export default function FolderView({ path, navigationId }: { path: string; navig
                 key={c.path}
                 className="folder-entry"
                 draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData('text/wo-path', c.path);
-                  e.dataTransfer.effectAllowed = 'move';
-                }}
+                onDragStart={(e) => writeDraggedPaths(e.dataTransfer, [c.path])}
                 onClick={() => openFile(c.path, true, navigationId)}
                 title={c.path}
               >

@@ -1,8 +1,9 @@
-import { createElement, useSyncExternalStore } from 'react';
+import { createElement, useEffect, useSyncExternalStore } from 'react';
 import { documents } from '../documents';
 import { useStore } from '../store';
-import { acceptRemaining, createConflictReview, finishConflictReview, pendingHunks, recordDecisions, ReviewCompletion,
+import { acceptRemaining, createConflictReview, finishConflictReview, pendingHunks, recordDecisions,
   type ConflictDecision, type ConflictReview } from './conflict';
+import { ConflictReviewToolbar, ReviewButton, ReviewRow, reviewErrorDetail } from './presentation';
 import type { ReviewSource } from './view';
 
 /** Disk review puts the edited buffer against the version that rejected its ordinary write. */
@@ -25,15 +26,19 @@ function currentReview(path: string): Entry | undefined {
   return entry;
 }
 
-const report = (error: string) => useStore.getState().notify(error, 8000);
-const finish = (path: string, entry: Entry) => finishConflictReview(entry, () => documents.finishDiskReview(path), notify, report);
+const finish = (path: string, entry: Entry) => finishConflictReview(entry, () => documents.finishDiskReview(path), notify, failure => {
+  if ((failure as { code?: string })?.code === 'DISK_BACKUP_FAILED') {
+    return { retryLabel: '重试保存', issue: { title: '磁盘版本备份失败', detail: reviewErrorDetail((failure as Error).cause) ?? '审阅选择已保留' } };
+  }
+  return { retryLabel: '重试保存', issue: { title: '笔记写入失败', detail: reviewErrorDetail(failure) ?? '审阅选择已保留' } };
+});
 
 async function decideRemainingDisk(path: string, entry: Entry, decision: ConflictDecision) {
   const session = documents.get(path);
   if (!session || currentReview(path) !== entry || entry.progress.phase === 'committing') return;
   const ids = pendingHunks(entry.progress.candidate).map(hunk => hunk.id);
   if (decision === 'accepted' && !acceptRemaining(entry, session, 'disk.accept')) {
-    report('笔记在冲突后改动了相同的行，请逐块处理');
+    useStore.getState().notify('笔记在冲突后改动了相同的行，请逐块处理', 8000);
     return;
   }
   recordDecisions(entry, ids, decision);
@@ -45,32 +50,27 @@ function DiskReviewToolbar({ path }: { path: string }) {
   const progress = useSyncExternalStore(subscribe, () => currentReview(path)?.progress);
   const draft = useSyncExternalStore(documents.subscribeDrafts, () => documents.draftStatus(path));
   const entry = currentReview(path);
+  useEffect(() => {
+    if (!entry) return;
+    documents.refreshRecoveryNotices();
+    return () => documents.refreshRecoveryNotices();
+  }, [entry, path]);
   if (!entry || !progress) return null;
-  const left = pendingHunks(progress.candidate).length, busy = progress.phase === 'committing';
-  const summary = left > 0
-    ? `剩余 ${left} 块 · 保存已暂停`
-    : progress.phase === 'failed' ? '差异已全部选择，保存失败'
-      : busy ? '正在完成审阅' : '差异已全部选择';
-  const draftMessage = draft === 'saved' ? '恢复草稿已保存'
-    : draft === 'failed' ? '恢复草稿保存失败，编辑仍保留在页面中'
-      : left > 0 ? '恢复草稿待保存' : '';
-  return createElement('div', { className: 'native-review-bar', role: 'region', 'aria-label': '磁盘版本审阅' },
-    createElement('div', { className: 'native-review-header' },
-      createElement('span', { className: 'sync-conflict-badge is-modify' }, '磁盘版本不同'),
-      createElement('span', { className: 'native-review-summary' }, summary),
-      left > 0 && createElement('span', { className: 'native-review-legend' }, '红：本机 · 绿：磁盘'),
-      draftMessage && createElement('span', {
-        className: draft === 'failed' ? 'native-review-draft is-error' : 'native-review-draft',
-        role: draft === 'failed' ? 'alert' : 'status',
-      }, draftMessage)),
-    createElement('div', { className: 'native-review-bar-actions' },
-      draft === 'failed' && createElement('button', { className: 'btn secondary', onClick: () => { void documents.retryConflictDraft(path); } }, '重试保存草稿'),
-      left > 0 && createElement('button', { className: 'btn secondary', disabled: busy, onClick: () => { void decideRemainingDisk(path, entry, 'rejected'); } }, '保留本机剩余'),
-      left > 0 && createElement('button', { className: 'btn', disabled: busy, onClick: () => { void decideRemainingDisk(path, entry, 'accepted'); } }, '接受剩余'),
-      createElement(ReviewCompletion, { progress, retry: () => {
-        if (currentReview(path) === entry) void finish(path, entry);
-      } })),
-    progress.error && createElement('div', { className: 'native-review-error', role: 'alert' }, progress.error));
+  const failed = draft === 'failed';
+  const busy = progress.phase === 'committing';
+  return createElement(ConflictReviewToolbar, {
+    label: '磁盘版本审阅', icon: 'file-text', target: '磁盘', progress, diskPath: path,
+    reject: '保留本机', accept: '采用磁盘',
+    decide: decision => { void decideRemainingDisk(path, entry, decision); },
+    retry: () => { if (currentReview(path) === entry) void finish(path, entry); },
+  }, createElement(ReviewRow, {
+    secondary: true, failure: failed, icon: failed ? 'triangle-alert' : draft === 'saved' ? 'check' : 'clock',
+    title: failed ? '恢复草稿保存失败' : draft === 'saved' ? '恢复草稿已保存' : '恢复草稿待保存',
+    detail: failed ? '编辑仍保留在当前会话' : undefined,
+    actions: failed ? createElement(ReviewButton, { disabled: busy,
+      onClick: () => { void documents.retryConflictDraft(path); },
+    }, '重试保存草稿') : undefined,
+  }));
 }
 
 export const diskReviewSource: ReviewSource = {

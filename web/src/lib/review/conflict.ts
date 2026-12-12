@@ -1,15 +1,11 @@
-import { createElement } from 'react';
 import { SourceDocument, rebaseReview, reviewHunks, type DocumentSession } from '@shale/markdown-core';
 import type { ReviewCandidate } from './view';
-import LoadingIndicator from '../../components/LoadingIndicator';
-import { formatUserError } from '../userError';
+import type { ReviewIssue } from './presentation';
 
 export type ConflictDecision = 'accepted' | 'rejected';
-type ConflictProgress = {
-  candidate: ReviewCandidate;
-  phase: 'reviewing' | 'committing' | 'failed' | 'complete';
-  error?: string;
-};
+export type ConflictProgress = { candidate: ReviewCandidate } & (
+  { phase: 'reviewing' | 'committing' | 'complete' } | { phase: 'failed'; issue: ReviewIssue; retryLabel: string }
+);
 export type ConflictReview = { progress: ConflictProgress };
 
 let sequence = 0;
@@ -45,7 +41,7 @@ export function recordDecisions(review: ConflictReview, ids: string[], decision:
 }
 
 export async function finishConflictReview(review: ConflictReview, commit: () => Promise<void>,
-  notify: () => void, report: (error: string) => void) {
+  notify: () => void, describeFailure: (error: unknown) => { issue: ReviewIssue; retryLabel: string }) {
   const { candidate, phase } = review.progress;
   if (pendingHunks(candidate).length || phase === 'committing' || phase === 'complete') return;
   review.progress = { candidate, phase: 'committing' };
@@ -54,15 +50,6 @@ export async function finishConflictReview(review: ConflictReview, commit: () =>
     await commit();
     review.progress = { candidate, phase: 'complete' };
   } catch (failure) {
-    const error = formatUserError(failure, '完成审阅失败，请重试');
-    review.progress = { candidate, phase: 'failed', error };
-    report(error);
+    review.progress = { candidate, phase: 'failed', ...describeFailure(failure) };
   } finally { notify(); }
-}
-
-export function ReviewCompletion({ progress, retry }: { progress: ConflictProgress; retry: () => void }) {
-  if (progress.phase === 'complete' || pendingHunks(progress.candidate).length) return null;
-  if (progress.phase === 'committing') return createElement(LoadingIndicator, { size: 'inline', label: '正在完成审阅' });
-  return createElement('button', { className: 'btn native-review-finish', onClick: retry },
-    progress.phase === 'failed' ? '重试完成审阅' : '完成审阅');
 }

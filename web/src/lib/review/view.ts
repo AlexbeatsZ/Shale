@@ -56,25 +56,43 @@ class CandidateWidget extends WidgetType {
     let cleanup: (() => void) | undefined;
     lifetime.register(() => { cleanup?.(); cleanup = undefined; });
     root.dataset.reviewHunk = this.hunk.id;
-    const actions = root.appendChild(document.createElement('div')); actions.className = 'native-review-actions';
-    const button = (text: string, run: () => void) => { const b = actions.appendChild(document.createElement('button'));
-      b.textContent = text; b.type = 'button'; b.className = text === '接受' ? 'btn' : 'btn secondary'; b.disabled = this.busy; b.onclick = run; return b; };
-    button('接受', () => this.decide(view, this.proposal, this.hunk.id, 'accepted'));
-    button('拒绝', () => this.decide(view, this.proposal, this.hunk.id, 'rejected'));
+    const actions = root.appendChild(document.createElement('div')); actions.className = 'review-hunk-actions';
+    const button = (text: string, kind: 'tonal' | 'text', run: () => void) => {
+      const element = actions.appendChild(document.createElement('button'));
+      element.type = 'button';
+      element.className = `review-button is-${kind}`;
+      element.textContent = text;
+      element.disabled = this.busy;
+      element.onclick = run;
+      return element;
+    };
+    button('接受', 'tonal', () => this.decide(view, this.proposal, this.hunk.id, 'accepted'));
+    button('拒绝', 'text', () => this.decide(view, this.proposal, this.hunk.id, 'rejected'));
     const body = root.appendChild(document.createElement('div'));
+    body.className = 'review-hunk-body';
     const context = nonExecutingContext(contextOf(view));
     context.allowBlockEffects = false;
     let source = false;
     const draw = () => {
       if (lifetime.signal.aborted) return;
       cleanup?.(); cleanup = undefined; body.replaceChildren();
-      if (!this.hunk.insert) { body.textContent = '删除这些行'; return; }
+      if (!this.hunk.insert) {
+        const label = body.appendChild(document.createElement('span'));
+        label.className = 'review-hunk-deletion'; label.textContent = '删除这些行';
+        return;
+      }
       if (source || !context.mountFragment) { const pre = body.appendChild(document.createElement('pre')); pre.textContent = this.hunk.insert; return; }
       const preview = body.appendChild(document.createElement('div'));
       cleanup = context.mountFragment(preview, this.hunk.insert, { id: `review:${this.proposal}:${this.hunk.id}`, mode: 'reading',
         context, autoFocus: false });
     };
-    const toggle = button('查看源码', () => { source = !source; toggle.textContent = source ? '查看预览' : '查看源码'; draw(); });
+    if (this.hunk.insert && context.mountFragment) {
+      const toggle = button('查看源码', 'text', () => {
+        source = !source;
+        toggle.textContent = source ? '查看预览' : '查看源码';
+        draw();
+      });
+    }
     draw(); return root;
   }
   destroy(dom: HTMLElement) { const lifetime = reviewMounts.get(dom); reviewMounts.delete(dom); lifetime?.unload(); }

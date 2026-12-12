@@ -5,6 +5,7 @@ import { useStore, type TreeSort, type ContextMenuItem } from '../lib/store';
 import { extendFileMenu } from '../lib/shale/menus';
 import { api, type TreeNode } from '../lib/api';
 import { findNode, pruneDescendants } from '../lib/tree';
+import { hasDraggedPaths, readDraggedPaths, writeDraggedPaths } from '../lib/filePathDrag';
 import { nativeBatchTagMenuItems, openTagOperation } from '../lib/tags/actions';
 import { menuModifiers } from '../lib/configuredMenus/transform';
 import Icon from './Icon';
@@ -89,19 +90,6 @@ async function deleteSelected(captured: string[]) {
   }
   setSelected([]);
   notify(`已删除 ${n} 项`);
-}
-
-/** Parse the dragged path list from a drag event (multi-select aware). */
-function readDragPaths(e: React.DragEvent): string[] {
-  const multi = e.dataTransfer.getData('text/wo-paths');
-  if (multi) {
-    try {
-      const arr = JSON.parse(multi);
-      if (Array.isArray(arr)) return arr.filter((p): p is string => typeof p === 'string');
-    } catch { /* fall through to legacy single */ }
-  }
-  const single = e.dataTransfer.getData('text/wo-path');
-  return single ? [single] : [];
 }
 
 /** Move every path into targetDir ('' = vault root). Skips no-ops and self/descendant moves. */
@@ -314,9 +302,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
     const sel = useStore.getState().selected;
     const paths = sel.includes(node.path) && sel.length > 1 ? sel : [node.path];
     if (!sel.includes(node.path)) { setSelected([node.path]); setSelectAnchor(node.path); }
-    e.dataTransfer.setData('text/wo-paths', JSON.stringify(paths));
-    e.dataTransfer.setData('text/wo-path', node.path); // legacy single-path readers
-    e.dataTransfer.effectAllowed = 'move';
+    writeDraggedPaths(e.dataTransfer, paths);
   };
 
   if (isFolder && !node.virtualDocument) {
@@ -446,7 +432,7 @@ export default function FileTree() {
     return node?.type === 'folder' ? path : parentDir(path);
   };
   const onTreeDragOver = (event: React.DragEvent) => {
-    if (!event.dataTransfer.types.some(type => type === 'text/wo-path' || type === 'text/wo-paths')) return;
+    if (!hasDraggedPaths(event.dataTransfer)) return;
     event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'move';
     const directory = targetDirectory(event.target), state = drag.current;
     if (directory !== state.directory) {
@@ -529,7 +515,7 @@ export default function FileTree() {
   const setSelected = useStore((s) => s.setSelected);
 
   const onRootDrop = async (e: React.DragEvent) => {
-    const paths = readDragPaths(e);
+    const paths = readDraggedPaths(e.dataTransfer);
     if (!paths.length) return;
     e.preventDefault(); e.stopPropagation();
     const directory = targetDirectory(e.target); clearDrag();

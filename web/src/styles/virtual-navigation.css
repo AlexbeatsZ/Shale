@@ -13,7 +13,7 @@
 .outline-tree button:focus-visible { outline: var(--md-focus-ring, 3px solid var(--interactive-accent)); outline-offset: -3px; }
 .virtual-thumbnails-panel{display:flex;flex-direction:column;flex:1;min-height:0;height:100%}
 .virtual-thumbnail-sources{flex:0 1 auto;max-height:32%;min-height:40px;overflow:auto;padding:0 8px 8px;border-bottom:1px solid var(--background-modifier-border)}
-.virtual-thumbnail-sources button{display:flex;align-items:center;gap:6px;width:100%;padding:5px 6px;text-align:left;font:inherit;font-size:var(--font-ui-small);line-height:1.4;background:none;border:0;border-radius:var(--radius-s);color:var(--text-muted);cursor:pointer}
+.virtual-thumbnail-sources button{display:flex;align-items:center;gap:6px;width:100%;padding:5px 6px;text-align:left;font:var(--ui-type-body);background:none;border:0;border-radius:var(--radius-s);color:var(--text-muted);cursor:pointer}
 .virtual-thumbnail-sources button svg{flex:none}
 .virtual-thumbnail-sources button span{min-width:0;overflow-wrap:anywhere}
 .virtual-thumbnail-sources button:hover{color:var(--text-normal);background:var(--background-modifier-hover)}

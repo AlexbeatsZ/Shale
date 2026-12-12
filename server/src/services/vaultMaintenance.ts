@@ -22,7 +22,7 @@ const requestPath = (req: Request) => (req.originalUrl || req.url).split('?')[0]
 const adapterReadRequest = (req: Request) => req.method === 'POST' && requestPath(req) === '/api/plugins/adapter' && isReadOnlyAdapterOperation(req.body?.op);
 const readOnlyRequest = (req: Request) => ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ||
   req.method === 'POST' && ['/api/attachments/scan', '/api/tags/preview', '/api/search/matches'].includes(requestPath(req)) || adapterReadRequest(req);
-const exclusiveRequest = (req: Request) => req.method === 'POST' && ['/api/attachments/execute', '/api/file-sync/run', '/api/file-sync/resolve'].includes(requestPath(req)) ||
+const exclusiveRequest = (req: Request) => req.method === 'POST' && ['/api/attachments/execute', '/api/file-sync/run', '/api/file-sync/resolve', '/api/git/clone'].includes(requestPath(req)) ||
   req.method === 'PUT' && requestPath(req) === '/api/settings' && typeof req.body?.vault?.path === 'string';
 
 export async function assertVaultIdentity(expected: string): Promise<void> {
@@ -53,7 +53,7 @@ export const vaultGeneration = () => String(epoch);
 export function noteVaultMutation(): void { epoch++; }
 export function bindMaintenanceClients(getClients: () => Iterable<WebSocket>): void { clients = getClients; }
 export function maintenanceClientConnected(): void {
-  if (lease) lease.failure = '清理期间出现新的应用连接，请重新扫描';
+  if (lease) lease.failure = '仓库维护期间出现新的应用连接，请重试';
 }
 export function maintenanceClientMessage(client: WebSocket, message: unknown): void {
   const msg = message as { type?: string; token?: string; check?: string; blockers?: unknown; pathBlockers?: unknown };
@@ -73,7 +73,7 @@ export const guardVaultMutations: RequestHandler = (req, res, next) => {
   if (readOnlyRequest(req) || req.path === '/api/attachments/execute' || requestPath(req).startsWith('/api/drafts')) {
     next(); return;
   }
-  if (lease) { res.status(409).json({ error: '正在复查和清理附件，请稍后保存', code: 'VAULT_BUSY' }); return; }
+  if (lease) { res.status(409).json({ error: '正在维护仓库，请稍后保存', code: 'VAULT_BUSY' }); return; }
   next();
 };
 
@@ -84,7 +84,7 @@ export function beginBackgroundVaultWrite(): () => void {
 }
 
 function beginOperation(mutates: boolean, admitted = false): () => void {
-  if (lease && !admitted) throw conflict('正在复查和清理附件，后台同步稍后重试');
+  if (lease && !admitted) throw conflict('正在维护仓库，后台同步稍后重试');
   activeWrites++;
   if (mutates) noteVaultMutation();
   let released = false;
@@ -109,12 +109,12 @@ async function checkWorkspace(current: Lease, freeze: boolean): Promise<string[]
   const deadline = Date.now() + 5000;
   while ([...current.checks.values()].some(state => state.blockers === undefined)) {
     if (current.failure || connected.some(client => client.readyState !== 1))
-      throw conflict(current.failure ?? '应用连接中断，清理已停止');
+      throw conflict(current.failure ?? '应用连接中断，仓库维护已停止');
     if (Date.now() > deadline) throw conflict('有应用窗口未确认编辑状态，请关闭旧窗口或重新连接');
     await pause();
   }
   if (current.failure || connected.some(client => client.readyState !== 1))
-    throw conflict(current.failure ?? '应用连接中断，清理已停止');
+    throw conflict(current.failure ?? '应用连接中断，仓库维护已停止');
   current.blockedPaths = new Set([...current.checks.values()].flatMap(state => state.paths ?? []));
   return [...new Set([...current.checks.values()].flatMap(state => state.blockers ?? []))];
 }
@@ -130,7 +130,7 @@ export async function inspectMaintenanceWorkspace(): Promise<string[]> {
 }
 
 export async function assertMaintenanceWorkspaceSafe(): Promise<void> {
-  if (!lease) throw conflict('附件清理必须持有编辑暂停许可');
+  if (!lease) throw conflict('仓库维护需要暂停编辑');
   const blockers = await checkWorkspace(lease, true);
   if (blockers.length) throw conflict(blockers.join('；'));
 }
@@ -141,7 +141,7 @@ export async function assertMaintenanceWorkspaceSafe(): Promise<void> {
  */
 export async function withVaultMaintenance<T>(drainUpdates: () => Promise<void>, work: (blockedPaths: ReadonlySet<string>) => Promise<T>,
   options: { unattended?: boolean; syncPaths?: string[] } = {}): Promise<T> {
-  if (lease) throw conflict('已有附件清理正在执行');
+  if (lease) throw conflict('仓库正在维护，请稍后重试');
   let releaseReaders!: () => void;
   const current: Lease = { token: randomUUID(), checks: new Map(), unattended: options.unattended,
     paths: options.syncPaths, blockedPaths: new Set(),
@@ -151,7 +151,7 @@ export async function withVaultMaintenance<T>(drainUpdates: () => Promise<void>,
   try {
     const deadline = Date.now() + 10000;
     while (activeWrites) {
-      if (Date.now() > deadline) throw conflict('仍有写入请求未完成，请稍后重新扫描');
+      if (Date.now() > deadline) throw conflict('仍有写入请求未完成，请稍后重试');
       await pause();
     }
     const expected = operations.getStore()?.vault;

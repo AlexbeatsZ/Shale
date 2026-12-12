@@ -241,7 +241,9 @@ export default function App() {
     };
     let lastForegroundRefresh = 0;
     const revive = () => {
-      if (disposed || document.visibilityState === 'hidden') return;
+      if (disposed) return;
+      documents.refreshRecoveryNotices();
+      if (document.visibilityState === 'hidden') return;
       // Events sent while the window slept are gone; reread open notes so a stale save base is never kept.
       if (Date.now() - lastForegroundRefresh > 5000) {
         lastForegroundRefresh = Date.now();

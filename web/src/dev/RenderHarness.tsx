@@ -1,4 +1,5 @@
 import { synchronizeCalloutReferences } from '../lib/calloutReferenceTransactions';
+import { documents } from '../lib/documents';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DocumentSession, analyzeMarkdown, configureMarkdownSyntax, type MarkdownSyntaxOptions, fragmentRange, parseLinkTarget, isGlobalContentTarget, isScopedContentTarget, contentTargets, type SourceChange } from '@shale/markdown-core';
 import { EditorView } from '@codemirror/view';
@@ -156,7 +157,7 @@ export default function RenderHarness() {
         })) });
         view?.dispatch({ selection: { anchor: view.state.selection.main.head } });
       },
-      save: async (slot) => { await synchronizeCalloutReferences(sessions[slot]); await sessions[slot].save(); },
+      save: async (slot) => { await synchronizeCalloutReferences(sessions[slot], documents); await sessions[slot].save(); },
       undo: (slot) => { sessions[slot].undo(); },
       mode: (slot, mode) => setModes((previous) => previous.map((value, index) => index === slot ? mode : value)),
       focus: (slot) => refs.current[slot]?.focus(), view: slot => refs.current[slot] ?? null, closeSecondary: () => setSecondary(false),

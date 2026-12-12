@@ -1,5 +1,5 @@
 import { test as base, expect } from './test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -119,6 +119,130 @@ async function fit(page: Page, selector: string) {
   });
   expect(overflow, selector + ' controls stay inside the scrollable surface').toEqual([]);
 }
+
+const interfaceTypography = {
+  body: ['14px', '20px', '400'],
+  label: ['14px', '20px', '500'],
+  support: ['12px', '16px', '400'],
+  section: ['16px', '24px', '500'],
+  title: ['22px', '28px', '400'],
+};
+
+async function expectTypography(element: Locator, role: keyof typeof interfaceTypography) {
+  await expect(element).toBeVisible();
+  await expect.poll(() => element.evaluate(el => {
+    const { fontSize, lineHeight, fontWeight } = getComputedStyle(el);
+    return [fontSize, lineHeight, fontWeight];
+  }), `${role} typography for ${element}`).toEqual(interfaceTypography[role]);
+}
+
+test('application surfaces use the same typography roles at desktop and phone widths', async ({ page }, info) => {
+  await state(page, 'openFile', '量子化学.md');
+  await state(page, 'openHomepage');
+  const launcher = page.locator('.workspace .workspace-launcher');
+  await expectTypography(launcher.getByRole('button', { name: /新建笔记/ }), 'label');
+  await expectTypography(launcher.locator('.launch-recent h2'), 'section');
+  await expectTypography(launcher.locator('.launch-recent button > span').first(), 'body');
+  await expectTypography(launcher.locator('.launch-recent small').first(), 'support');
+  await expectTypography(page.locator('.status-bar'), 'support');
+
+  await state(page, 'setLeftPanel', 'files');
+  const left = page.getByRole('complementary', { name: '左侧栏' });
+  await expectTypography(left.locator('.nav-title'), 'section');
+  const file = left.locator('.tree-row[data-path="量子化学.md"]');
+  await expectTypography(file, 'body');
+  await file.click({ button: 'right' });
+  await expectTypography(page.getByRole('menuitem', { name: '创建副本', exact: true }), 'body');
+  await page.screenshot({ animations: 'disabled', path: info.outputPath('typography-home-menu.png') });
+  await page.keyboard.press('Escape');
+
+  await state(page, 'setRightPanel', 'tags');
+  const right = page.getByRole('complementary', { name: '右侧栏' });
+  await expectTypography(right.locator('.nav-title'), 'section');
+  await expectTypography(right.locator('.native-tags-count').first(), 'support');
+
+  await page.evaluate(async () => {
+    const path = '/src/lib/shale/ui.ts';
+    const { confirmAction } = await import(path);
+    void confirmAction('请确认这个操作。');
+  });
+  const confirmation = page.getByRole('dialog', { name: '确认操作' });
+  await expectTypography(confirmation.getByRole('heading'), 'title');
+  await expectTypography(confirmation.getByRole('button', { name: '取消' }), 'label');
+  await page.keyboard.press('Escape');
+  await expect(confirmation).toHaveCount(0);
+
+  await page.evaluate(async () => {
+    const path = '/src/lib/tags/actions.ts';
+    const { openTagOperation } = await import(path);
+    openTagOperation({ scope: { kind: 'vault' } });
+  });
+  const tags = page.getByRole('dialog', { name: '批量修改标签' });
+  await expectTypography(tags.getByRole('heading'), 'title');
+  await expectTypography(tags.locator('.native-tags-hint').first(), 'support');
+  await page.keyboard.press('Escape');
+
+  await state(page, 'setSettings', true);
+  const settings = page.locator('.settings-modal');
+  await expectTypography(settings.getByRole('searchbox', { name: '搜索设置' }), 'body');
+  const appearance = settings.locator('.settings-nav').getByRole('button', { name: '外观', exact: true });
+  await expectTypography(appearance, 'label');
+  await appearance.click();
+  await expectTypography(settings.getByRole('heading', { name: '外观', exact: true }), 'title');
+  await expectTypography(settings.getByRole('heading', { name: '正文', exact: true }), 'section');
+  const sizeRow = settings.locator('.setting-row').filter({ has: page.getByRole('spinbutton', { name: '正文字号', exact: true }) });
+  await expectTypography(sizeRow.locator('.name'), 'body');
+  await expectTypography(sizeRow.locator('.desc'), 'support');
+  await page.screenshot({ animations: 'disabled', path: info.outputPath('typography-settings-desktop.png') });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(settings).toHaveClass(/settings-mobile/);
+  await expectTypography(settings.locator('.settings-header #settings-title'), 'title');
+  if (await appearance.isVisible()) await appearance.click();
+  await expectTypography(sizeRow.locator('.name'), 'body');
+  await expectTypography(sizeRow.locator('.desc'), 'support');
+  await page.screenshot({ animations: 'disabled', path: info.outputPath('typography-settings-phone.png') });
+});
+
+test('inline review controls follow interface typography while compared text follows the reading size', async ({ page, backend }, info) => {
+  const note = '量子化学.md';
+  await page.evaluate(async note => {
+    const path = '/src/lib/documents.ts';
+    const { documents } = await import(path);
+    const session = documents.get(note);
+    session.setText(session.snapshot.raw.replace('从波函数出发', '这里保留本机修改'));
+  }, note);
+  const file = path.join(backend.vault, note);
+  const original = await fs.readFile(file, 'utf8');
+  expect(original).toContain('理解分子的结构与性质');
+  await fs.writeFile(file, original.replace('理解分子的结构与性质', '保留磁盘侧的修改'));
+  await page.evaluate(async note => {
+    const path = '/src/lib/documents.ts';
+    const { documents } = await import(path);
+    await documents.refresh(note);
+  }, note);
+  const review = page.getByRole('region', { name: '磁盘版本审阅' });
+  const sample = page.locator('.review-hunk-body .cm-content').filter({ hasText: '保留磁盘侧的修改' });
+  for (const [width, size] of [[1440, 26], [390, 18]]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(async fontTextSize => {
+      const path = '/src/lib/api.ts';
+      const { api } = await import(path);
+      await api.putSettings({ ui: { fontTextSize } });
+    }, size);
+    await expectTypography(review.locator('.review-status-title').first(), 'label');
+    await expectTypography(review.locator('.review-status-detail').first(), 'support');
+    await expectTypography(review.getByRole('button', { name: '采用磁盘', exact: true }), 'label');
+    await expect(sample).toHaveCSS('font-size', `${size}px`);
+    const families = await page.evaluate(() => {
+      const type = (selector: string) => getComputedStyle(document.querySelector(selector)!).fontFamily;
+      return [type('.review-status-title') === type('.status-bar'),
+        type('.review-hunk-body .cm-content') === type('.main-pane .cm-content')];
+    });
+    expect(families).toEqual([true, true]);
+    await page.screenshot({ animations: 'disabled', path: info.outputPath(`typography-review-${width}.png`) });
+  }
+});
 
 for (const theme of ['light', 'dark']) {
   test(`${theme}: every settings page and expanded options fit desktop and narrow windows`, async ({ page }, info) => {

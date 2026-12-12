@@ -3,8 +3,9 @@ import { SourceDocument } from '@shale/markdown-core';
 import { documents } from '../documents';
 import { useStore } from '../store';
 import { resolveSyncConflict, subscribeSyncConflicts, syncConflictSnapshot } from '../syncConflicts';
-import { acceptRemaining, createConflictReview, finishConflictReview, pendingHunks, recordDecisions, ReviewCompletion,
+import { acceptRemaining, createConflictReview, finishConflictReview, pendingHunks, recordDecisions,
   type ConflictDecision, type ConflictReview } from './conflict';
+import { ConflictReviewToolbar, reviewErrorDetail } from './presentation';
 import type { ReviewSource } from './view';
 
 /** Text sync review edits the local note before resolving the path over the remote base. */
@@ -31,24 +32,28 @@ function currentReview(path: string): Entry | undefined {
   return entry;
 }
 
-const report = (error: string) => useStore.getState().notify(error, 6000);
+class SyncReviewSaveError extends Error {}
+
 const finish = (path: string, entry: Entry) => finishConflictReview(entry, async () => {
   const session = documents.get(path);
   if (!session) throw new Error('笔记会话已变化，请重新打开并重试');
-  await documents.saveLeaving(path);
-  if (currentReview(path) !== entry || documents.get(path) !== session) throw new Error('同步冲突审阅状态已变化，请重试');
+  try { await documents.saveLeaving(path); }
+  catch (cause) { throw new SyncReviewSaveError('笔记写入失败', { cause }); }
+  if (currentReview(path) !== entry || documents.get(path) !== session) throw new Error('同步冲突审阅状态已变化');
   if (session.snapshot.conflict || session.snapshot.dirty || session.snapshot.saving || session.snapshot.locked)
-    throw new Error('请先保存笔记，再完成同步冲突审阅');
+    throw new SyncReviewSaveError('笔记写入失败', { cause: '请先保存笔记，再完成同步冲突审阅' });
   const unchanged = session.snapshot.text === new SourceDocument(entry.progress.candidate.baseline).text;
   await resolveSyncConflict(path, unchanged ? 'local' : 'merged');
-}, notify, report);
+}, notify, failure => failure instanceof SyncReviewSaveError
+  ? { retryLabel: '重试保存', issue: { title: '笔记写入失败', detail: reviewErrorDetail(failure.cause) ?? '审阅选择已保留' } }
+  : { retryLabel: '重试提交', issue: { title: '同步提交失败', detail: reviewErrorDetail(failure) ?? '审阅选择已保留' } });
 
 async function decideRemainingSync(path: string, entry: Entry, decision: ConflictDecision) {
   const session = documents.get(path);
   if (!session || currentReview(path) !== entry || entry.progress.phase === 'committing') return;
   const ids = pendingHunks(entry.progress.candidate).map(hunk => hunk.id);
   if (decision === 'accepted' && !acceptRemaining(entry, session, 'sync.accept')) {
-    report('笔记在冲突后改动了相同的行，请逐块处理');
+    useStore.getState().notify('笔记在冲突后改动了相同的行，请逐块处理', 6000);
     return;
   }
   recordDecisions(entry, ids, decision);
@@ -60,23 +65,12 @@ function SyncReviewToolbar({ path }: { path: string }) {
   const progress = useSyncExternalStore(subscribe, () => currentReview(path)?.progress);
   const entry = currentReview(path);
   if (!entry || !progress) return null;
-  const left = pendingHunks(progress.candidate).length, busy = progress.phase === 'committing';
-  const summary = left > 0
-    ? `剩余 ${left} 块`
-    : progress.phase === 'failed' ? '差异已全部选择，提交失败'
-      : busy ? '正在完成审阅' : '差异已全部选择';
-  return createElement('div', { className: 'native-review-bar', role: 'region', 'aria-label': '同步冲突审阅' },
-    createElement('div', { className: 'native-review-header' },
-      createElement('span', { className: 'sync-conflict-badge is-modify' }, '同步冲突'),
-      createElement('span', { className: 'native-review-summary' }, summary),
-      left > 0 && createElement('span', { className: 'native-review-legend' }, '红：本机 · 绿：服务器')),
-    createElement('div', { className: 'native-review-bar-actions' },
-      left > 0 && createElement('button', { className: 'btn secondary', disabled: busy, onClick: () => { void decideRemainingSync(path, entry, 'rejected'); } }, '拒绝剩余'),
-      left > 0 && createElement('button', { className: 'btn', disabled: busy, onClick: () => { void decideRemainingSync(path, entry, 'accepted'); } }, '接受剩余'),
-      createElement(ReviewCompletion, { progress, retry: () => {
-        if (currentReview(path) === entry) void finish(path, entry);
-      } })),
-    progress.error && createElement('div', { className: 'native-review-error', role: 'alert' }, progress.error));
+  return createElement(ConflictReviewToolbar, {
+    label: '同步冲突审阅', icon: 'refresh-cw', target: '服务器', progress,
+    reject: '保留本机', accept: '采用服务器',
+    decide: decision => { void decideRemainingSync(path, entry, decision); },
+    retry: () => { if (currentReview(path) === entry) void finish(path, entry); },
+  });
 }
 
 export const syncReviewSource: ReviewSource = {

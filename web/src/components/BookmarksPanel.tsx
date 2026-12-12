@@ -1,4 +1,5 @@
 import { useStore, type ContextMenuItem } from '../lib/store';
+import { writeDraggedPaths } from '../lib/filePathDrag';
 import Icon from './Icon';
 
 export default function BookmarksPanel() {
@@ -13,14 +14,6 @@ export default function BookmarksPanel() {
   const openContextMenu = useStore((s) => s.openContextMenu);
 
   const name = (p: string) => p.split('/').pop()?.replace(/\.(md|markdown)$/, '') ?? p;
-
-
-  // Drag a row onto a folder in the file tree to move the underlying file
-  // (FileTree's onDrop reads this same `text/wo-path` payload).
-  const onDragStart = (e: React.DragEvent, path: string) => {
-    e.dataTransfer.setData('text/wo-path', path);
-    e.dataTransfer.effectAllowed = 'move';
-  };
 
   const showMenu = (e: React.MouseEvent, path: string, kind: 'bookmark' | 'recent') => {
     e.preventDefault();
@@ -54,7 +47,7 @@ export default function BookmarksPanel() {
           key={b}
           className="panel-item"
           draggable
-          onDragStart={(e) => onDragStart(e, b)}
+          onDragStart={(e) => writeDraggedPaths(e.dataTransfer, [b])}
           onClick={() => openFile(b)}
           onContextMenu={(e) => showMenu(e, b, 'bookmark')}
           title={b}
@@ -77,7 +70,7 @@ export default function BookmarksPanel() {
           key={r}
           className="panel-item"
           draggable
-          onDragStart={(e) => onDragStart(e, r)}
+          onDragStart={(e) => writeDraggedPaths(e.dataTransfer, [r])}
           onClick={() => openFile(r)}
           onContextMenu={(e) => showMenu(e, r, 'recent')}
           title={r}

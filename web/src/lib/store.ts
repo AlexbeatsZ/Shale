@@ -262,8 +262,8 @@ interface AppState {
   toastBusy: boolean;
   /** Persistent toasts (ms=0) expose an explicit dismiss action. */
   toastPersistent: boolean;
-  /** Show a toast. ms=0 keeps it until dismissed or replaced. */
-  notify: (msg: string, ms?: number, options?: { busy?: boolean }) => void;
+  /** Show a toast and return its own dismissal. ms=0 keeps it until dismissed or replaced. */
+  notify: (msg: string, ms?: number, options?: { busy?: boolean }) => () => void;
   dismissToast: () => void;
 
   openFile: (path: string, recordHistory?: boolean, viewId?: string, options?: { preserveHomepage?: boolean; tabId?: string; parkSplit?: boolean }) => Promise<void>;
@@ -559,6 +559,7 @@ export async function saveWorkspaceBeforeExit(): Promise<void> {
 
 export const useStore = create<AppState>()(
     (set, get) => {
+      let dismissCurrentToast: (() => void) | undefined;
       type OpenOptions = NonNullable<Parameters<AppState['openFile']>[3]>;
       async function openPane(viewId: PaneId, incomingPath: string, record: boolean, options: OpenOptions = {}, direction?: 'right' | 'down') {
         const initial = get(), origin = initial.panes[viewId].path;
@@ -1030,12 +1031,17 @@ export const useStore = create<AppState>()(
       toast: '',
       toastBusy: false,
       toastPersistent: false,
-      dismissToast: () => set({ toast: '', toastBusy: false, toastPersistent: false }),
+      dismissToast: () => dismissCurrentToast?.(),
       notify: (msg, ms = 2500, options) => {
+        const dismiss = () => {
+          if (dismissCurrentToast !== dismiss) return;
+          dismissCurrentToast = undefined;
+          set({ toast: '', toastBusy: false, toastPersistent: false });
+        };
+        dismissCurrentToast = dismiss;
         set({ toast: msg, toastBusy: Boolean(options?.busy), toastPersistent: ms === 0 && !options?.busy });
-        if (ms > 0) {
-          window.setTimeout(() => set((s) => (s.toast === msg ? { toast: '', toastBusy: false, toastPersistent: false } : {})), ms);
-        }
+        if (ms > 0) window.setTimeout(dismiss, ms);
+        return dismiss;
       },
 
       // A central new tab is shown alone and leaves a split group intact, like selecting another tab;
@@ -1270,6 +1276,10 @@ export const useStore = create<AppState>()(
 
 // Save durable workspace state to the server (debounced) whenever it changes.
 useStore.subscribe((state, prev) => {
+  if (state.panes !== prev.panes || state.leftOpen !== prev.leftOpen || state.rightOpen !== prev.rightOpen
+    || state.leftActiveId !== prev.leftActiveId || state.rightActiveId !== prev.rightActiveId || state.viewOptions !== prev.viewOptions) {
+    documents.refreshRecoveryNotices();
+  }
   if (state.tabs !== prev.tabs || state.rightTabs !== prev.rightTabs) {
     const keys = new Set([...state.tabs.map(tabKey), ...state.rightTabs.map(tab => 'sidebar:' + tab.id)]);
     const selectedTabs = state.selectedTabs.filter(key => keys.has(key));
@@ -1294,3 +1304,7 @@ documents.isOpen = path => {
     || [...document.querySelectorAll<HTMLElement>('[data-document-id]')].some(element => element.dataset.documentId === path);
 };
 documents.canRefresh = () => !useStore.getState().vaultSessionStale;
+documents.hasInlineDiskReview = path => document.visibilityState !== 'hidden'
+  && [...document.querySelectorAll<HTMLElement>('[data-disk-review-path]')].some(element => element.dataset.diskReviewPath === path
+    && !element.closest('[hidden], [aria-hidden="true"]')
+    && (element.checkVisibility?.({ visibilityProperty: true }) ?? element.getClientRects().length > 0));

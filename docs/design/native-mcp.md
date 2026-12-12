@@ -83,11 +83,12 @@ operations requiring a trustworthy editor snapshot.
    proposed additions are green readonly widgets with per-hunk Accept/Reject and
    a source/preview toggle. The toolbar also accepts/rejects remaining hunks and
    offers explicit recovery. Finished records stay available for recovery.
-   The toolbar is itself a native CM block in the existing centered document
-   column, so it shares the document width/scroll and does not begin behind the
-   floating sidebars. All review buttons reuse the application btn styles/tokens.
-   The same presentation (`reviewExtension` with a `ReviewSource`) also shows native sync
-   text conflicts; see file-sync.md.
+   The toolbar is a native CM block in the existing centered document column,
+   sharing the document width and scroll. MCP, native sync text conflicts and
+   disk review use the same toolbar shell, applying the application's interface
+   fonts and semantic colors. Candidate contents keep the reading typography
+   and the review source controls the actions. The existing inbox and file
+   operation dialog retain their functions. See file-sync.md and editor-disk-conflict.md.
 3. Candidates mount the existing Markdown renderer with nonExecutingContext,
    scripts/plugins/HTML execution disabled recursively, and block effects disabled.
    Candidate bytes never enter the actual document before acceptance.

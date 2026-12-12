@@ -1,4 +1,4 @@
-import { synchronizeCalloutReferences, trackCalloutReferences } from '../calloutReferenceTransactions';
+import { synchronizeCalloutReferences, trackCalloutReferences, type CalloutReferenceDocuments } from '../calloutReferenceTransactions';
 import { DocumentSession, type DiskReviewSave } from '@shale/markdown-core';
 import { haveNativeFeaturePreferences, readNativeFeatures, tagPreferences } from '../nativeFeaturePreferences';
 import { planFolderTags } from '@shale/markdown-core';
@@ -7,11 +7,15 @@ import { isMarkdownPath } from '../../../../server/src/contracts/textFiles';
 /** The existing session remains the sole text/history/save owner. */
 export class WorkspaceDocumentSession extends DocumentSession {
   private rejectedVersion = -1;
-  constructor(...args: ConstructorParameters<typeof DocumentSession>) { super(...args); trackCalloutReferences(this); }
+  constructor(id: string, raw: string, revision: string | undefined, writer: ConstructorParameters<typeof DocumentSession>[3],
+    private readonly referenceDocuments: CalloutReferenceDocuments) {
+    super(id, raw, revision, writer);
+    trackCalloutReferences(this);
+  }
   override async save(expectedRaw?: string, diskReview?: DiskReviewSave): Promise<void> {
     if (!isMarkdownPath(this.id)) return super.save(expectedRaw, diskReview);
     if (diskReview && !diskReview.isCurrent()) throw new Error('磁盘版本审阅状态已变化，请重试');
-    await synchronizeCalloutReferences(this, diskReview?.isCurrent);
+    await synchronizeCalloutReferences(this, this.referenceDocuments, diskReview?.isCurrent);
     // A session registry must be constructible before the workspace store.
     const { assertTagVaultCurrent } = await import('./api');
     const { useStore } = await import('../store');
