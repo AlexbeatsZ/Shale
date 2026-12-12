@@ -98,7 +98,7 @@
 .settings-mobile .settings-content .theme-color-presets > button { width: 48px; height: 48px; min-width: 48px; min-height: 48px; }
 
 .plugin-modal:has(> .preference-choice) { place-items: center; padding: 24px 16px; }
-.preference-choice .modal-actions .btn.secondary { background: transparent; color: var(--md-sys-color-primary); }
+.preference-choice .modal-actions .btn.secondary { --button-color: var(--md-sys-color-primary); }
 
 /* Page heading: Material title-large on the desktop detail pane (phones show it in the top app bar). */
 .settings-modal .settings-content h2 { letter-spacing: 0; }

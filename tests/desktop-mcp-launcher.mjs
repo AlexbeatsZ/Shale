@@ -25,14 +25,15 @@ await fs.writeFile(path.join(vault, 'fixture.md'), original);
 const config = { vaultPath: vault, trustedPlugins: false, mcpProjectPath: path.join(fixture, 'missing-old-companion') };
 await fs.writeFile(path.join(profile, 'desktop-config.json'), JSON.stringify(config));
 const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
-const application = await electron.launch({ executablePath: executable, args: [`--user-data-dir=${profile}`, '--use-mock-keychain'], cwd: fixture, env, timeout: 120000 });
+const application = await electron.launch({ executablePath: executable,
+  args: [`--user-data-dir=${profile}`, '--use-mock-keychain', '--shale-test-background'], cwd: fixture, env, timeout: 120000 });
 const errors = [], clients = [];
 try {
   const page = await application.firstWindow();
   page.on('pageerror', error => errors.push(String(error)));
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 120000 });
   await page.getByRole('button', { name: 'MCP', exact: true }).click();
-  const panel = page.getByLabel('MCP 连接', { exact: true });
+  const panel = page.getByRole('group', { name: 'MCP 连接', exact: true });
   await expect(panel.getByRole('button', { name: '连接', exact: true })).toBeEnabled();
   await expect(panel.getByRole('button', { name: '选择项目', exact: true })).toHaveCount(0);
   assert.equal(await page.evaluate(() => window.shaleDesktop.mcp.selectProject), undefined);
@@ -66,9 +67,9 @@ try {
   }
   await panel.getByRole('button', { name: '连接', exact: true }).click();
   await expect(panel.locator('.section-head')).toContainText('连接失败', { timeout: 10000 });
-  await expect(panel.locator('pre')).toContainText('Tunnel ID');
-  await expect(panel.getByLabel('Tunnel ID')).toBeVisible();
-  await panel.getByLabel('Tunnel ID').fill('tunnel_fixture123');
+  await expect(panel.getByRole('alert')).toHaveText('请先在连接设置中填写 Tunnel ID 和运行密钥');
+  await panel.getByRole('button', { name: '连接设置', exact: true }).click();
+  await panel.getByRole('textbox', { name: '隧道 ID', exact: true }).fill('tunnel_fixture123');
   await panel.getByLabel('运行密钥').fill('fixture-not-a-real-key');
   await panel.getByRole('button', { name: '保存', exact: true }).click();
   await expect(panel.getByRole('status')).toHaveText('设置已保存');
@@ -77,12 +78,20 @@ try {
   const restored = await application.evaluate(({ safeStorage }, serialized) =>
     safeStorage.decryptString(Buffer.from(JSON.parse(serialized).encryptedKey, 'base64')), stored);
   assert.equal(restored, 'fixture-not-a-real-key');
-  await application.evaluate(async ({ clipboard }) => { globalThis.mcpAcceptanceClipboard = await clipboard.readText(); });
+  // Capture the IPC write inside the isolated process without modifying the system clipboard.
+  await application.evaluate(({ clipboard }) => {
+    globalThis.mcpAcceptanceClipboard = { original: clipboard.writeText, writes: [] };
+    clipboard.writeText = text => { globalThis.mcpAcceptanceClipboard.writes.push(text); };
+  });
   try {
     await panel.getByRole('button', { name: '复制配置', exact: true }).click();
-    assert.equal(await application.evaluate(({ clipboard }) => clipboard.readText()), state.clientConfig);
+    await expect(panel.getByRole('status')).toHaveText('配置已复制');
+    assert.deepEqual(await application.evaluate(() => globalThis.mcpAcceptanceClipboard.writes), [state.clientConfig]);
   } finally {
-    await application.evaluate(async ({ clipboard }) => { await clipboard.writeText(globalThis.mcpAcceptanceClipboard); delete globalThis.mcpAcceptanceClipboard; });
+    await application.evaluate(({ clipboard }) => {
+      clipboard.writeText = globalThis.mcpAcceptanceClipboard.original;
+      delete globalThis.mcpAcceptanceClipboard;
+    });
   }
   assert.equal(await fs.readFile(path.join(vault, 'fixture.md'), 'utf8'), original);
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(profile, 'desktop-config.json'), 'utf8')), config);
@@ -92,7 +101,7 @@ try {
   await page.screenshot({ path: path.join(output, 'native-mcp-builtin.png') });
   const result = { executable, fixture, tunnelVersion, tools: toolNames, transports: ['HTTP', 'stdio without Node/PATH'],
     proposalWritesRequireReview: true, encryptedCredentialRoundtrip: true, errors, configUnchanged: true, vaultUnchanged: true,
-    boundaries: 'Real packaged Electron/preload/IPC/HTTP/stdio and bundled Tunnel version; no real remote Tunnel key/registration or ChatGPT acceptance.' };
+    boundaries: 'Real packaged Electron/preload/IPC/HTTP/stdio and bundled Tunnel version. Clipboard write captured inside the isolated process. Remote Tunnel registration and ChatGPT acceptance are outside this test.' };
   await fs.writeFile(path.join(output, 'result.json'), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));
 } finally {

@@ -1,4 +1,5 @@
 import { test as base, expect } from './test';
+import { expectPeerChoices } from './review-choice';
 import type { Locator, Page } from '@playwright/test';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { promises as fs } from 'node:fs';
@@ -204,26 +205,6 @@ test('application surfaces use the same typography roles at desktop and phone wi
   await page.screenshot({ animations: 'disabled', path: info.outputPath('typography-settings-phone.png') });
 });
 
-async function expectPeerChoices(scope: Locator, labels: string[], width: number) {
-  const choices = scope.locator('.review-choices');
-  const buttons = choices.getByRole('button');
-  await expect(buttons).toHaveText(labels);
-  await expect(choices.locator('svg')).toHaveCount(0);
-  const [first, second] = await buttons.evaluateAll(elements => elements.map(el => {
-    const { color, backgroundColor, border, fontSize, fontWeight, lineHeight, padding } = getComputedStyle(el);
-    const { width, height, top, left, right } = el.getBoundingClientRect();
-    return { left, right, style: { color, backgroundColor, border, fontSize, fontWeight, lineHeight, padding, width, height, top } };
-  }));
-  expect(first.style).toEqual(second.style);
-  expect(first.style.border).toContain('1px solid');
-  expect(first.style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
-  expect(first.style.height).toBeGreaterThanOrEqual(width <= 768 ? 48 : 32);
-  expect(first.style.width).toBeGreaterThanOrEqual(width <= 768 ? 48 : 32);
-  expect(first.left).toBeGreaterThanOrEqual(0);
-  expect(first.right).toBeLessThan(second.left);
-  expect(second.right).toBeLessThanOrEqual(width);
-}
-
 test('inline review controls follow interface typography while compared text follows the reading size', async ({ page, backend }, info) => {
   const note = '量子化学.md';
   await page.evaluate(async note => {
@@ -235,13 +216,16 @@ test('inline review controls follow interface typography while compared text fol
   const file = path.join(backend.vault, note);
   const original = await fs.readFile(file, 'utf8');
   expect(original).toContain('理解分子的结构与性质');
-  await fs.writeFile(file, original.replace('理解分子的结构与性质', '保留磁盘侧的修改'));
+  const diskVersion = original.replace('理解分子的结构与性质', '保留磁盘侧的修改');
+  await fs.writeFile(file, diskVersion);
   await page.evaluate(async note => {
     const path = '/src/lib/documents.ts';
     const { documents } = await import(path);
     await documents.refresh(note);
   }, note);
   const review = page.getByRole('region', { name: '磁盘版本审阅' });
+  const hunkActions = page.locator('.review-hunk-actions').first();
+  const source = hunkActions.getByRole('button', { name: '查看源码', exact: true });
   const sample = page.locator('.review-hunk-body .cm-content').filter({ hasText: '保留磁盘侧的修改' });
   for (const theme of ['light', 'dark']) for (const [width, size] of [[1440, 26], [390, 18], [320, 18]]) {
     await page.setViewportSize({ width, height: 900 });
@@ -252,10 +236,13 @@ test('inline review controls follow interface typography while compared text fol
     }, { fontTextSize: size, theme });
     await expect(page.locator('body')).toHaveClass(new RegExp('theme-' + theme));
     await expectPeerChoices(review, ['保留本机', '采用磁盘'], width);
-    await expectPeerChoices(page.locator('.review-hunk-actions').first(), ['接受', '拒绝'], width);
+    await expectPeerChoices(hunkActions, ['拒绝', '接受'], width);
     await expectTypography(review.locator('.review-status-title').first(), 'label');
     await expectTypography(review.locator('.review-status-detail').first(), 'support');
     await expectTypography(review.getByRole('button', { name: '采用磁盘', exact: true }), 'label');
+    await expectTypography(hunkActions.getByRole('button', { name: '接受', exact: true }), 'label');
+    await expectTypography(source, 'label');
+    await expect(hunkActions.locator('.review-choices').getByRole('button', { name: '查看源码' })).toHaveCount(0);
     await expect(sample).toHaveCSS('font-size', `${size}px`);
     const families = await page.evaluate(() => {
       const type = (selector: string) => getComputedStyle(document.querySelector(selector)!).fontFamily;
@@ -265,6 +252,12 @@ test('inline review controls follow interface typography while compared text fol
     expect(families).toEqual([true, true]);
     await page.screenshot({ animations: 'disabled', path: info.outputPath(`typography-review-${theme}-${width}.png`) });
   }
+  await source.click();
+  await expect(page.locator('.review-hunk-body pre')).toContainText('保留磁盘侧的修改');
+  await expect(review).toContainText('剩余 1 块');
+  await hunkActions.getByRole('button', { name: '查看预览', exact: true }).click();
+  await expect(sample).toBeVisible();
+  expect(await fs.readFile(file, 'utf8')).toBe(diskVersion);
 });
 
 for (const theme of ['light', 'dark']) {
@@ -289,6 +282,10 @@ for (const theme of ['light', 'dark']) {
         if (width === 1440 && ['外观', '快捷键', '文档格式化', '内置浏览器脚本', '文件同步', '右键菜单'].includes(name)) {
           await dialog.locator('.settings-content').evaluate(el => el.scrollTop = 0);
           await page.screenshot({ animations: 'disabled', path: info.outputPath(`settings-${theme}-${name}.png`) });
+        }
+        if (name === '外观' && width !== 840) {
+          await dialog.locator('.settings-content').evaluate(el => el.scrollTop = 0);
+          await page.screenshot({ animations: 'disabled', path: info.outputPath(`settings-general-${theme}-${width}.png`) });
         }
         if (width <= 768) await dialog.getByRole('button', { name: '返回设置分类' }).click();
       }

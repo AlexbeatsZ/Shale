@@ -1,4 +1,5 @@
 import { test as base, expect } from './test';
+import { clickChoiceGap, expectPeerChoices } from './review-choice';
 import { spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -67,12 +68,6 @@ test.beforeEach(async ({ page, backend }) => {
       } catch {}
     });
     socket.onClose(() => upstream.close());
-  });
-  await page.route('**/', async route => {
-    if (route.request().resourceType() !== 'document') return route.fallback();
-    const response = await route.fetch();
-    const entry = '/@fs/' + path.resolve('tests/browser/appearanceFixture.tsx').replaceAll('\\', '/');
-    await route.fulfill({ response, body: (await response.text()).replace('/src/main.tsx', entry) });
   });
   await page.goto('/');
   await expect(page.locator('.main-pane .cm-content')).toContainText('Tail sentinel.');
@@ -252,7 +247,7 @@ test('desktop manual controls do not auto-start, serialize actions and expose fa
   });
   await page.reload();
   await page.getByRole('button', { name: 'MCP', exact: true }).click();
-  const launcher = page.getByLabel('MCP 连接', { exact: true });
+  const launcher = page.getByRole('group', { name: 'MCP 连接', exact: true });
   await expect(launcher.getByRole('button', { name: '连接', exact: true })).toBeEnabled();
   await expect(launcher.getByRole('button', { name: /启动 MCP|重新连接|检查状态/ })).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).mcpCalls)).toEqual([]);
@@ -267,8 +262,11 @@ test('desktop manual controls do not auto-start, serialize actions and expose fa
   await launcher.locator('.section-head').click();
   await launcher.getByRole('button', { name: '重新连接', exact: true }).click();
   await page.evaluate(() => (window as any).finishMcp(false));
+  await expect(launcher.locator('.section-head')).toContainText('连接失败');
+  await launcher.getByText('查看详情', { exact: true }).click();
   await expect(launcher.locator('details')).toHaveAttribute('open', '');
   await expect(launcher.locator('pre')).toHaveText('fixture offline');
+  await expect(launcher.locator('pre')).toBeVisible();
   await launcher.getByRole('button', { name: '连接', exact: true }).click();
   await page.evaluate(() => (window as any).finishMcp(true));
   await expect(launcher.locator('.section-head')).toContainText('已连接');
@@ -286,23 +284,23 @@ test('built-in MCP works without a project directory and stores only explicit co
       mcp: { inspect: async () => state,
         configure: async (input: unknown) => { host.savedMcp = input; return { ...state, tunnelId: 'tunnel_fixture123', hasKey: true }; },
         copyConfig: async () => { host.copiedMcp = true; },
-        connect: async () => { throw new Error('fixture failed to launch'); } } };
+        connect: async () => { throw new Error('ECONNREFUSED'); } } };
   });
   await page.reload();
   await page.getByRole('button', { name: 'MCP', exact: true }).click();
-  const launcher = page.getByLabel('MCP 连接', { exact: true });
+  const launcher = page.getByRole('group', { name: 'MCP 连接', exact: true });
   await expect(launcher.getByRole('button', { name: '连接', exact: true })).toBeEnabled();
   await expect(launcher.getByRole('button', { name: '选择项目', exact: true })).toHaveCount(0);
   await expect(launcher).not.toContainText('项目目录');
   await launcher.getByRole('button', { name: '连接设置', exact: true }).click();
-  await launcher.getByLabel('Tunnel ID').fill('tunnel_fixture123');
+  await launcher.getByRole('textbox', { name: '隧道 ID', exact: true }).fill('tunnel_fixture123');
   await launcher.getByLabel('运行密钥').fill('fixture-secret');
   await launcher.getByRole('button', { name: '保存', exact: true }).click();
   expect(await page.evaluate(() => (window as any).savedMcp)).toEqual({ tunnelId: 'tunnel_fixture123', apiKey: 'fixture-secret' });
   await launcher.getByRole('button', { name: '复制配置', exact: true }).click();
   expect(await page.evaluate(() => (window as any).copiedMcp)).toBe(true);
   await launcher.getByRole('button', { name: '连接', exact: true }).click();
-  await expect(launcher.getByRole('alert')).toContainText('fixture failed to launch');
+  await expect(launcher.getByRole('alert')).toHaveText('无法连接到目标服务');
   await expect(launcher.getByRole('button', { name: '连接', exact: true })).toBeEnabled();
 });
 
@@ -332,7 +330,29 @@ test('MCP creates a reviewed note with exact bytes, skips templates, then rename
   const dialog = page.getByRole('dialog', { name: '笔记操作审阅' });
   await expect(dialog.locator('pre')).toContainText('中文 😀');
   expect(await page.evaluate(() => (window as any).unreviewedExecution)).toBeUndefined();
-  await page.screenshot({ path: test.info().outputPath('mcp-create-review.png') });
+  await expect(dialog).toHaveCSS('transform', 'none');
+  const back = dialog.getByRole('button', { name: '返回列表', exact: true });
+  const close = dialog.getByRole('button', { name: '关闭', exact: true });
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(async theme => {
+      const { api } = await import('/src/lib/api.ts');
+      await api.putSettings({ ui: { theme: `shale-${theme}` } });
+    }, theme);
+    await expect(page.locator('body')).toHaveClass(new RegExp(`theme-${theme}`));
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expectPeerChoices(dialog, ['拒绝', '接受'], width);
+      for (const auxiliary of [back, close]) {
+        await expect(auxiliary).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        await expect(auxiliary).toHaveCSS('border-top-width', '0px');
+      }
+      await page.screenshot({ animations: 'disabled', path: test.info().outputPath(`mcp-file-review-${theme}-${width}.png`) });
+    }
+  }
+  await clickChoiceGap(dialog);
+  await expect(dialog.getByRole('button', { name: '接受', exact: true })).toBeEnabled();
+  await expect(fs.readFile(path.join(backend.vault, 'MCP/新笔记.md'))).rejects.toMatchObject({ code: 'ENOENT' });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await dialog.getByRole('button', { name: '接受', exact: true }).click();
   await expect(dialog.getByRole('status')).toHaveText('已接受');
   expect(await fs.readFile(path.join(backend.vault, 'MCP/新笔记.md'), 'utf8')).toBe(content);

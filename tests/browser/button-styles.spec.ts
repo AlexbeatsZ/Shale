@@ -40,13 +40,17 @@ for (const theme of ['dark', 'light']) {
       const keys = ['appearance', 'fontFamily', 'fontSize', 'lineHeight', 'minHeight', 'paddingTop', 'paddingRight', 'borderTopWidth', 'borderRadius', 'backgroundColor', 'color'];
       const read = (element: Element, pseudo?: string) => { const style = getComputedStyle(element, pseudo); return Object.fromEntries(keys.map(key => [key, (style as any)[key]])); };
       const reference = document.querySelector('#native-reference')!;
-      const buttons = Array.from(document.querySelectorAll('#native-reference, #adapter-buttons .secondary:not(.danger), #adapter-buttons input[type="submit"]'));
+      const buttons = Array.from(document.querySelectorAll('#native-reference, #adapter-buttons .secondary:enabled:not(.danger), #adapter-buttons input[type="submit"]'));
+      const disabled = document.querySelector('#adapter-buttons button:disabled')!;
       return { reference: read(reference), buttons: buttons.map(button => ({ text: button.textContent, styles: read(button) })),
+        disabled: read(disabled),
         file: read(document.querySelector('input[type="file"]')!, '::file-selector-button') };
     });
     expect(styles.file).toEqual(styles.reference);
     for (const button of styles.buttons) expect(button.styles, button.text ?? '').toEqual(styles.reference);
-    await expect(page.getByRole('button', { name: 'Adapter disabled', exact: true })).toHaveCSS('opacity', '0.5');
+    await expect(page.getByRole('button', { name: 'Adapter disabled', exact: true })).toBeDisabled();
+    expect(styles.disabled.backgroundColor).toMatch(/\/ 0\.12\)$/);
+    expect(styles.disabled.color).toMatch(/\/ 0\.38\)$/);
     await expect(page.getByRole('button', { name: 'Fixture toolbar' })).toHaveCSS('border-top-width', '0px');
     await expect(page.getByRole('button', { name: 'Navigation', exact: true })).toHaveCSS('text-align', 'left');
     await page.screenshot({ path: test.info().outputPath(`buttons-${theme}.png`) });
@@ -68,9 +72,10 @@ test('secondary/primary/warning buttons share focus and disabled handling withou
     await button.evaluate(element => { (element as HTMLButtonElement).disabled = true; });
     await page.mouse.move(0, 0);
     const background = await button.evaluate(element => getComputedStyle(element).backgroundColor);
+    expect(background).toMatch(/\/ 0\.12\)$/);
     await button.hover({ force: true });
     await expect(button).toHaveCSS('background-color', background);
-    await expect(button).toHaveCSS('opacity', '0.5');
+    await expect(button).toHaveCSS('opacity', '1');
     await expect(button).toHaveCSS('cursor', 'default');
   }
 });

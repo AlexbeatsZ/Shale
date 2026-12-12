@@ -3,6 +3,7 @@ import type { SyncConflictFile } from '../../../server/src/contracts/fileSync';
 import { useStore } from '../lib/store';
 import { resolveSyncConflict, syncConflictUrl } from '../lib/syncConflicts';
 import { formatUserError } from '../lib/userError';
+import { ReviewChoices } from '../lib/review/presentation';
 
 const actionLabels: Record<SyncConflictFile['action'], string> = { add: '将新增', delete: '将删除', modify: '将修改' };
 
@@ -31,6 +32,7 @@ function Diff({ file }: { file: SyncConflictFile }) {
 /** Shown above an open file that has a sync conflict: red leaves this device, green arrives from the server. */
 export default function SyncConflictPanel({ file }: { file: SyncConflictFile }) {
   const [busy, setBusy] = useState(false);
+  const label = file.relatedPaths?.length ? '整组同步冲突' : '同步冲突';
   const choose = async (choice: 'local' | 'remote') => {
     setBusy(true);
     try {
@@ -39,12 +41,14 @@ export default function SyncConflictPanel({ file }: { file: SyncConflictFile }) 
     } catch (error) { useStore.getState().notify(formatUserError(error, '处理同步冲突失败'), 6000); }
     finally { setBusy(false); }
   };
-  return <section className="sync-conflict-panel" aria-label="同步冲突">
+  return <section className="sync-conflict-panel" aria-label={label}>
     <header className="sync-conflict-title">
-      <span className={`sync-conflict-badge is-${file.action}`}>{actionLabels[file.action]}</span>
-      <span className="sync-conflict-label">同步冲突</span>
-      <button className="btn secondary" disabled={busy} onClick={() => void choose('local')}>{file.relatedPaths?.length ? '整组保留本机' : '保留本机'}</button>
-      <button className="btn" disabled={busy} onClick={() => void choose('remote')}>{file.relatedPaths?.length ? '整组采用服务器' : '采用服务器'}</button>
+      <div className="sync-conflict-label">
+        <span className={`sync-conflict-badge is-${file.action}`}>{actionLabels[file.action]}</span>
+        <span>{label}</span>
+      </div>
+      <ReviewChoices reject="保留本机" accept="采用服务器"
+        disabled={busy} decide={decision => { void choose(decision === 'rejected' ? 'local' : 'remote'); }} />
     </header>
     {!!file.relatedPaths?.length && <p className="sync-conflict-related">同时影响关联文件：{file.relatedPaths.join('、')}</p>}
     {file.image && <Preview file={file} />}

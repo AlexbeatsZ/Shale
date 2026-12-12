@@ -13,10 +13,16 @@ export function reviewErrorDetail(error: unknown): string | undefined {
   return message.replace(/[，。]请(?:稍后)?重试[。]?$/, '');
 }
 
-export function ReviewButton({ kind = 'text', icon, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
-  kind?: 'filled' | 'tonal' | 'text'; icon?: IconName;
+type ReviewButtonKind = 'filled' | 'tonal' | 'text';
+
+export function reviewButtonClass(kind: ReviewButtonKind = 'text') {
+  return `review-button is-${kind}`;
+}
+
+export function ReviewButton({ kind, icon, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
+  kind?: ReviewButtonKind; icon?: IconName;
 }) {
-  return <button {...props} type="button" className={`review-button is-${kind}`}>
+  return <button {...props} type="button" className={reviewButtonClass(kind)}>
     {icon && <Icon name={icon} />}{children}
   </button>;
 }
@@ -41,12 +47,16 @@ export function ReviewRow({ title, detail, icon, failure, secondary, actions }: 
   </div>;
 }
 
-export function ReviewChoices({ reject = '拒绝剩余', accept = '接受剩余', disabled, decide }: {
+export function reviewChoices(reject = '拒绝', accept = '接受'): { choice: ConflictDecision; label: string }[] {
+  return [{ choice: 'rejected', label: reject }, { choice: 'accepted', label: accept }];
+}
+
+export function ReviewChoices({ reject, accept, disabled, decide }: {
   reject?: string; accept?: string; disabled?: boolean; decide: (choice: ConflictDecision) => void;
 }) {
   return <div className="review-choices">
-    <ReviewButton disabled={disabled} onClick={() => decide('rejected')}>{reject}</ReviewButton>
-    <ReviewButton disabled={disabled} onClick={() => decide('accepted')}>{accept}</ReviewButton>
+    {reviewChoices(reject, accept).map(({ choice, label }) =>
+      <ReviewButton key={choice} disabled={disabled} onClick={() => decide(choice)}>{label}</ReviewButton>)}
   </div>;
 }
 

@@ -1,4 +1,5 @@
 import { test, expect } from './test';
+import { expectPeerChoices } from './review-choice';
 
 test.use({ expectedErrors: ['503 (Service Unavailable)'] });
 
@@ -41,19 +42,20 @@ test('retries the finalized text sync conflict against the original decisions', 
   const slot = page.locator('.workspace');
   const bar = slot.getByRole('region', { name: '同步冲突审阅' });
   await expect(bar).toContainText('剩余 2 块');
-  const choices = bar.locator('.review-choices button');
-  await expect(choices).toHaveText(['保留本机', '采用服务器']);
-  const [localChoice, remoteChoice] = await choices.evaluateAll(items => items.map(item => item.getBoundingClientRect().width));
-  expect(localChoice).toEqual(remoteChoice);
+  await expectPeerChoices(bar, ['保留本机', '采用服务器'], page.viewportSize()!.width);
   await expect(slot.locator('.native-review-candidate')).toHaveCount(2);
   await expect(slot.locator('.native-review-removed').first()).toContainText('一阶修正只需要求');
   await slot.locator('.native-review-candidate').first().getByRole('button', { name: '接受' }).click();
   await expect(bar).toContainText('剩余 1 块');
+  expect(writes).toEqual([]);
+  expect(resolved).toEqual([]);
   await slot.locator('.native-review-candidate').first().getByRole('button', { name: '拒绝' }).click();
   await expect(bar.getByRole('alert')).toContainText('同步服务暂不可用');
   await expect(bar).toContainText('同步提交失败');
   await expect(bar).not.toContainText('剩余 0 块');
   await expect(bar).not.toContainText('sync temporarily unavailable');
+  const retry = bar.getByRole('button', { name: '重试提交', exact: true });
+  await expect(retry).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(page.locator('.toast').filter({ hasText: /保存失败|写入失败|备份失败|提交失败|write unavailable|sync temporarily unavailable/ })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('sync-review-failure.png') });
   await page.evaluate(() => window.renderHarness.workspace('b.md'));
@@ -63,7 +65,7 @@ test('retries the finalized text sync conflict against the original decisions', 
   await expect(bar).toContainText('同步提交失败');
   await expect(bar.getByRole('alert')).toContainText('同步服务暂不可用');
   fail = false;
-  await bar.getByRole('button', { name: '重试提交' }).click();
+  await retry.click();
   await expect.poll(() => resolved).toEqual([{ choice: 'files', files: { 'a.md': 'merged' } }]);
   expect(writes).toEqual([remote.replace('一阶看期望值，二阶看耦合。', '只看一阶。')]);
   await expect(bar).toHaveCount(0);

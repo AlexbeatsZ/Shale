@@ -2,7 +2,7 @@ import { createElement, useSyncExternalStore } from 'react';
 import { SourceDocument } from '@shale/markdown-core';
 import { documents } from '../documents';
 import { useStore } from '../store';
-import { resolveSyncConflict, subscribeSyncConflicts, syncConflictSnapshot } from '../syncConflicts';
+import { canReviewSyncHunks, resolveSyncConflict, subscribeSyncConflicts, syncConflictSnapshot } from '../syncConflicts';
 import { acceptRemaining, createConflictReview, finishConflictReview, pendingHunks, recordDecisions,
   type ConflictDecision, type ConflictReview } from './conflict';
 import { ConflictReviewToolbar, reviewErrorDetail } from './presentation';
@@ -20,7 +20,7 @@ const subscribe = (listener: () => void) => {
 
 function currentReview(path: string): Entry | undefined {
   const file = syncConflictSnapshot().get(path);
-  if (!file || file.relatedPaths?.length || file.action !== 'modify' || file.localText === null || file.remoteText === null) {
+  if (!file || !canReviewSyncHunks(file)) {
     entries.delete(path);
     return;
   }

@@ -52,7 +52,7 @@ export default function McpLauncher() {
     finally { pending.current = false; setBusy(false); }
   };
   return <div className="mcp-connection" role="group" aria-label="MCP 连接" aria-busy={busy} data-state={failed ? 'failed' : connected ? 'connected' : 'idle'}>
-    <Section title="连接" count={status} open={expanded} onToggle={() => setOpen(!expanded)}
+    <Section title="MCP 连接" count={status} open={expanded} onToggle={() => setOpen(!expanded)}
       actions={waiting ? <LoadingIndicator size="inline" label={busy ? '正在处理连接' : '正在检查连接'} /> : undefined}><div className="mcp-launcher">
       {state && !state.available && <div className="editor-error" role="alert">安装包缺少内置 MCP 组件，请重新安装 Shale。</div>}
       {error && <div className="editor-error" role="alert">{error}</div>}

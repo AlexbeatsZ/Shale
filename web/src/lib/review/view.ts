@@ -1,7 +1,8 @@
 import { StateEffect, StateField, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet } from '@codemirror/view';
 import type { ReviewHunk } from '@shale/markdown-core';
-import { placeReview } from './conflict';
+import { placeReview, type ConflictDecision } from './conflict';
+import { reviewButtonClass, reviewChoices } from './presentation';
 import { contextOf, nonExecutingContext } from '../renderContext';
 import { reviewSnapshot, subscribeReview, decideReview } from './client';
 import { createElement, type ReactElement } from 'react';
@@ -15,13 +16,13 @@ export type Placed = { id: string; from: number; to: number; insert: string; ori
 export type ReviewCandidate = { id: string; baseline: string; hunks: ReviewHunk[]; inactive?: boolean };
 /**
  * One review presentation for every candidate source (MCP proposals, sync conflicts):
- * existing lines are red, candidate lines are green blocks with Accept/Reject, plus a toolbar.
+ * existing lines are red, candidate lines are green blocks with review choices, plus a toolbar.
  */
 export type ReviewSource = {
   subscribe(listener: () => void): () => void;
   candidate(path: string): ReviewCandidate | null;
   busy(path: string): boolean;
-  decide(view: EditorView, decision: 'accepted' | 'rejected', hunk: Placed, path: string): void;
+  decide(view: EditorView, decision: ConflictDecision, hunk: Placed, path: string): void;
   toolbar(path: string): ReactElement;
 };
 type ReviewView = { proposal: ReviewCandidate | null; hunks: Placed[]; decorations: DecorationSet };
@@ -43,8 +44,7 @@ class ReviewToolbarWidget extends WidgetType {
   ignoreEvent() { return true; }
 }
 
-type Decision = 'accepted' | 'rejected';
-type DecidePlaced = (view: EditorView, proposal: string, hunk: string, decision: Decision) => void;
+type DecidePlaced = (view: EditorView, proposal: string, hunk: string, decision: ConflictDecision) => void;
 
 class CandidateWidget extends WidgetType {
   constructor(readonly proposal: string, readonly hunk: Placed, readonly busy: boolean, readonly decide: DecidePlaced) { super(); }
@@ -61,14 +61,15 @@ class CandidateWidget extends WidgetType {
     const button = (parent: HTMLElement, text: string, run: () => void) => {
       const element = parent.appendChild(document.createElement('button'));
       element.type = 'button';
-      element.className = 'review-button is-text';
+      element.className = reviewButtonClass();
       element.textContent = text;
       element.disabled = this.busy;
       element.onclick = run;
       return element;
     };
-    button(choices, '接受', () => this.decide(view, this.proposal, this.hunk.id, 'accepted'));
-    button(choices, '拒绝', () => this.decide(view, this.proposal, this.hunk.id, 'rejected'));
+    for (const { choice, label } of reviewChoices()) {
+      button(choices, label, () => this.decide(view, this.proposal, this.hunk.id, choice));
+    }
     const body = root.appendChild(document.createElement('div'));
     body.className = 'review-hunk-body';
     const context = nonExecutingContext(contextOf(view));

@@ -187,29 +187,48 @@ body { font: var(--ui-type-body); }
 .workspace-launcher.is-compact .launch-actions { grid-template-columns: minmax(0, 1fr); }
 .workspace-launcher.is-compact .launch-recent { display: none; }
 
-/* Shared native/plugin controls, including file inputs and nested options. */
-.btn, .settings-content :where(button:not(.tool-btn), input[type='button'], input[type='submit'], input[type='reset']), .settings-content ::file-selector-button {
-  min-height: var(--ui-control-height); padding: 5px 14px; border-radius: var(--md-sys-shape-corner-full); border-color: transparent; font: var(--ui-type-label);
-  background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container);
+/* Shared buttons, including review choices, dialog actions and nested plugin settings. */
+:is(.btn, .review-button, .settings-content :where(button:not(.tool-btn), input[type='button'], input[type='submit'], input[type='reset'])),
+.settings-content ::file-selector-button {
+  --button-background: var(--md-sys-color-secondary-container);
+  --button-color: var(--md-sys-color-on-secondary-container);
+  --button-state-color: currentColor;
+  --button-disabled-background: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
+  appearance: none;
+  box-sizing: border-box;
+  min-height: var(--ui-control-height);
+  padding: 5px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--md-sys-shape-corner-full);
+  background-color: var(--button-background);
+  color: var(--button-color);
+  font: var(--ui-type-label);
+  cursor: pointer;
 }
-.btn { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
-.btn.secondary { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: transparent; }
-.btn.danger { background: var(--md-sys-color-error); color: var(--md-sys-color-on-error); }
-.btn.secondary:enabled:hover, .settings-content :where(button:not(.btn):not(.tool-btn), input[type='button'], input[type='submit'], input[type='reset']):enabled:hover,
-.settings-content input[type='file']:enabled::file-selector-button:hover { background: color-mix(in srgb, var(--md-sys-color-on-secondary-container) 8%, var(--md-sys-color-secondary-container)); }
-.btn.danger:enabled:hover { background: color-mix(in srgb, var(--md-sys-color-on-error) 8%, var(--md-sys-color-error)); }
-/* Pressed state layers: 10% of the content color over the container. */
-.btn:not(.secondary):not(.danger):enabled:active { background: color-mix(in srgb, var(--md-sys-color-on-primary) 10%, var(--md-sys-color-primary)); }
-.btn.secondary:enabled:active, .settings-content :where(button:not(.btn):not(.tool-btn), input[type='button'], input[type='submit'], input[type='reset']):enabled:active,
-.settings-content input[type='file']:enabled::file-selector-button:active { background: color-mix(in srgb, var(--md-sys-color-on-secondary-container) 10%, var(--md-sys-color-secondary-container)); }
-.btn.danger:enabled:active { background: color-mix(in srgb, var(--md-sys-color-on-error) 10%, var(--md-sys-color-error)); }
+.review-button { padding: 4px 10px; border: 0; border-radius: var(--md-sys-shape-corner-small); }
+.btn:not(.secondary, .danger), .review-button.is-filled { --button-background: var(--md-sys-color-primary); --button-color: var(--md-sys-color-on-primary); }
+.btn.danger { --button-background: var(--md-sys-color-error); --button-color: var(--md-sys-color-on-error); }
+.review-button.is-text {
+  --button-background: transparent;
+  --button-color: var(--md-sys-color-primary);
+  --button-disabled-background: transparent;
+}
+:is(.btn, .review-button, .settings-content :where(button:not(.tool-btn), input[type='button'], input[type='submit'], input[type='reset'])):enabled:hover,
+.settings-content input[type='file']:enabled::file-selector-button:hover { background-color: color-mix(in srgb, var(--button-state-color) 8%, var(--button-background)); }
+:is(.btn, .review-button, .settings-content :where(button:not(.tool-btn), input[type='button'], input[type='submit'], input[type='reset'])):enabled:active,
+.settings-content input[type='file']:enabled::file-selector-button:active { background-color: color-mix(in srgb, var(--button-state-color) 10%, var(--button-background)); }
+:is(.btn, .review-button, .settings-content :where(button:not(.tool-btn), input[type='button'], input[type='submit'], input[type='reset'])):disabled {
+  background-color: var(--button-disabled-background);
+  color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent);
+  cursor: default;
+}
+.settings-content ::file-selector-button { margin-inline-end: 8px; }
+.settings-content input[type='file']:disabled::file-selector-button { cursor: default; }
 /* Icon buttons and rows: the pressed layer is painted over whatever container they show
    (selected, hover), like the separate hover/pressed layers of material-web's ripple. */
 :is(.tool-btn, .nav-action, .clickable-icon, .tab-ctl, .tab-new, .ribbon button, .search-icon-btn, .vault-footer button, .view-mode-trigger, .tab .close, .status-bar .clickable, .search-sort-btn, .graph-panel-open, .pdf-zoom):enabled:active,
 :is(.context-item, .launch-recent button, .tree-row, .vh-item, .palette-item, .suggestion-item, .panel-item, .outgoing-item, .outline-item, .folder-entry, .trash-item, .rg-head, .rg-match, .native-tags-row, .graph-node-result, .pdf-outline-item, .pdf-thumbnail, .virtual-thumbnail-sources button, .selection-bar button, .settings-nav button, .settings-folder-open, .settings-search-result, .preference-option, .mcp-context-snippet):not(.is-disabled):active { background-image: linear-gradient(var(--md-state-pressed) 0 0); }
-.btn:disabled { background: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent); color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent); border-color: transparent; opacity: 1; }
-.settings-content :where(button:not(.tool-btn), input[type='button'], input[type='submit'], input[type='reset']):disabled { background: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent); color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent); border-color: transparent; opacity: 1; }
-.settings-content :where(input, select, textarea):disabled, .tool-btn:disabled, .nav-action:disabled { opacity: .38; }
+.settings-content :where(input:not([type='button'], [type='submit'], [type='reset']), select, textarea):disabled, .tool-btn:disabled, .nav-action:disabled { opacity: .38; }
 
 /* Outlined text fields: 1px outline, extra-small corners, 2px primary outline on
    focus drawn inside the border so the compact height never shifts. The :is()
@@ -279,9 +298,6 @@ body { font: var(--ui-type-body); }
 .graph-node-results { background: var(--md-sys-color-surface-container-high); border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-medium); box-shadow: var(--shadow); }
 .graph-panel, .graph-error { background: var(--md-sys-color-surface-container-high); border-radius: var(--md-sys-shape-corner-large); }
 .graph-panel-open { width: 32px; height: 32px; border-radius: 50%; background: var(--md-sys-color-surface-container-high); box-shadow: var(--shadow); }
-.sync-conflict-panel { background: var(--md-sys-color-surface-container-low); }
-.sync-conflict-label { flex: 1 1 120px; min-width: 0; font-weight: 500; }
-.sync-conflict-related { margin: 0; font: var(--ui-type-support); color: var(--text-muted); }
 .pdf-toolbar { background: var(--md-sys-color-surface-container-low); }
 .pdf-toolbar.is-overlay { background: var(--md-sys-color-surface-container-high); box-shadow: var(--shadow); }
 /* Sidebar nested surfaces step above surface-container-low for clear separation. */
@@ -354,8 +370,8 @@ body { font: var(--ui-type-body); }
 .settings-content details { background: var(--md-sys-color-surface-container-low); border-radius: var(--md-sys-shape-corner-medium); }
 .settings-content summary { padding-block: 8px; }
 .settings-content .settings-folder-entry > button, .settings-content .settings-log-head > button { min-height: var(--ui-control-height); padding: 5px 12px; }
-.settings-content :is(button, input:is([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='button'], [type='submit'], [type='reset']), summary):focus-visible,
-.btn:focus-visible, .tool-btn:focus-visible { outline: var(--md-focus-ring); outline-offset: 2px; }
+.settings-content :is(input:is([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), summary):focus-visible,
+.tool-btn:focus-visible { outline: var(--md-focus-ring); outline-offset: 2px; }
 .settings-content .hotkey-icon-button { min-width: var(--ui-control-height); width: var(--ui-control-height); height: var(--ui-control-height); padding: 0; }
 .settings-content .hotkey-binding { border-radius: var(--md-sys-shape-corner-small); }
 .settings-content .hotkey-binding button { min-height: 24px; height: 24px; padding: 0 6px; border-radius: var(--md-sys-shape-corner-extra-small); background: transparent; color: var(--md-sys-color-on-surface-variant); }
@@ -389,21 +405,19 @@ body { font: var(--ui-type-body); }
 .plugin-modal .modal-content { min-width: 0; overflow-y: auto; }
 .plugin-modal .modal-content > .text-input { width: 100%; }
 .modal-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-/* Dialog actions are text buttons (MD3 dialogs); secondary dismiss uses muted contrast. */
+/* Dialog actions use the shared text-button colors and states. */
 :is(.modal-actions, .vh-foot, .native-tags-actions, .attachment-cleanup-actions) .btn {
-  padding-inline: 12px; border-color: transparent; background: transparent; color: var(--md-sys-color-primary);
+  --button-background: transparent;
+  --button-color: var(--md-sys-color-primary);
+  --button-disabled-background: transparent;
+  padding-inline: 12px;
 }
 :is(.modal-actions, .vh-foot, .native-tags-actions, .attachment-cleanup-actions) .btn.secondary {
-  color: var(--md-sys-color-on-surface-variant);
+  --button-color: var(--md-sys-color-on-surface-variant);
+  --button-state-color: var(--md-sys-color-on-surface);
 }
-:is(.modal-actions, .vh-foot, .native-tags-actions, .attachment-cleanup-actions) .btn:enabled:hover { background: color-mix(in srgb, var(--md-sys-color-primary) 8%, transparent); }
-:is(.modal-actions, .vh-foot, .native-tags-actions, .attachment-cleanup-actions) .btn:enabled:active { background: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent); }
-:is(.modal-actions, .vh-foot, .native-tags-actions, .attachment-cleanup-actions) .btn.secondary:enabled:hover { background: var(--md-state-hover); color: var(--md-sys-color-on-surface); }
-:is(.modal-actions, .vh-foot, .native-tags-actions, .attachment-cleanup-actions) .btn.secondary:enabled:active { background: var(--md-state-pressed); }
-:is(.modal-actions, .vh-foot, .native-tags-actions, .attachment-cleanup-actions) .btn:disabled { background: transparent; color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent); }
-:is(.modal-actions, .vh-foot, .native-tags-actions, .attachment-cleanup-actions) .btn.danger { color: var(--md-sys-color-error); }
-:is(.modal-actions, .vh-foot, .native-tags-actions, .attachment-cleanup-actions) .btn.danger:enabled:hover { background: color-mix(in srgb, var(--md-sys-color-error) 8%, transparent); }
-:is(.modal-actions, .vh-foot, .native-tags-actions, .attachment-cleanup-actions) .btn.danger:enabled:active { background: color-mix(in srgb, var(--md-sys-color-error) 10%, transparent); }
+:is(.modal-actions, .vh-foot, .native-tags-actions, .attachment-cleanup-actions) .btn.secondary:enabled:hover { --button-color: var(--md-sys-color-on-surface); }
+:is(.modal-actions, .vh-foot, .native-tags-actions, .attachment-cleanup-actions) .btn.danger { --button-color: var(--md-sys-color-error); }
 .plugin-modal .suggestion-container { max-height: 50dvh; overflow-y: auto; padding-top: 6px; }
 .plugin-modal .suggestion-item { min-height: var(--ui-control-height); padding: 6px 10px; box-sizing: border-box; border-radius: var(--md-sys-shape-corner-small); overflow-wrap: anywhere; }
 .plugin-modal .suggestion-item.is-selected { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
@@ -418,7 +432,7 @@ body { font: var(--ui-type-body); }
 .vh-foot { padding: 10px 16px; }
 .modal.attachment-cleanup, .native-tags-backdrop .native-tags-dialog, .modal.native-review-list { background: var(--md-sys-color-surface-container-high); border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-extra-large); padding: 20px; box-shadow: var(--shadow); }
 :is(.attachment-cleanup, .native-tags-dialog, .native-review-list) h2 { margin-top: 0; font: var(--ui-type-title); }
-:is(.attachment-cleanup, .native-tags-dialog, .search-opt, .sync-conflict-choice) :is(input[type='checkbox'], input[type='radio']),
+:is(.attachment-cleanup, .native-tags-dialog, .search-opt) :is(input[type='checkbox'], input[type='radio']),
 .native-tags-row .native-tags-check-row { accent-color: var(--md-sys-color-primary); }
 :is(.attachment-cleanup, .native-tags-dialog) :is(input[type='checkbox'], input[type='radio']) { width: 16px; height: 16px; }
 .native-review-list pre { background: var(--md-sys-color-surface-container-low); border-radius: 8px; padding: 12px; }
@@ -472,7 +486,7 @@ body { font: var(--ui-type-body); }
 @media (max-width: 480px) {
   .settings-content { min-height: 0; margin: 8px; padding: 16px 12px; }
   .setting-group-body { padding-inline: 12px; }
-  .plugin-modal { padding: 16px 8px; }
+  .plugin-modal { grid-template-columns: minmax(0, 1fr); padding: 16px 8px; }
   .plugin-modal .modal { padding: 16px; max-width: 100%; }
   .modal.attachment-cleanup, .native-tags-backdrop .native-tags-dialog, .modal.native-review-list { padding: 16px; max-width: calc(100vw - 16px); }
 }

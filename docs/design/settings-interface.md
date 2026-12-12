@@ -2,10 +2,9 @@
 
 ## Current settings contract (2026-12-10, PRD1.121)
 
-This section supersedes the older navigation, save-button and mobile-layout
-notes below. Reusing this module in another project requires a fresh review of
-this design document and that project's host, density and storage ownership;
-do not copy these assumptions directly.
+Use this section and [Material 3 Expressive](material-expressive.md) for current
+navigation, layout and styling. Reusing this module in another project requires
+a fresh review of its host, density and storage ownership.
 
 Navigation groups follow user tasks: 常规 (Appearance, Interface, Editor,
 Hotkeys), 文件与内容 (Files and Links, Search, Tags, Writing, Formatting),
@@ -47,10 +46,10 @@ shared inline supporting text and a retry action. File sync fetches its current
 authoritative preferences before merging a partial draft because its endpoint
 accepts a complete preferences object.
 
-Settings title-large uses 400 22px/28px. Category/search-result surfaces use the
-existing 28px shape token; ordinary row/control density remains compact. Busy
-states use the shared geometric indicator without visible waiting captions.
-Closing surfaces become inert while the exit animation finishes.
+Settings titles, entries and explanation text use the application's shared type
+roles. Desktop rows and controls keep a compact density. Busy states use the
+shared geometric indicator. Closing surfaces become inert while the exit
+animation finishes.
 
 Base appearance supports light, dark and live follow-system modes. Custom color
 controls (picker, presets and image extraction) appear only for a custom source;
@@ -107,9 +106,9 @@ there are no inactive pretend minimize or zoom controls. The main window retains
 its existing native macOS traffic lights. Windows and other platforms retain their
 existing close button.
 
-## Visual contract (2026-10-23)
+## Shale visual reference (2026-10-23)
 
-Follow the supplied Shale references: compact title strip, searchable left
+The supplied Shale references show a compact title strip, searchable left
 navigation grouped into options and native features, and ordinary rows with names
 and descriptions at left and controls at right. Search and Hotkeys are separate
 pages. About identifies AlexbeatsZ/shale, AlexbeatsZ and the upstream fork.
@@ -129,7 +128,11 @@ present. Closing drops its DOM/position; reopening centers it. Small windows use
 disable title dragging.
 No editor selection/input subscriptions are added.
 
-### Shared buttons (2026-10-28)
+### Shared buttons before Material (2026-10-28)
+
+This section records the prior stylesheet and dimensions. The durable behavior
+is shared action styling, clear disabled and focus states, and preservation of
+the native file picker's filename and keyboard behavior.
 
 The existing shale.css button block owns ordinary native settings controls,
 the plugin ButtonComponent adapter (.btn) and the native file picker's
@@ -145,7 +148,10 @@ and fieldset-disabled controls; focus-visible uses the shared accent outline.
 Tag and prompt dialogs and formula retry actions reuse these classes rather than
 leaving ordinary buttons to the platform appearance.
 
-### Shared chrome consistency (2026-11-01)
+### Shared chrome before Material (2026-11-01)
+
+These selectors and widths describe the original implementation. See the
+current settings contract for navigation, layout and styling.
 
 Status colors come from theme tokens: --text-error / --text-success /
 --text-warning are defined per theme from --color-red/green/orange; components

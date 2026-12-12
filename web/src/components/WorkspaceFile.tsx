@@ -2,11 +2,11 @@ import { useRef, type ComponentProps } from 'react';
 import { useStore } from '../lib/store';
 import { workspaceContent } from '../lib/workspaceContent';
 import { api } from '../lib/api';
-import { AUDIO_EXT_RE, TEXT_EXT_RE, VIDEO_EXT_RE } from '../lib/media';
+import { AUDIO_EXT_RE, VIDEO_EXT_RE } from '../lib/media';
 import Editor from './Editor';
 import FolderView from './FolderView';
 import SyncConflictPanel from './SyncConflictPanel';
-import { useSyncConflict } from '../lib/syncConflicts';
+import { canReviewSyncHunks, useSyncConflict } from '../lib/syncConflicts';
 
 interface WorkspaceFileProps {
   path: string;
@@ -29,7 +29,7 @@ export default function WorkspaceFile({ path, navigationId, tabId, onReady, acti
   const conflict = useSyncConflict(path);
   if (folder) return <FolderView path={path} navigationId={navigationId} />;
   // Text conflicts are reviewed inside the editor like MCP candidates; the rest use the file-level panel.
-  if (conflict && !(conflict.action === 'modify' && conflict.localText !== null && TEXT_EXT_RE.test(path))) return <div className="sync-conflict-view">
+  if (conflict && !canReviewSyncHunks(conflict)) return <div className="sync-conflict-view">
     <SyncConflictPanel file={conflict} />
     {conflict.action !== 'add' && <div className="sync-conflict-content"><FileContent path={path} navigationId={navigationId} tabId={tabId} onReady={onReady} active={active} /></div>}
   </div>;

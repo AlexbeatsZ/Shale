@@ -183,7 +183,11 @@ the MCP review presentation (`lib/review/view.ts` `reviewExtension` with `lib/re
 source): local lines red, server hunks green with per-hunk accept/reject. When no hunk is pending
 the note is saved and the path resolves as `local` (unchanged) or `merged` (current file kept on
 the remote base, uploaded next pass). Added/deleted/binary files use the file-level panel.
-Resolution may cover a subset of paths; the rest stay in the same conflict.
+Independent paths can be resolved separately; the rest stay in the same conflict.
+A related group, such as a file/folder shape change, is resolved as a unit through
+the group decision or a batch decision covering the group. A text member can be
+inspected on its own, with completion routed to the group so that text review
+and file-level conflict review cannot try to resolve different subsets.
 Text review keeps decisions until the final save and resolve request are acknowledged.
 A failure displays the affected file's error and offers to retry completion without replaying
 accepted hunks. A different retained conflict starts its own review. Disk and sync review use

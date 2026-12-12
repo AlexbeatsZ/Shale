@@ -24,7 +24,8 @@ export function ReviewToolbar({ path }: { path: string }) {
         {active && p.applied.length > 0 && <ReviewButton icon="undo" disabled={state.busy} onClick={async () => {
           if (await confirmAction('撤销这份候选修改中已接受的内容？后续改动到相同行时会停止恢复。', { title: '撤销已接受的修改', confirmText: '撤销修改', warning: true })) void decideReview('accepted', undefined, true);
         }}>撤销已接受</ReviewButton>}
-        {active && pending > 0 && <ReviewChoices disabled={state.busy} decide={decision => { void decideReview(decision); }} />}
+        {active && pending > 0 && <ReviewChoices reject="拒绝剩余" accept="接受剩余" disabled={state.busy}
+          decide={decision => { void decideReview(decision); }} />}
       </>} />
   </ReviewBar>;
 }
@@ -55,7 +56,7 @@ export default function ReviewHost() {
         <ReviewButton disabled={state.busy} onClick={hideReviews}>关闭</ReviewButton>
         {state.busy && <LoadingIndicator size="inline" label="正在确认操作结果" />}
         {op.applying && <ReviewButton disabled={state.busy} onClick={showReviews}>核对候选状态</ReviewButton>}
-        {!op.applying && op.decision === 'pending' && <ReviewChoices reject="拒绝" accept="接受" disabled={state.busy}
+        {!op.applying && op.decision === 'pending' && <ReviewChoices disabled={state.busy}
           decide={decision => { void decideReview(decision); }} />}
       </div>
     </div>

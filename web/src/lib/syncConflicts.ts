@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { request } from './api';
 import type { TreeNode } from './api';
 import type { FileSyncStatus, SyncConflictFile } from '../../../server/src/contracts/fileSync';
+import { TEXT_EXT_RE } from './media';
 
 let conflicts = new Map<string, SyncConflictFile>();
 const listeners = new Set<() => void>();
@@ -53,6 +54,11 @@ export const syncConflictUrl = (path: string, side: 'local' | 'remote') =>
 
 export function useSyncConflicts(): Map<string, SyncConflictFile> { return useSyncExternalStore(subscribe, () => conflicts); }
 export function useSyncConflict(path: string): SyncConflictFile | undefined { return useSyncExternalStore(subscribe, () => conflicts.get(path)); }
+
+export function canReviewSyncHunks(file: SyncConflictFile): file is SyncConflictFile & { localText: string; remoteText: string } {
+  return file.action === 'modify' && !file.relatedPaths?.length && TEXT_EXT_RE.test(file.path)
+    && typeof file.localText === 'string' && typeof file.remoteText === 'string';
+}
 
 /** Adds the server's files that do not exist on this device yet, so they can be reviewed from the tree. */
 export function withIncomingConflicts(tree: TreeNode, files: Map<string, SyncConflictFile>): TreeNode {

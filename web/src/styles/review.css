@@ -50,39 +50,18 @@
   justify-content: center;
   gap: 4px;
   min-width: 32px;
-  min-height: 32px;
-  padding: 4px 10px;
-  border: 0;
-  border-radius: var(--md-sys-shape-corner-full);
   box-shadow: none;
-  background: transparent;
-  color: var(--md-sys-color-primary);
-  font: var(--ui-type-label);
   white-space: nowrap;
-  cursor: pointer;
   transition: background-color var(--transition), color var(--transition);
 }
 .review-choices {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+  width: max-content;
   max-width: 100%;
 }
-.review-choices .review-button { border: 1px solid var(--md-sys-color-outline); }
-.review-choices .review-button:disabled { border-color: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent); }
-.review-button.is-filled {
-  background: var(--md-sys-color-primary);
-  color: var(--md-sys-color-on-primary);
-}
-.review-button.is-tonal {
-  background: var(--md-sys-color-secondary-container);
-  color: var(--md-sys-color-on-secondary-container);
-}
-.review-button:enabled:hover { background-image: linear-gradient(color-mix(in srgb, currentColor 8%, transparent) 0 0); }
-.review-button:enabled:active { background-image: linear-gradient(color-mix(in srgb, currentColor 10%, transparent) 0 0); }
-.review-button:focus-visible { outline: var(--md-focus-ring); outline-offset: 1px; }
-.review-button:disabled { color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent); cursor: default; }
-.review-button:is(.is-filled, .is-tonal):disabled { background: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent); }
+.review-choices .review-button { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
 .review-button svg { flex: none; }
 
 /* Keep the editor's existing semantic red and green for the compared text. */
@@ -100,6 +79,7 @@
 }
 .review-hunk-actions { margin-block-end: 4px; }
 .review-hunk-actions > .review-button { margin-inline-start: auto; }
+.review-hunk-actions > .review-button.is-text { --button-color: var(--md-sys-color-on-surface-variant); }
 .review-hunk-body > pre {
   margin: 0;
   font-family: var(--font-mono);
@@ -123,6 +103,6 @@
   filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--md-sys-color-shadow) 18%, transparent));
 }
 @media (max-width: 768px), (pointer: coarse) {
-  .review-button { min-width: 48px; min-height: 48px; padding-inline: 10px; }
+  .review-button { min-width: 48px; min-height: 48px; }
   .review-inbox { right: 12px; bottom: calc(48px + env(safe-area-inset-bottom)); }
 }
