@@ -1,10 +1,12 @@
 import { test as base, expect } from './test';
 import { clickChoiceGap, expectPeerChoices } from './review-choice';
 import type { Locator, Page } from '@playwright/test';
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+
+type MaintenanceFrame = { type: string; phase?: string; token?: string; check?: string; blockers?: string[] };
 
 interface Backend {
   directory: string;
@@ -12,26 +14,31 @@ interface Backend {
   data: string;
   url: string;
   process: ChildProcess;
+  received: MaintenanceFrame[];
+  sent: MaintenanceFrame[];
 }
 
-const test = base.extend<{ backend: Backend }>({
-  backend: async ({ page }, use, info) => {
+const test = base.extend<{ backend: Backend; emptyVault: boolean }>({
+  emptyVault: [false, { option: true }],
+  backend: async ({ page, emptyVault }, use, info) => {
     const temporary = path.join(os.tmpdir(), '.agents');
     await fs.mkdir(temporary, { recursive: true });
     const directory = await fs.mkdtemp(path.join(temporary, 'material-options-'));
     const vault = path.join(directory, 'vault'), data = path.join(directory, 'data');
     await fs.mkdir(vault); await fs.mkdir(data);
-    await fs.mkdir(path.join(vault, '研究资料'));
-    await fs.mkdir(path.join(vault, '附件'));
-    await fs.writeFile(path.join(vault, '量子化学.md'), '# 量子化学\n\n## 变分原理\n\n从波函数出发，理解分子的结构与性质。\n\n#物理/量子');
-    await fs.writeFile(path.join(vault, '研究资料', '研究计划.md'), '# 研究计划\n\n整理思路，记录实验，连接新的发现。');
-    await fs.writeFile(path.join(vault, '附件', '未引用样本.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=', 'base64'));
-    await fs.writeFile(path.join(vault, '已删除草稿.md'), '# 一份临时草稿');
-    for (const args of [['init'], ['add', '.'], ['-c', 'user.name=Shale preview', '-c', 'user.email=preview@example.test', '-c', 'commit.gpgsign=false', 'commit', '-m', '添加示例笔记']]) {
-      const result = spawnSync('git', args, { cwd: vault, encoding: 'utf8' });
-      if (result.status !== 0) throw new Error(result.stderr);
+    if (!emptyVault) {
+      await fs.mkdir(path.join(vault, '研究资料'));
+      await fs.mkdir(path.join(vault, '附件'));
+      await fs.writeFile(path.join(vault, '量子化学.md'), '# 量子化学\n\n## 变分原理\n\n从波函数出发，理解分子的结构与性质。\n\n#物理/量子');
+      await fs.writeFile(path.join(vault, '研究资料', '研究计划.md'), '# 研究计划\n\n整理思路，记录实验，连接新的发现。');
+      await fs.writeFile(path.join(vault, '附件', '未引用样本.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=', 'base64'));
+      await fs.writeFile(path.join(vault, '已删除草稿.md'), '# 一份临时草稿');
+      for (const args of [['init'], ['add', '.'], ['-c', 'user.name=Shale preview', '-c', 'user.email=preview@example.test', '-c', 'commit.gpgsign=false', 'commit', '-m', '添加示例笔记']]) {
+        const result = spawnSync('git', args, { cwd: vault, encoding: 'utf8' });
+        if (result.status !== 0) throw new Error(result.stderr);
+      }
+      await fs.writeFile(path.join(data, 'uistate.json'), JSON.stringify({ tabs: [{ path: '量子化学.md', title: '量子化学.md' }], activePath: '量子化学.md' }));
     }
-    await fs.writeFile(path.join(data, 'uistate.json'), JSON.stringify({ tabs: [{ path: '量子化学.md', title: '量子化学.md' }], activePath: '量子化学.md' }));
     const child = spawn(process.execPath, ['--import', 'tsx', 'server/src/index.ts'], {
       cwd: process.cwd(), windowsHide: true,
       env: { ...process.env, PORT: '0', HOST: '127.0.0.1', DATA_DIR: data, VAULT_PATH: vault,
@@ -48,7 +55,7 @@ const test = base.extend<{ backend: Backend }>({
         return fs.readFile(endpoint, 'utf8').then(text => JSON.parse(text).url, () => '');
       }, { timeout: 20000 }).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
       const url = JSON.parse(await fs.readFile(endpoint, 'utf8')).url;
-      await use({ directory, vault, data, url, process: child });
+      await use({ directory, vault, data, url, process: child, received: [], sent: [] });
     } finally {
       // The real application socket can enqueue configuration rereads after a
       // successful save. Stop its page while the backend still answers, then
@@ -67,7 +74,7 @@ const test = base.extend<{ backend: Backend }>({
   },
 });
 
-test.beforeEach(async ({ page, backend }) => {
+test.beforeEach(async ({ page, backend, emptyVault }) => {
   test.setTimeout(120000);
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.addInitScript(() => {
@@ -91,14 +98,25 @@ test.beforeEach(async ({ page, backend }) => {
   await page.routeWebSocket('**/ws', socket => {
     const upstream = new WebSocket(backend.url.replace('http:', 'ws:') + '/ws');
     const pending: (string | Buffer)[] = [];
-    socket.onMessage(message => { if (upstream.readyState === WebSocket.OPEN) upstream.send(message); else pending.push(message); });
+    socket.onMessage(message => {
+      if (emptyVault) backend.sent.push(JSON.parse(message.toString()));
+      if (upstream.readyState === WebSocket.OPEN) upstream.send(message); else pending.push(message);
+    });
     upstream.addEventListener('open', () => { for (const message of pending.splice(0)) upstream.send(message); });
-    upstream.addEventListener('message', event => socket.send(String(event.data)));
+    upstream.addEventListener('message', event => {
+      const message = String(event.data);
+      if (emptyVault) backend.received.push(JSON.parse(message));
+      socket.send(message);
+    });
     socket.onClose(() => upstream.close());
     upstream.addEventListener('close', () => socket.close());
   });
   await page.routeWebSocket(url => url.searchParams.has('token'), socket => socket.send(JSON.stringify({ type: 'connected' })));
   await page.goto('/');
+  if (emptyVault) {
+    await expect(page.locator('.workspace-launcher')).toBeVisible();
+    return;
+  }
   await expect(page.locator('.main-pane .cm-content')).toContainText('波函数', { timeout: 30000 });
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(async () => { const path = '/src/lib/api.ts'; const { api } = await import(path); await api.remove('已删除草稿.md'); });
@@ -612,6 +630,56 @@ test('the base colour can follow the system appearance live', async ({ page }) =
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(page.locator('body')).toHaveClass(/theme-light/);
   await page.evaluate(async () => { const path = '/src/lib/api.ts'; const { api } = await import(path); await api.putSettings({ ui: { theme: 'shale-light' } }); });
+});
+
+test.describe('empty Vault', () => {
+  test.use({ emptyVault: true });
+
+  test('Git clone from settings persists the connection and completes the live maintenance handshake', async ({ page, backend }) => {
+    const { vault, received, sent } = backend;
+    const peer = path.join(backend.directory, 'clone-peer');
+    const remote = path.join(backend.directory, 'clone-origin.git');
+    const branch = 'clone-review-fixture';
+    const note = '量子化学.md';
+    const expected = '# 量子化学\n\n从波函数出发。\n';
+    await fs.mkdir(peer);
+    await fs.writeFile(path.join(peer, note), expected);
+    for (const args of [
+      ['init', '--initial-branch=' + branch], ['add', '--', note],
+      ['-c', 'user.name=Shale fixture', '-c', 'user.email=preview@example.test', '-c', 'commit.gpgsign=false', 'commit', '-m', '克隆样本'],
+    ]) execFileSync('git', args, { cwd: peer, stdio: 'pipe' });
+    execFileSync('git', ['clone', '--bare', '--', peer, remote], { stdio: 'pipe' });
+    await expect.poll(() => received.some(frame => frame.type === 'operations-client')).toBe(true);
+    const rightDock = page.getByRole('complementary', { name: '右侧栏', exact: true });
+    if (await rightDock.isVisible()) {
+      await page.getByRole('button', { name: '折叠/展开右侧边栏', exact: true }).click();
+      await expect(rightDock).toBeHidden();
+    }
+    await page.getByTitle('打开 Git 设置').click();
+    const settings = page.locator('.settings-modal');
+    await expect(settings.getByRole('heading', { name: 'Git 备份与版本', exact: true })).toBeVisible();
+    await settings.getByRole('textbox', { name: '分支', exact: true }).fill(branch);
+    await settings.getByPlaceholder('https://github.com/owner/repo.git').fill(remote);
+    const result = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/git/clone');
+    await settings.getByRole('button', { name: '克隆', exact: true }).click();
+    const response = await result;
+    expect(response.status(), await response.text()).toBe(200);
+    expect(await response.json()).toMatchObject({ isRepo: true, branch, remote });
+
+    const prepare = received.find(frame => frame.type === 'maintenance' && frame.phase === 'prepare');
+    expect(prepare).toMatchObject({ token: expect.any(String), check: expect.any(String) });
+    expect(sent).toContainEqual({ type: 'maintenance-ack', token: prepare?.token, check: prepare?.check, blockers: [] });
+    await expect.poll(() => received.some(frame => frame.type === 'maintenance' && frame.phase === 'release' && frame.token === prepare?.token)).toBe(true);
+    await expect(page.locator('body')).not.toHaveAttribute('inert', '');
+    expect(JSON.parse(await fs.readFile(path.join(vault, '.shale/git.jsonc'), 'utf8'))).toMatchObject({ remote, branch });
+    expect(await fs.readFile(path.join(vault, note), 'utf8')).toBe(expected);
+    await settings.getByRole('button', { name: '关闭设置', exact: true }).click();
+    await state(page, 'setLeftPanel', 'files');
+    const file = page.locator(`.tree-row[data-path="${note}"]`);
+    await expect(file).toBeVisible();
+    await file.click();
+    await expect(page.locator('.main-pane .cm-content')).toContainText('波函数');
+  });
 });
 
 test('Git actions stop on failed autosave and a failed draft survives page navigation for retry', async ({ page }) => {
