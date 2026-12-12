@@ -330,6 +330,15 @@ Git LFS progress is explicitly enabled for the existing child process. The
 120-second no-output timeout still detects a stalled command without aborting a
 healthy first backup simply because LFS suppressed progress on piped stdout.
 
+The 2026-12-12 Windows package returned `VAULT_BUSY` when cloning from Settings
+with a connected renderer and no unsaved documents. The server waited for the
+renderer to confirm the workspace was settled, while the renderer counted the
+clone that requested the lease as an unfinished write. Both sides now use the
+same maintenance request classification. Ordinary writes still count and can
+block the lease. Exercise clone through the real Settings entry and a connected
+window to catch this cycle. A service-only clone does not exercise the renderer's
+acknowledgment.
+
 ## Validation boundary
 
 Use temporary Vaults for all protocol, binary, failover, offline, retry, conflict and

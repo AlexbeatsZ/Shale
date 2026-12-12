@@ -1,6 +1,6 @@
 import type { CatalogEntry } from '@shale/search-core';
 import { TEXT_EXT_RE } from './media';
-import { isReadOnlyAdapterOperation } from '../../../server/src/contracts';
+import { isReadOnlyAdapterOperation, isVaultMaintenanceRequest } from '../../../server/src/contracts';
 import type { VaultConfigurationSource, PropertyTypeExpectation, TreeNode, SearchHit, MatchContext, NoteMatches } from '../../../server/src/contracts';
 export type { VaultConfigurationSource, PropertyTypeExpectation, TreeNode, SearchHit, MatchContext, NoteMatches } from '../../../server/src/contracts';
 // Thin fetch wrapper around the Shale server API.
@@ -56,15 +56,16 @@ async function req<T>(url: string, opts: RequestInit & { vault?: string } = {}, 
   if (vaultSessionStale && scoped && !url.startsWith('/api/settings')) {
     throw new ApiError('Vault 已切换，请重新加载应用；旧文档会话保留', 409, 'VAULT_CHANGED');
   }
-  // The settings switch owns the server maintenance lease. Counting its own
-  // request as a document writer would prevent that lease from ever starting.
-  let vaultSwitch = false;
-  if (url.startsWith('/api/settings') && opts.method === 'PUT' && typeof opts.body === 'string') {
-    try { vaultSwitch = typeof JSON.parse(opts.body)?.vault?.path === 'string'; } catch { /* Invalid JSON is rejected by the server. */ }
+  // Requests that acquire the Vault lease wait for the renderer to confirm
+  // that its writes are settled. Counting the maintenance request would block itself.
+  const method = (opts.method ?? 'GET').toUpperCase();
+  let settingsBody: { vault?: { path?: unknown } } | undefined;
+  if (url.startsWith('/api/settings') && method === 'PUT' && typeof opts.body === 'string') {
+    try { settingsBody = JSON.parse(opts.body); } catch { /* Invalid JSON is rejected by the server. */ }
   }
-  const mutation = trackMutation && !vaultSwitch && !['GET', 'HEAD', 'OPTIONS'].includes((opts.method ?? 'GET').toUpperCase()) &&
+  const mutation = trackMutation && !isVaultMaintenanceRequest(method, url, settingsBody) && !['GET', 'HEAD', 'OPTIONS'].includes(method) &&
     url !== '/api/settings/debug' &&
-    !['/api/attachments/execute', '/api/attachments/scan', '/api/tags/preview', '/api/search/matches', '/api/file-sync/run', '/api/file-sync/resolve'].includes(url.split('?')[0]);
+    !['/api/attachments/scan', '/api/tags/preview', '/api/search/matches'].includes(url.split('?')[0]);
   if (mutation) { mutations++; mutationChanged(); }
   try {
   const { headers: optHeaders, vault: _vault, ...rest } = opts;

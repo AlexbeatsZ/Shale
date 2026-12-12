@@ -2,6 +2,13 @@ export function isReadOnlyAdapterOperation(operation: unknown): boolean {
   return typeof operation === 'string' && ['read', 'readBinary', 'exists', 'stat', 'list'].includes(operation);
 }
 
+export function isVaultMaintenanceRequest(method: string, path: string, body?: { vault?: { path?: unknown } }): boolean {
+  const pathname = path.split('?')[0].replace(/\/$/, '');
+  return method === 'POST' && [
+    '/api/attachments/execute', '/api/file-sync/run', '/api/file-sync/resolve', '/api/git/clone',
+  ].includes(pathname) || method === 'PUT' && pathname === '/api/settings' && typeof body?.vault?.path === 'string';
+}
+
 export interface VaultConfigurationSource {
   path: string; content: string; exists: boolean; revision?: string; vault: string;
 }

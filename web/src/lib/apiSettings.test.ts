@@ -70,3 +70,30 @@ describe('settings success notifications', () => {
     expect(pendingMutations()).toBe(0);
   });
 });
+
+it('keeps Git clone out of the renderer write count while ordinary Git writes are in flight', async () => {
+  const headers = { 'Content-Type': 'application/json' };
+  let finishClone!: (response: Response) => void;
+  let finishWrite!: (response: Response) => void;
+  const clone = new Promise<Response>(resolve => { finishClone = resolve; });
+  const write = new Promise<Response>(resolve => { finishWrite = resolve; });
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ vault: 'fixture' }), { headers }))
+    .mockReturnValueOnce(clone)
+    .mockReturnValueOnce(write);
+  vi.stubGlobal('fetch', fetch);
+  const { api, pendingMutations, vaultRequestIdentity } = await import('./api');
+  await vaultRequestIdentity();
+  // The Git action that requests a lease must not block the prepare acknowledgment.
+  const cloned = api.gitClone();
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/git/clone', expect.objectContaining({ method: 'POST' })));
+  expect(pendingMutations()).toBe(0);
+  const written = api.gitInit();
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/git/init', expect.objectContaining({ method: 'POST' })));
+  expect(pendingMutations()).toBe(1);
+  finishWrite(new Response('{}', { headers }));
+  await written;
+  expect(pendingMutations()).toBe(0);
+  finishClone(new Response('{"isRepo":true}', { headers }));
+  expect(await cloned).toEqual({ isRepo: true });
+});

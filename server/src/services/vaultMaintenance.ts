@@ -4,7 +4,7 @@ import type { Request, RequestHandler } from 'express';
 import type { WebSocket } from 'ws';
 import { vaultConfigurationIdentity } from './vaultConfiguration.js';
 import { holdVaultNotifications } from './realtime.js';
-import { isReadOnlyAdapterOperation } from '../contracts.js';
+import { isReadOnlyAdapterOperation, isVaultMaintenanceRequest } from '../contracts.js';
 import { validPath } from '../../../sync-server/protocol.mjs';
 
 let epoch = 0;
@@ -22,8 +22,6 @@ const requestPath = (req: Request) => (req.originalUrl || req.url).split('?')[0]
 const adapterReadRequest = (req: Request) => req.method === 'POST' && requestPath(req) === '/api/plugins/adapter' && isReadOnlyAdapterOperation(req.body?.op);
 const readOnlyRequest = (req: Request) => ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ||
   req.method === 'POST' && ['/api/attachments/scan', '/api/tags/preview', '/api/search/matches'].includes(requestPath(req)) || adapterReadRequest(req);
-const exclusiveRequest = (req: Request) => req.method === 'POST' && ['/api/attachments/execute', '/api/file-sync/run', '/api/file-sync/resolve', '/api/git/clone'].includes(requestPath(req)) ||
-  req.method === 'PUT' && requestPath(req) === '/api/settings' && typeof req.body?.vault?.path === 'string';
 
 export async function assertVaultIdentity(expected: string): Promise<void> {
   if (expected !== (await vaultConfigurationIdentity()).vault)
@@ -36,7 +34,7 @@ export async function withVaultRequest<T>(req: Request, work: () => Promise<T>):
   const expected = typeof supplied === 'string' ? supplied : undefined;
   if (requestPath(req).startsWith('/api/files') && !expected)
     throw Object.assign(conflict('缺少 Vault 身份，请重新加载应用'), { code: 'VAULT_CHANGED' });
-  const exclusive = exclusiveRequest(req);
+  const exclusive = isVaultMaintenanceRequest(req.method, req.originalUrl || req.url, req.body);
   while (lease?.released && adapterReadRequest(req)) await lease.released;
   if (lease) throw conflict('正在维护仓库，请稍后重试');
   const release = exclusive ? () => {} : beginOperation(!readOnlyRequest(req));
