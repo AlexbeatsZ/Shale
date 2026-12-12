@@ -121,9 +121,10 @@ without switching the working branch or changing its index. Binary conflicts nee
 explicit version choice. Native sync disables per-save Git commits and background Git
 pull; the existing Git timer instead commits periodically and optionally pushes backups
 to per-device shale-backups branches, together with retained conflict branches.
-It also attempts a normal non-forced push to the configured repository branch, making
-the shared connection discoverable by a fresh clone. If that branch has diverged or
-rejects the update, the successful device backup remains available; never pull, merge,
+It also attempts a normal non-forced push to the configured repository branch.
+A fresh clone requires connection settings to be entered separately because Git backup
+excludes both connection files. If the branch has diverged or rejects the update,
+the successful device backup remains available; never pull, merge,
 force-push or overwrite the other device's repository history to make this succeed.
 Manual pull/clone is blocked while native synchronization owns file transport.
 

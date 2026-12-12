@@ -4,7 +4,7 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-11（文件、审阅与设置可靠性联调；PRD 1.123）
+Cập nhật lần cuối: 2026-12-11（PRD 1.123／0.2.13 发布与原位更新回执）
 
 ### 文件、审阅与设置可靠性（PRD 1.123）
 
@@ -13,7 +13,9 @@ Cập nhật lần cuối: 2026-12-11（文件、审阅与设置可靠性联调�
 - [x] F09/F10/F11/F12 Git保留现有锁和用户文件冲突，拉取失败停止推送，写作设置按600ms保存并支持失败草稿。隔离分支通过15单元、3浏览器及类型回归。
 - [x] 核心构建、三端类型、147组976全量单元、最终55个相关浏览器及设置说明追加后的9项影响复验。
 - [x] 0.2.13/code146正式包。Mac固定签名、Windows会话1隔离专项和Android原生产签名及lintVital通过。两桌面新增专项各3项、文本专项各7项及完整WebViewer/生命周期通过。
-- [ ] 发布和设备原位更新，记录各设备的实际回执。
+- [x] 发布桌面Latest与Android预发布，完成Mac、OMEN、ROG原位更新并记录回执。K70无ADB，平板本轮未更新。
+- [ ] 窄屏磁盘审阅失败状态的视觉修整与复验。
+- [ ] Git连接遗留：空Vault保存连接后的克隆，以及已有仓库缺少 `origin` 时的首次原生同步备份。
 
 ### 追加反馈（PRD 1.122）
 
@@ -1233,6 +1235,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-11: 发布0.2.13稳定桌面版与Android预发布。Mac、OMEN、ROG原位更新通过；设备、窄屏视觉与两项Git遗留见 `tests/reports/shale-review-remediation-20261211.md`。
 
 - 2026-12-11: PRD1.123 整合12月10日审查的13组问题。副本以已保存字节为准，草稿保存与审阅继续使用现有应用数据，持续会话及草稿找回的产品方案保持待定。
 
