@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-12（PRD 1.124 / 0.2.14 交付及 Android 原位更新）
+Cập nhật lần cuối: 2026-12-12（撤销白屏复现与修复）
+
+- [x] 修复公式行首组字后撤销导致的窗口空白和非编辑按钮焦点下的原生历史误写，验证编辑器、分屏及保存。
 
 ### 审阅界面与文件操作收敛（PRD 1.124）
 
@@ -1262,6 +1264,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-12: Mac 0.2.15 以组合输入复现旧版异常，修正冻结选区映射及原生撤销目标。33 项浏览器与 Mac 原生分屏和 WebViewer 通过。见 `tests/reports/ime-undo-20261212.md`。
 
 - 2026-12-12: Redmi K70 与小米 Pad 6 Pro 恢复 ADB 后，从 0.2.12 和 0.2.10 分别原位更新至 0.2.14/code 147。保留签名、UID 和首装时间，首次启动前与安装前相比各 26 份配置校验一致。Pad 6 Pro 冷启动和健康检查通过，K70 锁屏启动未通过，待解锁后重试。见 `tests/reports/review-delivery-20261212.md`。
 

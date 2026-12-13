@@ -22,6 +22,13 @@ export function dispatchNativeEdit(event: KeyboardEvent): boolean {
     const mode = editor.dataset.vimMode;
     if (mode && mode !== 'insert' && mode !== 'replace' && event.ctrlKey && !event.metaKey) return false;
   }
+  // Chromium keeps the previous contenteditable's native history even after
+  // focus moves to a button. Never replay it over CodeMirror's current DOM.
+  if (action === 'undo' || action === 'redo') {
+    const input = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+    if (input ? target.readOnly || target.disabled || !['text', 'search', 'tel', 'url', 'email', 'password', 'number', 'textarea'].includes(target.type)
+      : !(target instanceof HTMLElement && target.isContentEditable)) return true;
+  }
   void bridge.runEditAction(action).catch(error => console.error('Native edit failed', error));
   return true;
 }

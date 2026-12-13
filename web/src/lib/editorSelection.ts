@@ -16,7 +16,10 @@ export const compositionSelection = StateField.define<{ active: boolean; selecti
   update(value, transaction) {
     const change = transaction.effects.find((effect) => effect.is(composition));
     const active = change ? change.value : value.active;
-    return { active, selection: active ? value.selection.map(transaction.changes) : transaction.newSelection };
+    // Keep a frozen caret attached to the source on its right. Otherwise
+    // preedit text before a formula shifts its delimiter past the caret and
+    // replaces the composing text node with a widget during the same update.
+    return { active, selection: active ? value.selection.map(transaction.changes, 1) : transaction.newSelection };
   },
 });
 export const compositionEvents = EditorView.domEventHandlers({

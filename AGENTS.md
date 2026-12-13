@@ -17,6 +17,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-12 Mac 0.2.15 修复公式前输入法组字引起的撤销白屏、焦点在按钮时原生历史误写笔记。Mac 已原位更新，8 标签及分屏恢复。其他平台仍为 0.2.14。本次覆盖已复现路径，无法追溯此前全部白屏。见 `tests/reports/ime-undo-20261212.md`。
 - 2026-12-12 PRD 1.124 / 0.2.14 / code 147（运行源码 `d73c929f`）：审阅动作与失败恢复、应用字阶、内部文件拖放及 Git 克隆/首次备份修复已发布。991 项单元、52 项 Chromium 回归、三端类型、Mac/Windows 各六组实包通过，涵盖纯 ASCII 和中文含空格的真实 Git 路径。桌面 Latest 七资产、Android 生产签名非调试 APK 公开，双标签与源码一致，公开更新清单逐字节匹配。Mac/OMEN/ROG 原位更新，18/58/2 份所核对配置等保持。Mac 日用及两台 Windows 隔离启动 HTTP 200，Windows 日用保持关闭。K70 与 Pad 6 Pro 在 ADB 恢复后原位更新，签名、UID 和首装时间保持，各 26 份配置在启动前核对一致。Pad 6 Pro 当前进程 `healthz` HTTP 200，K70 锁屏启动未通过。见 `tests/reports/review-delivery-20261212.md`。
 - 2026-12-11 PRD1.123/0.2.13/code146（运行源码023a1c8）：13项审查修复及格式化说明已交付。976全量单元、55联合浏览器、三端类型、两桌面正式包专项及WebViewer/生命周期通过。桌面Latest七资产和Android生产签名非调试APK公开，双标签匹配源码、公开更新清单逐字节一致。Mac/OMEN/ROG原位更新，28/58/2份配置等保持。Mac日用及两台Windows隔离启动health200，Windows日用保持关闭。K70无ADB，平板本批未更新。报告 `tests/reports/shale-review-remediation-20261211.md`。
 - 2026-12-10 PRD1.121–1.122/0.2.12/code145（运行源码588c663）：MD3加载/动效/设置自动保存与inverse提示条、标题列表互斥、重复选色解组、表格一次点击已交付；949全单元、设置最终12浏览器及失败项复验、Mac/Windows各3组正式包通过。桌面latest七资产/Android一APK公开，标签精确源码、公开清单逐字节匹配。Mac/OMEN/ROG/K70原位更新，安装时18/58/2/26份配置保持；Mac/K70当前进程health200，Windows保持关闭。Mac Shale/Chrome脚本原身份更新0.5.5，真实Chrome纯布局图双格式复制通过。报告tests/reports/md3-review-20261210.md；下列独立网页/真机边界仍开放。

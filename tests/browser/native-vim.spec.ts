@@ -68,6 +68,12 @@ test('native clipboard fallback leaves Vim Control chords and shared undo with t
   await page.keyboard.press('Control+z');
   expect(await page.evaluate(() => (window as any).nativeEditCalls)).toEqual(['paste']);
   await page.keyboard.press('Escape');
+  await page.evaluate(() => {
+    const button = document.createElement('button');
+    document.body.append(button); button.focus();
+  });
+  await page.keyboard.press('Control+z'); await page.keyboard.press('Control+y');
+  expect(await page.evaluate(() => (window as any).nativeEditCalls)).toEqual(['paste']);
   await page.evaluate(() => { const input = document.createElement('input'); input.id = 'address-fixture'; document.body.append(input); input.focus(); });
   await page.keyboard.press('Control+v'); await page.keyboard.press('Control+z');
   expect(await page.evaluate(() => (window as any).nativeEditCalls)).toEqual(['paste', 'paste', 'undo']);
