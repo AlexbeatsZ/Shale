@@ -290,7 +290,8 @@ test('native caret and text ranges survive Vim toggles and opaque callouts in bo
     await expect(view.locator('.cm-content')).toHaveCSS('caret-color', text);
   }
   await page.evaluate(() => { window.renderHarness.reset('> [!note] Title\n> **alpha** beta\n> next line\n'); window.renderHarness.mode(0, 'live'); });
-  await expect(view.locator('.cm-content')).toContainText('alpha');
+  // Both fixtures contain alpha. Wait for the new Callout before setting its selection.
+  await expect(view.locator('.cm-content')).toContainText('next line');
   await page.evaluate(() => { const start = window.renderHarness.source(0).indexOf('alpha'); window.renderHarness.cursor(0, start, start + 5); window.renderHarness.focus(0); });
   await expect(view.locator('.cm-selectionLayer')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('alpha');

@@ -137,7 +137,17 @@ export function installImeRefresh(client: ImeClient, editor: boolean) {
   window.addEventListener('focus', enter);
   window.addEventListener('blur', leave);
   document.addEventListener('visibilitychange', () => document.hidden ? leave() : enter());
-  document.addEventListener('focusin', () => queueMicrotask(sync), true);
+  document.addEventListener('focusin', event => {
+    if (editor && event.target instanceof HTMLElement) {
+      const pane = event.target.closest<HTMLElement>('[data-view-id], [data-sidebar-tab]');
+      const id = pane?.dataset.viewId;
+      if (id === 'main' || id === 'split') report(id);
+      else if (pane?.dataset.sidebarTab) report('sidebar');
+      const mode = event.target.closest<HTMLElement>('[data-mode]')?.dataset.mode;
+      if (mode === 'reading' || mode === 'live' || mode === 'source') report(mode);
+    }
+    queueMicrotask(sync);
+  }, true);
   document.addEventListener('focusout', () => queueMicrotask(sync), true);
   document.addEventListener('pointerdown', () => { generation++; pressed = true; }, true);
   const pointerEnd = () => { pressed = false; queueMicrotask(sync); };
@@ -152,7 +162,7 @@ export function installImeRefresh(client: ImeClient, editor: boolean) {
   document.addEventListener('compositionupdate', () => { if (composing) { lastActivity = performance.now(); report('composition-update'); } }, true);
   document.addEventListener('compositionend', event => {
     if (composing && event.composedPath().includes(composing)) {
-      composing = null; report('composition-end'); schedule();
+      composing = null; report(editor && !event.isTrusted ? 'composition-interrupted' : 'composition-end'); schedule();
     }
   }, true);
   document.addEventListener('input', event => {
@@ -165,11 +175,14 @@ export function installImeRefresh(client: ImeClient, editor: boolean) {
   // Normal -> Insert changes an attribute on the same focused node.
   if (editor) {
     const observer = new MutationObserver(records => {
-      if (!records.some(record => record.target === active())) return;
+      const element = active();
+      if (records.some(record => record.attributeName === 'data-vim-mode' && record.target === element?.closest('.cm-editor')) &&
+          element?.closest<HTMLElement>('.cm-editor')?.dataset.vimMode === 'visual') report('visual');
+      if (!records.some(record => record.target === element)) return;
       if (active()?.hasAttribute('data-vim-command-focus')) report('command');
       sync();
     });
-    observer.observe(document, { subtree: true, attributes: true, attributeFilter: ['contenteditable'] });
+    observer.observe(document, { subtree: true, attributes: true, attributeFilter: ['contenteditable', 'data-vim-mode'] });
   }
   queueMicrotask(sync);
 }

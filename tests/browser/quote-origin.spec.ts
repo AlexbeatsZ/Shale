@@ -184,7 +184,7 @@ test('quote origin: typing Enter after an empty Tip header renders the default t
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe('> [!tip]\n> ');
   for (const slot of [0, 1]) {
     const host = page.locator(`[data-slot="${slot}"]`);
-    await expect(host.locator('.md-callout-title .cm-callout-head')).toHaveText('Tip');
+    await expect(host.locator('.md-callout-title .cm-callout-head')).toHaveText('Tip 0-1');
     await expect(host.locator('.cm-quote-prefix')).toHaveCount(2);
   }
 });

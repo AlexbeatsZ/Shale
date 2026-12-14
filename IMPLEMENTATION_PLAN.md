@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-14（Mac 中文输入）
+Cập nhật lần cuối: 2026-12-14（分屏快捷键焦点）
+
+- [x] PRD 1.126 分屏组内切页、键盘焦点、中文输入和引用补全验证。
 
 - [x] PRD 1.125 网页与正文原生输入上下文恢复、Vim 待执行请求失效、本地诊断和签名包验证。
 
@@ -1266,6 +1268,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-14 Mac 0.2.17 完成分屏切页与原生键盘焦点交接、Vim 所属编辑器复核、引用组字与片段恢复。日用 6 标签、分屏和 19 项文件保持。见 `tests/reports/split-ime-20261214.md`。
 
 - 2026-12-14 修复 Mac 中文输入再次聚焦时恢复请求被跳过，加入原生探测、Vim 请求保护和按需诊断，签名实包与日用原位更新通过。实体 Fn 偶发失联待自然场景。
 

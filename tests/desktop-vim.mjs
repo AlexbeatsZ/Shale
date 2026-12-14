@@ -12,6 +12,9 @@ await fs.mkdir(base, { recursive: true });
 const fixture = await fs.mkdtemp(path.join(base, 'shale-vim-'));
 const vault = path.join(fixture, 'vault'), profile = path.join(fixture, 'profile');
 await fs.mkdir(path.join(vault, '.shale'), { recursive: true }); await fs.mkdir(profile);
+if (process.platform === 'darwin') await fs.writeFile(path.join(vault, '.shale/hotkeys.jsonc'), JSON.stringify({
+  version: 1, bindings: { 'editor:toggle-blockquote': [{ modifiers: ['Alt'], key: 'C' }] },
+}));
 await fs.writeFile(path.join(profile, 'keychain-migrated-v1'), 'done\n');
 await fs.writeFile(path.join(vault, 'Note.md'), 'alpha beta\nsecond line\n');
 await fs.writeFile(path.join(profile, 'desktop-config.json'), JSON.stringify({ vaultPath: vault, trustedPlugins: false }));
@@ -200,6 +203,21 @@ try {
   await settings({ vimEnabled: false }); await settled();
   await expect.poll(async () => (await native('get')).source).toBe(chinese.id);
   await page.keyboard.press('Escape');
+  if (process.platform === 'darwin' && process.env.VIM_OS_KEYS) {
+    await content.focus();
+    await page.keyboard.press('Meta+ArrowDown');
+    await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+    await page.keyboard.press('Alt+c');
+    await expect(content.locator('.cm-quote-prefix').last()).toHaveText('> ');
+    await expect(content.locator('.cm-quote-prefix').last()).not.toHaveClass(/is-revealed/);
+    await native('select', chineseState);
+    await page.evaluate(() => window.shaleDesktop.inputMethod.update({ owner: 'vim:old-pane', mode: 'normal' }));
+    assert.equal((await native('get')).source, chinese.id, 'An unrelated editor cannot select English');
+    await run(process.env.VIM_OS_KEYS, [String(pid), '45', '34', '4', '0', '31', '49']);
+    await expect(content.locator('.md-quote .cm-line').last()).toHaveText('> 你好');
+    await expect(content.locator('.cm-quote-prefix').last()).toHaveText('> ');
+    console.log('PASS Option+C followed by OS Chinese input in a quote');
+  }
   guestServer = createServer((_request, response) => {
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     response.end('<!doctype html><title>IME fixture</title><style>body{display:grid;place-items:center;height:100vh;margin:0}</style><input aria-label="Guest IME" autofocus>');

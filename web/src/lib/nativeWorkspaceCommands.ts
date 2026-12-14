@@ -1,5 +1,5 @@
 import type { NativeCommand } from './commands';
-import { useStore } from './store';
+import { useStore, viewKey } from './store';
 import { documents } from './documents';
 import { printDocument } from './printDocument';
 import { createVaultRenderContext } from './vaultRenderContext';
@@ -11,12 +11,38 @@ import { openWebViewer } from './openWebViewer';
 import { hasWebViewer } from './platform';
 import { userscriptBridge } from './userscripts/client';
 import { userscriptCommands } from './userscripts/commands';
-import { viewKey } from './store';
 import { tabStrip, tabStripFor } from './workspaceTabs';
 import { isPaneId, otherPane } from './workspacePane';
-import { currentWorkspaceTarget, focusAdjacentWorkspaceView } from './workspaceTarget';
+import { currentWorkspaceTarget, focusAdjacentWorkspaceView, focusWorkspaceGuest, visibleWorkspacePane } from './workspaceTarget';
 import { paneTabKey } from './tabIdentity';
 import { deleteWorkspaceFile } from './workspaceFileActions';
+
+// A retained guest can move to the opposite pane without blurring. Transfer
+// keyboard ownership only for the latest explicit switch, after React commits.
+let pendingSwitch: AbortController | undefined;
+async function switchTab(navigate: () => unknown) {
+  pendingSwitch?.abort();
+  const controller = pendingSwitch = new AbortController();
+  const { signal } = controller;
+  const cancel = () => controller.abort();
+  const initial = useStore.getState(), from = viewKey(initial, initial.currentViewId());
+  document.addEventListener('pointerdown', cancel, { capture: true, signal });
+  document.addEventListener('focusin', cancel, { capture: true, signal });
+  window.addEventListener('blur', cancel, { signal });
+  try {
+    await navigate();
+    const state = useStore.getState(), id = state.currentViewId(), key = viewKey(state, id);
+    if (signal.aborted || !key || key === from) return;
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    const latest = useStore.getState();
+    if (signal.aborted || latest.currentViewId() !== id || viewKey(latest, id) !== key) return;
+    const pane = visibleWorkspacePane(id);
+    if (!pane) return;
+    const web = pane.querySelector<HTMLElement>('webview');
+    if (web) focusWorkspaceGuest(id, pane, web);
+    else if (pane.querySelector('[data-mode="reading"]')) pane.focus({ preventScroll: true });
+  } finally { cancel(); }
+}
 
 const activePath = () => useStore.getState().currentPath();
 function tabTargets() {
@@ -25,8 +51,9 @@ function tabTargets() {
   return { length: strip.length, index: strip.findIndex(entry => entry.key === key), select: (index: number) => {
     const entry = strip.at(index);
     if (!entry) return;
-    if (!isPaneId(viewId) || !state.panes.split.path || paneTabKey(state, otherPane(viewId)) === entry.key) return state.showTab(entry.key);
-    if (entry.path) return state.openFile(entry.path, true, viewId, { preserveHomepage: true, tabId: entry.key });
+    if (!isPaneId(viewId) || !state.panes.split.path || paneTabKey(state, otherPane(viewId)) === entry.key) return switchTab(() => state.showTab(entry.key));
+    const path = entry.path;
+    if (path) return switchTab(() => state.openFile(path, true, viewId, { preserveHomepage: true, tabId: entry.key }));
   } };
 }
 const selectTab = (index: number) => tabTargets().select(index);
@@ -48,8 +75,8 @@ export const nativeWorkspaceCommands: NativeCommand[] = [
   } },
   { id: 'workspace:next-tab', title: '转到下一个标签页', run: () => moveTab(1) },
   { id: 'workspace:previous-tab', title: '转到上一个标签页', run: () => moveTab(-1) },
-  { id: 'workspace:swap-group-previous', title: '显示分组内上一个标签页', hotkeyScope: 'workspace', run: () => useStore.getState().swapGroupedTab(-1) },
-  { id: 'workspace:swap-group-next', title: '显示分组内下一个标签页', hotkeyScope: 'workspace', run: () => useStore.getState().swapGroupedTab(1) },
+  { id: 'workspace:swap-group-previous', title: '显示分组内上一个标签页', hotkeyScope: 'workspace', run: () => switchTab(() => useStore.getState().swapGroupedTab(-1)) },
+  { id: 'workspace:swap-group-next', title: '显示分组内下一个标签页', hotkeyScope: 'workspace', run: () => switchTab(() => useStore.getState().swapGroupedTab(1)) },
   { id: 'workspace:goto-last-tab', title: '转到最后一个标签页', run: () => selectTab(-1) },
   ...Array.from({ length: 8 }, (_, index) => ({ id: `workspace:goto-tab-${index + 1}`, title: `转到标签页 #${index + 1}`, run: () => selectTab(index) })),
   { id: 'split-down', title: '向下分屏', run: () => useStore.getState().splitWithHomepage(null, 'down') },

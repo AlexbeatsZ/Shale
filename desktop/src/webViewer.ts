@@ -77,7 +77,7 @@ export function configureWebViewer(host: WebContents, runtimePort: () => number,
     });
     guest.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown' || input.isComposing || host.isDestroyed()) return;
-      const key: WebViewerHotkey = { key: input.key, code: input.code, ctrlKey: input.control, metaKey: input.meta,
+      const key: WebViewerHotkey = { guestId: guest.id, key: input.key, code: input.code, ctrlKey: input.control, metaKey: input.meta,
         altKey: input.alt, shiftKey: input.shift, repeat: input.isAutoRepeat };
       // This list already excludes default page edits. Explicit workspace
       // overrides take precedence, exactly as in the host command dispatcher.

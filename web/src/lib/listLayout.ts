@@ -137,6 +137,14 @@ class ListLayout {
         const widths = new Map<number, PrefixWidths>();
         for (const line of view.contentDOM.querySelectorAll<HTMLElement>(this.selector)) {
           if (line.closest('.cm-content') !== view.contentDOM) continue;
+          const from = Number(line.dataset.prefixLayout);
+          // Preedit may temporarily live inside the separator's DOM node.
+          // Do not count it as indentation or resize the composing line.
+          const prior = view.state.field(prefixWidths).widths.get(from);
+          if (prior && view.compositionStarted && view.state.doc.lineAt(view.state.selection.main.head).from === from) {
+            widths.set(from, prior);
+            continue;
+          }
           let quoteWidth = 0, listWidth = 0;
           for (const prefix of line.querySelectorAll<HTMLElement>('.cm-quote-prefix, .cm-list-prefix')) {
             if (prefix.closest('.cm-line') !== line) continue;
@@ -145,7 +153,7 @@ class ListLayout {
             else listWidth += width;
           }
           // Stable subpixel values avoid dispatches caused only by float noise.
-          widths.set(Number(line.dataset.prefixLayout), {
+          widths.set(from, {
             quote: `${Math.round(quoteWidth * 64) / 64}px`,
             list: `${Math.round(listWidth * 64) / 64}px`,
           });

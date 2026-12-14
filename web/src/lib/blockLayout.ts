@@ -62,7 +62,8 @@ function build(state: EditorState): RangeSet<BlockWrapper> {
       !selectionTouches(block, state.field(compositionSelection).selection.ranges, readonly)) continue;
     const attributes: Record<string, string> = {
       class: 'md-container md-' + block.kind,
-      'data-source-from': String(block.from), 'data-source-to': String(block.to),
+      // A changing end offset replaces the wrapper and disconnects the live IME text.
+      'data-source-from': String(block.from),
     };
     const rank = Math.max(1, (block.kind === 'code' ? 80 : 100) - block.depth);
     if (block.kind !== 'code') {

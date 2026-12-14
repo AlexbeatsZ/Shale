@@ -227,6 +227,8 @@ try {
   await expect(mainAddress).toHaveValue(origin + '/central');
 
   // Bound Shale shortcuts still run while the page guest has keyboard focus.
+  await main.locator('webview').evaluate(view => view.focus());
+  await expect.poll(() => main.locator('webview').evaluate(view => document.activeElement === view)).toBe(true);
   const guestId = await main.locator('webview').evaluate(element => element.getWebContentsId());
   // Exercise the real guest event and native menu items without showing a popup
   // over the user's desktop. Only this isolated test process replaces popup().

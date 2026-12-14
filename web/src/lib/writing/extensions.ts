@@ -22,6 +22,7 @@ import { contextOf } from '../renderContext';
 import { texCompletionExtensions } from './texCompletion';
 import { pairedMathDelimiterChange } from '../mathMode';
 import { sourceOf } from '../syntaxModel';
+import { interruptedComposition } from '../editorSelection';
 import { vimAllowsInsert } from '../vimState';
 
 export function nativeWritingExtensions() {
@@ -87,7 +88,8 @@ export function nativeWritingExtensions() {
     visuals.of(display()),
     lifecycle,
     EditorView.domEventHandlers({
-      compositionend(_event, view) {
+      compositionend(event, view) {
+        if (interruptedComposition(event)) return false;
         const config = writingCMSettings();
         if (config.suppressSnippetTriggerOnIME && !config.snippetIMEVersion) return false;
         setTimeout(() => {

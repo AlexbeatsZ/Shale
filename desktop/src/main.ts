@@ -518,14 +518,19 @@ function registerDesktopRequests(): void {
     process.platform === 'win32' ? 'im-select.exe' : 'im-select'), process.pid,
     process.platform === 'darwin' ? path.join(app.getPath('home'), '.local', 'bin', 'macism') : undefined),
     () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused(),
-    () => {
+    owner => {
       // A <webview> guest reports the root window's focus (Chromium
       // CrossProcessFrameConnector::HasFocus), so getFocusedWebContents()
       // names the guest even while the Markdown editor has focus. Ask the
       // host DOM, which knows whether its <webview> element holds focus.
       const host = mainWindow?.webContents;
       if (!host || host.isDestroyed()) return false;
-      return host.executeJavaScript('document.hasFocus() && document.activeElement?.tagName !== "WEBVIEW"', true)
+      return host.executeJavaScript(`(() => {
+        const active = document.activeElement;
+        return document.hasFocus() && !active?.closest('[hidden], [inert]') &&
+          active?.matches('.cm-content, .cm-vim-panel *') &&
+          active.closest('.cm-editor')?.dataset.vimOwner === ${JSON.stringify(owner)};
+      })()`)
         .then(Boolean, () => false);
     }, macContext && {
       source: macContext.source,

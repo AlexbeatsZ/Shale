@@ -37,7 +37,11 @@ export default function WebViewerTab({ id, url, active, sidebar = false }: { id:
   const selectedView = useActivePage().viewId;
   const selected = active && selectedView === (sidebar ? 'sidebar:' + id : splitPath === id ? 'split' : 'main');
   const viewId = () => sidebar ? 'sidebar:' + id : useStore.getState().panes.split.path === id ? 'split' : 'main';
-  const select = () => activateNavigation(viewId());
+  const select = () => {
+    if (!host.current || host.current.closest('[hidden], [inert], [aria-hidden="true"]')) return;
+    const state = useStore.getState(), owner = viewId();
+    if (sidebar || state.currentPath(owner) === id) activateNavigation(owner);
+  };
   const updateTab = (address: string, title: string) => {
     if (!sidebar) return updateCentralWebViewer(id, address, title);
     const state = useStore.getState();
@@ -221,7 +225,7 @@ export default function WebViewerTab({ id, url, active, sidebar = false }: { id:
     if (targetUrl) navigate.current?.(targetUrl);
   }, [mountGuest, targetUrl]);
 
-  return <section className="webviewer-tab" hidden={!active} data-sidebar-tab={sidebar ? id : undefined}
+  return <section className="webviewer-tab" tabIndex={sidebar ? -1 : undefined} hidden={!active} data-sidebar-tab={sidebar ? id : undefined}
     onPointerDownCapture={select} onFocusCapture={select}>
     <form className="webviewer-toolbar" onSubmit={event => {
       event.preventDefault();

@@ -61,5 +61,6 @@ export interface DesktopBridge {
 }
 
 export interface WebViewerHotkey {
+  guestId: number;
   key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean;
 }

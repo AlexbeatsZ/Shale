@@ -98,6 +98,7 @@ export function nativeVimExtensions(commands: Actions): Extension {
       nativeVimStates.set(this.view, { owner: this.owner, mode: 'normal', group: 0 });
       cm.on('vim-mode-change', this.mode);
       cm.on('vim-command-done', this.done);
+      this.view.dom.dataset.vimOwner = this.owner;
       this.renderMode('normal'); this.syncEditable(); this.sync();
     }
     private detach() {
@@ -107,6 +108,7 @@ export function nativeVimExtensions(commands: Actions): Extension {
         actions.delete(this.cm); this.cm = null;
       }
       nativeVimStates.delete(this.view);
+      delete this.view.dom.dataset.vimOwner;
       delete this.view.dom.dataset.vimMode; this.syncEditable();
       this.send('release');
     }

@@ -284,6 +284,11 @@ export default function App() {
     window.addEventListener('keydown', onKey, true);
     // Keys from a focused web page guest arrive here instead of the DOM listener.
     const stopGuest = window.shaleDesktop?.webViewer?.onHotkey?.(key => {
+      // A key forwarded by a guest that has just been replaced must not act
+      // on a different editor or on the opposite side of a split.
+      const guest = document.activeElement as import('electron').WebviewTag | null;
+      if (guest?.tagName !== 'WEBVIEW' || guest.closest('[hidden], [inert]')) return;
+      try { if (guest.getWebContentsId() !== key.guestId) return; } catch { return; }
       sharedApp.commands.dispatchHotkey(new KeyboardEvent('keydown', { ...key, bubbles: true, cancelable: true }));
     });
     return () => { window.removeEventListener('keydown', onKey, true); stopGuest?.(); };

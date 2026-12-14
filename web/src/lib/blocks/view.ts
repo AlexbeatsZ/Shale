@@ -160,7 +160,7 @@ function wrappers(state: EditorState) {
     if (block.script && !state.facet(renderContext).allowScriptExecution) continue;
     ranges.push(BlockWrapper.create({ tagName: 'div', rank: 200, attributes: {
       class: ['native-block-effect', ...block.classes].join(' '),
-      'data-source-from': String(block.target.from), 'data-source-to': String(block.to),
+      'data-source-from': String(block.target.from),
     } }).range(block.target.from, block.to));
   }
   return BlockWrapper.set(ranges, true);

@@ -1,5 +1,5 @@
 import { EditorSelection, StateEffect, StateField, type EditorState } from '@codemirror/state';
-import { Decoration, EditorView, RectangleMarker, layer, type DecorationSet } from '@codemirror/view';
+import { Decoration, EditorView, RectangleMarker, ViewPlugin, layer, type DecorationSet } from '@codemirror/view';
 import { syntaxModel } from './syntaxModel';
 
 /** Source selection, independent of viewport, rendered widgets and native DOM ranges. */
@@ -22,13 +22,53 @@ export const compositionSelection = StateField.define<{ active: boolean; selecti
     return { active, selection: active ? value.selection.map(transaction.changes, 1) : transaction.newSelection };
   },
 });
-export const compositionEvents = EditorView.domEventHandlers({
-  compositionstart(_event, view) { view.dispatch({ effects: composition.of(true) }); return false; },
-  compositionend(_event, view) {
-    queueMicrotask(() => { if (view.dom.isConnected) view.dispatch({ effects: composition.of(false) }); });
+// A missing compositionend leaves CodeMirror ignoring every subsequent
+// keydown. Finish through its event handlers so both state machines agree.
+// Never use a timeout to end a candidate or synthesize committed text.
+const interrupted = new WeakSet<Event>();
+export const interruptedComposition = (event: Event) => interrupted.has(event);
+const recoverComposition = ViewPlugin.define(view => {
+  const end = () => {
+    if (!view.compositionStarted || !view.dom.isConnected) return;
+    const event = new CompositionEvent('compositionend', { bubbles: true });
+    interrupted.add(event);
+    view.contentDOM.dispatchEvent(event);
+  };
+  const key = (event: KeyboardEvent) => {
+    if (event.target === view.contentDOM && !event.isComposing && event.keyCode !== 229 && event.key.length === 1) end();
+  };
+  const input = (event: InputEvent) => {
+    if (event.target === view.contentDOM && !event.isComposing && event.inputType === 'insertText') end();
+  };
+  const blur = () => queueMicrotask(() => { if (!view.hasFocus) end(); });
+  const controller = new AbortController();
+  const options = { capture: true, signal: controller.signal };
+  view.contentDOM.addEventListener('keydown', key, options);
+  view.contentDOM.addEventListener('beforeinput', input, options);
+  view.contentDOM.addEventListener('blur', blur, options);
+  return { destroy: () => controller.abort() };
+});
+// At the end of a rendered title the DOM caret may be between the two
+// trailing controls. Anchor it to the same source offset in editable text.
+const anchorTitle = EditorView.updateListener.of(({ view, docChanged, selectionSet, focusChanged }) => {
+  if (!(docChanged || selectionSet || focusChanged) || !view.hasFocus || view.compositionStarted) return;
+  const selection = view.dom.ownerDocument.getSelection(), range = view.state.selection.main;
+  if (!range.empty || !selection?.isCollapsed || !(selection.anchorNode instanceof Element)) return;
+  const container = selection.anchorNode.closest('.md-callout-title');
+  if (!container || !view.contentDOM.contains(container) || range.head !== view.state.doc.lineAt(range.head).to) return;
+  const text = container.querySelector('.cm-callout-heading > .cm-callout-title')?.lastChild;
+  if (text instanceof Text && view.posAtDOM(text, text.length) === range.head) selection.collapse(text, text.length);
+});
+export const compositionEvents = [recoverComposition, anchorTitle, EditorView.domEventHandlers({
+  compositionstart(_event, view) {
+    view.dispatch({ effects: composition.of(true) });
     return false;
   },
-});
+  compositionend(_event, view) {
+    queueMicrotask(() => { if (view.dom.isConnected && !view.compositionStarted) view.dispatch({ effects: composition.of(false) }); });
+    return false;
+  },
+})];
 
 // The main selection belongs to the actual text DOM, including wrapped callout
 // lines. A rectangular background layer would sit behind opaque block frames

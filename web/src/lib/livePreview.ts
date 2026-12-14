@@ -1947,8 +1947,16 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
         all.push(Decoration.line({ attributes: { 'data-prefix-layout': String(line.from) } }).range(line.from));
         // A revealed type token shows the whole header as source: its `>` too.
         const headerSource = !!header && !sourceLine && touches(header.markerFrom, header.titleFrom);
+        const end = line.from + bodyStart;
+        const reveal = touches(line.from, end) && sel.ranges.some(range =>
+          range.empty ? range.head >= line.from && (range.head < end || range.head === end && !prefix.endsWith(' ')) : range.from < end && range.to > line.from);
         all.push(Decoration.mark({ class: 'cm-quote-prefix' +
-          (headerSource || touches(line.from, line.from + bodyStart) ? ' is-revealed' : '') }).range(line.from, line.from + bodyStart));
+          (headerSource || reveal ? ' is-revealed' : '') }).range(line.from, end));
+        // Chromium can append preedit to the last text node. Only the marker
+        // is hidden. The separator must inherit the body's visible text color.
+        if (!readonly && prefix.endsWith(' ')) {
+          all.push(Decoration.mark({ class: 'cm-quote-space' }).range(end - 1, end));
+        }
         if (header && !sourceLine) {
           const folded = isCalloutFolded(view.state, header.from, header.fold);
           // Source-revealed headers drop the title presentation (CSS keys off this class).
@@ -1964,7 +1972,7 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
             }));
           }
           all.push(Decoration.widget({
-            widget: new CalloutFoldWidget(folded, header.from), side: -1,
+            widget: new CalloutFoldWidget(folded, header.from), side: 1,
           }).range(line.to));
           const formulas = !readonly && !view.state.readOnly && !folded ? (view.state.field(blockModel).calloutMath.get(header.from) ?? []).filter(formula =>
             !blockEffectOwns(view.state, formula) && !mathSourceVisible(view.state, formula)) : [];

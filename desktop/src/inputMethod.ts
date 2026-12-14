@@ -18,7 +18,7 @@ export class InputMethodService {
   private current?: { owner: string };
   private sources?: Promise<InputSource[]>;
   constructor(private backend: InputMethodBackend, private foreground: () => boolean,
-    private editorOwnsFocus: () => boolean | Promise<boolean> = () => true, private guard?: InputMethodGuard) {}
+    private editorOwnsFocus: (owner: string) => boolean | Promise<boolean> = () => true, private guard?: InputMethodGuard) {}
   private revision = 0;
   compositionStarted() { this.revision++; }
   list() {
@@ -55,7 +55,7 @@ export class InputMethodService {
       // synchronous probe keeps the switch on the same microtask.
       const canSwitch = (): boolean | Promise<boolean> => {
         if (this.current !== intent || !this.foreground()) return false;
-        const owns = this.editorOwnsFocus();
+        const owns = this.editorOwnsFocus(intent.owner);
         return typeof owns === 'boolean' ? owns : owns.then(value => value && this.current === intent && this.foreground());
       };
       let allowed = canSwitch();

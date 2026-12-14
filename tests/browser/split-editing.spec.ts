@@ -227,13 +227,13 @@ test('both panes take keyboard input and manual Save targets the focused documen
     const pluginsPath = '/src/lib/plugins.ts';
     await (await import(pluginsPath)).sharedApp.commands.execute('save');
   });
-  const sideSaved = original['side.md'].replace('，', ',') + ' RIGHT';
+  const sideSaved = original['side.md'].replace('，', ',') + ' RIGHT' + '\n\n';
   await expect.poll(() => fs.readFile(path.join(backend.vault, 'side.md'), 'utf8')).toBe(sideSaved);
   // Autosave may save the main draft, but must not run the manual formatter on it.
   await expect.poll(() => fs.readFile(path.join(backend.vault, 'main.md'), 'utf8')).toBe(original['main.md'] + ' LEFT');
   await expect.poll(() => snapshot(page, 'main.md')).toMatchObject({ raw: original['main.md'] + ' LEFT' });
   await content(page, 'main').focus(); await page.keyboard.press(mod + '+s');
-  const mainSaved = original['main.md'].replace('，', ',') + ' LEFT';
+  const mainSaved = original['main.md'].replace('，', ',') + ' LEFT' + '\n\n';
   await expect.poll(() => fs.readFile(path.join(backend.vault, 'main.md'), 'utf8')).toBe(mainSaved);
   expect(await fs.readFile(path.join(backend.vault, 'side.md'), 'utf8')).toBe(sideSaved);
   expect(await fs.readFile(path.join(backend.vault, 'replacement.md'), 'utf8')).toBe(original['replacement.md']);
@@ -298,7 +298,7 @@ test('same-document panes synchronize text but keep selections local and share u
   await page.keyboard.press(mod + '+Shift+Z'); await page.keyboard.press(mod + '+Shift+Z');
   for (const which of ['main', 'split'] as const) await expect.poll(() => viewState(page, which)).toMatchObject({ text: renamed });
   await page.keyboard.press(mod + '+s');
-  await expect.poll(() => fs.readFile(path.join(backend.vault, 'main.md'), 'utf8')).toBe(renamed.replace('，', ','));
+  await expect.poll(() => fs.readFile(path.join(backend.vault, 'main.md'), 'utf8')).toBe(renamed.replace('，', ',') + '\n\n');
   expect(await fs.readFile(path.join(backend.vault, 'side.md'), 'utf8')).toBe(original['side.md']);
 });
 
@@ -681,7 +681,7 @@ for (const target of ['main', 'split'] as const) {
 
     const typed = `Pointer ${target}，shared edit`;
     await append(page, target, typed); await page.keyboard.press(mod + '+s');
-    const saved = typed.replace('，', ',');
+    const saved = typed.replace('，', ',') + '\n\n';
     await expect.poll(() => fs.readFile(path.join(backend.vault, file), 'utf8')).toBe(saved);
     await expect.poll(() => viewState(page, target)).toMatchObject({ text: saved, readOnly: false });
     await expect.poll(() => viewState(page, other)).toMatchObject({ text: saved, readOnly: true });
@@ -1048,7 +1048,7 @@ test('focused page routing: footer mode switch and reading Save target split', a
   await expect(host(page, 'split')).toHaveAttribute('data-mode', 'reading');
   await expect(host(page, 'main')).toHaveAttribute('data-mode', 'live');
   await runPageCommand(page, 'save');
-  await expect.poll(() => fs.readFile(path.join(backend.vault, 'side.md'), 'utf8')).toBe(original['side.md'].replace('，', ','));
+  await expect.poll(() => fs.readFile(path.join(backend.vault, 'side.md'), 'utf8')).toBe(original['side.md'].replace('，', ',') + '\n\n');
   expect(await fs.readFile(path.join(backend.vault, 'main.md'), 'utf8')).toBe(original['main.md']);
 });
 

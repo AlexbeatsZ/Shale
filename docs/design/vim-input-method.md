@@ -14,6 +14,8 @@ Vim is enabled. Settings > Editor owns both options and an optional English sour
 
 ## Ownership
 
+PRD 1.126 选英文前核对发起请求的编辑器实例。主窗口在前台且焦点仍在发起者的正文或 Vim 命令行才能继续。不同分屏的编辑器、阅读界面、其他控件和网页均不能承接旧请求。同一编辑器的快速 Esc+i 仍保留原本的切换语义，新的组字或手动切源优先。诊断按运行期网页编号区分网页，并记录栏位、模式和组字中断，不记录输入内容或页面地址。
+
 PRD1.67: workspace-scoped group commands receive the configured physical Control+Shift+Z/X in Normal/Visual/Insert. The command manager checks scope after resolving user overrides; other Vim editing keys and editor-only scopes retain their previous behavior.
 
 Use @replit/codemirror-vim, not a second editor. MarkdownView owns the extension,

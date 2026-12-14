@@ -27,15 +27,46 @@ export function currentWorkspaceTarget() {
   return { viewId, page, path: file, folder, editor: matchesEditor ? editor : null };
 }
 
-export function focusWorkspaceView(viewId: string, host?: HTMLElement) {
-  const pane = host ?? [...document.querySelectorAll<HTMLElement>('[data-view-id], [data-sidebar-tab]')].find(element =>
+export function visibleWorkspacePane(viewId: string) {
+  return [...document.querySelectorAll<HTMLElement>('[data-view-id], [data-sidebar-tab]')].find(element =>
     (element.dataset.viewId ?? 'sidebar:' + element.dataset.sidebarTab) === viewId &&
-    !element.closest('[hidden], [aria-hidden="true"]'));
+    !element.closest('[hidden], [inert], [aria-hidden="true"]'));
+}
+
+// Electron can update the host's activeElement while leaving the old guest's
+// native text client focused. Route through a non-editable host element first.
+// Never claim a later click, a different tab, or a different pane.
+export function focusWorkspaceGuest(viewId: string, pane: HTMLElement, web: HTMLElement) {
+  if (document.activeElement === web) return;
+  if (document.activeElement?.tagName !== 'WEBVIEW' && document.hasFocus()) {
+    web.focus({ preventScroll: true });
+    return;
+  }
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  pane.focus({ preventScroll: true });
+  const options = { capture: true, signal: controller.signal };
+  document.addEventListener('pointerdown', cancel, options);
+  window.addEventListener('blur', cancel, { signal: controller.signal });
+  requestAnimationFrame(() => {
+    const valid = !controller.signal.aborted && document.activeElement === pane && web.isConnected &&
+      stateMatches() && pane.contains(web) && !web.closest('[hidden], [inert], [aria-hidden="true"]');
+    cancel();
+    if (valid) web.focus({ preventScroll: true });
+  });
+  function stateMatches() {
+    return useStore.getState().currentViewId() === viewId && visibleWorkspacePane(viewId) === pane;
+  }
+}
+
+export function focusWorkspaceView(viewId: string, host?: HTMLElement) {
+  const pane = host ?? visibleWorkspacePane(viewId);
   activateNavigation(viewId);
   const editor = getActiveEditor();
   if (editor && pane?.contains(editor.dom)) { editor.focus(); return; }
   if (!pane) return;
   const content = pane.querySelector<HTMLElement>('webview, .pdf-pages, .virtual-document-scroll');
+  if (content?.tagName === 'WEBVIEW') return focusWorkspaceGuest(viewId, pane, content);
   (content ?? pane).focus({ preventScroll: true });
 }
 

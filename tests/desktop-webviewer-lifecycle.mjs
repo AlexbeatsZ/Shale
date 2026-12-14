@@ -84,22 +84,6 @@ try {
     }
   };
   const tab = name => tabs.getByRole('tab', { name: new RegExp('Life /' + name) });
-  // Regression: 0.1.95 only reordered the strip in a single pane. The visible
-  // page must change on every key, without clicking a tab between presses.
-  const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
-  for (const name of ['two', 'one', 'three']) await tab(name).click({ modifiers: [mod] });
-  await tab('one').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: '设置分组（3 个标签页）', exact: true }).hover();
-  await page.getByRole('menuitemcheckbox', { name: '红色', exact: true }).click();
-  await tab('one').click();
-  for (const [key, name] of [['X','three'], ['X','two'], ['X','one'], ['Z','two'], ['Z','three'], ['Z','one']]) {
-    await page.keyboard.press(groupMod + '+Shift+' + key);
-    const visible = page.locator('.workspace .main-pane');
-    await expect(visible.getByRole('textbox', { name: '网页地址' })).toHaveValue(origin + '/' + name);
-    assert.equal(await visible.locator('webview').evaluate(view => view.getWebContentsId()), identities.get(name).id);
-    await expect(page.locator('.workspace .split-pane')).toHaveCount(0);
-    await unchanged();
-  }
   const guestKey = async key => {
     const id = await page.locator('.workspace .main-pane webview').evaluate(view => view.getWebContentsId());
     const observed = await app.evaluate(({ webContents }, { id, key, groupMod }) => new Promise(resolve => {
@@ -116,6 +100,25 @@ try {
     }), { id, key, groupMod });
     assert.ok(observed?.shift && (groupMod === 'Control' ? observed?.control : observed?.alt), 'The actual guest must receive the configured physical modifiers before forwarding the shortcut');
   };
+  // Regression: 0.1.95 only reordered the strip in a single pane. The visible
+  // page must change on every key, without clicking a tab between presses.
+  const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+  for (const name of ['two', 'one', 'three']) await tab(name).click({ modifiers: [mod] });
+  await tab('one').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '设置分组（3 个标签页）', exact: true }).hover();
+  await page.getByRole('menuitemcheckbox', { name: '红色', exact: true }).click();
+  await tab('one').click();
+  for (const [key, name] of [['X','three'], ['X','two'], ['X','one'], ['Z','two'], ['Z','three'], ['Z','one']]) {
+    // After a keyboard switch the real guest owns the keyboard, so route
+    // subsequent keys to that guest instead of the host's CDP session.
+    if (await page.evaluate(() => document.activeElement.tagName === 'WEBVIEW')) await guestKey(key);
+    else await page.keyboard.press(groupMod + '+Shift+' + key);
+    const visible = page.locator('.workspace .main-pane');
+    await expect(visible.getByRole('textbox', { name: '网页地址' })).toHaveValue(origin + '/' + name);
+    assert.equal(await visible.locator('webview').evaluate(view => view.getWebContentsId()), identities.get(name).id);
+    await expect(page.locator('.workspace .split-pane')).toHaveCount(0);
+    await unchanged();
+  }
   for (const [key, name] of [['X','three'],['X','two'],['X','one'],['Z','two'],['Z','three'],['Z','one']]) {
     await guestKey(key);
     await expect(page.locator('.workspace .main-pane').getByRole('textbox', { name: '网页地址' })).toHaveValue(origin + '/' + name);

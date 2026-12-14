@@ -17,6 +17,7 @@
 /* Native prefix advance is stable: reveal color only, never its source width. */
 .cm-s-shale .cm-quote-prefix, .cm-s-shale .cm-list-prefix { display: inline-block; white-space: pre; }
 .cm-s-shale .cm-quote-prefix { color: transparent; }
+.cm-s-shale .cm-quote-space { color: var(--text-normal); }
 .cm-s-shale .cm-quote-prefix.is-revealed { color: var(--text-faint); }
 /* Hanging wraps use the actual source prefix advance. The first line keeps its
    native > / whitespace positions; quote styling adds no horizontal width. */
