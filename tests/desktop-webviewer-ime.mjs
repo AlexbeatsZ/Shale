@@ -114,7 +114,21 @@ try {
     await waitFor(() => snapshot?.value === '你好' && snapshot.compositions > 0, 'OS keys did not compose Chinese');
     checks.push({ phase, composedChinese: true, compositions: snapshot.compositions });
   }
-  const receipt = { executable, isolatedProfile: true, cdp: false, keys: 'CGEvent HID tap', checks };
+  // The user switches to a different application before reporting a failure.
+  await system('activate', previous);
+  if (Number(await system('front')) === child.pid) throw new Error('Test guest remained foreground');
+  const diagnostic = path.join(profile, 'logs', 'ime.json');
+  child.kill('SIGUSR2');
+  let summary;
+  for (let i = 0; i < 40 && !summary; i++) {
+    try { summary = JSON.parse(await fs.readFile(diagnostic, 'utf8')); }
+    catch { await new Promise(resolve => setTimeout(resolve, 50)); }
+  }
+  const events = summary?.events.filter(entry => entry.area === 'web') ?? [];
+  const count = event => events.filter(entry => entry.event === event).reduce((total, entry) => total + entry.count, 0);
+  if (!count('ready') || count('composition-start') < 3 || count('probe-error') ||
+      JSON.stringify(summary).includes('你好')) throw new Error('Unexpected IME diagnostics ' + JSON.stringify(summary));
+  const receipt = { contextReady: count('ready'), repairs: count('repair'), starts: count('composition-start'), executable, isolatedProfile: true, cdp: false, keys: 'CGEvent HID tap', checks };
   if (process.env.SHALE_IME_OUTPUT) await fs.writeFile(process.env.SHALE_IME_OUTPUT, JSON.stringify(receipt, null, 2));
   console.log('PASS native guest Chinese composition after body-first window focus', JSON.stringify(receipt));
 } catch (error) { console.error(output); throw new Error(error.stderr || error.message); }

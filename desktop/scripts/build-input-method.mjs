@@ -11,6 +11,14 @@ export function buildInputMethod(platform = process.platform, arch = process.arc
   if (!['darwin', 'win32'].includes(platform)) return;
   if (platform !== process.platform) throw new Error('Build the input-method helper on its target OS');
   if (platform === 'darwin') {
+    const probe = path.join(output, 'im-select-context.node');
+    const headers = path.resolve(path.dirname(process.execPath), '../include/node');
+    execFileSync('xcrun', ['clang++', '-std=c++17', '-fobjc-arc', '-O2', '-bundle', '-undefined', 'dynamic_lookup',
+      '-target', `${arch}-apple-macos13.0`, '-I', headers, '-framework', 'AppKit', '-framework', 'Carbon',
+      path.join(desktop, 'native/macos/context.mm'), '-o', probe], { stdio: 'inherit' });
+    execFileSync('/usr/bin/codesign', ['--force', '--sign', 'Local Development Code Signing',
+      '--identifier', 'io.github.alexbeatsz.shale.input-context', '--timestamp=none', probe], { stdio: 'inherit' });
+    execFileSync('/usr/bin/codesign', ['-d', '-r-', probe], { stdio: 'inherit' });
     const binary = path.join(output, 'im-select');
     execFileSync('xcrun', ['swiftc', '-O', '-target', `${arch}-apple-macos11.0`,
       path.join(desktop, 'native/macos/main.swift'), path.join(desktop, 'native/macos/TSMUtils.swift'), '-o', binary], { stdio: 'inherit' });

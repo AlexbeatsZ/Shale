@@ -12,6 +12,9 @@ module.exports = async function signMac(options) {
     preAutoEntitlements: false, preEmbedProvisioningProfile: false,
     gatekeeperAssess: false, strictVerify: undefined,
     optionsForFile: file => ({ hardenedRuntime: false, timestamp: 'none',
+      ...(file.endsWith('/Resources/input-method/im-select-context.node') ? {
+        additionalArguments: ['--identifier', 'io.github.alexbeatsz.shale.input-context'],
+      } : {}),
       ...(file.endsWith('/Resources/input-method/im-select') ? {
         additionalArguments: ['--identifier', 'io.github.alexbeatsz.shale.input-method'],
       } : {}),

@@ -17,6 +17,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-14 PRD1.125 Mac 0.2.16 已原位更新。网页与正文核对原生输入上下文，Vim 英文请求保护手动切换与组字。再次报告时不必保持焦点，先确认 Mac 主进程确为此版或含同一功能，再对该主进程发送 SIGUSR2 导出最近 512 条合并事件至 profile 的 logs/ime.json，或用文件菜单保存输入法诊断。退出后内存记录消失。实包系统按键通过，实体 Fn 偶发失联仍待自然场景，见 tests/reports/mac-ime-20261214.md。
 - 2026-12-12 Mac 0.2.15 修复公式前输入法组字引起的撤销白屏、焦点在按钮时原生历史误写笔记。Mac 已原位更新，8 标签及分屏恢复。其他平台仍为 0.2.14。本次覆盖已复现路径，无法追溯此前全部白屏。见 `tests/reports/ime-undo-20261212.md`。
 - 2026-12-12 PRD 1.124 / 0.2.14 / code 147（运行源码 `d73c929f`）：审阅动作与失败恢复、应用字阶、内部文件拖放及 Git 克隆/首次备份修复已发布。991 项单元、52 项 Chromium 回归、三端类型、Mac/Windows 各六组实包通过，涵盖纯 ASCII 和中文含空格的真实 Git 路径。桌面 Latest 七资产、Android 生产签名非调试 APK 公开，双标签与源码一致，公开更新清单逐字节匹配。Mac/OMEN/ROG 原位更新，18/58/2 份所核对配置等保持。Mac 日用及两台 Windows 隔离启动 HTTP 200，Windows 日用保持关闭。K70 与 Pad 6 Pro 在 ADB 恢复后原位更新，签名、UID 和首装时间保持，各 26 份配置在启动前核对一致。Pad 6 Pro 当前进程 `healthz` HTTP 200，K70 锁屏启动未通过。见 `tests/reports/review-delivery-20261212.md`。
 - 2026-12-11 PRD1.123/0.2.13/code146（运行源码023a1c8）：13项审查修复及格式化说明已交付。976全量单元、55联合浏览器、三端类型、两桌面正式包专项及WebViewer/生命周期通过。桌面Latest七资产和Android生产签名非调试APK公开，双标签匹配源码、公开更新清单逐字节一致。Mac/OMEN/ROG原位更新，28/58/2份配置等保持。Mac日用及两台Windows隔离启动health200，Windows日用保持关闭。K70无ADB，平板本批未更新。报告 `tests/reports/shale-review-remediation-20261211.md`。
@@ -105,7 +106,6 @@
 - 2026-12-01 钥匙串重复提示：当前Mac128固定证书/identifier/certificate leaf及deep/strict通过；Shale Safe Storage的应用ACL匹配，但partition_id包含多个版本cdhash（无TeamIdentifier）。可能为升级后的hash访问检查，尚未复现证实；不可删密钥或把访问改成所有应用。
 - 2026-12-01 GPT Windows既有注册刷新仍报“无法更新应用”，目录旧Read5/Write1；本机隔离Tunnel ready不等于GPT注册已更新。Windows127旧拖放指示器失败已定位为测试坐标错误，128完整回归通过；PDF与Tab专项原已通过。
 - 2026-11-30 STEM《有机化学 03 有机反应基础》唯一 `\TS` 已提交 Shale 本地审阅，待确认保存后清理旧配置定义。候选 `0350f09d-7415-4079-a8e9-16cc4fa2503e`。OMEN 真实同步保持暂停。
-- 2026-12-02 Mac网页输入法仍未解决：用户确认Chrome的ChatGPT也曾类似。0.1.120只修复迟到Vim请求；Apple/Chromium反馈已核查。隔离诊断观察到guest DOM焦点与原生空inputContext不一致，普通独立窗口可实际输入“你好”；但不是实体Fn故障已复现。包含相关上游修复的Electron46alpha/Chromium160也未消除该构造状态，未升级日用128。待确认故障是数秒卡顿还是持续失效，并抓真实Fn/组合事件现场。证据与排除项见tests/reports/macos-web-ime-20261202.md；勿宣称直接升45.6或46alpha可修复。
 - 2026-11-30 Android 0.1.120 签名非调试 APK 已发布。平板从 0.1.117 原位更新，保留配置/工作区与首次安装时间，锁屏健康超时。K70 无 ADB，设备可达后按 `adb install -r --user current` 原位更新并回读。
 - 2026-12-01 PRD1.98：用户要求回退 PRD1.88 的上下文 Tab，已恢复原版整行缩进（表格单元格不接管 Tab）；`.shale/markdown.jsonc` 语法开关保留。不要再改 Tab 语义，除非用户明确要求。
 - 2026-11-30 新增反馈源码117：显式工作区网页快捷键/配置热更新、guest原生右键菜单、顶部+垂直对齐已验证（17单元、14浏览器、Mac正式dir WebViewer/真实剪贴板）；Mac/OMEN/ROG/Pad已原位117并保留配置/工作区（Pad锁屏health超时），K70ADB拒绝仍116；正式发布已完成。输入滚动在合成长笔记和真实配位化学临时副本宽窄正式包未复现，保持待办；ChatGPT图形组件差异已由0.1.118 Electron45修复。独立Copy Fix3.4.13-local已在原仓库/Release/Raw发布当前SVG源码复制，权限身份保持、无MD内置；Mac日用已由原更新器安装3.4.13-local，Renderer034与权限/ID保持；Chrome Tampermonkey安装未回读。验收见tests/reports/browser-followup-20261130.md。

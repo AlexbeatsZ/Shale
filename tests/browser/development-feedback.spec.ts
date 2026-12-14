@@ -74,19 +74,3 @@ test('HTML height and custom-element fonts follow document presets while a full-
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).not.toContain('#height=300');
   await expect(wrap.frameLocator('iframe').locator('d-text')).toHaveCSS('font-size', font);
 });
-
-test('macOS guest repair waits for editable focus after window focus and preserves the selection', async ({ page }) => {
-  await page.goto('/__render-test');
-  await page.evaluate(async () => {
-    const { installImeRefresh } = await import('/@fs/Users/meta/Developer/Shale/desktop/src/webViewerImeRefresh.ts');
-    document.body.innerHTML = '<input id="field" value="selection"><input id="other">';
-    (window as any).repairFocuses = 0;
-    document.querySelector('#field')!.addEventListener('focus', () => (window as any).repairFocuses++);
-    installImeRefresh('darwin', true);
-    window.dispatchEvent(new Event('focus'));
-  });
-  await page.locator('#field').evaluate((field: HTMLInputElement) => { field.focus(); field.setSelectionRange(2, 5); });
-  await expect.poll(() => page.evaluate(() => (window as any).repairFocuses)).toBe(2);
-  await expect(page.locator('#field')).toBeFocused();
-  expect(await page.locator('#field').evaluate((field: HTMLInputElement) => [field.selectionStart, field.selectionEnd])).toEqual([2, 5]);
-});

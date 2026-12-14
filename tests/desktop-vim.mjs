@@ -23,6 +23,9 @@ let app, initial, helper, pid, page, guestServer;
 const native = async (action, state) => {
   if (process.platform === 'darwin' && action === 'select') {
     await run(path.join(os.homedir(), '.local', 'bin', 'macism'), [state.source], { timeout: 5000 });
+    // Require native focus and the requested source before the next command.
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFocused())).toBe(true);
+    await expect.poll(async () => (await native('get')).source).toBe(state.source);
     return;
   }
   const args = [action, ...(action === 'list' ? [] : [String(pid)]), ...(state ? [JSON.stringify(state)] : [])];
@@ -221,6 +224,13 @@ try {
   console.log('PASS native guest focus prevents a late Markdown Vim input-source switch');
   console.log(`PASS packaged Vim colors/settings, English-only Normal/command-line, manual Chinese Insert, rapid transitions, undo/redo, :w and no restore on settings/disable (${process.platform})`);
   console.log(JSON.stringify({ english: english.id, chinese: chinese.id, original: initial }));
+} catch (error) {
+  if (process.platform === 'darwin' && pid && process.env.VIM_IME_DIAGNOSTICS) {
+    process.kill(pid, 'SIGUSR2');
+    await new Promise(resolve => setTimeout(resolve, 300));
+    console.error((JSON.parse(await fs.readFile(path.join(profile, 'logs', 'ime.json'), 'utf8'))).events.slice(-22));
+  }
+  throw error;
 } finally {
   if (app) {
     if (initial) {

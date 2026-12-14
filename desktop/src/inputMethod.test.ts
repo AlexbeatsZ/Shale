@@ -168,3 +168,23 @@ describe('native Vim English-only input-method policy', () => {
     expect(f.calls).toHaveLength(0);
   });
 });
+
+describe('macOS late switch protection', () => {
+  for (const change of ['source', 'composition', 'marked', 'english', 'rapid-insert']) {
+    it('rechecks ' + change + ' during discovery', async () => {
+      const f = fixture(), resolve = deferredSources(f);
+      let source = change === 'english' ? 'english' : 'pinyin', marked = false;
+      const service = new InputMethodService(f.backend, () => true, () => true, {
+        source: () => source, marked: () => marked, trace() {},
+      });
+      const normal = service.update({ owner: 'one', mode: 'normal' });
+      await Promise.resolve(); await Promise.resolve();
+      const insert = service.update({ owner: 'one', mode: 'insert' });
+      if (change === 'source') source = 'other-chinese';
+      if (change === 'composition') service.compositionStarted();
+      if (change === 'marked') marked = true;
+      resolve(); await Promise.all([normal, insert]);
+      expect(f.calls).toHaveLength(change === 'rapid-insert' ? 1 : 0);
+    });
+  }
+});

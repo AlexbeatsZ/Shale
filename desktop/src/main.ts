@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { ImeHistory, type MacContext } from './imeMonitor';
 import { InputMethodService, inputMethodBackend } from './inputMethod';
 import { performDesktopAction } from './nativeActions';
 import { performNativeEdit } from './editShortcuts';
@@ -57,6 +58,17 @@ let desktopConfig: DesktopConfig | undefined;
 let mcpLauncher: McpLauncher | undefined;
 let userscripts: UserscriptService | undefined;
 let inputMethodService: InputMethodService | undefined;
+const imeHistory = new ImeHistory();
+let macContext: MacContext | undefined;
+function bindIme(contents: Electron.WebContents, area: 'editor' | 'web') {
+  if (macContext) imeHistory.attach(contents, area, macContext,
+    () => !!mainWindow?.isFocused(), () => inputMethodService?.compositionStarted());
+}
+async function saveImeHistory() {
+  const file = path.join(app.getPath('userData'), 'logs', 'ime.json');
+  await writeJson(file, { version: app.getVersion(), events: imeHistory.snapshot() });
+  return file;
+}
 let initialVaultChoice: string | undefined;
 let finishingQuit = false;
 let quitRequest: Promise<void> | undefined;
@@ -279,7 +291,9 @@ function createWindow(starting = false): void {
     },
   });
   mainWindow.webContents.setUserAgent(`${mainWindow.webContents.getUserAgent()} ShaleDesktop`);
+  bindIme(mainWindow.webContents, 'editor');
   configureWebViewer(mainWindow.webContents, () => serverPort, guest => {
+    bindIme(guest, 'web');
     userscripts?.attach(guest);
     guest.on('focus', () => {
       void inputMethodService?.releaseAll(() => !guest.isDestroyed() && guest.isFocused())
@@ -380,6 +394,10 @@ function buildMenu(): void {
         { type: 'separator' },
         { label: "打开数据文件夹", click: () => shell.openPath(DATA_DIR()) },
         { label: "打开日志", click: () => shell.openPath(LOG_FILE()) },
+        ...(isMac ? [{ label: '保存输入法诊断', click: async () => {
+          try { shell.showItemInFolder(await saveImeHistory()); }
+          catch (error) { dialog.showErrorBox('无法保存输入法诊断', String(error)); }
+        } }] : []),
         { type: 'separator' },
         isMac ? { role: 'close', label: '关闭窗口' } : { role: 'quit', label: '退出' },
       ],
@@ -509,6 +527,10 @@ function registerDesktopRequests(): void {
       if (!host || host.isDestroyed()) return false;
       return host.executeJavaScript('document.hasFocus() && document.activeElement?.tagName !== "WEBVIEW"', true)
         .then(Boolean, () => false);
+    }, macContext && {
+      source: macContext.source,
+      marked: () => macContext?.inspect() === 'marked',
+      trace: event => imeHistory.record('editor', event),
     });
   ipcMain.handle('desktop:input-method-list', event => {
     if (!desktopWindow(event)) throw new Error('Local application frame required');
@@ -607,6 +629,19 @@ if (!app.requestSingleInstanceLock()) {
       if (!cfg) { app.quit(); return; }
       desktopConfig = cfg;
       await writeConfig(cfg);
+      if (process.platform === 'darwin') {
+        const base = app.isPackaged ? path.join(process.resourcesPath, 'input-method')
+          : path.join(__dirname, '..', '.gen', 'input-method', process.arch);
+        macContext = require(path.join(base, 'im-select-context.node')) as MacContext;
+        systemPreferences.subscribeNotification(macContext.notification, () => {
+          if (!mainWindow?.isFocused()) return;
+          // Distributed notifications can arrive after a subsequent Normal
+          // command. Only the synchronous source comparison can veto it.
+          imeHistory.record('system', macContext!.kind());
+        });
+        // Local on-demand snapshot, even after switching away to report an incident.
+        process.on('SIGUSR2', () => { void saveImeHistory().catch(() => console.warn('无法保存输入法诊断')); });
+      }
       registerTitleBar();
       createWindow(true);
       await startServer(cfg);

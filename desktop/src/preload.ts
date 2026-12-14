@@ -1,3 +1,4 @@
+import { installMacIme } from './imePreload';
 // Preload supplies native chrome; React shares the compact workspace tab row.
 import { contextBridge, ipcRenderer } from 'electron';
 import { installTitleBar } from './titlebar';
@@ -85,3 +86,5 @@ if (process.isMainFrame) {
   ipcRenderer.on('desktop:close-cancelled', () => window.dispatchEvent(new Event('desktop-close-cancelled')));
   window.addEventListener('DOMContentLoaded', () => void installTitleBar(), { once: true });
 }
+
+installMacIme(true);

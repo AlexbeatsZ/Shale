@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-12（撤销白屏复现与修复）
+Cập nhật lần cuối: 2026-12-14（Mac 中文输入）
+
+- [x] PRD 1.125 网页与正文原生输入上下文恢复、Vim 待执行请求失效、本地诊断和签名包验证。
 
 - [x] 修复公式行首组字后撤销导致的窗口空白和非编辑按钮焦点下的原生历史误写，验证编辑器、分屏及保存。
 
@@ -1264,6 +1266,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-14 修复 Mac 中文输入再次聚焦时恢复请求被跳过，加入原生探测、Vim 请求保护和按需诊断，签名实包与日用原位更新通过。实体 Fn 偶发失联待自然场景。
 
 - 2026-12-12: Mac 0.2.15 以组合输入复现旧版异常，修正冻结选区映射及原生撤销目标。33 项浏览器与 Mac 原生分屏和 WebViewer 通过。见 `tests/reports/ime-undo-20261212.md`。
 

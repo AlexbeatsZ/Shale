@@ -1,5 +1,5 @@
 import { installGuestUserscripts } from './userscripts/guest';
-import { installImeRefresh } from './webViewerImeRefresh';
+import { installMacIme } from './imePreload';
 
 installGuestUserscripts();
-installImeRefresh();
+installMacIme(false);

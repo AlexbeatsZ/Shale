@@ -1,6 +1,12 @@
 import { execFile } from 'node:child_process';
 import type { InputMethodRequest, InputMethodState, InputSource } from './inputMethodTypes';
 
+export interface InputMethodGuard {
+  source(): string;
+  marked(): boolean;
+  trace(event: InputMethodRequest['mode'] | 'switch-start' | 'switch-done' | 'switch-failed' | 'switch-cancelled' | 'focus-lost' | 'already-english'): void;
+}
+
 export interface InputMethodBackend {
   list(): Promise<InputSource[]>;
   select(state: InputMethodState): Promise<void>;
@@ -12,7 +18,9 @@ export class InputMethodService {
   private current?: { owner: string };
   private sources?: Promise<InputSource[]>;
   constructor(private backend: InputMethodBackend, private foreground: () => boolean,
-    private editorOwnsFocus: () => boolean | Promise<boolean> = () => true) {}
+    private editorOwnsFocus: () => boolean | Promise<boolean> = () => true, private guard?: InputMethodGuard) {}
+  private revision = 0;
+  compositionStarted() { this.revision++; }
   list() {
     const sources = this.backend.list().catch(error => {
       if (this.sources === sources) this.sources = undefined;
@@ -31,6 +39,7 @@ export class InputMethodService {
         !['normal', 'insert', 'release'].includes(input.mode) ||
         (input.englishSource !== undefined && (typeof input.englishSource !== 'string' || input.englishSource.length > 256)))
       return Promise.reject(new Error('Invalid input-method request'));
+    this.guard?.trace(input.mode);
     if (input.mode === 'release') {
       if (this.current?.owner === input.owner) this.current = undefined;
       return this.queue.then(() => {}, () => {});
@@ -40,6 +49,7 @@ export class InputMethodService {
     const intent = input.mode === 'insert' && this.current?.owner === input.owner
       ? this.current : this.current = { owner: input.owner };
     if (input.mode === 'insert') return this.queue.then(() => {}, () => {});
+    const revision = this.revision, initialSource = this.guard?.source();
     const run = async () => {
       // The focus probe may be asynchronous (it asks the host DOM); a
       // synchronous probe keeps the switch on the same microtask.
@@ -50,19 +60,31 @@ export class InputMethodService {
       };
       let allowed = canSwitch();
       if (typeof allowed !== 'boolean') allowed = await allowed;
-      if (!allowed) return;
+      if (!allowed) return this.guard?.trace('focus-lost');
       const sources = await (this.sources ?? this.list());
       allowed = canSwitch();
       if (typeof allowed !== 'boolean') allowed = await allowed;
-      if (!allowed) return;
+      if (!allowed) return this.guard?.trace('focus-lost');
       const english = input.englishSource ? sources.find(source => source.id === input.englishSource && source.english)
         : sources.find(source => source.english);
       if (!english) {
         this.sources = undefined;
         throw new Error('没有可用的英文输入源，请在设置 › 编辑器中选择已启用的英文布局');
       }
-      try { await this.backend.select({ source: english.id, open: false }); }
-      catch (error) { this.sources = undefined; throw error; }
+      // Returning to Insert alone is not a cancellation. A fresh composition
+      // or a source change while checking focus/listing devices is.
+      if (this.guard) {
+        const current = this.guard.source();
+        if (current === english.id) return this.guard.trace('already-english');
+        if (revision !== this.revision || current !== initialSource || this.guard.marked())
+          return this.guard.trace('switch-cancelled');
+        this.guard.trace('switch-start');
+      }
+      try {
+        await this.backend.select({ source: english.id, open: false });
+        this.guard?.trace('switch-done');
+      }
+      catch (error) { this.guard?.trace('switch-failed'); this.sources = undefined; throw error; }
     };
     const pending = this.queue.catch(() => {}).then(run);
     this.queue = pending;
