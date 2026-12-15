@@ -20,6 +20,7 @@ interface Options {
   executable: string;
   endpointFile: string;
   serverUrl: string;
+  resolveProxy: () => Promise<string>;
   // Structural boundary keeps web-only builds independent of Electron types.
   secrets: {
     isEncryptionAvailable(): boolean;
@@ -30,11 +31,31 @@ interface Options {
 }
 interface Connection { tunnelId: string; encryptedKey: string }
 
+// Only the primary system route is authoritative. Never parse embedded credentials,
+// replace DIRECT with a fallback proxy, or apply a web proxy to the local MCP.
+export function localControlProxy(routes: string): string | undefined {
+  const route = routes.split(';', 1)[0].trim();
+  const match = /^PROXY\s+(127\.0\.0\.1|localhost|\[::1\]):(\d{1,5})$/i.exec(route);
+  if (!match || Number(match[2]) < 1 || Number(match[2]) > 65535) return undefined;
+  return 'http://' + match[1].toLowerCase() + ':' + Number(match[2]);
+}
+
+export interface PollHealth {
+  status?: string;
+  details?: { last_success?: string; consecutive_failures?: number; http_status?: number };
+}
+export function pollReady(health: PollHealth | undefined, now = Date.now()): boolean {
+  const age = now - Date.parse(health?.details?.last_success ?? '');
+  return health?.status === 'ok' && health.details?.consecutive_failures === 0 &&
+    age >= -5000 && age <= 75000;
+}
+
 /** One application-owned Tunnel process; all MCP tools remain in the server. */
 export class McpLauncher {
   private busy = false;
   private child?: ChildProcess;
-  private output = '';
+  private route?: string;
+  private statusCode?: number;
   constructor(private readonly options: Options) {}
 
   private get configFile() { return path.join(this.options.runtimeDir, 'connection.json'); }
@@ -56,7 +77,7 @@ export class McpLauncher {
     const available = await Promise.all([this.options.mcpEntry, this.options.binary].map(file => fs.stat(file).then(entry => entry.isFile(), () => false)));
     return {
       available: available.every(Boolean), tunnelId: connection.tunnelId, hasKey: !!connection.encryptedKey,
-      connected: !!this.child && this.child.exitCode === null && !this.child.killed,
+      connected: await this.healthy(),
       clientConfig: JSON.stringify({ mcpServers: { shale: {
         command: this.options.executable, args: [this.options.mcpEntry],
         env: { ELECTRON_RUN_AS_NODE: '1', SHALE_ENDPOINT_FILE: this.options.endpointFile },
@@ -93,8 +114,15 @@ export class McpLauncher {
     try {
       const url = new URL((await fs.readFile(this.healthFile, 'utf8')).trim());
       if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.username || url.password) return false;
-      const result = await fetch(new URL('/readyz', url), { signal: AbortSignal.timeout(1500) });
-      return result.ok;
+      const signal = AbortSignal.timeout(1500);
+      const [ready, health] = await Promise.all(['/readyz', '/health?details=true'].map(route =>
+        fetch(new URL(route, url), { signal, redirect: 'error' })));
+      if (!ready.ok || !health.ok) return false;
+      const data = await health.json() as { components?: { 'control-plane'?: PollHealth } };
+      const poll = data.components?.['control-plane'];
+      const status = poll?.details?.http_status;
+      this.statusCode = typeof status === 'number' && status >= 400 && status <= 599 ? status : undefined;
+      return pollReady(poll);
     } catch { return false; }
   }
 
@@ -107,7 +135,16 @@ export class McpLauncher {
       if (!state.tunnelId || !state.hasKey) throw new Error('请先在连接设置中填写 Tunnel ID 和运行密钥');
       const local = await fetch(`${this.options.serverUrl}/healthz`, { signal: AbortSignal.timeout(3000) });
       if (!local.ok) throw new Error('本机 Shale 服务尚未就绪');
-      if (await this.healthy()) return { ...state, connected: true, ok: true, output: '已连接' };
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let proxy: string | undefined;
+      try {
+        proxy = localControlProxy(await Promise.race([
+          this.options.resolveProxy(),
+          new Promise<string>(resolve => { timer = setTimeout(() => resolve(''), 3000); }),
+        ]));
+      } catch { /* Preserve existing environment when system lookup is unavailable. */ }
+      finally { clearTimeout(timer); }
+      if (state.connected && this.route === proxy) return { ...state, connected: true, ok: true, output: '已连接' };
       await this.stop();
       const connection = await this.readConnection();
       const apiKey = this.options.secrets.decryptString(Buffer.from(connection.encryptedKey, 'base64'));
@@ -116,27 +153,30 @@ export class McpLauncher {
       const env = { ...process.env };
       for (const key of Object.keys(env)) if (/^(CONTROL_PLANE_|OPENAI_|TUNNEL_|MCP_|ELECTRON_RUN_AS_NODE)/i.test(key)) delete env[key];
       env.CONTROL_PLANE_API_KEY = apiKey;
-      this.output = '';
+      const bypass = [env.NO_PROXY, env.no_proxy, '127.0.0.1', 'localhost', '::1'].filter(Boolean).join(',');
+      env.NO_PROXY = env.no_proxy = bypass;
+      this.statusCode = undefined;
+      this.route = proxy;
       const child = spawn(this.options.binary, [
         'run', '--control-plane.tunnel-id', connection.tunnelId,
+        '--control-plane.initial-poll-timeout', '3s',
+        ...(proxy ? ['--control-plane.http-proxy', proxy] : []),
         '--mcp.server-url', `${this.options.serverUrl}/mcp`,
         '--health.listen-addr', '127.0.0.1:0', '--health.url-file', this.healthFile,
-      ], { cwd: this.options.runtimeDir, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      ], { cwd: this.options.runtimeDir, env, windowsHide: true, stdio: 'ignore' });
       this.child = child;
       let failure: Error | undefined;
-      const capture = (chunk: Buffer) => {
-        this.output = (this.output + chunk.toString('utf8')).split(apiKey).join('[redacted]').slice(-16384);
-      };
-      child.stdout?.on('data', capture); child.stderr?.on('data', capture);
       child.on('error', error => { failure = error; });
       const deadline = Date.now() + 30_000;
       while (Date.now() < deadline) {
         if (failure) throw new Error(`MCP 连接失败：${failure.message}`);
-        if (child.exitCode !== null) throw new Error(`MCP 连接失败：${this.output.trim() || `exit ${child.exitCode}`}`);
+        if (child.exitCode !== null) throw new Error(`MCP 隧道已退出（${child.exitCode}）`);
         if (await this.healthy()) return { ...state, connected: true, ok: true, output: '已连接' };
         await new Promise(resolve => setTimeout(resolve, 250));
       }
-      throw new Error(`MCP 连接超时：${this.output.trim() || '请检查网络和运行密钥'}`);
+      throw new Error(this.statusCode
+        ? `MCP 控制面未连接（HTTP ${this.statusCode}），请检查网络和连接权限`
+        : 'MCP 控制面未完成轮询，请检查网络与系统代理');
     } catch (error) {
       await this.stop();
       return { ...await this.inspect(), ok: false, connected: false, output: (error as Error).message };

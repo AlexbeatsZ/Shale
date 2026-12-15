@@ -293,10 +293,17 @@ creating a cloud Tunnel or registering/installing a client plugin.
 
 Desktop main owns one foreground `tunnel-client run` child, bound through HTTP
 to this exact application instance. Only an explicit Connect click checks
-local health and the owned child's `/readyz`; a healthy child is retained,
+local health and resolves the system proxy for the OpenAI control plane. Only
+a first-choice loopback HTTP proxy is forwarded via the control-plane-only
+option; no credentials, global proxy or non-local automatic proxy is added.
+Existing environment configuration is retained when no such proxy is selected.
+For this process the MCP target always bypasses proxies. A changed local proxy
+requires a fresh child on the next explicit Connect. The connected state requires
+the owned child's `/readyz` and a healthy control-plane poll with last_success
+(`/health?details=true`); the first poll uses a short wait. No payload or detailed
+transport log is shown on failure. A healthy child on the same route is retained,
 otherwise it is stopped before starting once. Readiness waits at most 30
-seconds; output retains at most 16 KiB and redacts the key across chunk
-boundaries. Failure stops the child and permits manual retry. A failed stop
+seconds; child output is discarded rather than forwarding diagnostics or credentials. Failure stops the child and permits manual retry. A failed stop
 retains ownership and prevents duplicate startup. No login task, detached
 runtime, automatic startup, periodic monitoring or background retry is added.
 Normal application quit stops this child after the existing save barrier.

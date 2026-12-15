@@ -3,7 +3,7 @@ import { ImeHistory, type MacContext } from './imeMonitor';
 import { InputMethodService, inputMethodBackend } from './inputMethod';
 import { performDesktopAction } from './nativeActions';
 import { performNativeEdit } from './editShortcuts';
-import { app, BrowserWindow, Menu, dialog, ipcMain, shell, safeStorage, clipboard, webContents, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
+import { app, session, BrowserWindow, Menu, dialog, ipcMain, shell, safeStorage, clipboard, webContents, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { configureWebViewer } from './webViewer';
 import { UserscriptService } from './userscripts/service';
 import { promises as fs } from 'node:fs';
@@ -563,6 +563,7 @@ function registerDesktopRequests(): void {
     mcpEntry: path.join(path.dirname(serverEntry()), 'mcp.cjs'),
     executable: process.execPath, endpointFile: path.join(DATA_DIR(), 'operations-endpoint.json'),
     serverUrl: baseUrl(serverPort), secrets: safeStorage,
+    resolveProxy: () => session.defaultSession.resolveProxy('https://api.openai.com/v1/tunnels/'),
   });
   ipcMain.handle('desktop:mcp-inspect', async event => {
     if (!desktopWindow(event)) throw new Error('Local application frame required');
