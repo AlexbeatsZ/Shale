@@ -1,5 +1,7 @@
+import { agentPage } from '@shale/markdown-core';
+import { useExistingDocumentSnapshot } from '../lib/useDocumentSession';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
-import { useStore, viewModeFor, type ViewMode } from '../lib/store';
+import { useStore, viewKey, viewModeFor, type ViewMode } from '../lib/store';
 import Icon from './Icon';
 import { MenuList } from './ContextMenu';
 import { useActivePage } from '../lib/useActivePage';
@@ -29,8 +31,12 @@ export default function ViewModeMenu() {
   const reading = useSyncExternalStore(reader?.subscribe ?? noSubscribe, () => reader?.getSnapshot());
   const normalMode = useSyncExternalStore(subscribeMode, currentMode);
   const fileMode = useStore(state => viewModeFor(state, viewId));
+  const snapshot = useExistingDocumentSnapshot(activePath);
+  const session = snapshot.id ? documents.get(snapshot.id) : undefined;
+  const chat = !reader && session && agentPage(session.analysis);
   const sourcePreview = !!activePath && /\.(html?|svg)$/i.test(activePath);
-  const viewMode = reading?.mode ?? (sourcePreview ? fileMode === 'reading' ? 'reading' : 'source' : normalMode);
+  const explicit = useStore(state => state.viewOptions[viewKey(state, viewId) ?? '']?.mode);
+  const viewMode = chat ? explicit ?? 'live' : reading?.mode ?? (sourcePreview ? fileMode === 'reading' ? 'reading' : 'source' : normalMode);
   const [open, setOpen] = useState(false);
   const presence = usePresence(open);
   const exiting = !open && presence.mounted;
@@ -39,7 +45,8 @@ export default function ViewModeMenu() {
   const menuId = useId();
   const isMarkdown = reading ? !reading.configuration && !!reader?.document.streams.find(stream => stream.title === reading.stream)?.files.some(file => file.kind === 'markdown')
     : !!activePath && /\.(md|markdown)$/i.test(activePath);
-  const current = modes.find((item) => item.mode === viewMode)!;
+  const choices = chat ? modes.map(item => item.mode === 'live' ? { ...item, label: '对话视图', icon: 'quote' } : item) : modes;
+  const current = choices.find((item) => item.mode === viewMode)!;
 
   useEffect(() => { setOpen(false); }, [activePath]);
   useEffect(() => {
@@ -80,11 +87,11 @@ export default function ViewModeMenu() {
       {(open || presence.mounted) && (
         <div id={menuId} className="view-mode-menu" role="menu" aria-label="切换视图" onKeyDown={onKeyDown}
           data-motion={exiting ? 'exit' : undefined} aria-hidden={exiting || undefined} {...(exiting ? { inert: '' } : {})}>
-          <MenuList items={modes.filter(item => !sourcePreview || item.mode !== 'live').map(item => ({ label: item.label, icon: item.icon, checked: item.mode === viewMode,
+          <MenuList items={choices.filter(item => !sourcePreview || item.mode !== 'live').map(item => ({ label: item.label, icon: item.icon, checked: item.mode === viewMode,
             onClick: () => {
               if (sourcePreview) void Promise.resolve(documents.get(activePath!)?.save()).then(() => useStore.getState().setViewMode(item.mode))
                 .catch(cause => useStore.getState().notify(String(cause)));
-              else if (reader) useStore.getState().setViewMode(item.mode);
+              else if (reader || chat) useStore.getState().setViewMode(item.mode);
               else setActiveEditorMode(item.mode);
             } }))} onClose={() => { setOpen(false); trigger.current?.focus(); }} />
         </div>

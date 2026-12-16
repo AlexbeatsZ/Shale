@@ -17,6 +17,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-16 PRD 1.132 / 桌面 0.2.24 为 Agent Page 的 Mac arm64 预览，日用及 Android 保留 0.2.23。测试用隔离账号与回环模拟服务。真实订阅和工作区尚待验证，切勿共用日常 Codex 或 codex-plus 的刷新凭据。实包 tests/desktop-agent-page.mjs，CLI tests/desktop-agent-codex.mjs。见 tests/reports/agent-page-20261216.md。
 - 2026-12-16 PRD 1.131 / 0.2.23 / Android code 152。成对括号命令无选区时只检查光标紧左侧的括号，保留原选区行为。见 docs/design/native-equations.md，实包用 tests/desktop-reference-resize.mjs。
 - 2026-12-16 PRD 1.130 / 0.2.22 / Android code 151。混合行号沿用 ui.lineNumbers 的 relative 值，主光标显示源码绝对行号，其他行显示带符号的可达行距离。Mac 日用保留绝对行号。见 tests/reports/hybrid-line-numbers-20261216.md。
 - 2026-12-15 PRD 1.129 / 0.2.21 / Android code 150。Mac、OMEN、ROG、K70、Pad 6 Pro 已原位更新。行号独立一列，H1–H6 和折叠按钮紧贴标题。相对行号与 Vim 计数共用折叠范围，Ex 命令按原语义。Mac MCP 已自动连接。见 tests/reports/line-numbers-20261215.md。
@@ -185,6 +186,7 @@
 - Android 共享存储 `/storage/emulated/0` 拒绝 `link()`（EACCES）。写入 Vault 的代码不要依赖硬链接做原子不覆盖创建，用 `textFile.ts` 的 `createWithoutReplace`。
 
 ## Docs Index
+- `docs/design/agent-page.md` — 本地 Markdown 对话、图钉、历史、独立账号与桌面推理。
 - 各类文本/代码文件编辑、HTML源码切换及文件树拖放 → `docs/design/text-files.md`。
 - 页面灰阶、主题色与Callout语义色分工及配色算法实验 → `docs/design/page-colors.md`。
 - Material 3 Expressive 前端与隔离预览 → `docs/design/material-expressive.md`。

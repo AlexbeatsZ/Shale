@@ -80,6 +80,11 @@ function fixture(platform = 'win32', switches: string[] = []) {
   const moduleExports: Record<string, any> = {};
   const electron = { app: application, BrowserWindow: FakeWindow, ipcMain: ipc, dialog: { showErrorBox, showMessageBox }, shell: { openExternal },
     webContents: { getFocusedWebContents: () => window.webContents } };
+  const agentExports = {};
+  const agentSource = fileURLToPath(new URL('../../../desktop/src/agentHost.ts', import.meta.url));
+  runInNewContext(transpileModule(readFileSync(agentSource, 'utf8'), { compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022, esModuleInterop: true } }).outputText, {
+    exports: agentExports, require: (id: string) => id === 'electron' ? electron : id.startsWith('./agent') ? {} : nativeRequire(id),
+  });
   const actionExports: Record<string, any> = {};
   const actionSource = fileURLToPath(new URL('../../../desktop/src/nativeActions.ts', import.meta.url));
   runInNewContext(transpileModule(readFileSync(actionSource, 'utf8'), { compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 } }).outputText, {
@@ -87,7 +92,7 @@ function fixture(platform = 'win32', switches: string[] = []) {
   });
   runInNewContext(compiled + '\nexports.fixture = { startServer, createWindow, requestWindowClose, initialize: (launcher, server) => { serverPort = 8787; serverProcess = server; registerDesktopRequests(); mcpLauncher = launcher; } };', {
     exports: moduleExports,
-    require: (id: string) => id === './imeMonitor' ? { ImeHistory } : id === './startupLoader' ? startupLoader : id === './editShortcuts' ? { performNativeEdit } : id === 'electron' ? electron : id === './inputMethod' ? { InputMethodService, inputMethodBackend: () => inputBackend } : id === './nativeActions' ? actionExports : id === './mcpLauncher' ? { McpLauncher } : id === './paths' ? {} : id === './files' ? { writeJson } : id === './serverProcess' ? { ServerProcess: class { start = server.start; stop = server.stop; } } : id === './userscripts/service' ? {} : id === './webViewer' ? { configureWebViewer: () => {} } : nativeRequire(id),
+    require: (id: string) => id === './agentHost' ? agentExports : id === './imeMonitor' ? { ImeHistory } : id === './startupLoader' ? startupLoader : id === './editShortcuts' ? { performNativeEdit } : id === 'electron' ? electron : id === './inputMethod' ? { InputMethodService, inputMethodBackend: () => inputBackend } : id === './nativeActions' ? actionExports : id === './mcpLauncher' ? { McpLauncher } : id === './paths' ? {} : id === './files' ? { writeJson } : id === './serverProcess' ? { ServerProcess: class { start = server.start; stop = server.stop; } } : id === './userscripts/service' ? {} : id === './webViewer' ? { configureWebViewer: () => {} } : nativeRequire(id),
     process: { platform, arch: 'x64', execPath: 'Shale', env: {} },
     __dirname: fileURLToPath(new URL('../../../desktop/src', import.meta.url)),
     URL, Buffer, setTimeout, clearTimeout, console,
@@ -191,7 +196,7 @@ describe('desktop close coordinator against the production main implementation',
     expect(open({ url: 'https://example.com/' })).toEqual({ action: 'deny' });
     expect(host.openExternal).toHaveBeenCalledWith('https://example.com/');
   });
-  it('rejects MCP IPC from guests, subframes and nonlocal origins before any operation', async () => {
+  it('rejects MCP and Agent IPC from guests, subframes and nonlocal origins before any operation', async () => {
     const host = fixture();
     const frame = host.window.webContents.mainFrame;
     const denied = [
@@ -199,7 +204,8 @@ describe('desktop close coordinator against the production main implementation',
       { sender: host.window.webContents, senderFrame: { url: frame.url } },
       { sender: host.window.webContents, senderFrame: null },
     ];
-    for (const event of denied) for (const channel of ['desktop:mcp-inspect', 'desktop:mcp-connect', 'desktop:mcp-configure', 'desktop:mcp-copy-config']) {
+    for (const event of denied) for (const channel of ['desktop:mcp-inspect', 'desktop:mcp-connect', 'desktop:mcp-configure', 'desktop:mcp-copy-config',
+      'agent:login', 'agent:accounts', 'agent:import', 'agent:models', 'agent:start', 'agent:stop', 'agent:recovery', 'agent:remove']) {
       await expect(host.invoke(channel, event, 'Start')).rejects.toThrow('Local application frame');
     }
     frame.url = 'https://untrusted.example/';

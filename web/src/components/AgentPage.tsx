@@ -1,0 +1,218 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
+import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
+import { capturePin, conversation, historyFor, type Pin } from '../lib/agentConversation';
+import { bindPageNavigation } from '../lib/fragmentNavigation';
+import { documents } from '../lib/documents';
+import { subscribeActiveNavigation } from '../lib/activeEditor';
+import type { AgentAccount, AgentModel } from '../../../desktop/src/agentTypes';
+import { mountMarkdownFragment } from './MarkdownFragment';
+import Icon from './Icon';
+import '../styles/agent-page.css';
+
+function Message({ message, context, doc }: { message: AgentMessage; context: RenderContext; doc: DocumentSession }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    const model = doc.analysis;
+    return mountMarkdownFragment(host.current!, message.text, { id: message.id, mode: 'reading',
+      context: { ...nonExecutingContext(context), allowBlockEffects: false, navigationId: undefined },
+      equations: equationContext(model, message.from), mathSource: { model, from: message.from }, sourceFrom: message.from });
+  }, [message, context, doc]);
+  return <article className={'agent-message ' + message.role}>
+    <div className="agent-byline">{message.role === 'user' ? '我' : '助手'}
+      <button title="复制消息引用" onClick={async () => {
+        await navigator.clipboard.writeText('[[^' + message.id + ']]'); setCopied(true); setTimeout(() => setCopied(false), 1300);
+      }}>{copied ? '已复制' : <Icon name="copy" size={14} />}</button>
+    </div>
+    <div ref={host} />
+  </article>;
+}
+function useCandidate() {
+  const [candidate, set] = useState<Pin>();
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const next = capturePin();
+        if (next) set(next);
+      });
+    };
+    const clear = () => set(undefined);
+    const unsub = subscribeActiveNavigation(update);
+    const events = ['selectionchange', 'pointerup', 'keyup', 'focusin'];
+    events.forEach(event => document.addEventListener(event, update));
+    window.addEventListener('vault-changed', clear);
+    update();
+    return () => {
+      cancelAnimationFrame(frame); unsub(); window.removeEventListener('vault-changed', clear);
+      events.forEach(event => document.removeEventListener(event, update));
+    };
+  }, []);
+  return candidate;
+}
+const same = (a: Pin, b: Pin) => a.path === b.path && a.text === b.text && a.selection === b.selection && a.label === b.label;
+const reason = (e: unknown) => e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '操作失败';
+export default function AgentPage({ doc, page, context, source }: {
+  doc: DocumentSession; page: Page; context: RenderContext; source: () => void;
+}) {
+  const host = window.shaleDesktop?.agent;
+  const chat = conversation(doc), state = useSyncExternalStore(chat.subscribe, chat.snapshot);
+  const { draft, pins, pending, partial, account, model, effort, error, history } = state;
+  const [accounts, setAccounts] = useState<AgentAccount[]>([]);
+  const [models, setModels] = useState<AgentModel[]>([]);
+  const [managing, manage] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [preview, show] = useState<Pin>();
+  const [generation, refresh] = useState(0);
+  const focused = useCandidate();
+  const candidate = useMemo(() => {
+    if (!focused || !focused.selection || !pins.some(p => same(p, focused))) return focused;
+    const note = documents.get(focused.path);
+    if (!note || note.snapshot.version !== focused.version) return;
+    return { ...focused, selection: false, text: note.snapshot.text, label: focused.path.split('/').at(-1)! };
+  }, [focused, pins]);
+  const selected = accounts.find(a => a.id === account);
+  const log = useRef<HTMLDivElement>(null), bottom = useRef(true);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const update = chat.update;
+  useEffect(() => { void chat.restore().catch(e => update({ error: reason(e) })); }, [chat]);
+  useLayoutEffect(() => bindPageNavigation(context.navigationId ?? 'main', doc.id, request => {
+    const fragment = request.fragment || request.location?.fragment;
+    const range = fragment ? fragmentRange(doc.analysis, fragment) : undefined;
+    if (fragment && !range) return { status: 'missing' };
+    const from = range?.focus.from ?? request.range?.from ?? request.location?.anchor;
+    if (from !== undefined) {
+      const index = page.messages.findIndex(m => m.from - 1 <= from && from <= m.from + m.text.length);
+      const node = log.current?.querySelectorAll<HTMLElement>('.agent-message')[index];
+      if (!node) { source(); return null; }
+      bottom.current = false;
+      node.scrollIntoView({ block: 'center' });
+      node.animate([{ backgroundColor: 'var(--agent-tint)' }, { backgroundColor: 'transparent' }], { duration: 1250 });
+    }
+    return { status: 'opened', location: { viewId: context.navigationId ?? 'main', path: doc.id, fragment, anchor: from } };
+  }), [doc, context, page, source]);
+  const choose = (account: string) => {
+    update({ account, model: '', effort: '', history: false, pins: [], error: '' });
+    setModels([]); show(undefined);
+  };
+  useEffect(() => {
+    let alive = true;
+    if (host) void host.accounts().then(list => {
+      if (!alive) return;
+      setAccounts(list);
+      if (!list.some(a => a.id === account)) {
+        if (list.length === 1) choose(list[0].id);
+        else if (account) choose('');
+      }
+    }).catch(e => { if (alive) update({ error: reason(e) }); });
+    return () => { alive = false; };
+  }, [generation, host, account]);
+  useEffect(() => {
+    if (!host || !selected?.enabled || pending) return;
+    let alive = true;
+    void host.models(account).then(list => {
+      if (!alive || chat.snapshot().account !== account) return;
+      setModels(list);
+      if (!list.some(m => m.id === chat.snapshot().model)) update({ model: list[0]?.id || '', effort: '' });
+      if (!list.length) update({ error: '当前账号没有可用模型。' });
+    }).catch(e => { if (alive) update({ error: reason(e) }); });
+    return () => { alive = false; };
+  }, [account, selected?.enabled, generation, host]);
+  useLayoutEffect(() => {
+    const root = log.current!;
+    if (bottom.current) root.scrollTop = root.scrollHeight;
+    const observer = new ResizeObserver(() => { if (bottom.current) root.scrollTop = root.scrollHeight; });
+    observer.observe(root.firstElementChild!);
+    return () => observer.disconnect();
+  }, [partial, page.messages.length]);
+  useLayoutEffect(() => {
+    if (input.current) {
+      input.current.style.height = 'auto';
+      input.current.style.height = input.current.scrollHeight + 'px';
+    }
+  }, [draft]);
+  const action = async (fn: () => Promise<void>) => {
+    setBusy(true); update({ error: '' });
+    try { await fn(); refresh(n => n + 1); } catch (e) { update({ error: reason(e) }); }
+    finally { setBusy(false); }
+  };
+  const pin = (p: Pin) => {
+    if (!p.text.trim() || p.text.length > 60000) { update({ error: '请选择非空且不超过 60000 字符的内容。' }); return; }
+    if (!pins.some(other => same(other, p))) update({ pins: [...pins, p], error: '' });
+    show(undefined);
+  };
+  const count = useMemo(() => {
+    try { return (historyFor(page.messages, draft, pins, true).length - 1) / 2; } catch { return 0; }
+  }, [page, draft, pins]);
+  const canSend = host && selected?.enabled && model && draft.trim() && !page.error && !busy && !pending;
+  const send = () => { if (canSend) { bottom.current = true; void chat.send(); } };
+  const efforts = models.find(m => m.id === model)?.efforts ?? [];
+  return <section className="agent-page" data-agent-page={page.id}>
+    <div className="agent-log" ref={log} onScroll={e => {
+      const el = e.currentTarget;
+      bottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
+    }}><div className="agent-column">
+      {!page.messages.length && !page.error && <div className="agent-empty">
+        <Icon name="quote" size={27} /><h2>从一个问题开始</h2>
+        <p>在另一页选中文字，点图钉加入讨论。</p>
+      </div>}
+      {page.messages.map(message => <Message key={message.id} message={message} doc={doc} context={context} />)}
+      {partial && <article className="agent-message"><div className="agent-byline">{pending ? '助手' : '未完成的回答'}</div>
+        <div className="agent-raw">{partial}</div></article>}
+    </div></div>
+    <div className="agent-column agent-bottom">
+      {page.error && <p role="alert">{page.error}</p>}
+      {!host && <p>可在桌面端继续对话。</p>}
+      {error && <p role="alert">{error}</p>}
+      {host && !page.error && <>
+        {(managing || !accounts.length) && <div className="agent-accounts">
+          <button disabled={busy || !!pending} onClick={() => action(() => host.login())}>Continue with ChatGPT</button>
+          <button disabled={busy || !!pending} onClick={() => action(() => host.importFile())}>导入 auth.json 或服务配置</button>
+          {selected?.kind === 'plan' && <button disabled={busy || !!pending} onClick={() => action(() => host.login(account))}>重新授权</button>}
+          {selected && <button disabled={busy || !!pending} onClick={() => action(() => host.remove(account))}>移除账号</button>}
+          {busy && <span>请在系统窗口中完成操作</span>}
+        </div>}
+        {selected && !selected.enabled && <p>该账号未获订阅权限或无法读取，请检查授权。</p>}
+        {preview && <div className="agent-preview"><strong>{preview.path}</strong><button onClick={() => show(undefined)}>关闭</button>
+          <div className="agent-raw">{preview.text}</div></div>}
+        <div className="agent-box">
+          <div className="agent-pins">
+            {pins.map((p, i) => <span key={i} className="agent-chip fixed">
+              <button title={p.path} onClick={() => show(p)}>{p.label}</button>
+              <button disabled={!!pending} title="移除上下文" onClick={() => { show(undefined); update({ pins: pins.filter(other => other !== p) }); }}><Icon name="x" size={14} /></button>
+            </span>)}
+            {candidate && <span className="agent-chip">
+              <button title={candidate.path} onClick={() => show(candidate)}>{candidate.label}</button>
+              <button title="固定到上下文" disabled={!!pending || pins.some(p => same(p, candidate))} onMouseDown={e => e.preventDefault()} onClick={() => pin(candidate)}><Icon name="agent-pin" size={15} /></button>
+            </span>}
+          </div>
+          <textarea ref={input} rows={1} placeholder="输入问题，Shift + Enter 换行" value={draft} readOnly={!!pending}
+            onChange={e => update({ draft: e.target.value })} onKeyDown={e => {
+              e.stopPropagation();
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); }
+            }} />
+          {count > 0 && <label className="agent-history"><input type="checkbox" disabled={!!pending} checked={history}
+            onChange={e => update({ history: e.target.checked })} />随问题发送最近 {count} 轮对话</label>}
+          <div className="agent-tools">
+            <button title="管理账号" onClick={() => manage(!managing)}><Icon name="settings" /></button>
+            <select aria-label="账号" disabled={busy || !!pending} value={account} onChange={e => choose(e.target.value)}>
+              <option value="">选择账号</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}
+            </select>
+            <select aria-label="模型" disabled={!!pending || !models.length} value={model} onChange={e => update({ model: e.target.value, effort: '' })}>
+              {!models.length && <option value="">模型</option>}{models.map(m => <option key={m.id}>{m.id}</option>)}
+            </select>
+            {efforts.length > 0 && <select aria-label="推理强度" disabled={!!pending} value={effort} onChange={e => update({ effort: e.target.value })}>
+              <option value="">默认推理</option>{efforts.map(e => <option key={e}>{e}</option>)}
+            </select>}
+            {pending ? <button className="agent-send" title="停止生成" onClick={chat.stop}>■</button>
+              : <button className="agent-send" title="发送" disabled={!canSend} onClick={send}><Icon name="arrow-right" size={20} style={{ transform: 'rotate(-90deg)' }} /></button>}
+          </div>
+        </div>
+      </>}
+      <div className="agent-foot"><button onClick={source}><Icon name="code" size={14} />源码模式</button>
+        {pins.length > 0 && <span>已固定 {pins.length} 项</span>}</div>
+    </div>
+  </section>;
+}

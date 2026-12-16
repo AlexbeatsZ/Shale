@@ -3,6 +3,7 @@ import { ImeHistory, type MacContext } from './imeMonitor';
 import { InputMethodService, inputMethodBackend } from './inputMethod';
 import { performDesktopAction } from './nativeActions';
 import { performNativeEdit } from './editShortcuts';
+import { installAgentHost } from './agentHost';
 import { app, powerMonitor, session, BrowserWindow, Menu, dialog, ipcMain, shell, safeStorage, clipboard, webContents, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { configureWebViewer } from './webViewer';
 import { UserscriptService } from './userscripts/service';
@@ -566,6 +567,7 @@ function registerDesktopRequests(): McpLauncher {
     performNativeEdit(window.webContents, action);
   });
 
+  installAgentHost(desktopWindow);
   const mcp = mcpLauncher = new McpLauncher({
     runtimeDir: path.join(app.getPath('userData'), 'mcp'),
     binary: path.join(app.isPackaged ? path.join(process.resourcesPath, 'mcp-tunnel')

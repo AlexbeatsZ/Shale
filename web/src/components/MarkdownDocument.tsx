@@ -1,6 +1,8 @@
+import { agentPage } from '@shale/markdown-core';
+import AgentPage from './AgentPage';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { revealContent } from '../lib/contentReveal';
-import { useStore, viewModeFor, type ViewMode } from '../lib/store';
+import { useStore, viewKey, viewModeFor, type ViewMode } from '../lib/store';
 import type { Extension } from '@codemirror/state';
 import { useDocumentSession } from '../lib/useDocumentSession';
 import { createVaultRenderContext } from '../lib/vaultRenderContext';
@@ -34,6 +36,7 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
   onOpenLink, onReady, active, transient = false, mode: modeOverride, changeMode, renameTitle, extensions,
   configuration = false }: MarkdownDocumentProps) {
   const mode = useStore(s => modeOverride ?? viewModeFor(s, navigationId, tabId));
+  const explicit = useStore(s => s.viewOptions[tabId ?? viewKey(s, navigationId) ?? '']?.mode);
   const setMode = changeMode ?? ((value: ViewMode) => useStore.getState().setViewMode(value, navigationId, tabId));
   const aggregate = transient || configuration;
   const workspaceOpenLink = useStore((s) => s.openWikilink);
@@ -95,6 +98,9 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
   const range = fragment ? fragmentRange(analysis, fragment) : null;
   if (fragment && !range) return <div className="editor-error">未找到章节或块</div>;
   const displayed = range ? { ...snapshot, text: snapshot.text.slice(range.from, range.to), raw: snapshot.text.slice(range.from, range.to) } : snapshot;
+  const agent = !aggregate && !reading && !embedded && !fragment && agentPage(analysis);
+  if (agent && (explicit ?? modeOverride ?? 'live') === 'live' && !snapshot.conflict)
+    return <AgentPage doc={session} context={numberedContext} page={agent} source={() => setMode('source')} />;
   const view = <MarkdownView snapshot={displayed} documentSession={session} analysis={range ? fragmentAnalysis(analysis, range.from, range.to) : analysis} mode={reading ? 'reading' : mode} context={numberedContext}
     footer={!aggregate && !embedded && !fragment && /\.(md|markdown)$/i.test(session.id)
       ? <div className="note-footer-body"><BacklinksPanel path={session.id} /><OutgoingPanel path={session.id} /></div> : undefined}

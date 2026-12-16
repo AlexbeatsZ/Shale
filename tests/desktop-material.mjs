@@ -32,7 +32,7 @@ try {
   await expect(launcher).toBeVisible({ timeout: 60000 });
   await expect(launcher).not.toContainText(/让想法|在这里生长|记下灵感|从一页新的笔记开始/);
   const launchActions = launcher.locator('.launch-actions > button');
-  await expect(launchActions).toHaveCount(4);
+  await expect(launchActions).toHaveCount(5);
   const setTheme = async theme => {
     await page.evaluate(theme => window.dispatchEvent(new CustomEvent('settings-changed', { detail: { ui: { theme: `shale-${theme}` } } })), theme);
     await expect(page.locator('body')).toHaveClass(new RegExp(`theme-${theme}`));

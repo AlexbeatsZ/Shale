@@ -1,3 +1,4 @@
+import { newAgentPage } from '@shale/markdown-core';
 import { flushPendingSettings } from './settingsAutosave';
 import { restorePdfDarkPreferences } from './pdf/preferences';
 import { manualSave } from './writing/format';
@@ -276,7 +277,7 @@ interface AppState {
   save: (cause?: 'manual' | 'background') => Promise<void>;
   createNote: (path: string, body?: string, applyTemplate?: boolean, viewId?: string) => Promise<void>;
   /** Shale-style: create & open a fresh "Untitled" note (no prompt). `dir` = target folder, '' = vault root. */
-  newNote: (dir?: string, viewId?: string) => Promise<void>;
+  newNote: (dir?: string, viewId?: string, kind?: 'agent') => Promise<void>;
   /** Shale-style: create a fresh "Untitled" folder (no prompt) and start inline-renaming it. */
   newFolder: (dir?: string) => Promise<void>;
   /** Tree path currently being inline-renamed (null = none); FileTree shows an input for it. */
@@ -1158,7 +1159,7 @@ export const useStore = create<AppState>()(
         await get().openFile(path, true, viewId);
       },
 
-      newNote: async (dir, viewId = get().currentViewId()) => {
+      newNote: async (dir, viewId = get().currentViewId(), pageKind) => {
         // Pick the first free "Untitled" name in the target folder, like Shale.
         const active = get().currentPath(viewId) ?? '';
         const kind = workspaceContent(get().tree, active);
@@ -1166,10 +1167,11 @@ export const useStore = create<AppState>()(
         const base = (dir ?? await newFileFolder(source)).replace(/\/+$/, '');
         const folder = base ? findNode(get().tree, base) : get().tree;
         const taken = new Set((folder?.children ?? []).map((c) => c.name.toLowerCase()));
-        let name = 'Untitled.md';
-        for (let i = 1; taken.has(name.toLowerCase()); i++) name = `Untitled ${i}.md`;
+        const stem = pageKind === 'agent' ? '学习对话' : 'Untitled';
+        let name = stem + '.md';
+        for (let i = 1; taken.has(name.toLowerCase()); i++) name = `${stem} ${i}.md`;
         const path = base ? `${base}/${name}` : name;
-        await get().createNote(path, '', true, viewId);
+        await get().createNote(path, pageKind === 'agent' ? newAgentPage() : '', !pageKind, viewId);
         if (base && !viewId.startsWith('sidebar:')) get().revealInTree(path);
       },
 

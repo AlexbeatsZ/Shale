@@ -1,0 +1,55 @@
+.agent-page {
+  display:flex; flex-direction:column; flex:1 1 auto; min-width:0; min-height:0; height:100%;
+  container-type:inline-size; color:var(--text-normal); background:var(--background-primary);
+  --agent-tint: color-mix(in srgb, var(--interactive-accent) 11%, var(--background-primary));
+}
+.agent-page :is(button, select) {
+  color:var(--text-muted); background:transparent; font:inherit; font-size:13px; border:none;
+  cursor:pointer; border-radius:12px; display:inline-flex; align-items:center; justify-content:center;
+  gap:5px; padding:5px 8px; min-height:28px; min-width:0; margin:0; box-shadow:none;
+}
+.agent-page :is(button, select):hover { background:var(--background-modifier-hover); color:var(--text-normal); }
+.agent-page :disabled { opacity:.48; cursor:default; }
+.agent-column { max-width:800px; width:100%; box-sizing:border-box; margin-inline:auto; padding:0 clamp(10px,4cqi,32px); }
+.agent-log { overflow:auto; flex:1; overscroll-behavior:contain; min-height:0; }
+.agent-log>.agent-column { padding-block:24px 12px; }
+.agent-empty { padding:clamp(24px,14cqi,108px) 0; text-align:center; color:var(--text-muted); font:14px var(--font-ui); }
+.agent-empty>svg { color:var(--interactive-accent); }
+.agent-empty h2 { font:500 clamp(21px,5cqi,28px) var(--font-text); color:var(--text-normal); margin:10px 0; }
+.agent-empty p { margin:0; }
+.agent-message { margin-bottom:24px; min-width:0; user-select:text; }
+.agent-message.user { width:fit-content; max-width:91%; background:var(--agent-tint); border-radius:20px 20px 5px 20px; padding:6px 16px 10px; margin-left:auto; }
+.agent-byline,.agent-foot,.agent-history { display:flex; align-items:center; gap:6px; color:var(--text-muted); font:12px var(--font-ui); }
+.agent-byline button { margin-left:auto; }
+.agent-page .agent-message .markdown-embedded-view { background:transparent; }
+.agent-bottom { flex:none; max-height:65%; overflow:auto; padding-top:5px; }
+.agent-bottom p { color:var(--text-muted); font-size:13px; margin:5px 0; overflow-wrap:anywhere; }
+.agent-bottom [role=alert] { color:var(--text-error); user-select:text; }
+.agent-accounts,.agent-tools,.agent-pins { display:flex; gap:4px; flex-wrap:wrap; align-items:center; }
+.agent-accounts { margin-bottom:8px; font-size:12px; }
+.agent-accounts button { background:var(--background-secondary); border-radius:18px; padding:7px 13px; }
+.agent-box { padding:10px; border-radius:23px; border:1px solid var(--background-modifier-border); background:var(--background-primary-alt); }
+.agent-box:focus-within { border-color:var(--interactive-accent); }
+.agent-page .agent-box textarea {
+  resize:none; display:block; box-sizing:border-box; width:100%; min-height:54px; max-height:160px;
+  background:transparent; color:inherit; font:15px/1.55 var(--font-ui); padding:6px 8px;
+  box-shadow:none; border:none; outline:none; user-select:text;
+}
+.agent-chip { display:inline-flex; align-items:center; border-radius:12px; max-width:100%; border:1px dashed var(--background-modifier-border-focus); }
+.agent-chip.fixed { background:var(--agent-tint); border-color:transparent; }
+.agent-chip button:first-child { display:block; max-width: min(240px,65cqi); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.agent-chip.fixed button { color:var(--text-accent); }
+.agent-raw { white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; font:15px/1.65 var(--font-text); }
+.agent-preview { padding:12px; background:var(--background-secondary); margin-bottom:8px; border-radius:14px; overflow-wrap:anywhere; font-size:13px; }
+.agent-preview .agent-raw { max-height:160px; overflow:auto; }
+.agent-history { padding:3px 6px 8px; cursor:pointer; }
+.agent-tools select { max-width:30%; text-overflow:ellipsis; }
+.agent-tools .agent-send { margin-left:auto; background:var(--interactive-accent); color:var(--text-on-accent); height:34px; width:34px; border-radius:50%; }
+.agent-tools .agent-send:hover { background:var(--interactive-accent-hover); color:var(--text-on-accent); }
+.agent-foot { justify-content:space-between; padding:3px 4px; }
+@container (max-width:440px) {
+  .agent-tools select { max-width:38%; padding-inline:3px; font-size:12px; }
+  .agent-tools { gap:2px; }
+  .agent-tools button { padding-inline:5px; }
+  .agent-message.user { padding-inline:10px; }
+}

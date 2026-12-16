@@ -38,3 +38,4 @@ export * from './academicBlocks.js';
 export * from './tableCaptionSyntax.js';
 
 export * from './referenceEdits.js';
+export * from './agentPage.js';

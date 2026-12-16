@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import os from 'node:os';
+import { promises as fs } from 'node:fs';
+import { _electron as electron, expect } from '@playwright/test';
+
+const temp = path.join(os.tmpdir(), '.agents');
+await fs.mkdir(temp, { recursive: true });
+const root = await fs.mkdtemp(path.join(temp, 'shale-agent-test-'));
+const vault = path.join(root, 'vault'), profile = path.join(root, 'profile');
+await fs.mkdir(vault); await fs.mkdir(profile);
+await fs.writeFile(path.join(profile, 'desktop-config.json'), JSON.stringify({ vaultPath: vault }));
+await fs.writeFile(path.join(vault, '教材.md'), '量子力学\n\n二能级体系\n\n哈密顿量的能量零点可以任意选取。\n\n$$\nH^\\prime = H+cI\n$$\n\n能量本征值同时平移，相对能级间距保持不变。');
+await fs.mkdir(path.join(profile, 'server-data'));
+await fs.writeFile(path.join(profile, 'server-data', 'uistate.json'), JSON.stringify({ leftOpen: false, rightOpen: false }));
+const requests = [];
+const server = createServer(async (req, res) => {
+  let data = '';
+  for await (const chunk of req) data += chunk;
+  const input = JSON.parse(data);
+  requests.push(input);
+  res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+  const response = requests.length === 1
+    ? ['每个振幅都乘以同一个模长为 1 的复数。计算概率时，相位与它的复共轭相消。', '\n\n$$\n|e^{i\\theta}a|^2=|a|^2\n$$']
+    : ['若把所有能量平移常数 $c$，演化算符就多出一个整体相位因子。', '\n\n$$\ne^{-i(H+cI)t/\\hbar}=e^{-ict/\\hbar}e^{-iHt/\\hbar}\n$$'];
+  for (const content of response) {
+    res.write('data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\n');
+  }
+  if (input.messages.at(-1).content.endsWith('停止测试')) return;
+  res.end('data: [DONE]\n\n');
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const config = path.join(root, 'service.json');
+await fs.writeFile(config, JSON.stringify({ baseUrl: 'http://127.0.0.1:' + server.address().port + '/v1', models: ['study-a', 'study-b'] }));
+const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
+let app, page;
+const screenshot = async () => {
+  if (page && process.env.SHALE_AGENT_SCREENSHOT) await page.screenshot({ path: process.env.SHALE_AGENT_SCREENSHOT });
+};
+const launch = async () => {
+  app = await electron.launch({ executablePath: path.resolve(process.argv[2]), args: ['--user-data-dir=' + profile, '--use-mock-keychain',
+    ...(process.platform === 'darwin' ? ['--shale-test-background'] : [])], cwd: root, env });
+  page = await app.firstWindow();
+  page.setDefaultTimeout(10000);
+  page.on('pageerror', e => console.error(e.message));
+  await page.setViewportSize({ width: 1280, height: 850 });
+};
+try {
+  await launch();
+  await page.getByText('新建 Agent Page', { exact: true }).first().click({ timeout: 60000 });
+  await expect(page.locator('.agent-page')).toBeVisible();
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+    dialog.showMessageBox = async () => ({ response: 1 });
+  }, config);
+  await page.locator('.agent-accounts button').last().click();
+  await expect(page.locator('.agent-tools select').nth(1)).toHaveValue('study-a');
+  await page.evaluate(() => window.app.workspace.getLeaf('split').openFile(window.app.vault.getAbstractFileByPath('教材.md')));
+  const note = page.locator('[data-document-id="教材.md"] .cm-content').first();
+  await note.evaluate(el => {
+    const view = el.cmTile.root.view;
+    view.focus(); view.dispatch({ selection: { anchor: 6, head: 11 } });
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  await expect(page.locator('.agent-chip').first()).toContainText('第 2 段');
+  await page.getByTitle('固定到上下文').click();
+  await expect(page.locator('.agent-chip.fixed')).toHaveCount(1);
+  await expect(page.locator('.agent-chip:not(.fixed) button').first()).toHaveText('教材.md');
+  const question = page.locator('.agent-box textarea');
+  await question.fill('为什么整体相位不改变概率？');
+  await question.press('Enter');
+  await expect(page.locator('.agent-message.assistant')).toHaveCount(1, { timeout: 10000 });
+  assert.ok(requests[0].messages.at(-1).content.includes('二能级体系'));
+  assert.ok(!requests[0].messages.at(-1).content.includes('能量零点'));
+  await page.getByTitle('移除上下文').click();
+  await page.getByLabel('模型', { exact: true }).selectOption('study-b');
+  // Simulate a delayed IPC notification. Saving must use the host's complete result.
+  await app.evaluate(({ BrowserWindow }) => {
+    const wc = BrowserWindow.getAllWindows().find(win => win.isVisible())?.webContents ?? BrowserWindow.getAllWindows()[0].webContents;
+    const send = wc.send.bind(wc);
+    wc.send = (channel, ...args) => {
+      if (channel === 'agent:delta' && args[1].includes('H+cI')) {
+        wc.send = send;
+        return;
+      }
+      return send(channel, ...args);
+    };
+  });
+  await question.fill('平移能量零点时，这个相位因子具体是什么？');
+  await question.press('Enter');
+  await expect(page.locator('.agent-message.assistant')).toHaveCount(2);
+  assert.equal(requests[1].model, 'study-b');
+  assert.equal(requests[1].messages.length, 4);
+  assert.ok(!JSON.stringify(requests[1]).includes('二能级体系'));
+  const file = path.join(vault, '学习对话.md');
+  const read = () => fs.readFile(file, 'utf8');
+  await expect.poll(async () => ((await read()).match(/:end/g) || []).length).toBe(4);
+  assert.ok(!(await read()).includes('127.0.0.1'));
+  assert.ok((await read()).includes('e^{-i(H+cI)t/\\hbar}'));
+  await expect(page.locator('.agent-message.assistant').last().locator('mjx-container')).toHaveCount(2);
+  await page.getByTitle('固定到上下文').click();
+  await expect(page.locator('.agent-chip.fixed')).toContainText('第 2 段');
+  await expect(page.locator('.agent-message.assistant').last().locator('mjx-container').last()).toBeVisible();
+  await page.mouse.move(620, 500);
+  await page.waitForTimeout(450); // capture after the equation entrance animation
+  await screenshot();
+  await page.getByTitle('管理账号').click();
+  await page.getByText('导入 auth.json 或服务配置').click();
+  const account = page.getByLabel('账号', { exact: true });
+  await expect(account.locator('option')).toHaveCount(3);
+  const before = await account.inputValue();
+  const after = (await account.locator('option').evaluateAll(options => options.map(o => o.value))).find(v => v && v !== before);
+  await account.selectOption(after);
+  await expect(page.locator('.agent-history input')).not.toBeChecked();
+  await expect(page.locator('.agent-chip.fixed')).toHaveCount(0);
+  await expect(page.getByLabel('模型', { exact: true })).toHaveValue('study-a');
+  await question.fill('停止测试'); await question.press('Enter');
+  await expect(page.locator('.agent-raw')).toBeVisible();
+  assert.equal(requests[2].messages.length, 2);
+  assert.equal(requests[2].messages.at(-1).content, '停止测试');
+  await page.getByTitle('停止生成').click();
+  await expect(page.locator('.agent-bottom [role=alert]')).toContainText('已停止');
+  await expect(page.getByTitle('发送')).toBeVisible();
+  await app.close();
+  await launch();
+  await expect(page.locator('.agent-bottom [role=alert]')).toContainText('已找回', { timeout: 15000 });
+  await expect(page.locator('.agent-raw')).toContainText('相位因子');
+  await page.locator('.agent-foot button').click();
+  await expect(page.locator('[data-document-id="学习对话.md"][data-mode="source"]')).toBeVisible();
+  assert.equal(((await read()).match(/:end/g) || []).length, 5);
+  console.log('PASS agent creation, import, split selection, pins, streaming, history, math, model, stop, source and disk');
+} catch (error) {
+  if (page) console.log((await page.locator('body').innerText()).slice(-500));
+  await screenshot(); throw error;
+} finally {
+  server.closeAllConnections(); server.close();
+  if (app) await app.close().catch(() => {});
+  await fs.rm(root, { recursive: true, force: true });
+}

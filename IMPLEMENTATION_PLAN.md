@@ -4,7 +4,11 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-16（光标左侧括号）
+Cập nhật lần cuối: 2026-12-16（学习对话）
+
+- [x] PRD 1.132 Agent Page Mac 预览，桌面对话、独立账号、图钉和本地文档。
+- [ ] 验证独立真实登录、订阅额度、工作区策略与续期，补齐跨平台验收。
+- [ ] 学习记忆、笔记审阅与科学工具、移动端推理。
 
 - [x] PRD 1.131 无选区时用紧邻光标左侧的括号执行成对命令。
 
@@ -1278,6 +1282,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-16 PRD 1.132 已验证本地文件、模拟服务、隔离的 Codex app-server、跨账号清理、流式末段与恢复。详见 tests/reports/agent-page-20261216.md。
 
 - 2026-12-16 完成 PRD 1.131。实包验证无选区的四个括号命令、原选区行为、光标与撤销。
 

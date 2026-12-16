@@ -40,6 +40,21 @@ const desktopApi: DesktopBridge = {
       return () => ipcRenderer.removeListener('userscripts:changed', handler);
     },
   },
+  agent: {
+    accounts: () => ipcRenderer.invoke('agent:accounts'),
+    login: id => ipcRenderer.invoke('agent:login', id),
+    importFile: () => ipcRenderer.invoke('agent:import'),
+    remove: id => ipcRenderer.invoke('agent:remove', id),
+    models: id => ipcRenderer.invoke('agent:models', id),
+    recovery: (key, text) => ipcRenderer.invoke('agent:recovery', key, text),
+    start: turn => ipcRenderer.invoke('agent:start', turn),
+    stop: id => ipcRenderer.invoke('agent:stop', id),
+    subscribe: listener => {
+      const onDelta = (_event: unknown, id: string, text: string) => listener(id, text);
+      ipcRenderer.on('agent:delta', onDelta);
+      return () => ipcRenderer.removeListener('agent:delta', onDelta);
+    },
+  },
   mcp: {
     subscribe: listener => {
       const handler = () => listener();

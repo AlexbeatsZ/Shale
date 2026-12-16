@@ -40,6 +40,12 @@ export function subscribeNavigationViews(listener: (view: EditorView) => void) {
 function notifyView(view: EditorView) {
   if (views.get(view)?.full) viewListeners.forEach(listener => listener(view));
 }
+type PageHandler = (request: NavigationRequest) => NavigationResult | null;
+const pageHandlers = new Map<string, { path: string; reveal: PageHandler }>();
+export function bindPageNavigation(id: string, path: string, reveal: PageHandler) {
+  pageHandlers.set(id, { path, reveal });
+  return () => { if (pageHandlers.get(id)?.reveal === reveal) pageHandlers.delete(id); };
+}
 const pending = new Map<string, { path: string; request: NavigationRequest; resolve: (result: NavigationResult) => void; timer: ReturnType<typeof setTimeout>; modeApplied?: boolean }>();
 const positions = new WeakMap<EditorView, Set<NavigationLocation>>();
 /** Existing Callout fold state consumes this request; navigation owns no fold state. */
@@ -150,6 +156,11 @@ export function navigateTo(path: string, request: NavigationRequest = {}, target
     pending.set(id, { path, request: { ...request, viewId: id }, resolve, timer });
     const attempt = () => {
       if (pending.get(id)?.resolve !== resolve) return;
+      const handler = pageHandlers.get(id);
+      if (!target && handler?.path === path) {
+        const result = handler.reveal(request);
+        if (result) { pending.delete(id); clearTimeout(timer); resolve(result); return; }
+      }
       const view = target ?? navigationView(path, id);
       if (view && available(view)) consume(view, id);
       else requestAnimationFrame(attempt);

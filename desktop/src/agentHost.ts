@@ -1,0 +1,189 @@
+import { app, dialog, ipcMain, safeStorage, session, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { randomUUID } from 'node:crypto';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { login, renew, type Grant } from './agentLogin';
+import { runCodex } from './agentCodex';
+import { endpoint, openAI, permission, requestBody, streamAnswer, validateTurn, type Transport } from './agentResponses';
+import type { AgentAccount, AgentModel, AgentTurn } from './agentTypes';
+
+interface Profile extends Omit<AgentAccount, 'enabled'> {
+  secret?: string;
+  base?: string;
+  models?: string[];
+}
+async function atomic(file: string, data: string) {
+  const temp = file + '.' + randomUUID();
+  try {
+    await fs.writeFile(temp, data, { flag: 'wx', mode: 0o600 });
+    await fs.rename(temp, file);
+  } finally { await fs.rm(temp, { force: true }); }
+}
+export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWindow | null | undefined) {
+  const root = path.join(app.getPath('userData'), 'agent');
+  const home = (id: string) => path.join(root, id);
+  const file = (id: string) => path.join(home(id), 'profile.json');
+  const ids = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+  const active = new Map<string, { controller: AbortController; owner: number }>();
+  const locks = new Set<string>();
+  const fetch: Transport = (url, init) => session.fromPartition('agent').fetch(url, {
+    ...init, credentials: 'omit', redirect: 'error',
+  });
+  async function exclusive<T>(id: string, fn: () => Promise<T>) {
+    if (locks.has(id)) throw Error('该账号正在使用，请稍后再试。');
+    locks.add(id);
+    try { return await fn(); } finally { locks.delete(id); }
+  }
+  async function read(id: string): Promise<Profile> {
+    if (typeof id !== 'string' || !ids.test(id)) throw Error('账号无效。');
+    const profile = JSON.parse(await fs.readFile(file(id), 'utf8'));
+    if (profile.id !== id) throw Error('账号记录不匹配。');
+    return profile;
+  }
+  async function save(p: Profile, secret?: string) {
+    if (secret !== undefined) p.secret = (await safeStorage.encryptStringAsync(secret)).toString('base64');
+    await fs.mkdir(home(p.id), { recursive: true, mode: 0o700 });
+    await atomic(file(p.id), JSON.stringify(p));
+  }
+  const decrypt = (p: Profile) => safeStorage.decryptStringAsync(Buffer.from(p.secret!, 'base64')).then(value => value.result);
+  async function grant(p: Profile): Promise<Grant> { return JSON.parse(await decrypt(p)); }
+  const enabled = (g: Grant) => g.scope.split(/\s+/).includes(permission);
+  async function auth(p: Profile) {
+    if (p.kind === 'compatible') return p.secret ? await decrypt(p) : '';
+    let g = await grant(p);
+    if (g.expiry < Date.now() + 90000) {
+      g = await renew(fetch, g);
+      await save(p, JSON.stringify(g));
+    }
+    if (!enabled(g)) throw Error('尚未授权使用 ChatGPT 订阅。');
+    return g.access;
+  }
+  function handle<T extends unknown[]>(name: string, work: (win: BrowserWindow, ...args: T) => Promise<unknown>) {
+    ipcMain.handle('agent:' + name, async (event, ...args) => {
+      const win = owner(event);
+      if (!win) throw Error('Local application frame required');
+      return work(win, ...(args as T));
+    });
+  }
+  handle('recovery', async (_win, key: string, text?: string) => {
+    if (typeof key !== 'string' || !/^[\w-]{43}\.[\da-f-]{36}\.range-msg-u-[\da-f]{32}$/.test(key)) throw Error('对话恢复标识无效。');
+    const dir = path.join(root, 'recovery'), target = path.join(dir, key);
+    if (text === undefined) {
+      try { return (await safeStorage.decryptStringAsync(Buffer.from(await fs.readFile(target, 'utf8'), 'base64'))).result; }
+      catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return ''; throw Error('无法恢复回答。'); }
+    }
+    if (typeof text !== 'string' || text.length > 250000) throw Error('恢复草稿过长。');
+    if (text) {
+      await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+      await atomic(target, (await safeStorage.encryptStringAsync(text)).toString('base64'));
+    } else await fs.rm(target, { force: true });
+    return '';
+  });
+  handle('accounts', async () => {
+    await fs.mkdir(root, { recursive: true, mode: 0o700 });
+    const accounts: AgentAccount[] = [];
+    for (const id of (await fs.readdir(root)).filter(id => ids.test(id))) {
+      try {
+        const p = await read(id);
+        accounts.push({ id, label: p.label, kind: p.kind, enabled: p.kind !== 'plan' || enabled(await grant(p)) });
+      } catch { accounts.push({ id, label: '无法读取 · ' + id.slice(0, 6), kind: 'compatible', enabled: false }); }
+    }
+    return accounts;
+  });
+  handle('login', async (_win, id?: string) => exclusive(id || 'registration', async () => {
+    await fs.mkdir(root, { recursive: true, mode: 0o700 });
+    const hostFile = path.join(root, 'host');
+    try { await fs.writeFile(hostFile, 'urn:uuid:' + randomUUID(), { flag: 'wx', mode: 0o600 }); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
+    const old = id ? await read(id) : undefined;
+    const g = await login(fetch, url => shell.openExternal(url), await fs.readFile(hostFile, 'utf8'), old ? await grant(old) : undefined);
+    const key = id || randomUUID();
+    await save({ id: key, label: g.email + ' · ' + key.slice(0, 6), kind: 'plan' }, JSON.stringify(g));
+  }));
+  handle('import', async win => exclusive('import', async () => {
+    const choice = await dialog.showOpenDialog(win, { title: '导入独立的 Codex auth.json 或模型服务配置',
+      properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
+    if (choice.canceled) return;
+    const source = choice.filePaths[0], stat = await fs.lstat(source);
+    if (!stat.isFile() || stat.size > 262144) throw Error('请选择有效的账号文件。');
+    let data;
+    try { data = JSON.parse((await fs.readFile(source, 'utf8')).replace(/^\uFEFF/, '')); }
+    catch { throw Error('无法解析账号文件。'); }
+    const id = randomUUID();
+    if (data?.auth_mode === 'chatgpt') {
+      const t = data.tokens;
+      if (!['access_token', 'refresh_token', 'id_token', 'account_id'].every(k => typeof t?.[k] === 'string' && t[k]))
+        throw Error('Codex 登录文件不完整。');
+      const name = path.basename(path.dirname(source)).slice(0, 40);
+      const ok = await dialog.showMessageBox(win, { type: 'warning', buttons: ['取消', '导入独立账号'], cancelId: 0,
+        message: '仅导入专供 Shale 使用的 Codex 登录文件',
+        detail: '请勿导入日常 Codex 或 codex-plus 正在刷新的凭据。将复制到本机独立目录，由 Codex 管理明文登录文件。' });
+      if (!ok.response) return;
+      for (const other of (await fs.readdir(root)).filter(key => ids.test(key))) {
+        const existing = await read(other);
+        if (existing.kind === 'codex') {
+          const stored = JSON.parse(await fs.readFile(path.join(home(other), 'auth.json'), 'utf8'));
+          if (stored.tokens?.refresh_token === t.refresh_token) throw Error('该凭据已导入。');
+        }
+      }
+      await fs.mkdir(home(id), { recursive: true, mode: 0o700 });
+      await atomic(path.join(home(id), 'auth.json'), JSON.stringify({ auth_mode: 'chatgpt', tokens: t, last_refresh: data.last_refresh }));
+      await save({ id, kind: 'codex', label: 'Codex · ' + name + ' · ' + id.slice(0, 6) });
+    } else {
+      if (typeof data?.baseUrl !== 'string' || !Array.isArray(data.models) || !data.models.length ||
+          !data.models.every((x: unknown) => typeof x === 'string' && x.length && x.length < 250) ||
+          (data.apiKey !== undefined && typeof data.apiKey !== 'string')) throw Error('需要 Codex auth.json 或包含 baseUrl、models 的配置。');
+      const base = endpoint(data.baseUrl);
+      const ok = await dialog.showMessageBox(win, { type: 'question', buttons: ['取消', '添加服务'], cancelId: 0,
+        message: '添加兼容 Chat Completions 的服务？', detail: base + '\n选择此服务后，消息和所选上下文将发送到此地址，可能单独计费。' });
+      if (!ok.response) return;
+      await save({ id, kind: 'compatible', base, label: new URL(base).host + ' · ' + id.slice(0, 6), models: data.models }, data.apiKey || undefined);
+    }
+  }));
+  handle('remove', async (win, id: string) => exclusive(id, async () => {
+    const p = await read(id);
+    const answer = await dialog.showMessageBox(win, { type: 'question', buttons: ['取消', '移除'], cancelId: 0,
+      message: '移除本机账号 ' + p.label + '？', detail: '保留对话文档和原始导入文件。' });
+    if (answer.response) await fs.rm(home(p.id), { recursive: true });
+  }));
+  handle('models', async (_win, id: string): Promise<AgentModel[]> => exclusive(id, async () => {
+    const p = await read(id);
+    const signal = AbortSignal.timeout(45000);
+    if (p.kind === 'codex') return runCodex(home(id), signal);
+    if (p.kind === 'compatible') return (p.models || []).map(id => ({ id, efforts: [] }));
+    const res = await fetch(openAI + '/models', { signal, headers: { Authorization: 'Bearer ' + await auth(p) } });
+    if (!res.ok) throw Error('无法获取模型目录（HTTP ' + res.status + '）。');
+    const data = await res.json();
+    return data.models.filter((m: { visibility: string }) => m.visibility === 'list')
+      .map((m: { slug: string; supported_reasoning_levels?: { effort: string }[] }) =>
+        ({ id: m.slug, efforts: m.supported_reasoning_levels?.map(level => level.effort).filter(Boolean) || [] }));
+  }));
+  handle('stop', async (win, id: string) => {
+    const run = active.get(id);
+    if (run?.owner === win.id) run.controller.abort();
+  });
+  handle('start', async (win, turn: AgentTurn) => exclusive(turn.account, async () => {
+    validateTurn(turn);
+    if (active.has(turn.id)) throw Error('回答正在生成。');
+    const controller = new AbortController(), stop = () => controller.abort();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(600000)]);
+    active.set(turn.id, { controller, owner: win.id });
+    win.once('closed', stop);
+    // Completion via invoke can overtake the last webContents.send. Return the full committed text.
+    let answer = '';
+    const delta = (s: string) => {
+      answer += s;
+      if (!win.isDestroyed() && !signal.aborted) win.webContents.send('agent:delta', turn.id, s);
+    };
+    try {
+      const p = await read(turn.account);
+      if (p.kind === 'codex') { await runCodex(home(p.id), signal, turn, delta); return answer; }
+      const plan = p.kind === 'plan', token = await auth(p);
+      const url = plan ? openAI + '/responses' : endpoint(p.base!) + '/chat/completions';
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream',
+        ...(token ? { Authorization: 'Bearer ' + token } : {}) }, signal, body: requestBody(turn, plan) });
+      await streamAnswer(res, plan, delta);
+      return answer;
+    } finally { active.delete(turn.id); win.off('closed', stop); }
+  }));
+}
