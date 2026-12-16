@@ -303,7 +303,9 @@ static/dynamic-import warnings; no runtime or performance result is inferred.
 
 ## 选区成对括号命令（2026-12-06，PRD1.119）
 
-用户最终选择显式快捷命令：Option/Alt+[、Option/Alt+(（实体Alt+Shift+9）、Option/Alt+{（实体Alt+Shift+[）、Option/Alt+-。命令统一注册到快捷键设置；编辑器作用域在Vim普通/插入/可视模式均生效，不绑定网页访客或设置输入框。空选区不操作。
+用户最终选择显式快捷命令：Option/Alt+[、Option/Alt+(（实体Alt+Shift+9）、Option/Alt+{（实体Alt+Shift+[）、Option/Alt+-。命令统一注册到快捷键设置；编辑器作用域在Vim普通/插入/可视模式均生效，不绑定网页访客或设置输入框。
+
+PRD 1.131（2026-12-16）无选区时，仅检查当前可编辑范围内光标紧左侧的一个字符。左右括号均可定位原命令的目标对。文首、空格、换行、反斜杠、TeX 命令字母等静默忽略，不向前搜索。仅命中测试使用该字符范围，实际光标保持折叠并随修改映射。
 
 从源码左到右找选区所覆盖的第一个括号token，可选中反斜杠、整个命令或跨多个字符；该token是右括号时同样找其左侧匹配项。只修改这一对，匹配项可以在选区外，不逐个转换选区的其他括号；最左括号无匹配项时提示，不跳到后面的括号。正文沿用autoBracketPairs，TeX内部复用现有Lezer解析及findFormulaBrackets的普通/分组/left-right配对，外围沿用mathRegions，不另猜一套TeX范围。
 

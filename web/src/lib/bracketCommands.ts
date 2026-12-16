@@ -12,9 +12,16 @@ type Pair = { open: Token; close: Token; kind: 'math' | 'tex' | 'plain' | 'escap
 export type BracketTarget = '[' | '(' | '{' | null;
 const closing = { '[': ']', '(': ')', '{': '}' };
 
+const bracketCharacters = new Set(autoBracketPairs.join(''));
+
 /** Reuse the formula parser's pairing rules; prose uses the editor's bracket set. */
 export function bracketPairChanges(model: MarkdownModel, from: number, to: number, target: BracketTarget): SourceChange[] {
-  if (from === to) return [];
+  const atCursor = from === to;
+  if (atCursor) {
+    // A TeX token may also cover a backslash, command name or whitespace.
+    if (!from || !bracketCharacters.has(model.text[from - 1])) return [];
+    from--;
+  }
   const { text } = model, pairs: Pair[] = [], errors: Token[] = [];
   const regions = mathRegions(model);
   for (const region of regions) {
@@ -56,7 +63,7 @@ export function bracketPairChanges(model: MarkdownModel, from: number, to: numbe
     ...errors.map(token => ({ token, pair: undefined }))]
     .filter(({ token }) => token.from < to && from < token.to).sort((a, b) => a.token.from - b.token.from)[0];
   if (!selected) return [];
-  if (!selected.pair) throw new Error('选区最左侧的括号没有匹配项');
+  if (!selected.pair) throw new Error(atCursor ? '光标左侧的括号没有匹配项' : '选区最左侧的括号没有匹配项');
   const { pair } = selected;
   const replace = (token: Token, symbol: string) => {
     if (target === null) return '';
@@ -74,7 +81,9 @@ export function bracketPairChanges(model: MarkdownModel, from: number, to: numbe
 
 export function changeSelectedBracketPair(view: EditorView, target: BracketTarget): boolean {
   if (view.state.readOnly || view.composing) return false;
-  const source = sourceOf(view.state), selection = view.state.selection.main;
+  const selection = view.state.selection.main;
+  if (selection.empty && selection.head === 0) return false;
+  const source = sourceOf(view.state);
   try {
     const edits = bracketPairChanges(source.model, source.from + selection.from, source.from + selection.to, target);
     if (!edits.length) return false;

@@ -2,13 +2,31 @@ import { describe, expect, it } from 'vitest';
 import { analyzeMarkdown } from '@shale/markdown-core';
 import { bracketPairChanges, type BracketTarget } from './bracketCommands';
 
-function change(source: string, selected: string, target: BracketTarget) {
-  const from = source.indexOf(selected);
+function change(source: string, selected: string | number, target: BracketTarget) {
+  const from = typeof selected === 'number' ? selected : source.indexOf(selected);
+  const to = typeof selected === 'number' ? selected : from + selected.length;
   if (from < 0) throw new Error('Missing fixture selection');
-  const edits = bracketPairChanges(analyzeMarkdown(source), from, from + selected.length, target);
+  const edits = bracketPairChanges(analyzeMarkdown(source), from, to, target);
   return edits.toReversed().reduce((text, edit) => text.slice(0, edit.from) + edit.insert + text.slice(edit.to), source);
 }
 describe('leftmost selected bracket and its partner', () => {
+  it('targets only the bracket immediately before a caret, including a closing bracket', () => {
+    expect(change('(a[b]c)', 1, '[')).toBe('[a[b]c]');
+    expect(change('(a[b]c)', 5, '{')).toBe('(a{b}c)');
+    expect(change('（甲【乙】）', 5, '(')).toBe('（甲(乙)）');
+    expect(change('(a[b]c)', 7, null)).toBe('a[b]c');
+    expect(change(String.raw`\(x\)`, 2, '[')).toBe(String.raw`\[x\]`);
+    expect(change(String.raw`$\left[ x \right]$`, 7, '{')).toBe(String.raw`$\left\{ x \right\}$`);
+    expect(() => change('(a] [b]', 3, '[')).toThrow('光标左侧的括号没有匹配项');
+  });
+  it('ignores non-brackets even within a delimiter token or next to a bracket', () => {
+    for (const source of ['(a) [b]', '(\n)', String.raw`\(x\)`, String.raw`$\left [ x \right]$`, String.raw`$\langle x \rangle$`]) {
+      const model = analyzeMarkdown(source);
+      for (let pos = 0; pos <= source.length; pos++) {
+        if (!pos || !'()[]'.includes(source[pos - 1])) expect(bracketPairChanges(model, pos, pos, null)).toEqual([]);
+      }
+    }
+  });
   it('converts outer TeX delimiters from broad selections without wrapping or reformatting', () => {
     const source = String.raw`before \(\boxed{ [x+(y)] }\) after`;
     expect(change(source, String.raw`\(\boxed{ [`, '[')).toBe(String.raw`before \[\boxed{ [x+(y)] }\] after`);

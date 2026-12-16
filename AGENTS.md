@@ -17,6 +17,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-16 PRD 1.131 / 0.2.23 / Android code 152。成对括号命令无选区时只检查光标紧左侧的括号，保留原选区行为。见 docs/design/native-equations.md，实包用 tests/desktop-reference-resize.mjs。
 - 2026-12-16 PRD 1.130 / 0.2.22 / Android code 151。混合行号沿用 ui.lineNumbers 的 relative 值，主光标显示源码绝对行号，其他行显示带符号的可达行距离。Mac 日用保留绝对行号。见 tests/reports/hybrid-line-numbers-20261216.md。
 - 2026-12-15 PRD 1.129 / 0.2.21 / Android code 150。Mac、OMEN、ROG、K70、Pad 6 Pro 已原位更新。行号独立一列，H1–H6 和折叠按钮紧贴标题。相对行号与 Vim 计数共用折叠范围，Ex 命令按原语义。Mac MCP 已自动连接。见 tests/reports/line-numbers-20261215.md。
 - 2026-12-15 PRD 1.128 / 0.2.19 / Android code 148。桌面加载后已配置的 MCP 自动连接，异常退出、轮询失败退避重试，恢复唤醒时复查。Mac 日用绝对行号已开启。全库引用补全本笔记优先。排查先区分 logs/server.log 的 server healthy、mcp requesting stored key、starting tunnel 和 control plane connected。Mac 若卡在读取密钥检查系统 Shale Safe Storage 授权对话框。签名包已改用异步钥匙串。部署与边界见 tests/reports/mcp-startup-20261215.md。

@@ -75,6 +75,36 @@ try {
       await expect.poll(source).toBe(fixture.raw);
     }
     receipt.checks.push('production-bracket-commands-wide-selection-and-undo-vim-' + vimEnabled);
+    for (const [raw, pos, key, expected, after] of [
+      ['(abc) z', 1, 'Alt+BracketLeft', '[abc] z', 1],
+      ['(a[b]c)', 5, 'Alt+Shift+Digit9', '(a(b)c)', 5],
+      ['（甲）乙', 3, 'Alt+Shift+BracketLeft', '{甲}乙', 3],
+      ['(a[b]c)', 5, 'Alt+Minus', '(abc)', 3],
+      [String.raw`\(x\) z`, 2, 'Alt+BracketLeft', String.raw`\[x\] z`, 2],
+      ['(abc)', 0, 'Alt+Minus', '(abc)', 0],
+      ['(abc)', 4, 'Alt+BracketLeft', '(abc)', 4],
+      [String.raw`\(x\) z`, 1, 'Alt+Minus', String.raw`\(x\) z`, 1],
+    ]) {
+      await reset(raw);
+      if (vimEnabled) await page.keyboard.press('Escape');
+      await content.evaluate((element, anchor) => {
+        const view = element.cmTile.root.view;
+        view.dispatch({ selection: { anchor } }); view.focus();
+      }, pos);
+      const caret = () => content.evaluate(element => {
+        const { anchor, head } = element.cmTile.root.view.state.selection.main;
+        return [anchor, head];
+      });
+      assert.deepEqual(await caret(), [pos, pos]);
+      await page.keyboard.press(key);
+      await expect.poll(source).toBe(expected);
+      assert.deepEqual(await caret(), [after, after]);
+      if (expected !== raw) {
+        await page.keyboard.press(vimEnabled ? 'u' : process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+        await expect.poll(source).toBe(raw);
+      }
+    }
+    receipt.checks.push('production-bracket-commands-caret-and-undo-vim-' + vimEnabled);
   }
   await page.evaluate(async () => {
     const identity = await (await fetch('/api/vault-identity')).json();

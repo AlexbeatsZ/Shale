@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-16（混合行号）
+Cập nhật lần cuối: 2026-12-16（光标左侧括号）
+
+- [x] PRD 1.131 无选区时用紧邻光标左侧的括号执行成对命令。
 
 - [x] PRD 1.130 混合行号显示当前源码行号和上下带符号的距离。
 
@@ -1276,6 +1278,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-16 完成 PRD 1.131。实包验证无选区的四个括号命令、原选区行为、光标与撤销。
 
 - 2026-12-16 完成 PRD 1.130。混合行号保留正负距离，当前行显示源码行号。折叠、Vim 移动与设置持久化已验证。
 

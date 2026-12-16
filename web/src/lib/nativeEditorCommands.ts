@@ -13,10 +13,10 @@ const edit = (id: string, title: string, run: (view: EditorView) => unknown, key
 });
 export const nativeEditorCommands: NativeCommand[] = [
   ...([
-    ['square', '替换选中的成对括号为方括号', '[', '[', false],
-    ['round', '替换选中的成对括号为圆括号', '(', '9', true],
-    ['curly', '替换选中的成对括号为花括号', '{', '[', true],
-    ['remove', '删除选中的成对括号', null, '-', false],
+    ['square', '替换成对括号为方括号', '[', '[', false],
+    ['round', '替换成对括号为圆括号', '(', '9', true],
+    ['curly', '替换成对括号为花括号', '{', '[', true],
+    ['remove', '删除成对括号', null, '-', false],
   ] as const).map(([id, title, target, key, shift]) => ({
     ...edit(`editor:bracket-pair-${id}`, title, view => changeSelectedBracketPair(view, target)),
     hotkeys: [{ modifiers: shift ? ['Alt', 'Shift'] : ['Alt'], key }],
