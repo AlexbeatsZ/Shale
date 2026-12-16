@@ -275,3 +275,75 @@ test('multiline hidden comments also reveal when entered from the adjacent line'
   await expect(content).toContainText('hidden comment');
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
 });
+
+test('counted Vim motions and signed numbers agree across wraps, folds, tables and formula source', async ({ page }) => {
+  await open(page, 'test\nsecond', true);
+  const long = '自动换行'.repeat(70);
+  for (const [block, target] of [
+    ['plain\n\ntext', 8], [long, 8], ['$$\nx+1\n$$', 8], ['%%\nhidden\n%%', 8],
+    [long + '\n\n> [!note]- hello\n> body\n> body', 10],
+    [long + '\n\n| a | b |\n| -- | -- |\n| 1 | 2 |', 11],
+  ] as const) {
+    const text = ['start', '', block, '', ...Array.from({ length: 15 }, (_, i) => 'more data ' + i)].join('\n');
+    await page.evaluate(text => {
+      window.renderHarness.reset(text);
+      window.dispatchEvent(new CustomEvent('settings-changed', {
+        detail: { ui: { lineNumbers: 'relative', vimEnabled: true, vimInputMethod: false } },
+      }));
+    }, text);
+    await expect.poll(() => page.evaluate(() => window.renderHarness.view(0)?.state.doc.toString())).toBe(text);
+    const view = page.locator('[data-slot="0"] .cm-editor').first();
+    await expect(view).toHaveAttribute('data-vim-mode', 'normal');
+    await page.evaluate(() => { window.renderHarness.cursor(0, 0); window.renderHarness.focus(0); });
+    await expect(page.locator('[data-render-pending]')).toHaveCount(0);
+    const targetText = text.split('\n')[target - 1];
+    const gutter = view.locator('.cm-lineNumbers .cm-gutterElement');
+    await expect(gutter.filter({ hasText: /^\+7$/ })).toHaveCount(1);
+    await page.keyboard.type('7j');
+    expect((await position(page)).line).toBe(target);
+    await expect(view.locator('.cm-activeLineGutter')).toHaveText('0');
+    await expect(view.locator('.cm-line').filter({ hasText: targetText }).first()).toBeVisible();
+    await page.keyboard.type('7k');
+    expect((await position(page)).line).toBe(1);
+    expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(text);
+  }
+});
+
+test('Vim display motions follow screen rows and :normal runs a counted motion', async ({ page }) => {
+  const text = ['first', '正文'.repeat(300), ...Array(14).fill('short')].join('\n');
+  await open(page, text, true);
+  await page.keyboard.type('7gj');
+  expect((await position(page)).line).toBe(2);
+  await page.keyboard.type('7gk');
+  expect((await position(page)).line).toBe(1);
+  await page.keyboard.type('10G');
+  await page.keyboard.press(':');
+  const panel = page.locator('[data-slot="0"] .cm-vim-panel input');
+  await expect(panel).toBeFocused();
+  await panel.fill('normal 7k'); await panel.press('Enter');
+  expect((await position(page)).line).toBe(3);
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(text);
+});
+
+test('a folded heading is one Vim line and its nested folds never count twice', async ({ page }) => {
+  const text = ['first', 'wrapped '.repeat(96), '# Outer', '> [!note]- inner', '> hidden', '# Next',
+    'line 7', 'line 8', 'line 9', 'line 10', 'line 11', 'line 12'].join('\n');
+  await open(page, text, true);
+  const pane = page.locator('[data-slot="0"]');
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('settings-changed', {
+    detail: { ui: { lineNumbers: 'relative', vimEnabled: true, vimInputMethod: false } },
+  })));
+  await pane.getByRole('button', { name: '折叠标题章节' }).first().click();
+  await page.evaluate(() => { window.renderHarness.cursor(0, 0); window.renderHarness.focus(0); });
+  const label = pane.locator('.cm-lineNumbers .cm-gutterElement');
+  const numbers = () => label.evaluateAll(els => els.filter(el => (el as HTMLElement).style.visibility !== 'hidden').map(el => el.textContent));
+  await expect.poll(numbers).toEqual(['0', '+1', '+2', '+3', '+4', '+5', '+6', '+7', '+8', '+9']);
+  await page.keyboard.type('7j');
+  expect((await position(page)).line).toBe(10);
+  await expect.poll(numbers).toEqual(['−7', '−6', '−5', '−4', '−3', '−2', '−1', '0', '+1', '+2']);
+  await page.keyboard.type('7k');
+  expect((await position(page)).line).toBe(1);
+  await pane.getByRole('button', { name: '展开标题章节' }).first().click();
+  await expect.poll(numbers).toHaveLength(11);
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(text);
+});

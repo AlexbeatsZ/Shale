@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-15（启动与引用）
+Cập nhật lần cuối: 2026-12-15（编辑行号）
+
+- [x] PRD 1.129 行号列放在标题控件左侧，带正负号的相对行号与 Vim 计数一致。
 
 - [x] PRD 1.128 MCP 自动连接、启动恢复、本笔记优先与行号验收。
 
@@ -1272,6 +1274,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-15 完成 PRD 1.129。统一行号列和标题控件，按逻辑行处理 Vim 计数及折叠。验收见 tests/reports/line-numbers-20261215.md。
 
 - 2026-12-15 完成 PRD 1.128。异步钥匙串、桌面自动连接、启动重试和引用排序通过专项测试。真实密钥授权及设备状态见 tests/reports/mcp-startup-20261215.md。
 

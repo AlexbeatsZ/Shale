@@ -567,6 +567,30 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
 .markdown-source-view.is-readable-line-width .cm-inline-title { max-width: var(--file-line-width); }
 .cm-editor .cm-line { padding: 0; }
 .cm-gutters { background: var(--background-primary) !important; border: 0 !important; color: var(--text-faint) !important; }
+/* Center the gutter and body together. The gutter takes the left page margin.
+   A zero flex basis keeps wrapped text on the same flex row as its numbers. */
+.cm-scroller > .cm-gutters-before:has(> .cm-lineNumbers) {
+  margin-inline-start: auto; min-width: var(--file-margins); justify-content: flex-end;
+}
+.cm-scroller > .cm-gutters-before:has(> .cm-lineNumbers) + .cm-content {
+  margin-inline-start: 0; padding-inline-start: 0; flex-basis: 0;
+}
+.markdown-source-view.is-readable-line-width .cm-scroller > .cm-gutters-before:has(> .cm-lineNumbers) {
+  /* Leave the native heading label and chevron beside the text on every row. */
+  --heading-controls-width: 36px;
+  margin-inline-end: var(--heading-controls-width);
+  margin-inline-start: max(0px, calc((100% - var(--file-line-width)) / 2 + var(--file-margins)
+    - var(--number-width, 0px) - var(--heading-controls-width)));
+}
+.markdown-source-view.is-readable-line-width .cm-scroller > .cm-gutters-before:has(> .cm-lineNumbers) + .cm-content {
+  max-width: calc(var(--file-line-width) - var(--file-margins));
+}
+.cm-lineNumbers .cm-gutterElement {
+  line-height: calc(var(--font-text-size) * var(--line-height-normal));
+}
+.cm-editor .cm-lineNumbers .cm-gutterElement.cm-heading-number {
+  padding-top: var(--p-spacing); line-height: calc((var(--font-text-size) + var(--heading-size) - 1em) * var(--line-height-tight));
+}
 .cm-activeLine { background: transparent !important; }
 .cm-activeLineGutter { background: transparent !important; }
 .cm-secondary-selection, .cm-editor ::selection { background: var(--text-selection); }

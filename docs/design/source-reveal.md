@@ -124,3 +124,7 @@ PRD 1.84（2026-11-29）：独立 `.cm-callout-type` 标签与图标共用现有
 findPosV适配、markdown-core的selectionTouches。块ID只从共享metadata登记，在semanticDecorations
 统一标色/阅读隐藏；删除livePreview里重复的公式ID/结构ID隐藏和逐行正则标色，避免多处互相覆盖。
 最终验证与已确认的旧测试差异见`tests/reports/source-navigation-20261204.md`。
+
+## PRD 1.129 行号与 Vim
+
+明确支持选区展开的公式、注释等保留其逻辑行。关闭的折叠保留首行，交互表格和属性面板的隐藏源码由各自编辑器处理。相对行号和 Vim 多行计数共用上述范围。普通方向键和 gj/gk 继续按屏幕行移动。详见 editor-line-numbers.md 与 vim-input-method.md。

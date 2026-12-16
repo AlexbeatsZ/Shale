@@ -72,7 +72,7 @@ try {
     return { content: { top: content.top, left: content.left }, gutter: { top: gutter.top, right: gutter.right }, title: title && { bottom: title.bottom } };
   });
   assert.ok(Math.abs(geometry.content.top - geometry.gutter.top) < 2, JSON.stringify(geometry));
-  assert.ok(geometry.gutter.right <= geometry.content.left + 2, JSON.stringify(geometry));
+  assert.ok(Math.abs(geometry.content.left - geometry.gutter.right - 36) < 2, JSON.stringify(geometry));
 
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '编辑器', exact: true }).click();
@@ -83,7 +83,7 @@ try {
   await expect.poll(async () => {
     const values = await numbers();
     return { zeros: values.filter(value => value === '0').length, first: values[0] };
-  }).toEqual({ zeros: 1, first: '1' });
+  }).toEqual({ zeros: 1, first: '−1' });
   // Sidebars intentionally float over the document; close the isolated fixture's
   // docks to verify the gutter is actually visible, not merely present in DOM.
   const docks = ['折叠/展开左侧边栏', '折叠/展开右侧边栏'];

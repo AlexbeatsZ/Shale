@@ -4,7 +4,7 @@ import { CodeMirror, Vim, getCM, vim } from '@replit/codemirror-vim';
 import { contextOf } from './renderContext';
 import { ensureVimSettings, subscribeVimSettings, vimSettings } from './vimSettings';
 import { nativeVimStates, vimAllowsInsert } from './vimState';
-import { sourceBlockCursor } from './sourceNavigation';
+import { moveNavigationLines, sourceBlockCursor } from './sourceNavigation';
 
 interface Actions { undo(): boolean; redo(): boolean; save(): void }
 const actions = new WeakMap<CodeMirror, Actions>();
@@ -81,15 +81,18 @@ export function nativeVimExtensions(commands: Actions): Extension {
       const findPosV = cm.findPosV;
       const sourceFindPosV: CodeMirror['findPosV'] = (start, amount, unit, goalColumn) => {
         if (unit !== 'line') return findPosV.call(cm, start, amount, unit, goalColumn);
-        let range = EditorSelection.cursor(cm.indexFromPos(start), 1, undefined, goalColumn), corrected = false;
-        for (let i = 0; i < Math.round(Math.abs(amount)); i++) {
-          const visual = this.view.moveVertically(range, amount > 0);
-          const next = sourceBlockCursor(this.view, range, amount > 0, visual);
-          corrected ||= next !== visual;
-          range = next;
+        if (!amount) return start;
+        // codemirror-vim 6.4 passes a multi-line count once for j/k. gj/gk ask for
+        // individual screen rows, even when prefixed with a count.
+        if (Math.abs(amount) > 1) {
+          const line = moveNavigationLines(this.view.state, start.line + 1, amount) - 1;
+          return { line, ch: start.ch };
         }
+        const startRange = EditorSelection.cursor(cm.indexFromPos(start), 1, undefined, goalColumn);
+        const visual = this.view.moveVertically(startRange, amount > 0);
+        const range = sourceBlockCursor(this.view, startRange, amount > 0, visual);
         // Only the document edges need the adapter's clipping/hitSide behavior.
-        if (!corrected && (range.head === 0 || range.head === this.view.state.doc.length))
+        if (range === visual && (range.head === 0 || range.head === this.view.state.doc.length))
           return findPosV.call(cm, start, amount, unit, goalColumn);
         return cm.posFromIndex(range.head);
       };

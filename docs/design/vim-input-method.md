@@ -215,3 +215,7 @@ old Escape-discards behavior stays.
 同一编辑器快速 Esc+i 仍允许 Normal 请求完成。Mac 只在本次请求排队至执行前短暂比较真实输入源 ID，绝不用于恢复。已在目标布局时不重复调用 macism。组字开始、当前有 marked text 或源已改变时放弃未执行的请求，继续检查前台、访客和编辑器所有权。系统分布式选源通知可能晚到，限于诊断，不能据其到达时间撤销更新的命令。已经交给外部 macism 的动作不能撤销。
 
 Insert/Replace 恢复 contenteditable 时即使未换 DOM 焦点也检查原生上下文，Normal/Visual 继续绕过输入法。共用网页设计文档中的原生检测和组字保护。只读检查不获取候选内容。macOS 构建使用当前 Node 自带的 Node-API 头文件和 Apple Clang，模块与应用都使用固定标识及证书。
+
+## PRD 1.129 计数移动
+
+codemirror-vim 6.4 的普通多行 j/k 在 findPosV 中一次传入计数，gj/gk 每次只请求一个屏幕行。按屏幕行迭代再和源码行号比较会漏算长行后面的折叠。多行计数和相对行号共用从 CodeMirror 折叠、Callout、交互表格及属性装饰推导的行范围。重叠的隐藏行只排除一次。保留单步可视行、可展开公式源码、页面移动与引擎原有 Ex 命令。升级 Vim 引擎时复核调用约定和 tests/browser/source-navigation.spec.ts。跨项目复用前重新审查 docs/design。

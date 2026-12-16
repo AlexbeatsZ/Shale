@@ -44,7 +44,7 @@ import { suggesterPlugin } from '../lib/suggest';
 import { syntaxModel, adoptSyntaxModel, documentMetadata, embeddedFormulasField, blockModel, sourceOf } from '../lib/syntaxModel';
 import { inlineHtml } from '../lib/inlineHtml';
 import { sourceControls } from '../lib/sourceControls';
-import { sourceNavigation } from '../lib/sourceNavigation';
+import { navigationLineGaps, sourceNavigation } from '../lib/sourceNavigation';
 import { semanticDecorations } from '../lib/semanticDecorations';
 import { listLayout, prefixWidths } from '../lib/listLayout';
 import { listFolding } from '../lib/listFolding';
@@ -352,7 +352,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
         editorSelection, editorDebugging, softKeyboardScroll, syntaxModel.init(() => p.analysis ?? analyzeMarkdown(p.snapshot.text, p.context.sourcePath, p.snapshot.version)), documentMetadata, embeddedFormulasField, blockModel,
         contextComp.of(renderContext.of(scopedContext)),
         clipboard.extension,
-        ...(p.layout !== 'embedded' ? [editorLineNumbers()] : []),
+        ...(p.layout !== 'embedded' ? [editorLineNumbers(isMd)] : []),
         extraComp.of(p.extensions ?? []),
         readonlyComp.of(readonlyExt(p.mode === 'reading' || !!p.snapshot.locked)),
         EditorState.transactionFilter.of((tr) =>
@@ -381,7 +381,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
         livePreviewState.init(() => isMd && p.mode !== 'source'),
         livePreviewReadonly.init(() => p.mode === 'reading'),
         noteTitleField.init(() => p.showTitle === false ? '' : p.title ?? titleOf(p.snapshot.id)),
-        sourceControls, sourceNavigation, blockEffects, inlineTitle, frontmatterField, tableField, htmlBlockField, mermaidField,
+        sourceControls, sourceNavigation, navigationLineGaps(calloutFoldDeco, tableField, frontmatterField), blockEffects, inlineTitle, frontmatterField, tableField, htmlBlockField, mermaidField,
         codeBlocks,
         ...(p.context.allowPlugins ? [pluginPostProcessing] : []),
         htmlRenderedState, htmlPreviewField, calloutFoldState, calloutFoldDeco,

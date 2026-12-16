@@ -53,19 +53,90 @@ test('absolute and relative gutters follow the cursor, edits, view modes and sav
     window.renderHarness.cursor(0, 'first\nsecond\n'.length);
     window.dispatchEvent(new CustomEvent('settings-changed', { detail: { ui: { lineNumbers: 'relative' } } }));
   });
-  await expect.poll(numbers).toEqual(['2', '1', '0', '1', '2']);
+  await expect.poll(numbers).toEqual(['−2', '−1', '0', '+1', '+2']);
   await page.evaluate(() => window.renderHarness.cursor(0, 0));
-  await expect.poll(numbers).toEqual(['0', '1', '2', '3', '4']);
+  await expect.poll(numbers).toEqual(['0', '+1', '+2', '+3', '+4']);
   await page.evaluate(() => window.renderHarness.edit(0, [{ from: 0, insert: 'new\n' }]));
-  await expect.poll(numbers).toEqual(['0', '1', '2', '3', '4', '5']);
+  await expect.poll(numbers).toEqual(['0', '+1', '+2', '+3', '+4', '+5']);
   await page.evaluate(() => window.renderHarness.cursor(0, 4));
-  await expect.poll(numbers).toEqual(['1', '0', '1', '2', '3', '4']);
+  await expect.poll(numbers).toEqual(['−1', '0', '+1', '+2', '+3', '+4']);
   await page.evaluate(() => window.renderHarness.mode(0, 'reading'));
   await expect(gutter).toHaveCount(0);
   await page.evaluate(() => window.renderHarness.mode(0, 'source'));
-  await expect.poll(numbers).toEqual(['1', '0', '1', '2', '3', '4']);
+  await expect.poll(numbers).toEqual(['−1', '0', '+1', '+2', '+3', '+4']);
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe('new\n' + source);
   await page.screenshot({ path: test.info().outputPath('relative-line-numbers.png') });
+});
+
+test('numbers stay beside the body in wide and narrow panes, including wrapped lines', async ({ page }) => {
+  const note = ['正文', '这是一段会自动折行的正文。'.repeat(12), '第三行', '第四行', '第五行'].join('\n');
+  await page.evaluate(note => window.renderHarness.reset(note), note);
+  const pane = page.locator('[data-slot="0"]');
+  await expect(pane.locator('.cm-line').first()).toHaveText('正文');
+  await page.evaluate(() => window.renderHarness.closeSecondary());
+  for (const width of [1200, 360]) {
+    await pane.evaluate((el, value) => { el.style.width = value + 'px'; }, width);
+    for (const style of ['absolute', 'relative']) {
+      await page.evaluate(style => {
+        window.renderHarness.cursor(0, 0, window.renderHarness.source(0).indexOf('第三行'));
+        window.dispatchEvent(new CustomEvent('settings-changed', { detail: { ui: { lineNumbers: style } } }));
+      }, style);
+      await expect.poll(() => pane.evaluate(el => {
+        const lines = el.querySelectorAll('.cm-line');
+        const range = document.createRange();
+        return [...el.querySelectorAll<HTMLElement>('.cm-lineNumbers .cm-gutterElement')]
+          .filter(n => n.style.visibility !== 'hidden').map((n, i) => {
+            range.selectNodeContents(n);
+            const num = range.getBoundingClientRect();
+            range.selectNodeContents(lines[i]);
+            const row = range.getClientRects()[0];
+            return [n.textContent, Math.round(row.left - num.right), Math.abs(row.top - num.top) < 4];
+          });
+      })).toEqual((style === 'absolute' ? ['1', '2', '3', '4', '5'] : ['−2', '−1', '0', '+1', '+2']).map(n => [n, 42, true]));
+    }
+  }
+});
+
+test('numbers form one column left of the heading label and clickable folds', async ({ page }) => {
+  await page.evaluate(() => window.renderHarness.reset('# Section\n\n- parent\n  - child\n\nlast line'));
+  const pane = page.locator('[data-slot="0"]');
+  await expect(pane.locator('.cm-heading-label')).toBeVisible();
+  await pane.evaluate(el => { el.style.width = '360px'; });
+  await page.evaluate(() => {
+    window.renderHarness.cursor(0, window.renderHarness.source(0).length);
+    window.dispatchEvent(new CustomEvent('settings-changed', { detail: { ui: { lineNumbers: 'relative' } } }));
+  });
+  await expect(pane.locator('.cm-lineNumbers')).toBeVisible();
+  await expect.poll(() => pane.evaluate(el => {
+    const gutter = el.querySelector('.cm-gutters')!.getBoundingClientRect();
+    const body = el.querySelector('.cm-line')!.getBoundingClientRect().left;
+    const items = [...el.querySelectorAll('.cm-heading-label, .cm-list-fold')];
+    const number = el.querySelector('.cm-heading-number');
+    if (!number) return false;
+    const label = el.querySelector('.cm-heading-label')!.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(number);
+    const num = range.getBoundingClientRect();
+    if (Math.abs(label.top + label.height / 2 - num.top - num.height / 2) > 4) return false;
+    const rows = [...el.querySelectorAll<HTMLElement>('.cm-lineNumbers .cm-gutterElement')];
+    if (!rows.filter(row => row.style.visibility !== 'hidden').every(row => {
+      range.selectNodeContents(row);
+      return Math.abs(range.getBoundingClientRect().right - num.right) < 1;
+    })) return false;
+    const button = el.querySelector('.cm-heading-controls .cm-list-fold')!.getBoundingClientRect();
+    if (label.right > button.left || body - button.right > 5) return false;
+    return items.length === 3 && items.every(item => {
+      const box = item.getBoundingClientRect();
+      return box.left >= gutter.right && box.right <= body;
+    });
+  })).toBe(true);
+  await pane.locator('.cm-line').first().hover();
+  await pane.screenshot({ path: test.info().outputPath('numbered-folds.png') });
+  for (const target of ['列表项', '标题章节']) {
+    await pane.getByRole('button', { name: '折叠' + target }).click();
+    await pane.getByRole('button', { name: '展开' + target }).click();
+    await expect(pane.locator('.cm-content')).toContainText('child');
+  }
 });
 
 test('pasting formula source into code stays literal and the paste cleanup has an independent opt-out', async ({ page }) => {
