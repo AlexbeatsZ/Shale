@@ -34,8 +34,9 @@ searchRouter.get(
   asyncHandler(async (req, res) => {
     const query = String(req.query.query ?? ''), limit = Number(req.query.limit ?? 50);
     const path = typeof req.query.path === 'string' ? req.query.path : undefined;
-    res.json({ targets: catalog.suggestContentTargets(query, limit, path, undefined, (await readCalloutConfiguration()).configuration),
-      equations: catalog.suggestUnidentifiedEquations(query, limit, path) });
+    const preferred = typeof req.query.preferred === 'string' ? req.query.preferred : undefined;
+    res.json({ targets: catalog.suggestContentTargets(query, limit, path, undefined, (await readCalloutConfiguration()).configuration, preferred),
+      equations: catalog.suggestUnidentifiedEquations(query, limit, path, preferred) });
   }),
 );
 

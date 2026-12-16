@@ -8,7 +8,14 @@ import { McpLauncher } from '../../../desktop/src/mcpLauncher';
 
 vi.mock('node:child_process', () => ({ spawn: vi.fn() }));
 const fixtures: string[] = [];
+const launchers: McpLauncher[] = [];
+function mockHealth() {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ok: true, components: {
+    'control-plane': { status: 'ok', details: { last_success: new Date().toISOString(), consecutive_failures: 0 } },
+  } })));
+}
 afterEach(async () => {
+  await Promise.all(launchers.splice(0).map(launcher => launcher.stop()));
   vi.clearAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();
   await Promise.all(fixtures.splice(0).map(directory => fs.rm(directory, { recursive: true, force: true })));
 });
@@ -18,11 +25,13 @@ async function fixture() {
   const directory = await fs.mkdtemp(path.join(parent, "mcp built-in ' test-")); fixtures.push(directory);
   const binary = path.join(directory, 'tunnel-client'), mcpEntry = path.join(directory, 'mcp.cjs');
   await fs.writeFile(binary, 'fixture'); await fs.writeFile(mcpEntry, 'fixture');
-  const secrets = { isEncryptionAvailable: () => true, encryptString: (text: string) => Buffer.from(`encrypted:${text}`),
-    decryptString: (bytes: Buffer) => bytes.toString().slice('encrypted:'.length) };
-  const options = { runtimeDir: path.join(directory, 'state'), binary, mcpEntry, executable: 'Shale',
+  const secrets = { isAsyncEncryptionAvailable: async () => true, encryptStringAsync: async (text: string) => Buffer.from(`encrypted:${text}`),
+    decryptStringAsync: async (bytes: Buffer) => ({ result: bytes.toString().slice('encrypted:'.length) }) };
+  const options = { changed: vi.fn(), log: vi.fn(), resolveProxy: async () => 'DIRECT', runtimeDir: path.join(directory, 'state'), binary, mcpEntry, executable: 'Shale',
     endpointFile: path.join(directory, 'operations-endpoint.json'), serverUrl: 'http://127.0.0.1:18787', secrets };
-  return { directory, options, launcher: new McpLauncher(options) };
+  const launcher = new McpLauncher(options);
+  launchers.push(launcher);
+  return { directory, options, launcher };
 }
 function child() {
   const value = Object.assign(new EventEmitter(), {
@@ -59,8 +68,9 @@ describe('bundled MCP connection owner', () => {
   });
   it('fails closed when the OS cannot protect a new key', async () => {
     const { options } = await fixture();
-    options.secrets.isEncryptionAvailable = () => false;
-    await expect(new McpLauncher(options).configure({ tunnelId: 'tunnel_fixture123', apiKey: 'secret' })).rejects.toThrow('密钥存储');
+    options.secrets.isAsyncEncryptionAvailable = async () => false;
+    const denied = new McpLauncher(options); launchers.push(denied);
+    await expect(denied.configure({ tunnelId: 'tunnel_fixture123', apiKey: 'secret' })).rejects.toThrow('密钥存储');
   });
   it('keeps healthy runtime, serializes clicks and stops only its own child', async () => {
     const { launcher, options } = await fixture();
@@ -70,9 +80,9 @@ describe('bundled MCP connection owner', () => {
       void fs.writeFile(path.join(options.runtimeDir, 'health.url'), 'http://127.0.0.1:19999');
       return runtime;
     }) as any);
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
+    mockHealth();
     const connecting = launcher.connect();
-    await expect(launcher.connect()).rejects.toThrow('进行');
+    expect(launcher.connect()).toBe(connecting);
     expect(await connecting).toMatchObject({ ok: true, connected: true });
     expect(spawn).toHaveBeenCalledOnce();
     const [binary, args, spawnOptions] = vi.mocked(spawn).mock.calls[0] as any;
@@ -100,7 +110,7 @@ describe('bundled MCP connection owner', () => {
       void fs.writeFile(path.join(options.runtimeDir, 'health.url'), 'http://127.0.0.1:19999');
       return runtime;
     }) as any);
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
+    mockHealth();
     expect((await launcher.connect()).ok).toBe(true);
     vi.useFakeTimers();
     const stopping = launcher.stop();
@@ -117,10 +127,73 @@ describe('bundled MCP connection owner', () => {
       queueMicrotask(() => { runtime.stderr.emit('data', Buffer.from('bad fixture-secret')); runtime.exitCode = 1; });
       return runtime;
     }) as any);
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
+    mockHealth();
     const result = await launcher.connect();
-    expect(result).toMatchObject({ ok: false, connected: false, output: expect.stringContaining('[redacted]') });
+    expect(result).toMatchObject({ ok: false, connected: false, output: expect.stringContaining('隧道已退出') });
     expect(result.output).not.toContain('fixture-secret');
+    vi.mocked(spawn).mockImplementationOnce((() => Object.assign(child(), { exitCode: 2 })) as any);
     expect((await launcher.connect()).ok).toBe(false);
+    expect(spawn).toHaveBeenCalledTimes(2);
   });
+});
+
+it('waits for local service recovery, reconnects after exit and cancels pending retries at quit', async () => {
+  const { launcher, options } = await fixture();
+  vi.useFakeTimers();
+  await launcher.configure({ tunnelId: 'tunnel_fixture123', apiKey: 'fixture-secret' });
+  const runtime = child();
+  vi.mocked(spawn).mockImplementationOnce((() => {
+    void fs.writeFile(path.join(options.runtimeDir, 'health.url'), 'http://127.0.0.1:19999');
+    return runtime;
+  }) as any);
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ok: false }, { status: 503 })));
+  launcher.start();
+  await vi.advanceTimersByTimeAsync(0);
+  await vi.waitFor(() => expect(options.log).toHaveBeenCalledWith('retry in 5s'));
+  expect(spawn).not.toHaveBeenCalled();
+  mockHealth();
+  await vi.advanceTimersByTimeAsync(5000);
+  await vi.waitFor(() => expect(options.log).toHaveBeenCalledWith('control plane connected'), { timeout: 3000 });
+  expect((await launcher.inspect()).connected).toBe(true);
+  expect(spawn).toHaveBeenCalledOnce();
+  runtime.exitCode = 1; runtime.emit('close', 1);
+  expect(await launcher.inspect()).toMatchObject({ connected: false, ok: false });
+  vi.mocked(spawn).mockImplementationOnce((() => Object.assign(child(), { exitCode: 2 })) as any);
+  await vi.advanceTimersByTimeAsync(5000);
+  await vi.waitFor(() => expect(options.log).toHaveBeenCalledWith('retry in 10s'));
+  expect(spawn).toHaveBeenCalledTimes(2);
+  await launcher.stop();
+  launcher.start();
+  await vi.advanceTimersByTimeAsync(180000);
+  expect(spawn).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(options.log.mock.calls)).not.toContain('fixture-secret');
+});
+
+it('quitting during a delayed proxy lookup cannot spawn a late tunnel', async () => {
+  const { launcher, options } = await fixture();
+  await launcher.configure({ tunnelId: 'tunnel_fixture123', apiKey: 'fixture-secret' });
+  mockHealth();
+  let resume!: (route: string) => void;
+  options.resolveProxy = () => new Promise(resolve => { resume = resolve; });
+  const pending = launcher.connect();
+  await vi.waitFor(() => expect(resume).toBeDefined());
+  await launcher.stop();
+  resume('DIRECT');
+  expect((await pending).connected).toBe(false);
+  expect(spawn).not.toHaveBeenCalled();
+});
+
+it('keeps inspection and quit responsive while the system keychain awaits consent', async () => {
+  const { launcher, options } = await fixture();
+  await launcher.configure({ tunnelId: 'tunnel_fixture123', apiKey: 'fixture-secret' });
+  mockHealth();
+  let unlock!: (value: { result: string }) => void;
+  options.secrets.decryptStringAsync = () => new Promise(resolve => { unlock = resolve; });
+  const pending = launcher.connect();
+  await vi.waitFor(() => expect(unlock).toBeDefined());
+  expect(await launcher.inspect()).toMatchObject({ connecting: true, connected: false });
+  await launcher.stop();
+  unlock({ result: 'fixture-secret' });
+  expect((await pending).connected).toBe(false);
+  expect(spawn).not.toHaveBeenCalled();
 });

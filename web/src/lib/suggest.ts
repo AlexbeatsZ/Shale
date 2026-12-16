@@ -271,16 +271,17 @@ class SuggestState {
     try {
       const caret = ctx.query.indexOf('^');
       const file = ctx.query.slice(0, caret).trim(), query = ctx.query.slice(caret + 1);
-      const targets = await contentReferenceSuggestions(query, file, contextOf(this.view).sourcePath);
+      const local = contextOf(this.view).sourcePath;
+      const targets = await contentReferenceSuggestions(query, file, local);
       const numberQuery = /^\(?\d+-\d+\)?$/.test(query.trim()) ? query.trim().replace(/[()]/g, '') : undefined;
       const search = query.replace(/^eq-?/, '');
       const ranked = targets.flatMap(target => {
         if (numberQuery && target.kind === 'equation' && !/\(([^()]+)\)/.exec(target.label)?.[1].startsWith(numberQuery)) return [];
         const match = matchName(numberQuery ?? (target.equation ? search : query), `${target.id ?? ''} ${target.label} ${target.detail ?? ''} ${target.path}`);
         return match ? [{ target, match }] : [];
-      }).sort((left, right) => right.match.score - left.match.score).slice(0, 20);
+      }).sort((left, right) => Number(right.target.path === local) - Number(left.target.path === local)
+        || right.match.score - left.match.score).slice(0, 20);
       const loads = new Map<string, Promise<MarkdownModel>>();
-      const local = contextOf(this.view).sourcePath;
       const resolved = await Promise.all(ranked.map(async ({ target, match }): Promise<Item | undefined> => {
         if (target.equation) {
           let load = loads.get(target.path);

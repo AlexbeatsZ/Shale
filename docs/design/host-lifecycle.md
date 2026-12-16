@@ -38,3 +38,11 @@ A renderer save acknowledgement is not an Electron window-close acknowledgement.
 Review this project's docs/design contracts before reusing another project's shutdown code.
 
 After an accepted close there is no live draft window to preserve. A helper shutdown error is logged while other helpers and HTTP still drain; it must not trap a zero-window process. Native regression also checks that userscript management IPC remains registered after veto. The later daily webpage stall had healthy HTTP but a new guest that did not answer executeJavaScript within five seconds; this is observed evidence, not a proven network or proxy cause.
+
+## PRD 1.128 Startup recovery
+
+Before loading the workspace, drain a failed desktop service and try once more
+with a fresh child and endpoint. A responsive 503 during indexing still waits.
+Persistent errors remain visible. Never replace a loaded editor's origin or
+reload its drafts after a runtime exit. Only after service readiness may the
+MCP launcher start. Recheck these contracts before reusing external code.

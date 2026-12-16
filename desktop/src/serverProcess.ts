@@ -5,6 +5,11 @@ import { createLogStream } from './files';
 
 export class ServerProcess {
   private child?: ChildProcess;
+  private log?: Awaited<ReturnType<typeof createLogStream>>;
+
+  record(event: string) {
+    if (this.log?.writable) this.log.write(`[desktop] ${new Date().toISOString()} ${event}\n`);
+  }
   private stopping = false;
   private stopped?: Promise<void>;
   private logClosed?: Promise<void>;
@@ -25,7 +30,7 @@ export class ServerProcess {
     const startingEndpoint = path.join(dataDir, 'operations-endpoint.starting.json');
     await fs.rm(startingEndpoint, { force: true });
     await fs.rm(endpointFile, { force: true });
-    const log = await createLogStream(logFile);
+    const log = this.log = await createLogStream(logFile);
     this.logClosed = new Promise(resolve => {
       log.once('finish', resolve);
       log.once('error', error => { console.error('[server log]', error); resolve(); });
@@ -44,9 +49,10 @@ export class ServerProcess {
     let ready = false;
     child.stdout?.pipe(log, { end: false });
     child.stderr?.pipe(log, { end: false });
-    child.on('error', error => { failure = error; });
+    child.on('error', error => { failure = error; this.record('server process error ' + error.name); });
     child.on('exit', (code, signal) => {
       failure = new Error(`本地服务已退出 (code=${code}, signal=${signal})\n日志 ${logFile}`);
+      if (!this.stopping) this.record(`server exited ready=${ready} code=${code} signal=${signal}`);
       if (ready && !this.stopping) this.options.onExit(failure);
     });
     child.on('close', () => log.end());
@@ -71,6 +77,7 @@ export class ServerProcess {
       } catch { /* Endpoint is published atomically once the listener exists. */ }
       await new Promise(resolve => setTimeout(resolve, 250));
     }
+    this.record('server startup timeout');
     throw failure ?? new Error(`本地服务两分钟未响应\n日志 ${logFile}`);
   }
 

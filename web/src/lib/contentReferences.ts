@@ -32,7 +32,7 @@ export async function contentReferenceSuggestions(query: string, file?: string, 
     if (resolved.status !== 'resolved' || !resolved.path || !/\.(md|markdown)$/i.test(resolved.path)) return [];
     selectedPath = resolved.path;
   }
-  const result = await api.contentTargets(query, selectedPath);
+  const result = await api.contentTargets(query, selectedPath, selectedPath === undefined ? sourcePath : undefined);
   const opened = new Set(documents.snapshots().filter(snapshot => snapshot.dirty).map(snapshot => snapshot.id));
   type Suggestion = { id?: string; kind: string; label: string; detail?: string; path: string; equation?: { from: number; tex: string; number: string | null; tag?: string; heading: string } };
   const targets: Suggestion[] = result.targets.filter(target => !opened.has(target.path) && (selectedPath === undefined || target.path === selectedPath));

@@ -292,24 +292,26 @@ Connection settings accept the user's existing Tunnel ID/runtime key without
 creating a cloud Tunnel or registering/installing a client plugin.
 
 Desktop main owns one foreground `tunnel-client run` child, bound through HTTP
-to this exact application instance. Only an explicit Connect click checks
-local health and resolves the system proxy for the OpenAI control plane. Only
-a first-choice loopback HTTP proxy is forwarded via the control-plane-only
-option; no credentials, global proxy or non-local automatic proxy is added.
-Existing environment configuration is retained when no such proxy is selected.
-For this process the MCP target always bypasses proxies. A changed local proxy
-requires a fresh child on the next explicit Connect. The connected state requires
-the owned child's `/readyz` and a healthy control-plane poll with last_success
-(`/health?details=true`); the first poll uses a short wait. No payload or detailed
-transport log is shown on failure. A healthy child on the same route is retained,
-otherwise it is stopped before starting once. Readiness waits at most 30
-seconds; child output is discarded rather than forwarding diagnostics or credentials. Failure stops the child and permits manual retry. A failed stop
-retains ownership and prevents duplicate startup. No login task, detached
-runtime, automatic startup, periodic monitoring or background retry is added.
-Normal application quit stops this child after the existing save barrier.
+to this exact application instance. After workspace navigation, on resume and after saving
+credentials the application connects without needing a panel or a click. An
+unconfigured profile stays idle. Manual Connect joins any pending attempt.
+A healthy child on the same route stays running. The first system route for the
+control plane may supply a loopback HTTP proxy only. Local MCP bypasses proxies.
+No proxy settings change. A changed route takes effect on the next check.
+
+The child must pass /readyz and a fresh successful control-plane poll. Initial
+readiness has a 30 second budget. Check again after 20 seconds of success.
+Failures and child exits retry after 5, 10, 20, 40, 80 then 120 seconds.
+The panel subscribes to state changes without rewriting form input. A failed
+stop retains ownership. Quit or loss of the local service cancels timers and
+blocks late launches. Only lifecycle events and numeric status go to the host
+log. Never log credentials, child output or request contents.
+Review this project's docs/design before reusing code from other projects.
 
 Host-local `userData/mcp/connection.json` stores only the Tunnel ID and an
-Electron safeStorage-encrypted key. The key is never returned to the renderer;
+Electron safeStorage-encrypted key. Use the asynchronous keychain APIs. A synchronous
+read on macOS blocked the main thread on a real authorization dialog. A late
+authorization after shutdown cannot launch a child. The key is never returned to the renderer;
 empty-key saves retain the existing secret. Unavailable encryption (including
 Linux basic_text fallback) fails closed. There is no automatic import from
 retired companion credentials, identities or unrelated services.

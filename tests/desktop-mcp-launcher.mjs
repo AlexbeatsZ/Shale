@@ -72,12 +72,16 @@ try {
   await expect(panel.getByRole('button', { name: '连接设置', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await panel.getByRole('textbox', { name: '隧道 ID', exact: true }).fill('tunnel_fixture123');
   await panel.getByLabel('运行密钥').fill('fixture-not-a-real-key');
+  // Keep automatic connection with the dummy credential within the isolated fixture.
+  await application.evaluate(({ session }) => {
+    session.defaultSession.resolveProxy = async () => 'PROXY 127.0.0.1:1';
+  });
   await panel.getByRole('button', { name: '保存', exact: true }).click();
   await expect(panel.getByRole('status')).toHaveText('设置已保存');
   const stored = await fs.readFile(path.join(profile, 'mcp', 'connection.json'), 'utf8');
   assert(!stored.includes('fixture-not-a-real-key'));
-  const restored = await application.evaluate(({ safeStorage }, serialized) =>
-    safeStorage.decryptString(Buffer.from(JSON.parse(serialized).encryptedKey, 'base64')), stored);
+  const restored = await application.evaluate(async ({ safeStorage }, serialized) =>
+    (await safeStorage.decryptStringAsync(Buffer.from(JSON.parse(serialized).encryptedKey, 'base64'))).result, stored);
   assert.equal(restored, 'fixture-not-a-real-key');
   // Capture the IPC write inside the isolated process without modifying the system clipboard.
   await application.evaluate(({ clipboard }) => {

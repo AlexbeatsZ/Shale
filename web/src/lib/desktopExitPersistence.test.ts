@@ -39,7 +39,7 @@ function fixture(platform = 'win32', switches: string[] = []) {
   const launcher = { stop: vi.fn().mockResolvedValue(undefined) };
   const inputBackend = { list: vi.fn().mockResolvedValue([{ id: 'english', label: 'English', english: true }]),
     select: vi.fn().mockResolvedValue(undefined) };
-  const server = { stop: vi.fn().mockResolvedValue(undefined) };
+  const server = { start: vi.fn().mockResolvedValue(8787), stop: vi.fn().mockResolvedValue(undefined) };
   const showErrorBox = vi.fn();
   const showMessageBox = vi.fn().mockResolvedValue({ response: 0 });
   const openExternal = vi.fn().mockResolvedValue(undefined);
@@ -85,10 +85,10 @@ function fixture(platform = 'win32', switches: string[] = []) {
   runInNewContext(transpileModule(readFileSync(actionSource, 'utf8'), { compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 } }).outputText, {
     exports: actionExports, require: (id: string) => id === 'electron' ? electron : { desktopActions }, process: { platform },
   });
-  runInNewContext(compiled + '\nexports.fixture = { createWindow, requestWindowClose, initialize: (launcher, server) => { serverPort = 8787; serverProcess = server; registerDesktopRequests(); mcpLauncher = launcher; } };', {
+  runInNewContext(compiled + '\nexports.fixture = { startServer, createWindow, requestWindowClose, initialize: (launcher, server) => { serverPort = 8787; serverProcess = server; registerDesktopRequests(); mcpLauncher = launcher; } };', {
     exports: moduleExports,
-    require: (id: string) => id === './imeMonitor' ? { ImeHistory } : id === './startupLoader' ? startupLoader : id === './editShortcuts' ? { performNativeEdit } : id === 'electron' ? electron : id === './inputMethod' ? { InputMethodService, inputMethodBackend: () => inputBackend } : id === './nativeActions' ? actionExports : id === './mcpLauncher' ? { McpLauncher } : id === './paths' ? {} : id === './files' ? { writeJson } : id === './serverProcess' || id === './userscripts/service' ? {} : id === './webViewer' ? { configureWebViewer: () => {} } : nativeRequire(id),
-    process: { platform, arch: 'x64', execPath: 'Shale' },
+    require: (id: string) => id === './imeMonitor' ? { ImeHistory } : id === './startupLoader' ? startupLoader : id === './editShortcuts' ? { performNativeEdit } : id === 'electron' ? electron : id === './inputMethod' ? { InputMethodService, inputMethodBackend: () => inputBackend } : id === './nativeActions' ? actionExports : id === './mcpLauncher' ? { McpLauncher } : id === './paths' ? {} : id === './files' ? { writeJson } : id === './serverProcess' ? { ServerProcess: class { start = server.start; stop = server.stop; } } : id === './userscripts/service' ? {} : id === './webViewer' ? { configureWebViewer: () => {} } : nativeRequire(id),
+    process: { platform, arch: 'x64', execPath: 'Shale', env: {} },
     __dirname: fileURLToPath(new URL('../../../desktop/src', import.meta.url)),
     URL, Buffer, setTimeout, clearTimeout, console,
   });
@@ -101,6 +101,7 @@ function fixture(platform = 'win32', switches: string[] = []) {
     ipc.emit('desktop:close-result', { sender, senderFrame: window.webContents.mainFrame }, requestedToken, result);
   };
   return { application, window, launcher, server, inputBackend, showErrorBox, showMessageBox,
+    boot: () => moduleExports.fixture.startServer({ vaultPath: "vault" }) as Promise<void>,
     markReady: (ready: boolean) => ipc.emit('desktop:renderer-ready', { sender: window.webContents, senderFrame: window.webContents.mainFrame }, ready), openExternal, token, reply,
     invoke: (channel: string, event: unknown, ...args: unknown[]) => ipc.handle.mock.calls.find(call => call[0] === channel)![1](event, ...args),
     close: (quit: boolean) => moduleExports.fixture.requestWindowClose(window, quit) as Promise<void> };
@@ -355,4 +356,17 @@ describe('desktop close coordinator against the production main implementation',
     expect(host.launcher.stop).toHaveBeenCalledOnce();
     expect(host.application.quit).toHaveBeenCalledOnce();
   });
+});
+
+
+it('drains a failed service before a single startup retry and surfaces persistent failures', async () => {
+  const first = fixture();
+  first.server.start.mockRejectedValueOnce(new Error('transient'));
+  await first.boot();
+  expect(first.server.start).toHaveBeenCalledTimes(2);
+  expect(first.server.stop.mock.invocationCallOrder[0]).toBeLessThan(first.server.start.mock.invocationCallOrder[1]);
+  const broken = fixture();
+  broken.server.start.mockRejectedValue(new Error('persistent'));
+  await expect(broken.boot()).rejects.toThrow('persistent');
+  expect(broken.server.start).toHaveBeenCalledTimes(2);
 });

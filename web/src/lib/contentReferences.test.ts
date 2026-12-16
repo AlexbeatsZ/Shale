@@ -17,7 +17,7 @@ it('scopes saved and dirty suggestions to the uniquely resolved file', async () 
   state.sessions.set('other.md', draft('other.md', '# Other ^heading-other'));
   expect(await contentReferenceSuggestions('', 'note', 'source.md')).toMatchObject([{ id: 'heading-chosen', path: 'folder/note.md' }]);
   expect(state.resolve).toHaveBeenCalledWith('note', 'source.md');
-  expect(state.targets).toHaveBeenCalledWith('', 'folder/note.md');
+  expect(state.targets).toHaveBeenCalledWith('', 'folder/note.md', undefined);
 });
 
 it.each(['missing', 'ambiguous', 'denied'])('does not fall back to global suggestions for a %s file', async status => {
@@ -67,5 +67,5 @@ it('scopes tilde completion to the current source without resolving a file named
   state.sessions.set('other.md', draft('other.md', '# Other ^heading-other'));
   expect(await contentReferenceSuggestions('', '~', 'current.md')).toMatchObject([{ id: 'heading-here', path: 'current.md' }]);
   expect(state.resolve).not.toHaveBeenCalled();
-  expect(state.targets).toHaveBeenCalledWith('', 'current.md');
+  expect(state.targets).toHaveBeenCalledWith('', 'current.md', undefined);
 });

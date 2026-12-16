@@ -3,7 +3,7 @@ import { ImeHistory, type MacContext } from './imeMonitor';
 import { InputMethodService, inputMethodBackend } from './inputMethod';
 import { performDesktopAction } from './nativeActions';
 import { performNativeEdit } from './editShortcuts';
-import { app, session, BrowserWindow, Menu, dialog, ipcMain, shell, safeStorage, clipboard, webContents, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
+import { app, powerMonitor, session, BrowserWindow, Menu, dialog, ipcMain, shell, safeStorage, clipboard, webContents, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { configureWebViewer } from './webViewer';
 import { UserscriptService } from './userscripts/service';
 import { promises as fs } from 'node:fs';
@@ -199,7 +199,7 @@ function augmentedPath(): string {
 }
 
 async function startServer(cfg: DesktopConfig): Promise<void> {
-  serverProcess = new ServerProcess({
+  const options = {
     executable: process.execPath, entry: serverEntry(), dataDir: DATA_DIR(), logFile: LOG_FILE(),
     env: {
       ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_ENV: 'production',
@@ -209,13 +209,23 @@ async function startServer(cfg: DesktopConfig): Promise<void> {
       ALLOWED_ROOTS_JSON: JSON.stringify([os.homedir(), cfg.vaultPath].filter(Boolean)),
       PATH: augmentedPath(),
     },
-    onExit: error => {
+    onExit: (error: Error) => {
       serverReady = false;
+      void mcpLauncher?.stop().catch(() => console.error('MCP 连接无法停止'));
       dialog.showErrorBox('本地服务已停止', `${error.message}\n请重新启动 Shale，当前页面的编辑仍保留在窗口中。`);
       mainWindow?.webContents.send('desktop:server-stopped');
     },
-  });
-  serverPort = await serverProcess.start();
+  };
+  // Retry only before a workspace has loaded. Never replace a running editor's origin.
+  serverProcess = new ServerProcess(options);
+  try {
+    serverPort = await serverProcess.start();
+  } catch (error) {
+    await serverProcess.stop();
+    if (quitRequested || finishingQuit || quitRequest) throw error;
+    serverProcess = new ServerProcess(options);
+    serverPort = await serverProcess.start();
+  }
   serverReady = true;
 }
 
@@ -506,7 +516,7 @@ function registerTitleBar(): void {
 // ---------------------------------------------------------------------------
 // App lifecycle
 // ---------------------------------------------------------------------------
-function registerDesktopRequests(): void {
+function registerDesktopRequests(): McpLauncher {
   ipcMain.handle('desktop:theme-colors', event => {
     if (!desktopWindow(event)) throw new Error('Local application frame required');
     if (process.platform !== 'darwin' && process.platform !== 'win32') return { label: '当前桌面未提供系统主题色' };
@@ -563,6 +573,8 @@ function registerDesktopRequests(): void {
     mcpEntry: path.join(path.dirname(serverEntry()), 'mcp.cjs'),
     executable: process.execPath, endpointFile: path.join(DATA_DIR(), 'operations-endpoint.json'),
     serverUrl: baseUrl(serverPort), secrets: safeStorage,
+    changed: () => mainWindow?.webContents.send('desktop:mcp-changed'),
+    log: event => serverProcess?.record('mcp ' + event),
     resolveProxy: () => session.defaultSession.resolveProxy('https://api.openai.com/v1/tunnels/'),
   });
   ipcMain.handle('desktop:mcp-inspect', async event => {
@@ -612,7 +624,7 @@ function registerDesktopRequests(): void {
     if (typeof requested !== 'string') throw new Error('文件路径无效');
     await revealVaultItem(DATA_DIR(), requested, desktopConfig?.vaultPath);
   });
-
+  return mcp;
 }
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -652,12 +664,15 @@ if (!app.requestSingleInstanceLock()) {
       createWindow(true);
       await startServer(cfg);
       buildMenu();
-      registerDesktopRequests();
+      const launcher = registerDesktopRequests();
       userscripts = new UserscriptService({ dataDir: DATA_DIR(), fallbackVault: cfg.vaultPath,
         window: () => mainWindow, hostAllowed: event => !!desktopWindow(event) });
       await userscripts.start();
       if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(baseUrl(serverPort));
+      launcher.start();
+      powerMonitor.on('resume', () => launcher.start());
     } catch (err) {
+      await mcpLauncher?.stop().catch(() => console.error('MCP 连接无法停止'));
       await serverProcess?.stop();
       if (!quitRequested && !finishingQuit) dialog.showErrorBox('Shale failed to start', String(err instanceof Error ? err.stack ?? err.message : err));
       app.quit();

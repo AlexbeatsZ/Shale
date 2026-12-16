@@ -185,3 +185,14 @@ it('finds unidentified equations by complete display number in the existing cata
   expect(catalog.suggestUnidentifiedEquations('8-27', 50, 'other.md')).toEqual([]);
   expect(VaultCatalog.restore(JSON.parse(JSON.stringify(catalog.serialize()))).suggestUnidentifiedEquations('8-27')).toHaveLength(1);
 });
+
+it('reserves the first results in both budgets for matches in the preferred note without widening scope', () => {
+  for (let i = 0; i < 101; i++) put(i + '.md', '$$x$$ ^eq-other-' + i + '\n\n$$y$$');
+  put('local.md', '$$x$$ ^eq-local\n\n$$z$$');
+  expect(catalog.suggestContentTargets('eq', 2, undefined, undefined, undefined, 'local.md').map(x => x.path))
+    .toEqual(['local.md', '0.md']);
+  expect(catalog.suggestUnidentifiedEquations('eq', 2, undefined, 'local.md').map(x => x.path))
+    .toEqual(['local.md', '0.md']);
+  expect(catalog.suggestContentTargets('eq-other', 1, undefined, undefined, undefined, 'local.md')[0].path).toBe('0.md');
+  expect(catalog.suggestUnidentifiedEquations('eq', 2, '5.md', 'local.md').map(x => x.path)).toEqual(['5.md']);
+});

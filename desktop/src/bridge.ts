@@ -49,6 +49,7 @@ export interface DesktopBridge {
     onHotkey(listener: (key: WebViewerHotkey) => void): () => void;
   };
   mcp: {
+    subscribe(listener: () => void): () => void;
     inspect(): Promise<McpLauncherState>;
     configure(input: McpConnectionInput): Promise<McpLauncherState>;
     copyConfig(): Promise<void>;

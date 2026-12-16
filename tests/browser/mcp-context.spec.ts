@@ -230,7 +230,7 @@ test('reading selection survives panel focus without fabricated source coordinat
   await page.screenshot({ path: test.info().outputPath('mcp-reading-context.png') });
 });
 
-test('desktop manual controls do not auto-start, serialize actions and expose failures for retry', async ({ page }) => {
+test('desktop controls defer automatic connection to the host, serialize actions and expose failures for retry', async ({ page }) => {
   await page.addInitScript(() => {
     const host = window as any;
     host.mcpCalls = [];
@@ -238,7 +238,7 @@ test('desktop manual controls do not auto-start, serialize actions and expose fa
     host.shaleDesktop = {
       platform: 'win32', nativePlugins: false, isDesktop: true,
       onBeforeClose: () => () => {}, openVaultPath: async () => {},
-      mcp: { inspect: async () => state, copyConfig: async () => {}, configure: async () => state,
+      mcp: { subscribe: () => () => {}, inspect: async () => state, copyConfig: async () => {}, configure: async () => state,
         connect: () => {
           host.mcpCalls.push('Connect');
           return new Promise(resolve => { host.finishMcp = (ok: boolean) => resolve({ ...state, ok, output: ok ? 'fixture ready' : 'fixture offline' }); });
@@ -281,7 +281,7 @@ test('built-in MCP works without a project directory and stores only explicit co
     host.savedMcp = null; host.copiedMcp = false;
     host.shaleDesktop = { platform: 'darwin',
       onBeforeClose: () => () => {},
-      mcp: { inspect: async () => state,
+      mcp: { subscribe: () => () => {}, inspect: async () => state,
         configure: async (input: unknown) => { host.savedMcp = input; return { ...state, tunnelId: 'tunnel_fixture123', hasKey: true }; },
         copyConfig: async () => { host.copiedMcp = true; },
         connect: async () => { throw new Error('ECONNREFUSED'); } } };
@@ -413,4 +413,30 @@ test('MCP rename refuses changed source at local acceptance', async ({ page, bac
   await expect(dialog.getByRole('alert')).toContainText('源笔记已改变');
   expect(await fs.readFile(path.join(backend.vault, 'context.md'), 'utf8')).toBe(source + '\nExternal edit\n');
   await expect(fs.readFile(path.join(backend.vault, 'renamed.md'))).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+test('the open connection panel follows automatic recovery without overwriting edited credentials', async ({ page }) => {
+  await page.addInitScript(() => {
+    const host = window as any;
+    const state = { available: true, tunnelId: 'tunnel_fixture123', hasKey: true, connected: false, clientConfig: '{}' };
+    host.shaleDesktop = { platform: 'darwin', onBeforeClose: () => () => {},
+      mcp: { inspect: async () => ({ ...state }), subscribe: (notify: () => void) => {
+        host.changeConnection = (patch: object) => { Object.assign(state, patch); notify(); };
+        return () => { delete host.changeConnection; };
+      } } };
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'MCP', exact: true }).click();
+  const panel = page.getByRole('group', { name: 'MCP 连接', exact: true });
+  await expect(panel.locator('.section-head')).toContainText('未连接');
+  await page.evaluate(() => (window as any).changeConnection({ connected: true }));
+  await expect(panel.locator('.section-head')).toContainText('已连接');
+  await page.evaluate(() => (window as any).changeConnection({ connected: false, ok: false }));
+  await expect(panel.locator('.section-head')).toContainText('连接失败');
+  await panel.getByRole('button', { name: '连接设置' }).click();
+  const input = panel.getByRole('textbox', { name: '隧道 ID' });
+  await input.fill('tunnel_edited123');
+  await page.evaluate(() => (window as any).changeConnection({ ok: true, connected: true }));
+  await expect(panel.locator('.section-head')).toContainText('已连接');
+  await expect(input).toHaveValue('tunnel_edited123');
 });

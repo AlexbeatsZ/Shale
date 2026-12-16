@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-15（MCP 连接）
+Cập nhật lần cuối: 2026-12-15（启动与引用）
+
+- [x] PRD 1.128 MCP 自动连接、启动恢复、本笔记优先与行号验收。
 
 - [x] PRD 1.127 桌面 MCP 本机代理、控制面就绪判定与验收。
 
@@ -1270,6 +1272,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-15 完成 PRD 1.128。异步钥匙串、桌面自动连接、启动重试和引用排序通过专项测试。真实密钥授权及设备状态见 tests/reports/mcp-startup-20261215.md。
 
 - 2026-12-15 Mac 0.2.18 仅隧道控制面使用系统回环 HTTP 代理，连接以实质轮询为准。签名实包、远程 MCP 读取通过；Windows 尚未更新。
 

@@ -135,3 +135,27 @@ for (const [body, needle, namespace] of [
   await expect(page.locator('[data-slot="0"] .cm-content')).toContainText('end');
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(raw);
 });
+
+for (const kind of ['eq', 'fig', 'table']) test('current note precedes the top 20 global ' + kind + ' matches', async ({ page }) => {
+  const targets = Array.from({ length: 25 }, (_, i) => ({
+    id: kind + '-' + i, kind, label: 'Outside', path: 'other.md',
+  }));
+  targets.push({ id: kind + '-long-local-name', kind, label: 'Local', path: 'a.md' });
+  await page.route('**/api/content-targets?**', route => {
+    expect(new URL(route.request().url()).searchParams.get('preferred')).toBe('a.md');
+    return route.fulfill({ json: { targets } });
+  });
+  await page.route('**/api/resolve?**', route => {
+    const path = route.request().url().includes('long-local-name') ? 'a.md' : 'other.md';
+    return route.fulfill({ json: { path, status: 'resolved', targetOccurrences: [{ path, valid: true }] } });
+  });
+  await page.evaluate(() => window.renderHarness.reset('end\n\n'));
+  await expect(page.locator('[data-slot="0"] .cm-content')).toContainText('end');
+  await page.evaluate(() => { window.renderHarness.cursor(0, 5); window.renderHarness.focus(0); });
+  await page.keyboard.type('[[^' + kind);
+  await expect(page.locator('.suggestion-title')).toHaveCount(20);
+  await expect(page.locator('.suggestion-title').first()).toHaveText('Local');
+  await expect(page.locator('.suggestion-title').nth(1)).toHaveText('Outside');
+  await page.keyboard.press('Enter');
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toContain('[[^' + kind + '-long-local-name]]');
+});
