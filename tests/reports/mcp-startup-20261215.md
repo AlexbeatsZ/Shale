@@ -16,3 +16,11 @@
 - 三端类型、生产构建和原生服务生命周期通过。Mac 固定标识、Local Development Code Signing、certificate leaf 和 deep/strict 验证通过。签名包隔离测试覆盖 11 工具 HTTP 与 stdio、候选不直接写入、加密往返、后台 WebViewer 和生命周期。未代验实体键盘焦点与全屏。
 - Mac 日用升级，退出及替换时检查的 5 份文件保持。OMEN 与 ROG 从 0.2.14 原位更新，分别核对 6 与 2 份配置等逐字节不变，隔离健康检查成功，日用未打开。未验证 Windows 日用远端连接。
 - Android 版本代码 148，arm64 非调试包、lintVitalRelease、原生产证书 v3 签名通过。Pad 6 Pro 保留 UID、首装时间、设置及工作区，启动后就绪文件匹配进程，锁屏时健康请求超时。K70 安装前 ADB 离线，最后回读 0.2.14。
+
+## 发布与实机复核
+
+- 桌面 v0.2.19 为 Latest，Release 484092223 七资产。Android 预发布 android-v0.2.19 为 Release 484091382 单 APK。两个标签均指向同一构建提交。公开下载的 latest.yml、latest-mac.yml 与构建文件逐字节一致。
+- Mac 安装版日用服务 tools/list 返回 11 个工具。真实索引 eq 前 100 条中，取末条笔记作为来源重新查找，第一条确属该笔记。图和表由浏览器夹具验证。日用编辑器保留绝对行号，工作区文件含 13 个标签。
+- 最后一次 Mac 实机采样时系统锁屏，钥匙串访问等待位于 ThreadPoolForegroundWorker，主线程可响应。启动日志到达 requesting stored key，尚未取得远端连接成功证据。只在首轮构建取消了阻塞的单次授权请求，没有更改系统权限或密钥。
+- OMEN 安装版在独立配置下 MCP 与后台 WebViewer 通过，后台生命周期首次切页期望 /three 而仍显示 /one，正常前台模式复验通过。未定位后台差异原因。两台 Windows 均已关闭隔离实例。
+- 平板锁屏时直接与临时端口转发健康请求都超时，端口转发已移除。日志仍有既有 Android Git 备份 spawn git EACCES。K70 到交付前未重新上线。
