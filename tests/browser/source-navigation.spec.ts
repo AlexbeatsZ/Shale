@@ -301,7 +301,7 @@ test('counted Vim motions and signed numbers agree across wraps, folds, tables a
     await expect(gutter.filter({ hasText: /^\+7$/ })).toHaveCount(1);
     await page.keyboard.type('7j');
     expect((await position(page)).line).toBe(target);
-    await expect(view.locator('.cm-activeLineGutter')).toHaveText('0');
+    await expect(view.locator('.cm-activeLineGutter')).toHaveText(String(target));
     await expect(view.locator('.cm-line').filter({ hasText: targetText }).first()).toBeVisible();
     await page.keyboard.type('7k');
     expect((await position(page)).line).toBe(1);
@@ -337,10 +337,10 @@ test('a folded heading is one Vim line and its nested folds never count twice', 
   await page.evaluate(() => { window.renderHarness.cursor(0, 0); window.renderHarness.focus(0); });
   const label = pane.locator('.cm-lineNumbers .cm-gutterElement');
   const numbers = () => label.evaluateAll(els => els.filter(el => (el as HTMLElement).style.visibility !== 'hidden').map(el => el.textContent));
-  await expect.poll(numbers).toEqual(['0', '+1', '+2', '+3', '+4', '+5', '+6', '+7', '+8', '+9']);
+  await expect.poll(numbers).toEqual(['1', '+1', '+2', '+3', '+4', '+5', '+6', '+7', '+8', '+9']);
   await page.keyboard.type('7j');
   expect((await position(page)).line).toBe(10);
-  await expect.poll(numbers).toEqual(['−7', '−6', '−5', '−4', '−3', '−2', '−1', '0', '+1', '+2']);
+  await expect.poll(numbers).toEqual(['−7', '−6', '−5', '−4', '−3', '−2', '−1', '10', '+1', '+2']);
   await page.keyboard.type('7k');
   expect((await position(page)).line).toBe(1);
   await pane.getByRole('button', { name: '展开标题章节' }).first().click();

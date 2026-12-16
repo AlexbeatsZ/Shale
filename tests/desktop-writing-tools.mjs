@@ -78,12 +78,9 @@ try {
   await page.getByRole('button', { name: '编辑器', exact: true }).click();
   await page.getByRole('combobox', { name: '行号', exact: true }).selectOption('relative');
   await page.keyboard.press('Escape'); await content.focus(); await home();
-  await expect.poll(numbers).toContain('0');
+  await expect.poll(async () => (await numbers()).slice(0, 2)).toEqual(['1', '+1']);
   await page.keyboard.press('ArrowDown');
-  await expect.poll(async () => {
-    const values = await numbers();
-    return { zeros: values.filter(value => value === '0').length, first: values[0] };
-  }).toEqual({ zeros: 1, first: '−1' });
+  await expect.poll(async () => (await numbers()).slice(0, 2)).toEqual(['−1', '2']);
   // Sidebars intentionally float over the document; close the isolated fixture's
   // docks to verify the gutter is actually visible, not merely present in DOM.
   const docks = ['折叠/展开左侧边栏', '折叠/展开右侧边栏'];
@@ -93,7 +90,7 @@ try {
     if (await button.getAttribute('aria-expanded') === 'true') { await button.click(); closed.push(name); }
   }
   for (const side of ['left', 'right']) await expect(page.locator('.dock-' + side)).toHaveCSS('visibility', 'hidden');
-  await expect.poll(() => view.locator('.cm-gutterElement').filter({ hasText: /^0$/ }).evaluate(element => {
+  await expect.poll(() => view.locator('.cm-gutterElement').filter({ hasText: /^2$/ }).evaluate(element => {
     const r = element.getBoundingClientRect();
     return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.cm-gutters');
   })).toBe(true);
@@ -138,7 +135,7 @@ try {
   await expect(page.locator('.workspace .main-pane')).toContainText('SaveMatrix fixture');
   await content.focus(); await save();
   await expect.poll(() => fs.readFile(saveMatrixNote, 'utf8')).toBe(saveMatrixSource.replace(splitMatrix, () => oneLineMatrix));
-  console.log('PASS packaged Option headings with inline math, copy preservation, paste/format tag cleanup and exact matrix compaction, undo, persisted absolute/relative gutters and title geometry');
+  console.log('PASS packaged Option headings with inline math, copy preservation, paste/format tag cleanup and exact matrix compaction, undo, persisted absolute/hybrid gutters and title geometry');
 } finally {
   if (app) {
     await restoreClipboard(app).catch(() => {});

@@ -886,13 +886,13 @@ function EditorSettings() {
     <h2>编辑器</h2>
     <NativeVimSettings />
     <SettingGroup title="文档视图">
-      <Row name="行号" desc="仅在编辑时显示。相对行号以光标行为 0，上方为负，下方为正。" error={error}>
+      <Row name="行号" desc="仅在编辑时显示。混合行号在当前行显示绝对行号，其余行显示相对距离，上方为负，下方为正。" error={error}>
         <select className="text-input" aria-label="行号" value={lineNumbers} onChange={event => {
           setError('');
           void api.putSettings({ ui: { lineNumbers: event.target.value as LineNumberStyle } })
             .catch(cause => setError(`保存失败：${formatUserError(cause)}`));
         }}>
-          <option value="off">关闭</option><option value="absolute">绝对行号（1、2、3…）</option><option value="relative">相对行号（−1、0、+1）</option>
+          <option value="off">关闭</option><option value="absolute">绝对行号（1、2、3…）</option><option value="relative">混合行号（−1、当前行号、+1）</option>
         </select>
       </Row>
       <Row name="默认编辑视图" desc="新打开文档时使用的模式，可在文档右下角单独切换。"><select className="text-input" value={viewMode} onChange={event => useStore.setState({ defaultViewMode: event.target.value as typeof viewMode })}>

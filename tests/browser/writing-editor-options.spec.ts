@@ -39,7 +39,7 @@ test('Option digits turn inline-math prose into headings, change levels, clear a
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe('####### ' + source);
 });
 
-test('absolute and relative gutters follow the cursor, edits, view modes and saved settings', async ({ page }) => {
+test('absolute and hybrid gutters follow the cursor, edits, view modes and saved settings', async ({ page }) => {
   const source = 'first\nsecond\nthird\nfourth\nfifth';
   await page.evaluate(source => window.renderHarness.reset(source), source);
   const gutter = page.locator('[data-slot="0"] .cm-lineNumbers');
@@ -53,17 +53,17 @@ test('absolute and relative gutters follow the cursor, edits, view modes and sav
     window.renderHarness.cursor(0, 'first\nsecond\n'.length);
     window.dispatchEvent(new CustomEvent('settings-changed', { detail: { ui: { lineNumbers: 'relative' } } }));
   });
-  await expect.poll(numbers).toEqual(['−2', '−1', '0', '+1', '+2']);
+  await expect.poll(numbers).toEqual(['−2', '−1', '3', '+1', '+2']);
   await page.evaluate(() => window.renderHarness.cursor(0, 0));
-  await expect.poll(numbers).toEqual(['0', '+1', '+2', '+3', '+4']);
+  await expect.poll(numbers).toEqual(['1', '+1', '+2', '+3', '+4']);
   await page.evaluate(() => window.renderHarness.edit(0, [{ from: 0, insert: 'new\n' }]));
-  await expect.poll(numbers).toEqual(['0', '+1', '+2', '+3', '+4', '+5']);
+  await expect.poll(numbers).toEqual(['1', '+1', '+2', '+3', '+4', '+5']);
   await page.evaluate(() => window.renderHarness.cursor(0, 4));
-  await expect.poll(numbers).toEqual(['−1', '0', '+1', '+2', '+3', '+4']);
+  await expect.poll(numbers).toEqual(['−1', '2', '+1', '+2', '+3', '+4']);
   await page.evaluate(() => window.renderHarness.mode(0, 'reading'));
   await expect(gutter).toHaveCount(0);
   await page.evaluate(() => window.renderHarness.mode(0, 'source'));
-  await expect.poll(numbers).toEqual(['−1', '0', '+1', '+2', '+3', '+4']);
+  await expect.poll(numbers).toEqual(['−1', '2', '+1', '+2', '+3', '+4']);
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe('new\n' + source);
   await page.screenshot({ path: test.info().outputPath('relative-line-numbers.png') });
 });
@@ -92,7 +92,7 @@ test('numbers stay beside the body in wide and narrow panes, including wrapped l
             const row = range.getClientRects()[0];
             return [n.textContent, Math.round(row.left - num.right), Math.abs(row.top - num.top) < 4];
           });
-      })).toEqual((style === 'absolute' ? ['1', '2', '3', '4', '5'] : ['−2', '−1', '0', '+1', '+2']).map(n => [n, 42, true]));
+      })).toEqual((style === 'absolute' ? ['1', '2', '3', '4', '5'] : ['−2', '−1', '3', '+1', '+2']).map(n => [n, 42, true]));
     }
   }
 });

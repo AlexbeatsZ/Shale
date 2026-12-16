@@ -24,8 +24,10 @@ const spacer = (view: EditorView) => new RelativeNumber('+' + '9'.repeat(String(
 const relativeNumbers = gutter({
   class: 'cm-lineNumbers cm-relativeLineNumbers',
   lineMarker: ({ state }, line) => {
-    const offset = navigationLine(state, state.doc.lineAt(line.from).number) -
-      navigationLine(state, state.doc.lineAt(state.selection.main.head).number);
+    const number = state.doc.lineAt(line.from).number;
+    const current = state.doc.lineAt(state.selection.main.head).number;
+    if (number === current) return new RelativeNumber(String(number));
+    const offset = navigationLine(state, number) - navigationLine(state, current);
     const sign = offset < 0 ? '−' : offset > 0 ? '+' : '';
     return new RelativeNumber(sign + Math.abs(offset));
   },
