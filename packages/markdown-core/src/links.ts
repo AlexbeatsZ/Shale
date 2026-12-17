@@ -18,7 +18,7 @@ export function wikiLinkParts(raw: string, tableCell = false): { destination: st
 }
 
 /** The only list of typed content-target ID namespaces. */
-export const CONTENT_TARGET_NAMESPACES = ['fig', 'heading', 'eq', 'code', 'table', 'html', 'range'] as const;
+export const CONTENT_TARGET_NAMESPACES = ['fig', 'heading', 'eq', 'code', 'table', 'html', 'range', 'msg'] as const;
 /** Matches a typed namespace prefix such as `table-` at the start of an ID. */
 export const contentTargetPrefix = /^[\p{L}\p{N}_]+-/u;
 

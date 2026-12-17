@@ -11,7 +11,8 @@ export interface AgentBridge {
   remove(id: string): Promise<void>;
   models(id: string): Promise<AgentModel[]>;
   recovery(key: string, text?: string): Promise<string>;
-  start(turn: AgentTurn): Promise<string>;
+  start(turn: AgentTurn, page: string): Promise<{ answer: string; compressed: number }>;
+  onCompacting(listener: (id: string) => void): () => void;
   stop(id: string): Promise<void>;
   subscribe(listener: (id: string, text: string) => void): () => void;
 }

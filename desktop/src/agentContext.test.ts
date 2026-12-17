@@ -1,0 +1,86 @@
+import { expect, it, vi } from 'vitest';
+import { pageContext, type ContextOptions, type PageSummary } from './agentContext';
+import type { AgentInput } from './agentTypes';
+import { ContextExceeded, streamAnswer, validateTurn } from './agentResponses';
+
+const history = (count: number, length: number): AgentInput[] =>
+  Array.from({ length: count }, (_, i) => ({
+    role: i % 2 ? 'assistant' : 'user', text: '消息-' + i + '。' + '量子态演化。'.repeat(length),
+  }));
+function setup() {
+  let saved: PageSummary | undefined;
+  const options: ContextOptions = {
+    contextWindow: 4096, signal: new AbortController().signal,
+    read: async () => saved, save: async s => { saved = s; },
+    summarize: vi.fn(async () => '最初约定：能量平移量为 c。'), progress: vi.fn(),
+  };
+  return { options, cache: () => saved };
+}
+
+it('keeps more than 100 messages and 64000 characters in original order when they fit', async () => {
+  const { options } = setup();
+  const messages = history(121, 100);
+  messages[1].text += '<|endoftext|>';
+  validateTurn({ id: crypto.randomUUID(), model: 'study', account: 'x', effort: '', messages });
+  options.contextWindow = 240000;
+  const prepared = await pageContext(messages, options);
+  expect(prepared.messages).toBe(messages);
+  expect(options.summarize).not.toHaveBeenCalled();
+});
+
+it('covers the entire prefix in order, caches it across accounts, invalidates edits, and restores raw context on a larger model', async () => {
+  const { options, cache } = setup();
+  const messages = history(61, 22);
+  const first = await pageContext(messages, options);
+  const count = first.compressed;
+  expect(count).toBeGreaterThan(2);
+  expect(count % 2).toBe(0);
+  expect(first.messages.slice(2)).toEqual(messages.slice(count));
+  expect(first.messages.at(-1)).toEqual(messages.at(-1));
+  expect(first.messages.at(-3)).toEqual(messages.at(-3));
+  const calls = vi.mocked(options.summarize).mock.calls;
+  expect(calls.length).toBeGreaterThan(1);
+  expect(calls[1][0]).toContain('最初约定');
+  expect(calls.map(([prompt]) => prompt).join('').match(/消息-\d+。/g))
+    .toEqual(messages.slice(0, count).map((_, i) => '消息-' + i + '。'));
+  expect(cache()?.count).toBe(count);
+  const previous = calls.length;
+  const extra = [...messages, { role: 'assistant' as const, text: '解答' }, { role: 'user' as const, text: '问题' }];
+  expect((await pageContext(extra, { ...options })).compressed).toBe(count);
+  expect(calls.length).toBe(previous);
+  const longer = [...extra.slice(0, -1), ...history(19, 20).map(m => ({ ...m, text: m.text.replace("消息-", "新增-") }))];
+  expect((await pageContext(longer, options)).compressed).toBeGreaterThan(count);
+  expect(calls[previous][0]).toContain('最初约定');
+  expect(calls[previous][0]).not.toContain('消息-0。');
+  longer[0] = { role: 'user', text: '新约定' };
+  await pageContext(longer, options);
+  expect(calls.some(([s]) => s.includes('新约定'))).toBe(true);
+  expect((await pageContext(longer, { ...options, contextWindow: 128000 })).messages).toBe(longer);
+});
+
+it('splits a single oversized message and keeps the question and pins out of summarization', async () => {
+  const { options } = setup();
+  const text = '开始' + '波函数🧪'.repeat(1800) + '结束';
+  const prepared = await pageContext([{ role: 'user', text: '先前问题' }, { role: 'assistant', text },
+    { role: 'user', text: '本轮固定资料' }], options);
+  expect(prepared.compressed).toBe(2);
+  const prompts = vi.mocked(options.summarize).mock.calls.map(([p]) => p).join('');
+  expect(prompts).toContain('开始');
+  expect(prompts).toContain('结束');
+  expect(prompts).not.toContain('本轮固定资料');
+  expect(prepared.messages.at(-1)?.text).toBe('本轮固定资料');
+});
+
+it('fails closed on oversized input, invalid summary, cancellation and explicit overflow', async () => {
+  const { options, cache } = setup();
+  await expect(pageContext(history(1, 5000), options)).rejects.toThrow('窗口');
+  const messages = history(25, 45);
+  await expect(pageContext(messages, { ...options, summarize: async () => '' })).rejects.toThrow('压缩');
+  const stop = new AbortController();
+  await expect(pageContext(messages, { ...options, signal: stop.signal, summarize: async () => {
+    stop.abort(); return '不应保存的内容';
+  } })).rejects.toThrow();
+  expect(cache()).toBeUndefined();
+  await expect(streamAnswer(Response.json({ error: { code: 'context_length_exceeded' } }, { status: 400 }), false, () => {}))
+    .rejects.toBeInstanceOf(ContextExceeded);
+});

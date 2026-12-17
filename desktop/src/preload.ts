@@ -47,7 +47,12 @@ const desktopApi: DesktopBridge = {
     remove: id => ipcRenderer.invoke('agent:remove', id),
     models: id => ipcRenderer.invoke('agent:models', id),
     recovery: (key, text) => ipcRenderer.invoke('agent:recovery', key, text),
-    start: turn => ipcRenderer.invoke('agent:start', turn),
+    start: (turn, page) => ipcRenderer.invoke('agent:start', turn, page),
+    onCompacting: listener => {
+      const handler = (_event: unknown, id: string) => listener(id);
+      ipcRenderer.on('agent:compacting', handler);
+      return () => ipcRenderer.removeListener('agent:compacting', handler);
+    },
     stop: id => ipcRenderer.invoke('agent:stop', id),
     subscribe: listener => {
       const onDelta = (_event: unknown, id: string, text: string) => listener(id, text);

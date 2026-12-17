@@ -14,7 +14,7 @@ import { contentTargetPrefix } from './links.js';
 
 export interface ContentTarget extends SourceSpan {
   id: string;
-  kind: 'figure' | 'heading' | 'equation' | 'code' | 'callout' | 'table' | 'html' | 'range';
+  kind: 'figure' | 'heading' | 'equation' | 'code' | 'callout' | 'table' | 'html' | 'range' | 'message';
   focus: SourceSpan;
   label: string;
   number?: string | null;
@@ -128,6 +128,28 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
     }
   }
   const forbidden = [...model.literal, ...model.html, ...model.htmlBlocks, ...markdownComments(model), ...mathRegions(model), ...(model.frontmatter ? [model.frontmatter] : [])];
+  // Only metadata-backed, top-level paragraphs can start a message. Code, math,
+  // comments, blockquotes and front matter are excluded by the Markdown model.
+  if (text.includes('^msg-')) {
+    const headers: { at: number; anchor: typeof typed[number]; label: string }[] = [];
+    const paragraphs = new Set(nodes.filter(n => n.name === 'Paragraph' && n.parent === 0).map(n => n.from));
+    for (const anchor of typed) {
+      if (!anchor.id.startsWith('msg-')) continue;
+      const at = lineStart(anchor.from);
+      const match = /^\*\*(我|助手)\*\*[ \t]+\^msg-([ua])-[a-f0-9]{32}[ \t]*$/.exec(text.slice(at, lineEnd(at)));
+      if (!match || !paragraphs.has(at) || (match[1] === '我') !== (match[2] === 'u')) continue;
+      headers.push({ at, anchor, label: match[1] });
+    }
+    for (let i = 0; i < headers.length; i++) {
+      const { anchor, label } = headers[i];
+      let from = Math.min(text.length, lineEnd(anchor.to) + 1), to = headers[i + 1]?.at ?? text.length;
+      while (from < to && text[from] === '\n') from++;
+      while (to > from && text[to - 1] === '\n') to--;
+      if (!text.slice(from, to).trim()) { issue(anchor.id, 'Empty message'); continue; }
+      add({ id: anchor.id, kind: 'message', from, to, focus: { from, to }, anchor,
+        label: label + ' · ' + text.slice(from, Math.min(from + 48, to)).replace(/\s+/g, ' ') });
+    }
+  }
   const markers: { id: string; edge: string; from: number; to: number; node?: SyntaxRange; inline?: boolean }[] = [];
   for (const match of text.matchAll(/^(?:[\t ]*>[\t ]?)*[\t ]*(\^range-[^\s:]+):([^\s]+)[\t ]*$/gm)) {
     const from = match.index! + match[0].indexOf(match[1]), to = from + match[1].length + match[2].length + 1;
@@ -175,6 +197,11 @@ export function createContentTarget(model: MarkdownModel, selection: SourceSpan,
   const { text } = model;
   if (!Number.isInteger(selection.from) || !Number.isInteger(selection.to) || selection.from < 0 || selection.to < selection.from || selection.to > text.length)
     throw new Error('Invalid content selection');
+  if (kind === 'message') {
+    const message = contentTargets(model).targets.find(t => t.kind === 'message' && t.from === selection.from && t.to === selection.to);
+    if (!message) throw Error('消息标识由对话页创建。');
+    return { id: message.id, changes: [] };
+  }
   const requested = selection;
   if (selection.to > selection.from && text[selection.to - 1] === '\n') selection = { ...selection, to: selection.to - 1 };
   const contains = (span: SourceSpan) => selection.from >= span.from && selection.to <= span.to;

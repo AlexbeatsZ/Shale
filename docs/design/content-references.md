@@ -12,7 +12,7 @@
 
 复用其他项目代码前须重新审查本项目docs/design，不直接复制外部样式或写入约定。
 
-固定结构ID前缀为fig/eq/table/heading/code/html/range；Callout使用实际原始type，非显示label。
+固定结构ID前缀为fig/eq/table/heading/code/html/range/msg；Callout使用实际原始type，非显示label。
 类型配置可含连字符/中文，结构识别从实际块校验；名称总是第一个连字符后全部文字。
 编号和caption由academicBlocks/imageEmbeds/equations消费同一源码模型，类型与号不写入真实标题。
 表格前 [|标题] 是独立 TableCaption 语法节点，可紧贴表格；前部保留AnyBlock指令。
@@ -75,6 +75,7 @@ JS 大纲直接使用统一 headings 元数据。旧小标题的识别和范围�
 - `callout-`：完整 Callout 语法容器；其结构仍受 Markdown 引用前缀影响。
 - `table-`：表格后空一行、同一引用容器前缀下的独立 ID 行。紧贴表格的行会被 GFM 当作表格行，不能挂 ID。
 - `html-`：HTML 块后空一行的独立 ID 行。HTML 块延续到空行为止，紧贴的 ID 行会被吞进 HTML 块。
+- `msg-u-` 与 `msg-a-` 用单行角色和 32 位小写十六进制 ID 标识消息。引用与嵌入覆盖该条正文，直到下一消息头或 EOF。复制后保留角色并重新生成 ID，详见 agent-page.md。复用其他项目实现前重新审查 docs/design/ 下的约定，不直接复制。
 - `range-`：独立行 `^range-ID:start` 和 `^range-ID:end` 明确包围完整块。
 
 种类名单只在 markdown-core `links.ts` 的 `CONTENT_TARGET_NAMESPACES` 定义，链接识别、片段解析和

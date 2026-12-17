@@ -14,11 +14,24 @@ await fs.writeFile(path.join(profile, 'desktop-config.json'), JSON.stringify({ v
 await fs.writeFile(path.join(vault, '教材.md'), '量子力学\n\n二能级体系\n\n哈密顿量的能量零点可以任意选取。\n\n$$\nH^\\prime = H+cI\n$$\n\n能量本征值同时平移，相对能级间距保持不变。');
 await fs.mkdir(path.join(profile, 'server-data'));
 await fs.writeFile(path.join(profile, 'server-data', 'uistate.json'), JSON.stringify({ leftOpen: false, rightOpen: false }));
-const requests = [];
+const longPage = path.join(vault, '长对话.md');
+const body = Array.from({ length: 52 }, (_, i) => {
+  const role = i % 2 ? '**助手** ^msg-a-' : '**我** ^msg-u-';
+  return role + crypto.randomUUID().replaceAll('-', '') + '\n\n第' + i + '条 ' + '量子演化。'.repeat(22);
+}).join('\n\n');
+const original = '---\nshale-page: agent\nagent-format: 2\nagent-id: ' + crypto.randomUUID() + '\n---\n\n' + body + '\n';
+await fs.writeFile(longPage, original);
+const requests = [], summaries = [];
 const server = createServer(async (req, res) => {
   let data = '';
   for await (const chunk of req) data += chunk;
   const input = JSON.parse(data);
+  if (input.messages.at(-1).content.startsWith('为后续学习对话更新')) {
+    summaries.push(input);
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.end('data: {"choices":[{"delta":{"content":"测试摘要：保留初始定义。"}}]}\n\ndata: [DONE]\n\n');
+    return;
+  }
   requests.push(input);
   res.writeHead(200, { 'Content-Type': 'text/event-stream' });
   const response = requests.length === 1
@@ -32,9 +45,10 @@ const server = createServer(async (req, res) => {
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const config = path.join(root, 'service.json');
-await fs.writeFile(config, JSON.stringify({ baseUrl: 'http://127.0.0.1:' + server.address().port + '/v1', models: ['study-a', 'study-b'] }));
+await fs.writeFile(config, JSON.stringify({ baseUrl: 'http://127.0.0.1:' + server.address().port + '/v1', models: ['study-a', 'study-b'], contextWindow: 4096 }));
 const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
 let app, page;
+const errors = [];
 const screenshot = async () => {
   if (page && process.env.SHALE_AGENT_SCREENSHOT) await page.screenshot({ path: process.env.SHALE_AGENT_SCREENSHOT });
 };
@@ -43,7 +57,7 @@ const launch = async () => {
     ...(process.platform === 'darwin' ? ['--shale-test-background'] : [])], cwd: root, env });
   page = await app.firstWindow();
   page.setDefaultTimeout(10000);
-  page.on('pageerror', e => console.error(e.message));
+  page.on('pageerror', e => errors.push(e.stack ?? e.message));
   await page.setViewportSize({ width: 1280, height: 850 });
 };
 try {
@@ -95,7 +109,7 @@ try {
   assert.ok(!JSON.stringify(requests[1]).includes('二能级体系'));
   const file = path.join(vault, '学习对话.md');
   const read = () => fs.readFile(file, 'utf8');
-  await expect.poll(async () => ((await read()).match(/:end/g) || []).length).toBe(4);
+  await expect.poll(async () => ((await read()).match(/^\*\*(?:我|助手)\*\* \^msg-[ua]-/gm) || []).length).toBe(4);
   assert.ok(!(await read()).includes('127.0.0.1'));
   assert.ok((await read()).includes('e^{-i(H+cI)t/\\hbar}'));
   await expect(page.locator('.agent-message.assistant').last().locator('mjx-container')).toHaveCount(2);
@@ -111,14 +125,17 @@ try {
   await expect(account.locator('option')).toHaveCount(3);
   const before = await account.inputValue();
   const after = (await account.locator('option').evaluateAll(options => options.map(o => o.value))).find(v => v && v !== before);
+  await question.fill('停止测试');
   await account.selectOption(after);
-  await expect(page.locator('.agent-history input')).not.toBeChecked();
-  await expect(page.locator('.agent-chip.fixed')).toHaveCount(0);
-  await expect(page.getByLabel('模型', { exact: true })).toHaveValue('study-a');
-  await question.fill('停止测试'); await question.press('Enter');
+  await expect(question).toHaveValue('停止测试');
+  await expect(page.locator('.agent-chip.fixed')).toHaveCount(1);
+  await expect(page.getByLabel('模型', { exact: true })).toHaveValue('study-b');
+  await question.press('Enter');
   await expect(page.locator('.agent-raw')).toBeVisible();
-  assert.equal(requests[2].messages.length, 2);
-  assert.equal(requests[2].messages.at(-1).content, '停止测试');
+  assert.equal(requests[2].messages.length, 6);
+  assert.equal(requests[2].messages[1].content, '为什么整体相位不改变概率？');
+  assert.ok(requests[2].messages.at(-1).content.includes('二能级体系'));
+  assert.ok(requests[2].messages.at(-1).content.endsWith('停止测试'));
   await page.getByTitle('停止生成').click();
   await expect(page.locator('.agent-bottom [role=alert]')).toContainText('已停止');
   await expect(page.getByTitle('发送')).toBeVisible();
@@ -128,7 +145,36 @@ try {
   await expect(page.locator('.agent-raw')).toContainText('相位因子');
   await page.locator('.agent-foot button').click();
   await expect(page.locator('[data-document-id="学习对话.md"][data-mode="source"]')).toBeVisible();
-  assert.equal(((await read()).match(/:end/g) || []).length, 5);
+  assert.equal(((await read()).match(/^\*\*(?:我|助手)\*\* \^msg-[ua]-/gm) || []).length, 5);
+  await page.evaluate(() => window.app.workspace.getLeaf('split').openFile(window.app.vault.getAbstractFileByPath('长对话.md')));
+  const long = page.locator('.agent-page').last();
+  await expect(long.locator('.agent-message')).toHaveCount(52);
+  const other = long.getByLabel('账号', { exact: true });
+  await other.selectOption(before);
+  await expect(long.getByLabel('模型', { exact: true })).toHaveValue('study-a');
+  const ask = async (text, count) => {
+    await long.locator('textarea').fill(text);
+    await long.locator('textarea').press('Enter');
+    await expect(long.locator('.agent-message')).toHaveCount(count, { timeout: 15000 });
+    await expect(long.getByTitle('发送')).toBeVisible();
+  };
+  await ask('继续讨论', 54);
+  assert.ok(summaries.length > 0);
+  assert.ok(summaries[0].messages.at(-1).content.includes('第0条'));
+  assert.ok(requests[3].messages[2].content.includes('测试摘要'));
+  assert.ok(requests[3].messages.at(-2).content.includes('第51条'));
+  const total = summaries.length;
+  await other.selectOption(after);
+  await expect(long.getByLabel('模型', { exact: true })).toHaveValue('study-a');
+  await ask('接着推导', 56);
+  assert.equal(summaries.length, total);
+  assert.ok(requests[4].messages[2].content.includes('测试摘要'));
+  assert.equal(requests[4].messages.at(-3).content, '继续讨论');
+  const persisted = await fs.readFile(longPage, 'utf8');
+  assert.ok(persisted.startsWith(original));
+  assert.ok(!persisted.includes('测试摘要') && !persisted.includes('range-msg-'));
+  assert.deepEqual(errors, []);
+  console.log('PASS long history, auto-compaction, cache shared across accounts and intact Markdown');
   console.log('PASS agent creation, import, split selection, pins, streaming, history, math, model, stop, source and disk');
 } catch (error) {
   if (page) console.log((await page.locator('body').innerText()).slice(-500));

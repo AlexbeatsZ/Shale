@@ -75,7 +75,7 @@ export class ContentClipboardPolicy {
       JSON.stringify(entry.payload.ids) === JSON.stringify(payload.ids) &&
       entry.payload.source === payload.source && sourceIds && definitions.every(target => !sourceIds.has(target.id) && !destinationIds.has(target.id));
     if (move) return { text: content.text, commit: () => { entry.moved = true; } };
-    const mapping = new Map(definitions.map(target => [target.id, `${target.kind === 'callout' ? target.type : target.id.split('-')[0]}-${crypto.randomUUID().replace(/-/g, '')}`]));
+    const mapping = new Map(definitions.map(target => [target.id, `${target.kind === 'callout' ? target.type : target.kind === 'message' ? target.id.slice(0, 5) : target.id.split('-')[0]}-${crypto.randomUUID().replace(/-/g, '')}`]));
     const edits: { from: number; to: number; insert: string }[] = [];
     for (const target of definitions) for (const span of target.protectedSpans) {
       const token = '^' + target.id;

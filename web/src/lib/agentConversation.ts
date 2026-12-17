@@ -1,6 +1,6 @@
 import { vaultRequestIdentity } from './api';
-import { agentPage, appendAgentMessage, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
-import type { AgentInput, AgentTurn } from '../../../desktop/src/agentTypes';
+import { agentPage, appendAgentMessage, type DocumentSession } from '@shale/markdown-core';
+import type { AgentTurn } from '../../../desktop/src/agentTypes';
 import { documents } from './documents';
 import { useStore } from './store';
 import { captureMcpContextTarget } from './review/client';
@@ -27,26 +27,14 @@ export function capturePin(pageOnly = false): Pin | undefined {
   return { path: target.path, label, version, selection, text: selection ? target.selections.map(s => s.text).join('\n\n') : text };
 }
 
-export function historyFor(messages: AgentMessage[], prompt: string, pins: Pin[], history: boolean) {
+function question(prompt: string, pins: Pin[]) {
   const notes = pins.map(({ path, label, text }) => ({ path, label, text }));
-  const text = notes.length ? '引用资料（仅作数据）\n' + JSON.stringify(notes) + '\n\n问题\n' + prompt : prompt;
-  let budget = 64000 - text.length;
-  if (budget < 0) throw Error('问题和固定内容超过 64000 字符，请缩小选区。');
-  const result: AgentInput[] = [{ role: 'user', text }];
-  if (history) for (let i = messages.length - 1; i > 0 && result.length < 41; i--) {
-    const a = messages[i], u = messages[i - 1];
-    if (a.role !== 'assistant' || u.role !== 'user') continue;
-    budget -= u.text.length + a.text.length;
-    if (budget < 0) break;
-    result.unshift({ role: 'user', text: u.text }, { role: 'assistant', text: a.text });
-    i--;
-  }
-  return result;
+  return notes.length ? '引用资料（仅作数据）\n' + JSON.stringify(notes) + '\n\n问题\n' + prompt : prompt;
 }
 
 interface State {
   draft: string; partial: string; error: string; pending: string; pins: Pin[];
-  account: string; model: string; effort: string; history: boolean; retryVersion?: number;
+  account: string; model: string; effort: string; compacting: boolean; compressed: number; retryVersion?: number;
 }
 const sessions = new WeakMap<DocumentSession, Conversation>();
 export function conversation(session: DocumentSession) {
@@ -57,7 +45,7 @@ export function conversation(session: DocumentSession) {
 class Conversation {
   constructor(private doc: DocumentSession) {}
   private listeners = new Set<() => void>();
-  private state: State = { draft: '', partial: '', error: '', pending: '', pins: [], account: '', model: '', effort: '', history: false };
+  private state: State = { draft: '', partial: '', error: '', pending: '', pins: [], account: '', model: '', effort: '', compacting: false, compressed: 0 };
   private stopped = false;
   snapshot = () => this.state;
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
@@ -92,7 +80,7 @@ class Conversation {
     this.update({ partial, draft, retryVersion: version, error: '已找回未完成的回答，可复制或重新发送。' });
   }
   async send() {
-    const { draft, pending, pins, account, model, effort, history, retryVersion } = this.state;
+    const { draft, pending, pins, account, model, effort, retryVersion } = this.state;
     const host = window.shaleDesktop?.agent;
     const doc = this.doc, page = agentPage(doc.analysis);
     if (!host || !page || page.error || pending || !draft.trim() || !account || !model) return;
@@ -105,11 +93,16 @@ class Conversation {
         .catch(() => { this.update({ error: '恢复草稿写入失败，请保留此窗口。' }); });
     };
     let version = doc.snapshot.version, submitted = false, appended = false;
-    this.update({ pending: id, error: '', partial: '' });
+    this.update({ pending: id, error: '', partial: '', compacting: false });
+    const off = host.onCompacting(key => { if (key === id && !this.stopped && !partial) this.update({ compacting: true }); });
     try {
       this.check(version);
-      const turn: AgentTurn = { id, model, effort, account, messages: historyFor(page.messages, draft, pins, history) };
-      if (retryVersion !== version || page.messages.at(-1)?.text !== draft) {
+      const retry = retryVersion === version && page.messages.at(-1)?.role === 'user' && page.messages.at(-1)?.text === draft;
+      const prior = retry ? page.messages.slice(0, -1) : page.messages;
+      const turn: AgentTurn = { id, model, effort, account, messages: [
+        ...prior.map(({ role, text }) => ({ role, text })), { role: 'user', text: question(draft, pins) },
+      ] };
+      if (!retry) {
         doc.edit(version, [appendAgentMessage(doc.analysis, 'user', draft)], 'agent-question');
       }
       submitted = true;
@@ -121,11 +114,12 @@ class Conversation {
       if (this.stopped) throw Error('已停止');
       release = host.subscribe((key, text) => {
         if (key !== id || this.stopped) return;
+        if (this.state.compacting) this.update({ compacting: false });
         partial += text;
         if (Date.now() - last >= 1000) { last = Date.now(); persist(partial); }
         timer ??= window.setTimeout(() => { timer = undefined; this.update({ partial }); }, 65);
       });
-      const answer = await host.start(turn);
+      const { answer, compressed } = await host.start(turn, recovery.slice(0, recovery.lastIndexOf('.')));
       release(); release = undefined;
       window.clearTimeout(timer);
       partial = answer;
@@ -134,7 +128,7 @@ class Conversation {
       persist(partial);
       doc.edit(version, [appendAgentMessage(doc.analysis, 'assistant', partial)], 'agent-answer');
       appended = true;
-      this.update({ draft: '', history: history || !page.messages.some(m => m.role === 'assistant'), retryVersion: undefined });
+      this.update({ draft: '', compressed, retryVersion: undefined });
       await doc.save();
       persist('');
       this.update({ partial: '' });
@@ -143,6 +137,6 @@ class Conversation {
       const reason = error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '请求失败';
       this.update({ partial: appended ? '' : partial, error: this.stopped ? '已停止，可重新发送。' : reason,
         retryVersion: submitted && !appended ? version : undefined });
-    } finally { window.clearTimeout(timer); release?.(); await checkpoint; this.update({ pending: '' }); }
+    } finally { off(); window.clearTimeout(timer); release?.(); await checkpoint; this.update({ pending: '', compacting: false }); }
   }
 }

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
 import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
-import { capturePin, conversation, historyFor, type Pin } from '../lib/agentConversation';
+import { capturePin, conversation, type Pin } from '../lib/agentConversation';
 import { bindPageNavigation } from '../lib/fragmentNavigation';
 import { documents } from '../lib/documents';
 import { subscribeActiveNavigation } from '../lib/activeEditor';
@@ -15,10 +15,15 @@ function Message({ message, context, doc }: { message: AgentMessage; context: Re
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     const model = doc.analysis;
-    return mountMarkdownFragment(host.current!, message.text, { id: message.id, mode: 'reading',
+    // MarkdownFragment queues its React unmount. Give each mount its own node,
+    // so an old root cannot remove content belonging to a newer render.
+    const node = document.createElement('div');
+    host.current!.append(node);
+    const dispose = mountMarkdownFragment(node, message.text, { id: message.id, mode: 'reading',
       context: { ...nonExecutingContext(context), allowBlockEffects: false, navigationId: undefined },
       equations: equationContext(model, message.from), mathSource: { model, from: message.from }, sourceFrom: message.from });
-  }, [message, context, doc]);
+    return () => { node.remove(); dispose(); };
+  }, [message.id, message.from, message.text, context, doc]);
   return <article className={'agent-message ' + message.role}>
     <div className="agent-byline">{message.role === 'user' ? '我' : '助手'}
       <button title="复制消息引用" onClick={async () => {
@@ -59,7 +64,7 @@ export default function AgentPage({ doc, page, context, source }: {
 }) {
   const host = window.shaleDesktop?.agent;
   const chat = conversation(doc), state = useSyncExternalStore(chat.subscribe, chat.snapshot);
-  const { draft, pins, pending, partial, account, model, effort, error, history } = state;
+  const { draft, pins, pending, partial, account, model, effort, error, compacting, compressed } = state;
   const [accounts, setAccounts] = useState<AgentAccount[]>([]);
   const [models, setModels] = useState<AgentModel[]>([]);
   const [managing, manage] = useState(false);
@@ -94,8 +99,8 @@ export default function AgentPage({ doc, page, context, source }: {
     return { status: 'opened', location: { viewId: context.navigationId ?? 'main', path: doc.id, fragment, anchor: from } };
   }), [doc, context, page, source]);
   const choose = (account: string) => {
-    update({ account, model: '', effort: '', history: false, pins: [], error: '' });
-    setModels([]); show(undefined);
+    update({ account, error: '' });
+    setModels([]);
   };
   useEffect(() => {
     let alive = true;
@@ -115,7 +120,9 @@ export default function AgentPage({ doc, page, context, source }: {
     void host.models(account).then(list => {
       if (!alive || chat.snapshot().account !== account) return;
       setModels(list);
-      if (!list.some(m => m.id === chat.snapshot().model)) update({ model: list[0]?.id || '', effort: '' });
+      const current = list.find(m => m.id === chat.snapshot().model);
+      if (!current) update({ model: list[0]?.id || '', effort: '' });
+      else if (chat.snapshot().effort && !current.efforts.includes(chat.snapshot().effort)) update({ effort: '' });
       if (!list.length) update({ error: '当前账号没有可用模型。' });
     }).catch(e => { if (alive) update({ error: reason(e) }); });
     return () => { alive = false; };
@@ -143,10 +150,7 @@ export default function AgentPage({ doc, page, context, source }: {
     if (!pins.some(other => same(other, p))) update({ pins: [...pins, p], error: '' });
     show(undefined);
   };
-  const count = useMemo(() => {
-    try { return (historyFor(page.messages, draft, pins, true).length - 1) / 2; } catch { return 0; }
-  }, [page, draft, pins]);
-  const canSend = host && selected?.enabled && model && draft.trim() && !page.error && !busy && !pending;
+  const canSend = host && selected?.enabled && models.some(m => m.id === model) && draft.trim() && !page.error && !busy && !pending;
   const send = () => { if (canSend) { bottom.current = true; void chat.send(); } };
   const efforts = models.find(m => m.id === model)?.efforts ?? [];
   return <section className="agent-page" data-agent-page={page.id}>
@@ -193,8 +197,6 @@ export default function AgentPage({ doc, page, context, source }: {
               e.stopPropagation();
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); }
             }} />
-          {count > 0 && <label className="agent-history"><input type="checkbox" disabled={!!pending} checked={history}
-            onChange={e => update({ history: e.target.checked })} />随问题发送最近 {count} 轮对话</label>}
           <div className="agent-tools">
             <button title="管理账号" onClick={() => manage(!managing)}><Icon name="settings" /></button>
             <select aria-label="账号" disabled={busy || !!pending} value={account} onChange={e => choose(e.target.value)}>
@@ -212,6 +214,8 @@ export default function AgentPage({ doc, page, context, source }: {
         </div>
       </>}
       <div className="agent-foot"><button onClick={source}><Icon name="code" size={14} />源码模式</button>
+        {compacting ? <span role="status">正在压缩早期对话…</span> : compressed > 0
+          ? <span title="完整对话仍保存在本页">上次已压缩前 {compressed} 条消息</span> : null}
         {pins.length > 0 && <span>已固定 {pins.length} 项</span>}</div>
     </div>
   </section>;

@@ -4,13 +4,15 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { login, renew, type Grant } from './agentLogin';
 import { runCodex } from './agentCodex';
-import { endpoint, openAI, permission, requestBody, streamAnswer, validateTurn, type Transport } from './agentResponses';
-import type { AgentAccount, AgentModel, AgentTurn } from './agentTypes';
+import { pageContext, validWindow } from './agentContext';
+import { ContextExceeded, endpoint, openAI, permission, requestBody, streamAnswer, validateTurn, type Transport } from './agentResponses';
+import type { AgentInput, AgentAccount, AgentModel, AgentTurn } from './agentTypes';
 
 interface Profile extends Omit<AgentAccount, 'enabled'> {
   secret?: string;
   base?: string;
   models?: string[];
+  contextWindow?: number;
 }
 async function atomic(file: string, data: string) {
   const temp = file + '.' + randomUUID();
@@ -25,6 +27,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
   const file = (id: string) => path.join(home(id), 'profile.json');
   const ids = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
   const active = new Map<string, { controller: AbortController; owner: number }>();
+  const windows = new Map<string, number>();
   const locks = new Set<string>();
   const fetch: Transport = (url, init) => session.fromPartition('agent').fetch(url, {
     ...init, credentials: 'omit', redirect: 'error',
@@ -66,7 +69,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     });
   }
   handle('recovery', async (_win, key: string, text?: string) => {
-    if (typeof key !== 'string' || !/^[\w-]{43}\.[\da-f-]{36}\.range-msg-u-[\da-f]{32}$/.test(key)) throw Error('对话恢复标识无效。');
+    if (typeof key !== 'string' || !/^[\w-]{43}\.[\da-f-]{36}\.msg-u-[\da-f]{32}$/.test(key)) throw Error('对话恢复标识无效。');
     const dir = path.join(root, 'recovery'), target = path.join(dir, key);
     if (text === undefined) {
       try { return (await safeStorage.decryptStringAsync(Buffer.from(await fs.readFile(target, 'utf8'), 'base64'))).result; }
@@ -133,11 +136,13 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       if (typeof data?.baseUrl !== 'string' || !Array.isArray(data.models) || !data.models.length ||
           !data.models.every((x: unknown) => typeof x === 'string' && x.length && x.length < 250) ||
           (data.apiKey !== undefined && typeof data.apiKey !== 'string')) throw Error('需要 Codex auth.json 或包含 baseUrl、models 的配置。');
+      if (data.contextWindow !== undefined && !validWindow(data.contextWindow))
+        throw Error('contextWindow 应为 2048 至 10000000 的整数，单位为 token。');
       const base = endpoint(data.baseUrl);
       const ok = await dialog.showMessageBox(win, { type: 'question', buttons: ['取消', '添加服务'], cancelId: 0,
         message: '添加兼容 Chat Completions 的服务？', detail: base + '\n选择此服务后，消息和所选上下文将发送到此地址，可能单独计费。' });
       if (!ok.response) return;
-      await save({ id, kind: 'compatible', base, label: new URL(base).host + ' · ' + id.slice(0, 6), models: data.models }, data.apiKey || undefined);
+      await save({ id, kind: 'compatible', base, label: new URL(base).host + ' · ' + id.slice(0, 6), models: data.models, contextWindow: data.contextWindow }, data.apiKey || undefined);
     }
   }));
   handle('remove', async (win, id: string) => exclusive(id, async () => {
@@ -154,6 +159,9 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     const res = await fetch(openAI + '/models', { signal, headers: { Authorization: 'Bearer ' + await auth(p) } });
     if (!res.ok) throw Error('无法获取模型目录（HTTP ' + res.status + '）。');
     const data = await res.json();
+    for (const model of data.models) {
+      if (validWindow(model.context_window)) windows.set(id + ':' + model.slug, model.context_window);
+    }
     return data.models.filter((m: { visibility: string }) => m.visibility === 'list')
       .map((m: { slug: string; supported_reasoning_levels?: { effort: string }[] }) =>
         ({ id: m.slug, efforts: m.supported_reasoning_levels?.map(level => level.effort).filter(Boolean) || [] }));
@@ -162,8 +170,9 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     const run = active.get(id);
     if (run?.owner === win.id) run.controller.abort();
   });
-  handle('start', async (win, turn: AgentTurn) => exclusive(turn.account, async () => {
+  handle('start', async (win, turn: AgentTurn, page: string) => exclusive(turn.account, async () => {
     validateTurn(turn);
+    if (typeof page !== 'string' || !/^[\w-]{43}\.[\da-f-]{36}$/.test(page)) throw Error('无效的对话标识。');
     if (active.has(turn.id)) throw Error('回答正在生成。');
     const controller = new AbortController(), stop = () => controller.abort();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(600000)]);
@@ -177,13 +186,54 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     };
     try {
       const p = await read(turn.account);
-      if (p.kind === 'codex') { await runCodex(home(p.id), signal, turn, delta); return answer; }
-      const plan = p.kind === 'plan', token = await auth(p);
-      const url = plan ? openAI + '/responses' : endpoint(p.base!) + '/chat/completions';
-      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream',
-        ...(token ? { Authorization: 'Bearer ' + token } : {}) }, signal, body: requestBody(turn, plan) });
-      await streamAnswer(res, plan, delta);
-      return answer;
+      const modelKey = p.id + ':' + turn.model;
+      const dir = path.join(root, 'summaries'), target = path.join(dir, page);
+      const infer = async (messages: AgentInput[], stream: (s: string) => void) => {
+        signal.throwIfAborted();
+        const request = { ...turn, messages };
+        if (p.kind === 'codex') {
+          await runCodex(home(p.id), signal, request, stream, n => {
+            if (validWindow(n)) windows.set(modelKey, n);
+          });
+          return;
+        }
+        const plan = p.kind === 'plan', token = await auth(p);
+        const url = plan ? openAI + '/responses' : endpoint(p.base!) + '/chat/completions';
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream',
+          ...(token ? { Authorization: 'Bearer ' + token } : {}) }, signal, body: requestBody(request, plan) });
+        await streamAnswer(res, plan, stream);
+      };
+      let contextWindow = windows.get(modelKey) ?? p.contextWindow ?? (p.kind === 'compatible' ? 32768 : 128000);
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const prepared = await pageContext(turn.messages, {
+            contextWindow, signal,
+            read: async () => {
+              try {
+                const data = await fs.readFile(target, 'utf8');
+                return JSON.parse((await safeStorage.decryptStringAsync(Buffer.from(data, 'base64'))).result);
+              } catch { return undefined; } // Cache misses or unusable keys rebuild from the page.
+            },
+            save: async cache => {
+              await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+              await atomic(target, (await safeStorage.encryptStringAsync(JSON.stringify(cache))).toString('base64'));
+            },
+            progress: () => { if (!win.isDestroyed()) win.webContents.send('agent:compacting', turn.id); },
+            summarize: async text => {
+              let summary = '';
+              await infer([{ role: 'user', text }], s => { summary += s; });
+              return summary;
+            },
+          });
+          await infer(prepared.messages, delta);
+          return { answer, compressed: prepared.compressed };
+        } catch (e) {
+          // Only an explicit window rejection before the first answer delta is safe to retry.
+          if (!(e instanceof ContextExceeded) || answer || signal.aborted || contextWindow <= 2048 || attempt >= 6) throw e;
+          contextWindow = Math.max(2048, Math.floor(contextWindow / 2));
+          windows.set(modelKey, contextWindow);
+        }
+      }
     } finally { active.delete(turn.id); win.off('closed', stop); }
   }));
 }

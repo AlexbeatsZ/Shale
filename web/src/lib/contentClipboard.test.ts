@@ -82,6 +82,7 @@ it.each([
   '```js\nconst text = "^code-one";\n```\n^code-one\n',
   '> [!note] Title\n> body ^note-one\n',
   '$$x$$ ^eq-one\n',
+  '**我** ^msg-u-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n问题\n',
   '^range-one:start\n\nparagraph\n\n^range-one:end\n',
 ])('clones structural definitions and both range boundaries: %s', source => {
   const { policy, content } = copied(source);

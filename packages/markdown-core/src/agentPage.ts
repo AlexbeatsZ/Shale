@@ -11,7 +11,7 @@ export interface AgentMessage {
 }
 export interface AgentPage { id: string; messages: AgentMessage[]; error?: string }
 export function newAgentPage() {
-  return ['---', 'shale-page: agent', 'agent-format: 1', 'agent-id: ' + crypto.randomUUID(), '---', ''].join('\n');
+  return ['---', 'shale-page: agent', 'agent-format: 2', 'agent-id: ' + crypto.randomUUID(), '---', ''].join('\n');
 }
 const pages = new WeakMap<MarkdownModel, AgentPage | null>();
 export function agentPage(model: MarkdownModel): AgentPage | null {
@@ -27,25 +27,14 @@ function readPage(model: MarkdownModel): AgentPage | null {
   const doc = parseYamlSource(yaml);
   if (doc.get('shale-page') !== 'agent') return null;
   const id = doc.get('agent-id');
-  if (doc.errors.length || doc.get('agent-format') !== 1 || typeof id !== 'string' || !/^[\da-f-]{36}$/i.test(id))
+  if (doc.errors.length || doc.get('agent-format') !== 2 || typeof id !== 'string' || !/^[\da-f-]{36}$/i.test(id))
     return { id: '', messages: [], error: '请检查对话的文档属性和格式版本。' };
   const result = contentTargets(model);
-  const invalid = () => ({ id, messages: [], error: '消息边界或角色有误，请在源码模式中修复。' });
-  if (result.issues.some(issue => issue.id.startsWith('range-msg-'))) return invalid();
-  const messages: AgentMessage[] = [];
-  let previous = 0;
-  for (const target of result.targets) {
-    if (!target.id.startsWith('range-msg-')) continue;
-    const match = /^range-msg-([ua])-[a-f0-9]{32}$/.exec(target.id);
-    if (!match || !target.startAnchor || !target.endAnchor || target.startAnchor.from < previous) return invalid();
-    const user = match[1] === 'u';
-    const before = model.text.slice(previous, target.startAnchor.from);
-    if (!(user ? /(?:^|\n)\*\*我\*\*\s*$/ : /(?:^|\n)\*\*助手\*\*\s*$/).test(before)) return invalid();
-    const raw = model.text.slice(target.from, target.to);
-    const text = raw.replace(/^\n/, '').replace(/\n+$/, '');
-    messages.push({ id: target.id, role: user ? 'user' : 'assistant', text, from: target.from + Number(raw.startsWith('\n')) });
-    previous = target.endAnchor.to;
-  }
+  if (result.issues.some(issue => issue.id.startsWith('msg-')))
+    return { id, messages: [], error: '消息标识、角色或正文有误，请在源码模式中修复。' };
+  const messages: AgentMessage[] = result.targets.filter(t => t.kind === 'message').map(t => ({
+    id: t.id, role: t.id.startsWith('msg-u-') ? 'user' : 'assistant', from: t.from, text: model.text.slice(t.from, t.to),
+  }));
   return { id, messages };
 }
 
@@ -55,7 +44,7 @@ export function safeAnswer(body: string) {
   const active = blockContainers(model).some(block => block.kind === 'code' &&
     !/^(python|lean|text|js|javascript|typescript|json|rust|c\+\+|cpp|bash|sh|latex|math|sql|md|markdown)?$/i.test(block.language));
   if (!active && !model.html.length && !model.htmlBlocks.length &&
-      !/(?:js-widget|javascript-widget|<\s*\/?[a-z!][^>\n]*>|!\s*\[|\^range-msg-)/i.test(body)) return body;
+      !/(?:js-widget|javascript-widget|<\s*\/?[a-z!][^>\n]*>|!\s*\[|^\*\*(?:我|助手)\*\*[ \t]+\^msg-)/im.test(body)) return body;
   return literalAnswer(body);
 }
 function literalAnswer(body: string) {
@@ -68,14 +57,18 @@ export function appendAgentMessage(model: MarkdownModel, role: AgentMessage['rol
   const page = agentPage(model);
   if (!page || page.error || !input.trim()) throw new Error('对话不可写或消息为空');
   const user = role === 'user';
-  const id = 'range-msg-' + (user ? 'u-' : 'a-') + crypto.randomUUID().replaceAll('-', '');
+  const id = 'msg-' + (user ? 'u-' : 'a-') + crypto.randomUUID().replaceAll('-', '');
   const raw = input.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
   const from = model.text.length;
   for (const body of [user ? raw : safeAnswer(raw), literalAnswer(raw)]) {
-    const insert = ['', '', user ? '**我**' : '**助手**', '', '^' + id + ':start', '', body, '', '^' + id + ':end', ''].join('\n');
-    const next = agentPage(analyzeMarkdown(model.text + insert));
-    if (next && !next.error && next.messages.length === page.messages.length + 1 &&
-      next.messages.at(-1)?.id === id && page.messages.every((item, i) => item.id === next.messages[i].id && item.text === next.messages[i].text))
+    const insert = (model.text.endsWith('\n') ? '\n' : '\n\n') + (user ? '**我**' : '**助手**') +
+      ' ^' + id + '\n\n' + body + '\n';
+    // Probe the next header too: an unclosed code fence or formula would swallow it.
+    const probe = 'msg-u-' + crypto.randomUUID().replaceAll('-', '');
+    const next = agentPage(analyzeMarkdown(model.text + insert + '\n**我** ^' + probe + '\n\nprobe\n'));
+    if (next && !next.error && next.messages.length === page.messages.length + 2 &&
+      next.messages.at(-1)?.id === probe && next.messages.at(-2)?.id === id &&
+      page.messages.every((item, i) => item.id === next.messages[i].id && item.text === next.messages[i].text))
       return { from, to: from, insert };
   }
   throw new Error('无法安全追加消息，请检查未闭合的 Markdown。');
