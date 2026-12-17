@@ -153,7 +153,7 @@ export default function AgentPage({ doc, page, context, source }: {
     if (!pins.some(other => same(other, p))) update({ pins: [...pins, p], error: '' });
     show(undefined);
   };
-  const canSend = host && selected?.enabled && models.some(m => m.id === model) && draft.trim() && !page.error && !busy && !pending;
+  const canSend = host && selected?.enabled && models.some(m => m.id === model) && draft.trim() && !page.error && !busy && !pending && !state.uploading;
   const send = () => { if (canSend) { openSkills(false); bottom.current = true; void chat.send(); } };
   const efforts = models.find(m => m.id === model)?.efforts ?? [];
   return <section className="agent-page" data-agent-page={page.id}>
@@ -202,14 +202,27 @@ export default function AgentPage({ doc, page, context, source }: {
               <button title="固定到上下文" disabled={!!pending || pins.some(p => same(p, candidate))} onMouseDown={e => e.preventDefault()} onClick={() => pin(candidate)}><Icon name="agent-pin" size={15} /></button>
             </span>}
           </div>
-          <textarea ref={input} rows={1} placeholder="输入问题，@ 选择技能，Shift + Enter 换行" value={draft} readOnly={!!pending}
+          <textarea ref={input} rows={1} placeholder="输入问题，@ 选择技能，Shift + Enter 换行" value={draft} readOnly={!!pending || state.uploading}
+            onPaste={e => {
+              const files = Array.from(e.clipboardData.files).filter(file => file.type.startsWith('image/'));
+              if (!files.length) return;
+              e.preventDefault();
+              e.stopPropagation();
+              openSkills(false);
+              const box = e.currentTarget;
+              void chat.paste(files, box.selectionStart, box.selectionEnd).then(position => {
+                if (position !== undefined) requestAnimationFrame(() => {
+                  if (box === input.current && box.value === chat.snapshot().draft) box.setSelectionRange(position, position);
+                });
+              });
+            }}
             onChange={e => { update({ draft: e.target.value }); openSkills(skillQuery(e.target.value) !== undefined); }} onKeyDown={e => {
               e.stopPropagation();
               if (e.key === 'Escape') openSkills(false);
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); }
             }} />
           <div className="agent-tools">
-            <button title="选择学习技能" aria-expanded={skillsOpen} disabled={!!pending} onClick={() => openSkills(!skillsOpen)}>
+            <button title="选择学习技能" aria-expanded={skillsOpen} disabled={!!pending || state.uploading} onClick={() => openSkills(!skillsOpen)}>
               {state.autoSkill ? '@ 自动' : '@ 技能'}
             </button>
             <button title="管理账号" onClick={() => manage(!managing)}><Icon name="settings" /></button>
@@ -232,6 +245,7 @@ export default function AgentPage({ doc, page, context, source }: {
         </div>
       </>}
       <div className="agent-foot"><button onClick={source}><Icon name="code" size={14} />源码模式</button>
+        {state.uploading && <span role="status">正在保存图片…</span>}
         {compacting ? <span role="status">正在压缩早期对话…</span> : compressed > 0
           ? <span title="完整对话仍保存在本页">上次已压缩前 {compressed} 条消息</span> : null}
         {state.usedSkills.length > 0 && <span>上轮使用 {state.usedSkills.map(s => '@' + s).join(' ')}</span>}

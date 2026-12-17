@@ -1,6 +1,6 @@
 export interface AgentAccount { id: string; label: string; kind: 'plus' | 'plan' | 'codex' | 'compatible'; enabled: boolean }
 export interface AgentModel { id: string; label?: string; verbosity?: boolean; efforts: string[] }
-export interface AgentInput { role: 'user' | 'assistant'; text: string }
+export interface AgentInput { role: 'user' | 'assistant'; text: string; images?: string[] }
 export interface AgentSkill { id: string; name: string; description: string; manual: boolean; automatic: boolean; error?: string }
 export interface AgentTurn {
   autoSkill?: boolean;

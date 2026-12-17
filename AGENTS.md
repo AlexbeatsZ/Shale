@@ -17,6 +17,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-17 PRD 1.137 / Mac arm64 0.2.29。Agent 输入框粘贴图片按普通附件设置保存，仅用户消息的显式图片嵌入参与发送和压缩。codex-plus 必须由用户显式启动 0.3.36 及以上版本才支持图片。验收见 tests/reports/agent-images-20261217.md。
 - 2026-12-17 PRD 1.136 / Mac arm64 0.2.28。Prompts/Skills/<id>/SKILL.md 可在问题开头 @id，或按策略由同一模型选择。只有自动开启、有候选且未手动指定时才产生额外选择请求。启用技能不获得工具权限。见 docs/design/agent-page.md、tests/reports/agent-skills-20261217.md。
 - 2026-12-17 PRD 1.135 / Mac arm64 0.2.27 已部署日用。设置 › 文件与链接 › 学习对话文件夹，桌面每轮读取其 Prompts/System.md 和 Compaction.md。完整记录按页保存，提示词改变使缓存摘要失效。实包通过真实 codex-plus 模型发现与合成账号推理，未消耗订阅额度。见 tests/reports/agent-prompts-20261217.md。
 - 2026-12-17 PRD 1.134 / Mac 0.2.26 预览新增 codex-plus 0.3.34 本机订阅调度和外部服务。真实订阅回答、刷新和其他平台待验。共享路径无 Codex 运行时。独立 auth.json 路径仍可附加工具，须检查 input.additional_tools。联调见 tests/desktop-agent-plus.mjs 和 docs/design/agent-page.md。

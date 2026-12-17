@@ -1,4 +1,5 @@
-import { listAgentSkills, readAgentPrompts } from './agentPrompts';
+import { agentImages } from './agentImages';
+import { agentVault, listAgentSkills, readAgentPrompts } from './agentPrompts';
 import { connectPlus, endpointFile, external, plus, shared } from './agentPlus';
 import { app, dialog, ipcMain, safeStorage, session, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
@@ -196,11 +197,15 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       const p: Profile = connection ? (turn.account === plus.id ? plus : external) : await read(turn.account);
       const route = connection?.models(turn.account).find(m => m.id === turn.model);
       if (connection && !route) throw Error('模型已停用或不可用，请刷新服务。');
+      const names = turn.messages.flatMap(m => m.images ?? []);
+      if (names.length && connection && !connection.imageInput)
+        throw Error('当前 codex-plus 仅支持文字。图片已保存，请重新启动 0.3.36 或更高版本后重试。');
+      const images = names.length ? await agentImages((await agentVault(dataDir, page.split('.')[0])).root, names, signal) : undefined;
       const modelKey = p.id + ':' + turn.model;
       const dir = path.join(root, 'summaries'), target = path.join(dir, page);
       const infer = async (messages: AgentInput[], stream: (s: string) => void, instructions: string, selecting = false) => {
         signal.throwIfAborted();
-        const request = { ...turn, messages };
+        const request = { ...turn, messages: images ? await images.encode(messages) : messages };
         if (selecting) {
           request.verbosity = 'low';
           request.effort = route?.efforts.includes('low') ? 'low' : '';
@@ -232,7 +237,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       for (let attempt = 0; ; attempt++) {
         try {
           const prepared = await pageContext(turn.messages, {
-            contextWindow, signal, ...prompts,
+            contextWindow, signal, ...prompts, imageInfo: images?.info,
             read: async () => {
               try {
                 const data = await fs.readFile(target, 'utf8');
@@ -244,9 +249,9 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
               await atomic(target, (await safeStorage.encryptStringAsync(JSON.stringify(cache))).toString('base64'));
             },
             progress: () => { if (!win.isDestroyed()) win.webContents.send('agent:compacting', turn.id); },
-            summarize: async text => {
+            summarize: async (text, pictures) => {
               let summary = '';
-              await infer([{ role: 'user', text }], s => { summary += s; }, prompts.summaryInstructions ?? prompts.instructions);
+              await infer([{ role: 'user', text, images: pictures }], s => { summary += s; }, prompts.summaryInstructions ?? prompts.instructions);
               return summary;
             },
           });

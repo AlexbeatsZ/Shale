@@ -1,3 +1,4 @@
+import { imageLimit, type ImageInfo } from './agentImages';
 import { createHash } from 'node:crypto';
 import { studyInstructions, type AgentInput } from './agentTypes';
 
@@ -13,7 +14,8 @@ export interface ContextOptions {
   compaction?: string;
   read(): Promise<PageSummary | undefined>;
   save(cache: PageSummary): Promise<void>;
-  summarize(prompt: string): Promise<string>;
+  imageInfo?: Map<string, ImageInfo>;
+  summarize(prompt: string, images?: string[]): Promise<string>;
   progress(): void;
 }
 
@@ -42,20 +44,27 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
   const { signal, contextWindow, instructions = studyInstructions, compaction = compactionInstructions } = options;
   const summaryInstructions = options.summaryInstructions ?? instructions;
   const prefixDigest = (count: number) => createHash('sha256')
-    .update(JSON.stringify([summaryInstructions, compaction, messages.slice(0, count).map(m => [m.role, m.text])])).digest('hex');
+    .update(JSON.stringify([summaryInstructions, compaction, messages.slice(0, count).map(m =>
+      m.images?.length ? [m.role, m.text, m.images.map(name => [name, options.imageInfo?.get(name)])] : [m.role, m.text])])).digest('hex');
   const { countTokens } = await import('gpt-tokenizer/encoding/o200k_base');
   const tokens = (text: string) => countTokens(text, { disallowedSpecial: new Set<string>() });
-  const size = (message: AgentInput) => tokens(message.text) + 12;
+  const imageTokens = 1024;
+  const bytes = (name: string) => options.imageInfo?.get(name)?.size ?? 0;
+  const size = (message: AgentInput) => tokens(message.text) + 12 + imageTokens * (message.images?.length ?? 0);
   const limit = Math.floor(contextWindow * 0.8) - 256 - tokens(instructions);
   const last = messages.length - 1;
   const capacity = limit - size(messages[last]);
   const tooLarge = () => Error('学习提示词、当前问题与固定资料占用过多上下文，请缩小选区或选择窗口更大的模型。');
   if (capacity < 0) throw tooLarge();
   const suffix = new Array<number>(last + 1);
+  const imageBytes = (m: AgentInput) => (m.images ?? []).reduce((sum, name) => sum + bytes(name), 0);
+  let total = imageBytes(messages[last]);
+  if (total > imageLimit) throw Error('本轮图片合计超过 20 MiB，请缩小图片或分次发送。');
   suffix[last] = 0;
   for (let i = last - 1; i >= 0; i--) {
     if (i % 128 === 0) { await new Promise(resolve => setImmediate(resolve)); signal.throwIfAborted(); }
-    suffix[i] = suffix[i + 1] + size(messages[i]);
+    total += imageBytes(messages[i]);
+    suffix[i] = total > imageLimit ? Infinity : suffix[i + 1] + size(messages[i]);
   }
   if (suffix[0] <= capacity) return { messages, compressed: 0 };
 
@@ -87,16 +96,19 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
     : compaction + '\n摘要控制在 ' + budget + ' tokens 以内。';
   const room = limit - maxSummary - tokens(prompt) - 128;
   if (room < 64) throw Error('压缩提示词过长，请缩短文本或选择窗口更大的模型。');
-  let block = '', used = 0;
+  let block = '', used = 0, pictures: string[] = [], batchBytes = 0;
   async function flush() {
     if (!block) return;
     signal.throwIfAborted();
-    const next = (await options.summarize(prompt + '\n旧摘要\n' + summary + '\n对话记录\n' + block)).trim();
+    const input = prompt + '\n旧摘要\n' + summary + '\n对话记录\n' + block;
+    const next = (await (pictures.length ? options.summarize(input, pictures) : options.summarize(input))).trim();
     signal.throwIfAborted();
     if (!next || tokens(next) > maxSummary) throw Error('自动压缩未返回合适长度的摘要，已暂停发送。请重试或换用更大窗口。');
     summary = next;
     block = '';
     used = 0;
+    pictures = [];
+    batchBytes = 0;
   }
   for (let i = start; i < end; i++) {
     const m = messages[i];
@@ -105,6 +117,16 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
       const cost = tokens(record) + 4;
       if (used + cost > room) await flush();
       block += record;
+      used += cost;
+    }
+    for (const name of m.images ?? []) {
+      const label = '\n[用户附图] ' + name;
+      const cost = imageTokens + tokens(label) + 4;
+      if (cost > room) throw tooLarge();
+      if (used + cost > room || batchBytes + bytes(name) > imageLimit) await flush();
+      pictures.push(name);
+      batchBytes += bytes(name);
+      block += label;
       used += cost;
     }
   }

@@ -98,3 +98,24 @@ it('rebuilds summaries after prompt edits and rejects prompts that exhaust the w
   await expect(pageContext(messages, { ...options, compaction: '长文本'.repeat(4000) })).rejects.toThrow('压缩提示词');
   await expect(pageContext(messages, { ...options, instructions: '长文本'.repeat(4000) })).rejects.toThrow('学习提示词');
 });
+
+it('compacts older pictures by bytes, invalidates edited images, and never drops the current ones', async () => {
+  const { options } = setup();
+  options.contextWindow = 120000;
+  const messages = history(3, 2);
+  messages[0].images = ['a.png'];
+  messages[2].images = ['b.png'];
+  const entry = { size: 11 * 1024 * 1024, mtimeMs: 1 };
+  options.imageInfo = new Map([['a.png', entry], ['b.png', entry]]);
+  const first = await pageContext(messages, options);
+  expect(first.compressed).toBe(2);
+  expect(first.messages.at(-1)?.images).toEqual(['b.png']);
+  expect(options.summarize).toHaveBeenCalledWith(expect.stringContaining('a.png'), ['a.png']);
+  await pageContext(messages, options);
+  expect(options.summarize).toHaveBeenCalledTimes(1);
+  options.imageInfo.set('a.png', { ...entry, mtimeMs: 2 });
+  await pageContext(messages, options);
+  expect(options.summarize).toHaveBeenCalledTimes(2);
+  messages[2].images.push('a.png');
+  await expect(pageContext(messages, options)).rejects.toThrow('20 MiB');
+});

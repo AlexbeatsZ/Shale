@@ -21,3 +21,12 @@ it('requires completion and never returns upstream secrets', async () => {
   await expect(streamAnswer(new Response('data: {"choices":[{"delta":{"content":"a"}}]}\n\n'), false, () => {})).rejects.toThrow('中断');
   await expect(streamAnswer(new Response('secret', { status:401 }), true, () => {})).rejects.toThrow('授权已失效');
 });
+
+it('encodes pictures as Responses or chat parts and rejects URLs or assistant attachments at IPC', () => {
+  const url = 'data:image/png;base64,AA==';
+  const visual = { ...turn, messages: [{ ...turn.messages[0], images: [url] }] };
+  expect(() => validateTurn(visual)).toThrow();
+  expect(() => validateTurn({ ...turn, messages: [{ role:'assistant', text:'', images:['a.png'] }, ...turn.messages] })).toThrow();
+  expect(JSON.parse(requestBody(visual, true)).input[0].content[1]).toEqual({ type: 'input_image', image_url: url });
+  expect(JSON.parse(requestBody(visual, false)).messages[1].content[1]).toEqual({ type: 'image_url', image_url: { url } });
+});

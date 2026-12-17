@@ -8,14 +8,19 @@ import { studyInstructions, type AgentSkill } from './agentTypes';
 
 const validId = (id: string) => typeof id === 'string' && id !== 'NONE' && /^[\p{L}\p{N}][\p{L}\p{M}\p{N}_-]{0,63}$/u.test(id);
 
-async function promptDirectory(dataDir: string, expectedVault: string) {
+export async function agentVault(dataDir: string, expectedVault: string) {
   const { vault } = JSON.parse(await fs.readFile(path.join(dataDir, 'settings.json'), 'utf8'));
   const root = path.resolve(vault.path);
   const key = process.platform === 'win32' ? root.toLowerCase() : root;
   if (createHash('sha256').update(key).digest('base64url') !== expectedVault)
     throw Error('笔记库已切换，请重新打开学习对话。');
   const folder = VaultFolderSchema.parse(vault.agentFolder ?? '');
-  return folder ? path.join(await fs.realpath(root), folder, 'Prompts') : undefined;
+  return { root: await fs.realpath(root), folder };
+}
+
+async function promptDirectory(dataDir: string, expectedVault: string) {
+  const { root, folder } = await agentVault(dataDir, expectedVault);
+  return folder ? path.join(root, folder, 'Prompts') : undefined;
 }
 
 async function prompt(directory: string, name: string) {

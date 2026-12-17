@@ -14,13 +14,15 @@ export function insertImageFiles(view: EditorView, files: readonly File[], clipb
   const target = captureAttachmentInsertion(view, session,
     () => documents.get(sourcePath) === session && documents.canRefresh(sourcePath), position);
   if (!target) return Promise.resolve();
-  const named = images.map(file => {
-    if (!clipboard || file.name !== 'image.png') return file;
-    // Chromium names raw clipboard bitmaps image.png. Copied files retain names.
-    const stamp = new Date(), pad = (value: number) => String(value).padStart(2, '0');
-    const time = `${stamp.getFullYear()}${pad(stamp.getMonth() + 1)}${pad(stamp.getDate())}${pad(stamp.getHours())}${pad(stamp.getMinutes())}${pad(stamp.getSeconds())}`;
-    return new File([file], `Pasted image ${time}.png`, { type: file.type });
-  });
+  const named = clipboard ? images.map(clipboardImage) : images;
   return insertUploadedImages(target, named, (file, path) => api.upload(file, undefined, path),
     message => context.reportError?.(message));
+}
+
+export function clipboardImage(file: File) {
+  if (file.name !== 'image.png') return file;
+  // Chromium names raw clipboard bitmaps image.png. Copied files retain names.
+  const stamp = new Date(), pad = (value: number) => String(value).padStart(2, '0');
+  const time = `${stamp.getFullYear()}${pad(stamp.getMonth() + 1)}${pad(stamp.getDate())}${pad(stamp.getHours())}${pad(stamp.getMinutes())}${pad(stamp.getSeconds())}`;
+  return new File([file], `Pasted image ${time}.png`, { type: file.type });
 }

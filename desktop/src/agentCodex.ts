@@ -70,10 +70,12 @@ export async function runCodex(home: string, signal: AbortSignal, turn?: AgentTu
     const started = await rpc('thread/start', { ephemeral: true, baseInstructions: instructions,
       approvalPolicy: 'never', sandbox: 'read-only', environments: [], model: turn.model });
     const threadId = started.thread.id;
-    const items = turn.messages.slice(0, -1).map(({ role, text }) =>
-      ({ type: 'message', role, content: [{ type: role === 'user' ? 'input_text' : 'output_text', text }] }));
+    const items = turn.messages.slice(0, -1).map(({ role, text, images = [] }) =>
+      ({ type: 'message', role, content: [{ type: role === 'user' ? 'input_text' : 'output_text', text },
+        ...images.map(image_url => ({ type: 'input_image', image_url }))] }));
     if (items.length) await rpc('thread/inject_items', { threadId, items });
-    await rpc('turn/start', { threadId, input: [{ type: 'text', text: turn.messages.at(-1)!.text }],
+    const { text, images = [] } = turn.messages.at(-1)!;
+    await rpc('turn/start', { threadId, input: [{ type: 'text', text }, ...images.map(url => ({ type: 'image', url }))],
       ...(turn.effort ? { effort: turn.effort } : {}) });
     for (;;) {
       const { method, params } = await next();

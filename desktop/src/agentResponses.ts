@@ -17,7 +17,9 @@ export function validateTurn(request: AgentTurn) {
       (request.verbosity !== undefined && !['low', 'medium', 'high'].includes(request.verbosity)) ||
       !/^[\w-]{0,32}$/.test(request.effort) || !Array.isArray(request.messages) || !request.messages.length ||
       request.messages.at(-1)?.role !== 'user' ||
-      request.messages.some(x => !['user', 'assistant'].includes(x.role) || typeof x.text !== 'string') ||
+      request.messages.some(x => !['user', 'assistant'].includes(x.role) || typeof x.text !== 'string' ||
+        (x.images !== undefined && (x.role !== 'user' || !Array.isArray(x.images) ||
+          x.images.some(name => typeof name !== 'string' || !name || name.length > 4096 || name.includes(':'))))) ||
       request.messages.reduce((sum, x) => sum + x.text.length, 0) > 16000000)
     throw Error('请检查模型、消息和上下文长度。');
 }
@@ -71,7 +73,11 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
   } finally { await reader.cancel().catch(() => {}); }
 }
 export function requestBody(turn: AgentTurn, plan: boolean, instructions = studyInstructions) {
-  const messages = turn.messages.map(({ role, text }) => ({ role, content: text }));
+  const messages = turn.messages.map(({ role, text, images }) => ({
+    role, content: !images?.length ? text : plan
+      ? [{ type: 'input_text', text }, ...images.map(image_url => ({ type: 'input_image', image_url }))]
+      : [{ type: 'text', text }, ...images.map(url => ({ type: 'image_url', image_url: { url } }))],
+  }));
   return JSON.stringify(plan ? {
     model: turn.model, instructions, input: messages, stream: true, store: false,
     ...(turn.effort ? { reasoning: { effort: turn.effort } } : {}),

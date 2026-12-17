@@ -6,6 +6,7 @@
 
 Cập nhật lần cuối: 2026-12-17（学习技能）
 
+- [x] PRD 1.137 对话框粘贴图片与多模态历史。
 - [x] PRD 1.136 按需使用 Vault 学习技能。
 
 - [x] PRD 1.135 学习对话默认位置与可编辑的提示词。
@@ -1291,6 +1292,7 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 
 ### Nhật ký tiến độ
 
+- 2026-12-17 PRD 1.137 粘贴图片、显式引用、历史与多模态服务已验证，见 tests/reports/agent-images-20261217.md。
 - 2026-12-17 PRD 1.136 已验证手动 @、自动技能选择、权限和摘要隔离。见 tests/reports/agent-skills-20261217.md。
 
 - 2026-12-17 PRD 1.135 已验证独立学习目录、提示词重读和摘要失效，Mac 日用已升级。见 tests/reports/agent-prompts-20261217.md。

@@ -36,13 +36,13 @@ export async function connectPlus(fetch: Transport, signal: AbortSignal, file = 
     Array.isArray(m.efforts) && m.efforts.every(s => typeof s === 'string'));
   const models = (id: string) => routes.filter(m => m.subscription === (id === plus.id));
   return {
-    models,
+    models, imageInput: data.imageInput === true,
     async send(turn: AgentTurn, page: string, delta: (text: string) => void, instructions = studyInstructions) {
       const route = models(turn.account).find(m => m.id === turn.model);
       if (!route || (turn.effort && !route.efforts.includes(turn.effort))) throw Error('模型配置已变化，请刷新服务。');
       const body = JSON.stringify({
         page: createHash('sha256').update(page).digest('hex'), model: turn.model, instructions,
-        input: turn.messages.map(({role, text}) => ({ role, content: text })), effort: turn.effort,
+        input: turn.messages.map(({role, text, images}) => ({ role, content: text, images })), effort: turn.effort,
         ...(route.verbosity ? { verbosity: turn.verbosity || 'high' } : {}),
       });
       const response = await fetch(base + 'responses', { method: 'POST', signal, redirect: 'error', credentials: 'omit',
