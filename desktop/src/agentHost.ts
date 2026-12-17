@@ -1,4 +1,4 @@
-import { readAgentPrompts } from './agentPrompts';
+import { listAgentSkills, readAgentPrompts } from './agentPrompts';
 import { connectPlus, endpointFile, external, plus, shared } from './agentPlus';
 import { app, dialog, ipcMain, safeStorage, session, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
@@ -84,6 +84,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     } else await fs.rm(target, { force: true });
     return '';
   });
+  handle('skills', async (_win, vault: string) => listAgentSkills(dataDir, vault));
   handle('accounts', async () => {
     await fs.mkdir(root, { recursive: true, mode: 0o700 });
     const accounts: AgentAccount[] = [];
@@ -191,30 +192,43 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       if (!win.isDestroyed() && !signal.aborted) win.webContents.send('agent:delta', turn.id, s);
     };
     try {
-      const prompts = await readAgentPrompts(dataDir, page.split('.')[0]);
       const connection = shared(turn.account) ? await connectPlus(fetch, signal) : undefined;
       const p: Profile = connection ? (turn.account === plus.id ? plus : external) : await read(turn.account);
       const route = connection?.models(turn.account).find(m => m.id === turn.model);
       if (connection && !route) throw Error('模型已停用或不可用，请刷新服务。');
       const modelKey = p.id + ':' + turn.model;
       const dir = path.join(root, 'summaries'), target = path.join(dir, page);
-      const infer = async (messages: AgentInput[], stream: (s: string) => void) => {
+      const infer = async (messages: AgentInput[], stream: (s: string) => void, instructions: string, selecting = false) => {
         signal.throwIfAborted();
         const request = { ...turn, messages };
-        if (connection) return connection.send(request, page, stream, prompts.instructions);
+        if (selecting) {
+          request.verbosity = 'low';
+          request.effort = route?.efforts.includes('low') ? 'low' : '';
+        }
+        if (connection) return connection.send(request, page, stream, instructions);
         if (p.kind === 'codex') {
           await runCodex(home(p.id), signal, request, stream, n => {
             if (validWindow(n)) windows.set(modelKey, n);
-          }, prompts.instructions);
+          }, instructions);
           return;
         }
         const plan = p.kind === 'plan', token = await auth(p);
         const url = plan ? openAI + '/responses' : endpoint(p.base!) + '/chat/completions';
         const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream',
-          ...(token ? { Authorization: 'Bearer ' + token } : {}) }, signal, body: requestBody(request, plan, prompts.instructions) });
+          ...(token ? { Authorization: 'Bearer ' + token } : {}) }, signal, body: requestBody(request, plan, instructions) });
         await streamAnswer(res, plan, stream);
       };
       let contextWindow = route?.contextWindow ?? windows.get(modelKey) ?? p.contextWindow ?? (p.kind === 'compatible' ? 32768 : 128000);
+      const question = turn.skillQuestion ?? '';
+      if (typeof question !== 'string' || !turn.messages.at(-1)!.text.endsWith(question)) throw Error('请检查本轮学习问题。');
+      const prompts = await readAgentPrompts(dataDir, page.split('.')[0], {
+        question, auto: !!question && turn.autoSkill === true, contextWindow,
+        choose: async (selector, input) => {
+          let result = '';
+          await infer([{ role: 'user', text: input }], s => { result += s; }, selector, true);
+          return result;
+        },
+      });
       for (let attempt = 0; ; attempt++) {
         try {
           const prepared = await pageContext(turn.messages, {
@@ -232,12 +246,12 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
             progress: () => { if (!win.isDestroyed()) win.webContents.send('agent:compacting', turn.id); },
             summarize: async text => {
               let summary = '';
-              await infer([{ role: 'user', text }], s => { summary += s; });
+              await infer([{ role: 'user', text }], s => { summary += s; }, prompts.summaryInstructions ?? prompts.instructions);
               return summary;
             },
           });
-          await infer(prepared.messages, delta);
-          return { answer, compressed: prepared.compressed };
+          await infer(prepared.messages, delta, prompts.instructions);
+          return { answer, compressed: prepared.compressed, usedSkills: prompts.usedSkills ?? [], skillWarning: prompts.skillWarning };
         } catch (e) {
           // Only an explicit window rejection before the first answer delta is safe to retry.
           if (!(e instanceof ContextExceeded) || answer || signal.aborted || contextWindow <= 2048 || attempt >= 6) throw e;

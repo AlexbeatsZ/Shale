@@ -8,6 +8,7 @@ import { subscribeActiveNavigation } from '../lib/activeEditor';
 import type { AgentAccount, AgentModel } from '../../../desktop/src/agentTypes';
 import { mountMarkdownFragment } from './MarkdownFragment';
 import Icon from './Icon';
+import { AgentSkills, skillQuery } from './AgentSkills';
 import '../styles/agent-page.css';
 
 function Message({ message, context, doc }: { message: AgentMessage; context: RenderContext; doc: DocumentSession }) {
@@ -67,6 +68,7 @@ export default function AgentPage({ doc, page, context, source }: {
   const { draft, pins, pending, partial, account, model, effort, error, compacting, compressed } = state;
   const [accounts, setAccounts] = useState<AgentAccount[]>([]);
   const [models, setModels] = useState<AgentModel[]>([]);
+  const [skillsOpen, openSkills] = useState(false);
   const [managing, manage] = useState(false);
   const [busy, setBusy] = useState(false);
   const [preview, show] = useState<Pin>();
@@ -152,7 +154,7 @@ export default function AgentPage({ doc, page, context, source }: {
     show(undefined);
   };
   const canSend = host && selected?.enabled && models.some(m => m.id === model) && draft.trim() && !page.error && !busy && !pending;
-  const send = () => { if (canSend) { bottom.current = true; void chat.send(); } };
+  const send = () => { if (canSend) { openSkills(false); bottom.current = true; void chat.send(); } };
   const efforts = models.find(m => m.id === model)?.efforts ?? [];
   return <section className="agent-page" data-agent-page={page.id}>
     <div className="agent-log" ref={log} onScroll={e => {
@@ -186,6 +188,9 @@ export default function AgentPage({ doc, page, context, source }: {
         {selected && !selected.enabled && <p>该账号未获订阅权限或无法读取，请检查授权。</p>}
         {preview && <div className="agent-preview"><strong>{preview.path}</strong><button onClick={() => show(undefined)}>关闭</button>
           <div className="agent-raw">{preview.text}</div></div>}
+        {skillsOpen && !pending && <AgentSkills host={host} draft={draft} auto={state.autoSkill}
+          onAuto={autoSkill => update({ autoSkill })} close={() => openSkills(false)}
+          onInsert={next => { update({ draft: next }); openSkills(false); input.current?.focus(); }} />}
         <div className="agent-box">
           <div className="agent-pins">
             {pins.map((p, i) => <span key={i} className="agent-chip fixed">
@@ -197,12 +202,16 @@ export default function AgentPage({ doc, page, context, source }: {
               <button title="固定到上下文" disabled={!!pending || pins.some(p => same(p, candidate))} onMouseDown={e => e.preventDefault()} onClick={() => pin(candidate)}><Icon name="agent-pin" size={15} /></button>
             </span>}
           </div>
-          <textarea ref={input} rows={1} placeholder="输入问题，Shift + Enter 换行" value={draft} readOnly={!!pending}
-            onChange={e => update({ draft: e.target.value })} onKeyDown={e => {
+          <textarea ref={input} rows={1} placeholder="输入问题，@ 选择技能，Shift + Enter 换行" value={draft} readOnly={!!pending}
+            onChange={e => { update({ draft: e.target.value }); openSkills(skillQuery(e.target.value) !== undefined); }} onKeyDown={e => {
               e.stopPropagation();
+              if (e.key === 'Escape') openSkills(false);
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); }
             }} />
           <div className="agent-tools">
+            <button title="选择学习技能" aria-expanded={skillsOpen} disabled={!!pending} onClick={() => openSkills(!skillsOpen)}>
+              {state.autoSkill ? '@ 自动' : '@ 技能'}
+            </button>
             <button title="管理账号" onClick={() => manage(!managing)}><Icon name="settings" /></button>
             <select aria-label="账号" disabled={busy || !!pending} value={account} onChange={e => choose(e.target.value)}>
               <option value="">选择账号</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}
@@ -225,6 +234,8 @@ export default function AgentPage({ doc, page, context, source }: {
       <div className="agent-foot"><button onClick={source}><Icon name="code" size={14} />源码模式</button>
         {compacting ? <span role="status">正在压缩早期对话…</span> : compressed > 0
           ? <span title="完整对话仍保存在本页">上次已压缩前 {compressed} 条消息</span> : null}
+        {state.usedSkills.length > 0 && <span>上轮使用 {state.usedSkills.map(s => '@' + s).join(' ')}</span>}
+        {state.skillWarning && <span>{state.skillWarning}</span>}
         {pins.length > 0 && <span>已固定 {pins.length} 项</span>}</div>
     </div>
   </section>;

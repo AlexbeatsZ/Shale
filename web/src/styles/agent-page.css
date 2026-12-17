@@ -52,3 +52,12 @@
   .agent-tools button { padding-inline:5px; }
   .agent-message.user { padding-inline:10px; }
 }
+.agent-skills { background:var(--background-primary-alt); border:1px solid var(--background-modifier-border); border-radius:16px; padding:6px; margin-bottom:6px; max-height:185px; overflow:auto; }
+.agent-skill-header { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding-left:8px; font:12px var(--font-ui); color:var(--text-muted); }
+.agent-skill-header label { display:flex; align-items:center; gap:5px; color:var(--text-normal); white-space:nowrap; }
+.agent-skill-header button,.agent-skill-item small { margin-left:auto; }
+.agent-page .agent-skill-item { width:100%; text-align:left; justify-content:flex-start; flex-wrap:wrap; overflow-wrap:anywhere; gap:4px 8px; }
+.agent-skill-item strong { color:var(--text-accent); font-weight:500; }
+.agent-skill-desc { flex-basis:100%; font-size:12px; line-height:1.5; }
+.agent-tools button[aria-expanded=true] { background:var(--agent-tint); color:var(--text-accent); }
+.agent-foot { flex-wrap:wrap; overflow-wrap:anywhere; }

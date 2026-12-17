@@ -33,6 +33,7 @@ function question(prompt: string, pins: Pin[]) {
 }
 
 interface State {
+  autoSkill: boolean; usedSkills: string[]; skillWarning?: string;
   draft: string; partial: string; error: string; pending: string; pins: Pin[];
   account: string; model: string; effort: string; verbosity: string; compacting: boolean; compressed: number; retryVersion?: number;
 }
@@ -45,7 +46,7 @@ export function conversation(session: DocumentSession) {
 class Conversation {
   constructor(private doc: DocumentSession) {}
   private listeners = new Set<() => void>();
-  private state: State = { draft: '', partial: '', error: '', pending: '', pins: [], account: '', model: '', effort: '', verbosity: 'high', compacting: false, compressed: 0 };
+  private state: State = { autoSkill: true, usedSkills: [], draft: '', partial: '', error: '', pending: '', pins: [], account: '', model: '', effort: '', verbosity: 'high', compacting: false, compressed: 0 };
   private stopped = false;
   snapshot = () => this.state;
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
@@ -99,7 +100,7 @@ class Conversation {
       this.check(version);
       const retry = retryVersion === version && page.messages.at(-1)?.role === 'user' && page.messages.at(-1)?.text === draft;
       const prior = retry ? page.messages.slice(0, -1) : page.messages;
-      const turn: AgentTurn = { id, model, effort, verbosity, account, messages: [
+      const turn: AgentTurn = { id, skillQuestion: draft, autoSkill: this.state.autoSkill, model, effort, verbosity, account, messages: [
         ...prior.map(({ role, text }) => ({ role, text })), { role: 'user', text: question(draft, pins) },
       ] };
       if (!retry) {
@@ -119,7 +120,7 @@ class Conversation {
         if (Date.now() - last >= 1000) { last = Date.now(); persist(partial); }
         timer ??= window.setTimeout(() => { timer = undefined; this.update({ partial }); }, 65);
       });
-      const { answer, compressed } = await host.start(turn, recovery.slice(0, recovery.lastIndexOf('.')));
+      const { answer, compressed, usedSkills, skillWarning } = await host.start(turn, recovery.slice(0, recovery.lastIndexOf('.')));
       release(); release = undefined;
       window.clearTimeout(timer);
       partial = answer;
@@ -128,7 +129,7 @@ class Conversation {
       persist(partial);
       doc.edit(version, [appendAgentMessage(doc.analysis, 'assistant', partial)], 'agent-answer');
       appended = true;
-      this.update({ draft: '', compressed, retryVersion: undefined });
+      this.update({ draft: '', compressed, usedSkills, skillWarning, retryVersion: undefined });
       await doc.save();
       persist('');
       this.update({ partial: '' });

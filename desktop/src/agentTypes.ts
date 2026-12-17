@@ -1,17 +1,21 @@
 export interface AgentAccount { id: string; label: string; kind: 'plus' | 'plan' | 'codex' | 'compatible'; enabled: boolean }
 export interface AgentModel { id: string; label?: string; verbosity?: boolean; efforts: string[] }
 export interface AgentInput { role: 'user' | 'assistant'; text: string }
+export interface AgentSkill { id: string; name: string; description: string; manual: boolean; automatic: boolean; error?: string }
 export interface AgentTurn {
+  autoSkill?: boolean;
+  skillQuestion?: string;
   id: string; account: string; model: string; effort: string; verbosity?: string; messages: AgentInput[];
 }
 export interface AgentBridge {
+  skills(vault: string): Promise<AgentSkill[]>;
   accounts(): Promise<AgentAccount[]>;
   login(id?: string): Promise<void>;
   importFile(): Promise<void>;
   remove(id: string): Promise<void>;
   models(id: string): Promise<AgentModel[]>;
   recovery(key: string, text?: string): Promise<string>;
-  start(turn: AgentTurn, page: string): Promise<{ answer: string; compressed: number }>;
+  start(turn: AgentTurn, page: string): Promise<{ answer: string; compressed: number; usedSkills: string[]; skillWarning?: string }>;
   onCompacting(listener: (id: string) => void): () => void;
   stop(id: string): Promise<void>;
   subscribe(listener: (id: string, text: string) => void): () => void;

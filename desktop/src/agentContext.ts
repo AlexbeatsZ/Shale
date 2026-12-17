@@ -9,6 +9,7 @@ export interface ContextOptions {
   signal: AbortSignal;
   contextWindow: number;
   instructions?: string;
+  summaryInstructions?: string;
   compaction?: string;
   read(): Promise<PageSummary | undefined>;
   save(cache: PageSummary): Promise<void>;
@@ -39,8 +40,9 @@ function* chunks(text: string, budget: number, tokens: (value: string) => number
 // A cache covers exactly one contiguous prefix. The last input (including pins) always stays verbatim.
 export async function pageContext(messages: AgentInput[], options: ContextOptions) {
   const { signal, contextWindow, instructions = studyInstructions, compaction = compactionInstructions } = options;
+  const summaryInstructions = options.summaryInstructions ?? instructions;
   const prefixDigest = (count: number) => createHash('sha256')
-    .update(JSON.stringify([instructions, compaction, messages.slice(0, count).map(m => [m.role, m.text])])).digest('hex');
+    .update(JSON.stringify([summaryInstructions, compaction, messages.slice(0, count).map(m => [m.role, m.text])])).digest('hex');
   const { countTokens } = await import('gpt-tokenizer/encoding/o200k_base');
   const tokens = (text: string) => countTokens(text, { disallowedSpecial: new Set<string>() });
   const size = (message: AgentInput) => tokens(message.text) + 12;

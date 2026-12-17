@@ -29,11 +29,17 @@ const body = Array.from({ length: 52 }, (_, i) => {
 }).join('\n\n');
 const original = '---\nshale-page: agent\nagent-format: 2\nagent-id: ' + crypto.randomUUID() + '\n---\n\n' + body + '\n';
 await fs.writeFile(longPage, original);
-const requests = [], summaries = [];
+const requests = [], summaries = [], selections = [];
 const server = createServer(async (req, res) => {
   let data = '';
   for await (const chunk of req) data += chunk;
   const input = JSON.parse(data);
+  if (input.messages[0].content === '测试技能选择') {
+    selections.push(input);
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.end('data: {"choices":[{"delta":{"content":"derive"}}]}\n\ndata: [DONE]\n\n');
+    return;
+  }
   if (input.messages.at(-1).content.startsWith('测试摘要上限')) {
     summaries.push(input);
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -172,7 +178,20 @@ try {
     await expect(long.locator('.agent-message')).toHaveCount(count, { timeout: 15000 });
     await expect(long.getByTitle('发送')).toBeVisible();
   };
+  await fs.writeFile(path.join(prompts, 'SkillSelection.md'), '测试技能选择');
+  for (const [id, description, manual] of [['derive', '推导', false], ['tutor', '引导式教学', true]]) {
+    const dir = path.join(prompts, 'Skills', id);
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, 'SKILL.md'), '---\nname: ' + id + '\ndescription: ' + description +
+      '\ndisable-model-invocation: ' + manual + '\n---\n技能正文-' + id);
+  }
   await ask('继续讨论', 54);
+  assert.equal(selections.length, 1);
+  assert.deepEqual(JSON.parse(selections[0].messages.at(-1).content), {
+    skills: [{ id: 'derive', description: '推导' }], question: '继续讨论',
+  });
+  assert.ok(requests[3].messages[0].content.includes('技能正文-derive'));
+  await expect(long.locator('.agent-foot')).toContainText('上轮使用 @derive');
   assert.ok(summaries.length > 0);
   assert.match(summaries[0].messages.at(-1).content, /^测试摘要上限 \d+ tokens/);
   assert.equal(summaries[0].messages[0].content, '第二版学习提示词');
@@ -182,11 +201,27 @@ try {
   const total = summaries.length;
   await other.selectOption(after);
   await expect(long.getByLabel('模型', { exact: true })).toHaveValue('study-a');
-  await ask('接着推导', 56);
+  await long.locator('textarea').fill('@');
+  await expect(long.locator('.agent-skill-item')).toHaveCount(2);
+  await screenshot();
+  await long.locator('.agent-skill-item').filter({ hasText: '@tutor' }).click();
+  await expect(long.locator('textarea')).toHaveValue('@tutor ');
+  await ask('@tutor 接着推导', 56);
+  assert.equal(selections.length, 1);
+  assert.ok(requests[4].messages[0].content.includes('技能正文-tutor'));
+  assert.ok(!requests[4].messages[0].content.includes('技能正文-derive'));
+  await expect(long.locator('.agent-foot')).toContainText('上轮使用 @tutor');
   assert.equal(summaries.length, total);
   assert.ok(requests[4].messages[2].content.includes('测试摘要'));
   assert.equal(requests[4].messages.at(-3).content, '继续讨论');
+  await long.getByTitle('选择学习技能').click();
+  await long.getByLabel('自动选择').uncheck();
+  await ask('下一题', 58);
+  assert.equal(selections.length, 1);
+  assert.equal(requests[5].messages[0].content, '第二版学习提示词');
   const persisted = await fs.readFile(longPage, 'utf8');
+  assert.ok(persisted.includes('@tutor 接着推导') && !persisted.includes('技能正文'));
+  console.log('PASS automatic routing, manual @, no skill in compression, disabled routing and history');
   assert.ok(persisted.startsWith(original));
   assert.ok(!persisted.includes('测试摘要') && !persisted.includes('range-msg-'));
   assert.deepEqual(errors, []);

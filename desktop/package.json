@@ -1,6 +1,6 @@
 {
   "name": "@shale/desktop",
-  "version": "0.2.27",
+  "version": "0.2.28",
   "private": true,
   "description": "Shale native desktop application",
   "author": "xnohat <xnohat@gmail.com>",
@@ -27,7 +27,8 @@
     "esbuild": "^0.24.0",
     "extract-zip": "^2.0.1",
     "gpt-tokenizer": "^4.1.2",
-    "jose": "^6.2.13"
+    "jose": "^6.2.13",
+    "yaml": "^2.9.1"
   },
   "build": {
     "appId": "io.github.alexbeatsz.shale",

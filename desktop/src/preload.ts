@@ -41,6 +41,7 @@ const desktopApi: DesktopBridge = {
     },
   },
   agent: {
+    skills: vault => ipcRenderer.invoke('agent:skills', vault),
     accounts: () => ipcRenderer.invoke('agent:accounts'),
     login: id => ipcRenderer.invoke('agent:login', id),
     importFile: () => ipcRenderer.invoke('agent:import'),
