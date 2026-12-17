@@ -1,8 +1,8 @@
-export interface AgentAccount { id: string; label: string; kind: 'plan' | 'codex' | 'compatible'; enabled: boolean }
-export interface AgentModel { id: string; efforts: string[] }
+export interface AgentAccount { id: string; label: string; kind: 'plus' | 'plan' | 'codex' | 'compatible'; enabled: boolean }
+export interface AgentModel { id: string; label?: string; verbosity?: boolean; efforts: string[] }
 export interface AgentInput { role: 'user' | 'assistant'; text: string }
 export interface AgentTurn {
-  id: string; account: string; model: string; effort: string; messages: AgentInput[];
+  id: string; account: string; model: string; effort: string; verbosity?: string; messages: AgentInput[];
 }
 export interface AgentBridge {
   accounts(): Promise<AgentAccount[]>;

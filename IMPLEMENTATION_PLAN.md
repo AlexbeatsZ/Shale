@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-16（整页对话）
+Cập nhật lần cuối: 2026-12-17（共享推理）
+
+- [x] PRD 1.134 共享 codex-plus 调度与独立学习请求。
 
 - [x] PRD 1.133 整页上下文、自动压缩、切号连续和单标记消息。
 
@@ -1285,6 +1287,7 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 
 ### Nhật ký tiến độ
 
+- 2026-12-17 PRD 1.134 接入本机学习接口，签名包已通过合成账号跨项目联调。
 - 2026-12-16 PRD 1.133 已验证全页原文、增量摘要、切换账号和格式 2 消息引用，见 tests/reports/agent-page-context-20261216.md。
 
 - 2026-12-16 PRD 1.132 已验证本地文件、模拟服务、隔离的 Codex app-server、跨账号清理、流式末段与恢复。详见 tests/reports/agent-page-20261216.md。

@@ -34,7 +34,7 @@ function question(prompt: string, pins: Pin[]) {
 
 interface State {
   draft: string; partial: string; error: string; pending: string; pins: Pin[];
-  account: string; model: string; effort: string; compacting: boolean; compressed: number; retryVersion?: number;
+  account: string; model: string; effort: string; verbosity: string; compacting: boolean; compressed: number; retryVersion?: number;
 }
 const sessions = new WeakMap<DocumentSession, Conversation>();
 export function conversation(session: DocumentSession) {
@@ -45,7 +45,7 @@ export function conversation(session: DocumentSession) {
 class Conversation {
   constructor(private doc: DocumentSession) {}
   private listeners = new Set<() => void>();
-  private state: State = { draft: '', partial: '', error: '', pending: '', pins: [], account: '', model: '', effort: '', compacting: false, compressed: 0 };
+  private state: State = { draft: '', partial: '', error: '', pending: '', pins: [], account: '', model: '', effort: '', verbosity: 'high', compacting: false, compressed: 0 };
   private stopped = false;
   snapshot = () => this.state;
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
@@ -80,7 +80,7 @@ class Conversation {
     this.update({ partial, draft, retryVersion: version, error: '已找回未完成的回答，可复制或重新发送。' });
   }
   async send() {
-    const { draft, pending, pins, account, model, effort, retryVersion } = this.state;
+    const { draft, pending, pins, account, model, effort, verbosity, retryVersion } = this.state;
     const host = window.shaleDesktop?.agent;
     const doc = this.doc, page = agentPage(doc.analysis);
     if (!host || !page || page.error || pending || !draft.trim() || !account || !model) return;
@@ -99,7 +99,7 @@ class Conversation {
       this.check(version);
       const retry = retryVersion === version && page.messages.at(-1)?.role === 'user' && page.messages.at(-1)?.text === draft;
       const prior = retry ? page.messages.slice(0, -1) : page.messages;
-      const turn: AgentTurn = { id, model, effort, account, messages: [
+      const turn: AgentTurn = { id, model, effort, verbosity, account, messages: [
         ...prior.map(({ role, text }) => ({ role, text })), { role: 'user', text: question(draft, pins) },
       ] };
       if (!retry) {

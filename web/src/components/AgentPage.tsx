@@ -108,7 +108,8 @@ export default function AgentPage({ doc, page, context, source }: {
       if (!alive) return;
       setAccounts(list);
       if (!list.some(a => a.id === account)) {
-        if (list.length === 1) choose(list[0].id);
+        if (!account && list[0]?.id === 'codex-plus') choose(list[0].id);
+        else if (!account && list.length === 1) choose(list[0].id);
         else if (account) choose('');
       }
     }).catch(e => { if (alive) update({ error: reason(e) }); });
@@ -123,7 +124,7 @@ export default function AgentPage({ doc, page, context, source }: {
       const current = list.find(m => m.id === chat.snapshot().model);
       if (!current) update({ model: list[0]?.id || '', effort: '' });
       else if (chat.snapshot().effort && !current.efforts.includes(chat.snapshot().effort)) update({ effort: '' });
-      if (!list.length) update({ error: '当前账号没有可用模型。' });
+      if (!list.length) update({ error: selected.kind === 'plus' ? '请在 codex-plus 启用对应服务、读取模型并保存，然后刷新服务。' : '当前账号没有可用模型。' });
     }).catch(e => { if (alive) update({ error: reason(e) }); });
     return () => { alive = false; };
   }, [account, selected?.enabled, generation, host]);
@@ -172,12 +173,16 @@ export default function AgentPage({ doc, page, context, source }: {
       {error && <p role="alert">{error}</p>}
       {host && !page.error && <>
         {(managing || !accounts.length) && <div className="agent-accounts">
+          <button disabled={busy || !!pending} onClick={() => { setModels([]); update({ error: '' }); refresh(n => n + 1); }}>刷新服务</button>
           <button disabled={busy || !!pending} onClick={() => action(() => host.login())}>Continue with ChatGPT</button>
           <button disabled={busy || !!pending} onClick={() => action(() => host.importFile())}>导入 auth.json 或服务配置</button>
           {selected?.kind === 'plan' && <button disabled={busy || !!pending} onClick={() => action(() => host.login(account))}>重新授权</button>}
-          {selected && <button disabled={busy || !!pending} onClick={() => action(() => host.remove(account))}>移除账号</button>}
+          {selected && selected.kind !== 'plus' && <button disabled={busy || !!pending} onClick={() => action(() => host.remove(account))}>移除账号</button>}
+          {selected?.kind === 'plus' && <span>{selected.id === 'codex-plus'
+            ? '使用 codex-plus 订阅池，按 Codex 计量。' : '使用 codex-plus 外部服务，可能单独计费。'}</span>}
           {busy && <span>请在系统窗口中完成操作</span>}
         </div>}
+        {selected?.kind === 'codex' && <p>独立 Codex 运行时可能附加工具和协作指令。</p>}
         {selected && !selected.enabled && <p>该账号未获订阅权限或无法读取，请检查授权。</p>}
         {preview && <div className="agent-preview"><strong>{preview.path}</strong><button onClick={() => show(undefined)}>关闭</button>
           <div className="agent-raw">{preview.text}</div></div>}
@@ -203,10 +208,14 @@ export default function AgentPage({ doc, page, context, source }: {
               <option value="">选择账号</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}
             </select>
             <select aria-label="模型" disabled={!!pending || !models.length} value={model} onChange={e => update({ model: e.target.value, effort: '' })}>
-              {!models.length && <option value="">模型</option>}{models.map(m => <option key={m.id}>{m.id}</option>)}
+              {!models.length && <option value="">模型</option>}{models.map(m => <option key={m.id} value={m.id}>{m.label ?? m.id}</option>)}
             </select>
             {efforts.length > 0 && <select aria-label="推理强度" disabled={!!pending} value={effort} onChange={e => update({ effort: e.target.value })}>
               <option value="">默认推理</option>{efforts.map(e => <option key={e}>{e}</option>)}
+            </select>}
+            {models.find(m => m.id === model)?.verbosity && <select aria-label="回答详略" disabled={!!pending}
+              value={state.verbosity} onChange={e => update({ verbosity: e.target.value })}>
+              <option value="low">简洁</option><option value="medium">适中</option><option value="high">详细</option>
             </select>}
             {pending ? <button className="agent-send" title="停止生成" onClick={chat.stop}>■</button>
               : <button className="agent-send" title="发送" disabled={!canSend} onClick={send}><Icon name="arrow-right" size={20} style={{ transform: 'rotate(-90deg)' }} /></button>}

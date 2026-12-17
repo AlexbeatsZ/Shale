@@ -1,0 +1,55 @@
+import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { promises as fs } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { validWindow } from './agentContext';
+import { streamAnswer, type Transport } from './agentResponses';
+import { studyInstructions, type AgentAccount, type AgentModel, type AgentTurn } from './agentTypes';
+
+export const plus: AgentAccount = { id: 'codex-plus', kind: 'plus', label: 'codex-plus · 自动', enabled: true };
+export const external: AgentAccount = { ...plus, id: 'codex-plus-api', label: 'codex-plus · 外部 API' };
+export const shared = (id: string) => id === plus.id || id === external.id;
+const folder = process.platform === 'win32' ? 'source/repos' : process.platform === 'darwin' ? 'Developer' : 'Projects';
+export const endpointFile = path.join(homedir(), folder, 'codex-plus', '.codex-plus', 'shale-endpoint.json');
+const unavailable = '无法连接 codex-plus，请启动支持学习对话的版本后刷新服务。';
+
+interface Route extends AgentModel { subscription: boolean; contextWindow: number; label: string }
+export async function connectPlus(fetch: Transport, signal: AbortSignal, file = endpointFile) {
+  // The endpoint is private to the desktop host. Never take an origin or credential from Markdown or IPC.
+  const stat = await fs.lstat(file).catch(() => null);
+  if (!stat?.isFile() || stat.size > 1024 || (process.platform !== 'win32' &&
+      (stat.uid !== process.getuid?.() || (stat.mode & 0o077)))) throw Error(unavailable);
+  const { port, secret, version } = await fs.readFile(file, 'utf8').then(JSON.parse).catch(() => ({}));
+  if (version !== 1 || !Number.isInteger(port) || port < 1 || port > 65535 ||
+      typeof secret !== 'string' || !/^[a-f0-9]{64}$/.test(secret)) throw Error(unavailable);
+  const base = 'http://127.0.0.1:' + port + '/shale/v1/';
+  const nonce = randomUUID();
+  const mac = (side: string) => createHmac('sha256', secret).update(side + ':' + nonce).digest('hex');
+  // A stale port must not receive the secret, notes or history.
+  const res = await fetch(base + 'models', { redirect: 'error', credentials: 'omit',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+    headers: { Authorization: 'Bearer ' + mac('client'), 'x-shale-nonce': nonce } }).catch(() => null);
+  const data = res?.ok && await res.json().catch(() => null);
+  if (data?.proof !== mac('server') || !Array.isArray(data.models)) throw Error(unavailable);
+  const routes: Route[] = data.models.filter((m: Route) => m && typeof m.id === 'string' && m.id.length <= 250 &&
+    typeof m.label === 'string' && typeof m.subscription === 'boolean' && validWindow(m.contextWindow) &&
+    Array.isArray(m.efforts) && m.efforts.every(s => typeof s === 'string'));
+  const models = (id: string) => routes.filter(m => m.subscription === (id === plus.id));
+  return {
+    models,
+    async send(turn: AgentTurn, page: string, delta: (text: string) => void) {
+      const route = models(turn.account).find(m => m.id === turn.model);
+      if (!route || (turn.effort && !route.efforts.includes(turn.effort))) throw Error('模型配置已变化，请刷新服务。');
+      const body = JSON.stringify({
+        page: createHash('sha256').update(page).digest('hex'), model: turn.model, instructions: studyInstructions,
+        input: turn.messages.map(({role, text}) => ({ role, content: text })), effort: turn.effort,
+        ...(route.verbosity ? { verbosity: turn.verbosity || 'high' } : {}),
+      });
+      const response = await fetch(base + 'responses', { method: 'POST', signal, redirect: 'error', credentials: 'omit',
+        headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body });
+      if ([401, 404, 422].includes(response.status)) throw Error('codex-plus 服务或模型已变化，请刷新服务。');
+      if (response.status === 503) throw Error('codex-plus 暂无可用额度或服务，请检查账号池和保留额度。');
+      await streamAnswer(response, true, delta);
+    },
+  };
+}

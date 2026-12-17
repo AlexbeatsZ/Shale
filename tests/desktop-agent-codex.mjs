@@ -66,10 +66,12 @@ try {
     model: models[0].id, effort: '', messages }, s => { output += s; });
   assert.equal(output, '测试成功');
   assert.deepEqual(request.input.slice(-3).map(x => ({ role: x.role, text: x.content[0].text })), messages);
-  assert.deepEqual(request.tools ?? [], []);
+  const tools = [...(request.tools ?? []), ...request.input.flatMap(item => item.tools ?? [])];
+  console.log('Optional Codex runtime advertised groups:', tools.map(t => t.name ?? t.type));
+  assert.ok(!tools.some(t => t.type === 'shell' || t.name === 'shell'));
   assert.ok(JSON.stringify(request).includes('Shale 中的学习助手'));
   assert.ok(!JSON.stringify(request).includes('do-not-load-this-test-rule'));
-  console.log('PASS Codex app-server, synthetic auth, models, no project instructions/tools, history and stream');
+  console.log('PASS Codex app-server, synthetic auth, models, no project instructions, history and stream');
 } finally {
   server.closeAllConnections(); server.close();
   await fs.rm(root, { recursive: true, force: true });

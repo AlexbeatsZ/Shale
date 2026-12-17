@@ -1,3 +1,4 @@
+import { connectPlus, endpointFile, external, plus, shared } from './agentPlus';
 import { app, dialog, ipcMain, safeStorage, session, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
@@ -85,6 +86,9 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
   handle('accounts', async () => {
     await fs.mkdir(root, { recursive: true, mode: 0o700 });
     const accounts: AgentAccount[] = [];
+    if (await fs.stat(endpointFile).then(s => s.isFile()).catch(() => false)) {
+      accounts.push(plus, external);
+    }
     for (const id of (await fs.readdir(root)).filter(id => ids.test(id))) {
       try {
         const p = await read(id);
@@ -152,8 +156,9 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     if (answer.response) await fs.rm(home(p.id), { recursive: true });
   }));
   handle('models', async (_win, id: string): Promise<AgentModel[]> => exclusive(id, async () => {
-    const p = await read(id);
     const signal = AbortSignal.timeout(45000);
+    if (shared(id)) return (await connectPlus(fetch, signal)).models(id);
+    const p = await read(id);
     if (p.kind === 'codex') return runCodex(home(id), signal);
     if (p.kind === 'compatible') return (p.models || []).map(id => ({ id, efforts: [] }));
     const res = await fetch(openAI + '/models', { signal, headers: { Authorization: 'Bearer ' + await auth(p) } });
@@ -170,7 +175,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     const run = active.get(id);
     if (run?.owner === win.id) run.controller.abort();
   });
-  handle('start', async (win, turn: AgentTurn, page: string) => exclusive(turn.account, async () => {
+  handle('start', async (win, turn: AgentTurn, page: string) => exclusive(shared(turn.account) ? 'page:' + page : turn.account, async () => {
     validateTurn(turn);
     if (typeof page !== 'string' || !/^[\w-]{43}\.[\da-f-]{36}$/.test(page)) throw Error('无效的对话标识。');
     if (active.has(turn.id)) throw Error('回答正在生成。');
@@ -185,12 +190,16 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       if (!win.isDestroyed() && !signal.aborted) win.webContents.send('agent:delta', turn.id, s);
     };
     try {
-      const p = await read(turn.account);
+      const connection = shared(turn.account) ? await connectPlus(fetch, signal) : undefined;
+      const p: Profile = connection ? (turn.account === plus.id ? plus : external) : await read(turn.account);
+      const route = connection?.models(turn.account).find(m => m.id === turn.model);
+      if (connection && !route) throw Error('模型已停用或不可用，请刷新服务。');
       const modelKey = p.id + ':' + turn.model;
       const dir = path.join(root, 'summaries'), target = path.join(dir, page);
       const infer = async (messages: AgentInput[], stream: (s: string) => void) => {
         signal.throwIfAborted();
         const request = { ...turn, messages };
+        if (connection) return connection.send(request, page, stream);
         if (p.kind === 'codex') {
           await runCodex(home(p.id), signal, request, stream, n => {
             if (validWindow(n)) windows.set(modelKey, n);
@@ -203,7 +212,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           ...(token ? { Authorization: 'Bearer ' + token } : {}) }, signal, body: requestBody(request, plan) });
         await streamAnswer(res, plan, stream);
       };
-      let contextWindow = windows.get(modelKey) ?? p.contextWindow ?? (p.kind === 'compatible' ? 32768 : 128000);
+      let contextWindow = route?.contextWindow ?? windows.get(modelKey) ?? p.contextWindow ?? (p.kind === 'compatible' ? 32768 : 128000);
       for (let attempt = 0; ; attempt++) {
         try {
           const prepared = await pageContext(turn.messages, {

@@ -63,3 +63,11 @@ Electron 主进程的 agentHost 负责本机账号管理、取消、超时、每
 ```
 
 不自动回退到付费接口。原有外部 MCP 只复用上下文捕获逻辑。自动检索、候选审阅工具、图片或 PDF 外发、Python、Lean 与跨环境记忆留待后续设计和授权验收。
+
+## 0.2.26 本机共享服务
+
+- codex-plus 0.3.34 开始在运行时发布专用的本机学习入口。Shale 从用户主目录下 Developer/codex-plus（macOS）、source/repos/codex-plus（Windows）或 Projects/codex-plus（Linux）的 .codex-plus/shale-endpoint.json 发现服务。只读取专用入口，凭据留在主进程，不读取日用 auth.json、账号库或开发配置。复用其他项目实现前须重新审查两边 docs/design/ 的边界。
+- 第一次发现服务时优先选择「codex-plus · 自动」。外部 API 必须单独选择，两者都不支持从 Shale 删除账户。管理账号中的刷新服务可重读配置。每次发送前重新验证服务、目录、路由与窗口，失败不回退。自定义项目路径和其他设备的服务目前不能直接发现。
+- 订阅请求沿用 codex-plus 现有的账户参与、优先、保留及临时策略。按 Vault 和页面 UUID 派生稳定身份，本页摘要与主回答沿用同一绑定。切换来源时草稿、图钉、历史和摘要保留。订阅路由按 Codex 计量，不能据此推断 ChatGPT Instant 待遇。
+- 模型支持时，推理强度与回答详略可分开设置。详略默认为详细。主进程通过纯文本协议发送学习提示词和本页上下文，Broker 重建上游请求，不创建 Codex 线程，不向模型附加开发工具。Shale 的本地压缩仍负责窗口管理。
+- 独立导入 auth.json 的旧入口保留。0.178.0-alpha.5 可通过 input 中的 additional_tools 声明并实际调用部分工具。只检查顶层 tools 不能证明没有工具。该入口在界面提示运行时差异。

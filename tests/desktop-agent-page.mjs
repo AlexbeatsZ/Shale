@@ -46,7 +46,7 @@ const server = createServer(async (req, res) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const config = path.join(root, 'service.json');
 await fs.writeFile(config, JSON.stringify({ baseUrl: 'http://127.0.0.1:' + server.address().port + '/v1', models: ['study-a', 'study-b'], contextWindow: 4096 }));
-const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
+const env = { ...process.env, HOME: root, USERPROFILE: root }; delete env.ELECTRON_RUN_AS_NODE;
 let app, page;
 const errors = [];
 const screenshot = async () => {

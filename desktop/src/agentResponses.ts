@@ -14,6 +14,7 @@ export function endpoint(url: string) {
 export function validateTurn(request: AgentTurn) {
   if (!request || !/^[\da-f-]{36}$/.test(request.id) || typeof request.model !== 'string' ||
       !request.model.trim() || request.model.length > 250 || typeof request.effort !== 'string' ||
+      (request.verbosity !== undefined && !['low', 'medium', 'high'].includes(request.verbosity)) ||
       !/^[\w-]{0,32}$/.test(request.effort) || !Array.isArray(request.messages) || !request.messages.length ||
       request.messages.at(-1)?.role !== 'user' ||
       request.messages.some(x => !['user', 'assistant'].includes(x.role) || typeof x.text !== 'string') ||

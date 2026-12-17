@@ -17,6 +17,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-17 PRD 1.134 / Mac 0.2.26 预览新增 codex-plus 0.3.34 本机订阅调度和外部服务。真实订阅回答、刷新和其他平台待验。共享路径无 Codex 运行时。独立 auth.json 路径仍可附加工具，须检查 input.additional_tools。联调见 tests/desktop-agent-plus.mjs 和 docs/design/agent-page.md。
 - 2026-12-16 PRD 1.133 / 桌面 0.2.25 为 Agent Page 的 Mac arm64 预览，日用及 Android 保留 0.2.23。格式 2 为单行 msg-u- / msg-a-，旧预览文件需迁移。整页延续，超预算压缩早期消息。切号保留图钉、草稿和摘要。合成账号测试，真实订阅与续期待验收。实包 tests/desktop-agent-page.mjs，CLI tests/desktop-agent-codex.mjs。见 tests/reports/agent-page-context-20261216.md。
 - 2026-12-16 PRD 1.131 / 0.2.23 / Android code 152。成对括号命令无选区时只检查光标紧左侧的括号，保留原选区行为。见 docs/design/native-equations.md，实包用 tests/desktop-reference-resize.mjs。
 - 2026-12-16 PRD 1.130 / 0.2.22 / Android code 151。混合行号沿用 ui.lineNumbers 的 relative 值，主光标显示源码绝对行号，其他行显示带符号的可达行距离。Mac 日用保留绝对行号。见 tests/reports/hybrid-line-numbers-20261216.md。
