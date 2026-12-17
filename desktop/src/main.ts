@@ -567,7 +567,7 @@ function registerDesktopRequests(): McpLauncher {
     performNativeEdit(window.webContents, action);
   });
 
-  installAgentHost(desktopWindow);
+  installAgentHost(desktopWindow, DATA_DIR());
   const mcp = mcpLauncher = new McpLauncher({
     runtimeDir: path.join(app.getPath('userData'), 'mcp'),
     binary: path.join(app.isPackaged ? path.join(process.resourcesPath, 'mcp-tunnel')

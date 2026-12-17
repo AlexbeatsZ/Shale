@@ -463,6 +463,9 @@ function FileLocationSettings({ vault, onSaved }: { vault: unknown; onSaved: () 
       </select></Row>
       <Row name="新建文件夹路径" desc="仓库相对路径；目录不存在时在新建时自动创建。" error={errors.newFileFolder}><input className="text-input" aria-label="新建文件夹路径" placeholder="如 Notes/Inbox" list={folderList} value={value.newFileFolder} onChange={event => patch('newFileFolder', event.target.value, true)} /></Row>
     </>}
+    <Row name="学习对话文件夹" desc="留空沿用普通文件位置。桌面端从此目录的 Prompts 文件夹读取 System.md 和 Compaction.md，保存后下次发送生效。" error={errors.agentFolder}>
+      <input className="text-input" aria-label="学习对话文件夹" placeholder="如 Agents" list={folderList} value={value.agentFolder ?? ''} onChange={event => patch('agentFolder', event.target.value, true)} />
+    </Row>
     <Row name="附件的默认位置" error={errors.attachmentLocation}><select className="text-input" aria-label="附件的默认位置" value={value.attachmentLocation} onChange={event => patch('attachmentLocation', event.target.value as FilePlacement['attachmentLocation'])}>
       <option value="root">仓库根目录</option><option value="current">当前文件所在文件夹</option><option value="folder">指定文件夹</option><option value="subfolder">当前文件夹下的子文件夹</option>
     </select></Row>

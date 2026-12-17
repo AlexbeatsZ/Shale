@@ -8,6 +8,7 @@ export async function newFilePath(filename: string, sourcePath: string): Promise
   return folder ? `${folder}/${filename}` : filename;
 }
 
-export async function newFileFolder(sourcePath: string): Promise<string> {
-  return defaultFileFolder(FilePlacementSchema.parse((await api.getSettings()).vault), sourcePath);
+export async function newFileFolder(sourcePath: string, agent = false): Promise<string> {
+  const settings = FilePlacementSchema.parse((await api.getSettings()).vault);
+  return agent && settings.agentFolder ? settings.agentFolder : defaultFileFolder(settings, sourcePath);
 }

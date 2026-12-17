@@ -70,13 +70,13 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
     throw Error('回答中断，未收到完整结束事件。');
   } finally { await reader.cancel().catch(() => {}); }
 }
-export function requestBody(turn: AgentTurn, plan: boolean) {
+export function requestBody(turn: AgentTurn, plan: boolean, instructions = studyInstructions) {
   const messages = turn.messages.map(({ role, text }) => ({ role, content: text }));
   return JSON.stringify(plan ? {
-    model: turn.model, instructions: studyInstructions, input: messages, stream: true, store: false,
+    model: turn.model, instructions, input: messages, stream: true, store: false,
     ...(turn.effort ? { reasoning: { effort: turn.effort } } : {}),
   } : {
-    model: turn.model, stream: true, messages: [{ role: 'system', content: studyInstructions }, ...messages],
+    model: turn.model, stream: true, messages: [{ role: 'system', content: instructions }, ...messages],
     ...(turn.effort ? { reasoning_effort: turn.effort } : {}),
   });
 }

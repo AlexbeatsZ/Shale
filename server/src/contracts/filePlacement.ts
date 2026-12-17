@@ -9,6 +9,7 @@ export const VaultFolderSchema = z.string().trim().max(4096).refine(value =>
 
 export const FilePlacementSchema = z.object({
   newFileLocation: z.enum(['root', 'current', 'folder']).default('root'),
+  agentFolder: VaultFolderSchema.optional(),
   newFileFolder: VaultFolderSchema.default(''),
   attachmentLocation: z.enum(['root', 'current', 'folder', 'subfolder']).default('folder'),
   attachmentDir: VaultFolderSchema.default('attachments'),

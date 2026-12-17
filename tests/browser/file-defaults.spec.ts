@@ -85,6 +85,8 @@ test('settings persist and default creation respects explicit folder choices', a
   await page.getByRole('combobox', { name: '选择已有文件夹', exact: true }).selectOption('Notes');
   await expect(page.getByRole('combobox', { name: '新建文件夹路径', exact: true })).toHaveValue('Notes');
   await page.getByRole('combobox', { name: '新建文件夹路径', exact: true }).fill('Inbox/Nested');
+  const agentFolder = page.getByRole('combobox', { name: '学习对话文件夹', exact: true });
+  await agentFolder.fill('06 Agents');
   await page.getByRole('combobox', { name: '附件的默认位置', exact: true }).selectOption('subfolder');
   await page.getByRole('combobox', { name: '附件文件夹路径', exact: true }).fill('assets');
   await expect(page.getByRole('button', { name: '保存默认位置' })).toHaveCount(0);
@@ -96,6 +98,7 @@ test('settings persist and default creation respects explicit folder choices', a
   await page.evaluate(async () => { const name = '/src/lib/store.ts'; const { useStore } = await import(name); useStore.getState().setSettings(true); });
   await expect(page.getByRole('combobox', { name: '新建文件的默认位置', exact: true })).toHaveValue('folder');
   await expect(page.getByRole('combobox', { name: '新建文件夹路径', exact: true })).toHaveValue('Inbox/Nested');
+  await expect(agentFolder).toHaveValue('06 Agents');
   await page.getByRole('button', { name: '外观', exact: true }).click();
   await page.getByRole('button', { name: '文件与链接', exact: true }).click();
   await expect(page.getByRole('combobox', { name: '新建文件夹路径', exact: true })).toHaveValue('Inbox/Nested');
@@ -111,7 +114,16 @@ test('settings persist and default creation respects explicit folder choices', a
   for (const file of created) expect(await fs.stat(path.join(vault, file!)).then(stat => stat.isFile())).toBe(true);
   await page.reload();
   const preferences = await page.evaluate(async () => (await (await fetch('/api/settings')).json()).vault);
-  expect(preferences).toMatchObject({ newFileLocation: 'folder', newFileFolder: 'Inbox/Nested', attachmentLocation: 'subfolder', attachmentDir: 'assets' });
+  expect(preferences).toMatchObject({ newFileLocation: 'folder', newFileFolder: 'Inbox/Nested', agentFolder: '06 Agents', attachmentLocation: 'subfolder', attachmentDir: 'assets' });
+  const conversations = await page.evaluate(async () => {
+    const name = '/src/lib/store.ts'; const { useStore } = await import(name);
+    const create = async (dir?: string) => {
+      await useStore.getState().newNote(dir, undefined, 'agent');
+      return useStore.getState().panes.main.path;
+    };
+    return [await create(), await create(), await create('Notes')];
+  });
+  expect(conversations).toEqual(['06 Agents/学习对话.md', '06 Agents/学习对话 1.md', 'Notes/学习对话.md']);
   await page.evaluate(async () => {
     const apiPath = '/src/lib/api.ts', storePath = '/src/lib/store.ts';
     const { api } = await import(apiPath), { useStore } = await import(storePath);

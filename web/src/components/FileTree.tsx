@@ -554,7 +554,7 @@ export default function FileTree() {
       y: e.clientY,
       items: [
         { id: 'file:new-note', label: "新建笔记", onClick: () => newNote('') },
-          { id: 'file:new-agent', label: '新建 Agent Page', icon: 'quote', onClick: () => newNote('', undefined, 'agent') },
+          { id: 'file:new-agent', label: '新建 Agent Page', icon: 'quote', onClick: () => newNote(undefined, undefined, 'agent') },
         { id: 'file:new-folder', label: "新建文件夹", onClick: () => newFolder('') },
         ...(clipboard
           ? [{ label: '', separator: true }, { id: 'file:paste', label: "粘贴", onClick: pasteToRoot }]

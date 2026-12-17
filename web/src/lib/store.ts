@@ -1164,7 +1164,7 @@ export const useStore = create<AppState>()(
         const active = get().currentPath(viewId) ?? '';
         const kind = workspaceContent(get().tree, active);
         const source = kind === 'folder' || kind === 'virtual' ? `${active}/_` : active;
-        const base = (dir ?? await newFileFolder(source)).replace(/\/+$/, '');
+        const base = (dir ?? await newFileFolder(source, pageKind === 'agent')).replace(/\/+$/, '');
         const folder = base ? findNode(get().tree, base) : get().tree;
         const taken = new Set((folder?.children ?? []).map((c) => c.name.toLowerCase()));
         const stem = pageKind === 'agent' ? '学习对话' : 'Untitled';

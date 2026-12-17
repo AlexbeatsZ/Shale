@@ -14,6 +14,14 @@ await fs.writeFile(path.join(profile, 'desktop-config.json'), JSON.stringify({ v
 await fs.writeFile(path.join(vault, '教材.md'), '量子力学\n\n二能级体系\n\n哈密顿量的能量零点可以任意选取。\n\n$$\nH^\\prime = H+cI\n$$\n\n能量本征值同时平移，相对能级间距保持不变。');
 await fs.mkdir(path.join(profile, 'server-data'));
 await fs.writeFile(path.join(profile, 'server-data', 'uistate.json'), JSON.stringify({ leftOpen: false, rightOpen: false }));
+const folder = '06 Agents';
+const prompts = path.join(vault, folder, 'Prompts');
+await fs.mkdir(prompts, { recursive: true });
+await fs.writeFile(path.join(prompts, 'System.md'), '第一版学习提示词');
+await fs.writeFile(path.join(prompts, 'Compaction.md'), '测试摘要上限 {{maxTokens}} tokens');
+await fs.writeFile(path.join(profile, 'server-data', 'settings.json'), JSON.stringify({
+  vault: { path: vault, agentFolder: folder, newFileLocation: 'folder', newFileFolder: '01 项目' },
+}));
 const longPage = path.join(vault, '长对话.md');
 const body = Array.from({ length: 52 }, (_, i) => {
   const role = i % 2 ? '**助手** ^msg-a-' : '**我** ^msg-u-';
@@ -26,7 +34,7 @@ const server = createServer(async (req, res) => {
   let data = '';
   for await (const chunk of req) data += chunk;
   const input = JSON.parse(data);
-  if (input.messages.at(-1).content.startsWith('为后续学习对话更新')) {
+  if (input.messages.at(-1).content.startsWith('测试摘要上限')) {
     summaries.push(input);
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     res.end('data: {"choices":[{"delta":{"content":"测试摘要：保留初始定义。"}}]}\n\ndata: [DONE]\n\n');
@@ -71,6 +79,9 @@ try {
   await page.locator('.agent-accounts button').last().click();
   await expect(page.locator('.agent-tools select').nth(1)).toHaveValue('study-a');
   await page.evaluate(() => window.app.workspace.getLeaf('split').openFile(window.app.vault.getAbstractFileByPath('教材.md')));
+  // The file tree can cover a narrow split when the new note is revealed.
+  const sidebar = page.getByLabel('折叠/展开左侧边栏');
+  if (await sidebar.getAttribute('aria-expanded') === 'true') await sidebar.click();
   const note = page.locator('[data-document-id="教材.md"] .cm-content').first();
   await note.evaluate(el => {
     const view = el.cmTile.root.view;
@@ -85,6 +96,8 @@ try {
   await question.fill('为什么整体相位不改变概率？');
   await question.press('Enter');
   await expect(page.locator('.agent-message.assistant')).toHaveCount(1, { timeout: 10000 });
+  assert.equal(requests[0].messages[0].content, '第一版学习提示词');
+  await fs.writeFile(path.join(prompts, 'System.md'), '第二版学习提示词');
   assert.ok(requests[0].messages.at(-1).content.includes('二能级体系'));
   assert.ok(!requests[0].messages.at(-1).content.includes('能量零点'));
   await page.getByTitle('移除上下文').click();
@@ -104,10 +117,11 @@ try {
   await question.fill('平移能量零点时，这个相位因子具体是什么？');
   await question.press('Enter');
   await expect(page.locator('.agent-message.assistant')).toHaveCount(2);
+  assert.equal(requests[1].messages[0].content, '第二版学习提示词');
   assert.equal(requests[1].model, 'study-b');
   assert.equal(requests[1].messages.length, 4);
   assert.ok(!JSON.stringify(requests[1]).includes('二能级体系'));
-  const file = path.join(vault, '学习对话.md');
+  const file = path.join(vault, folder, '学习对话.md');
   const read = () => fs.readFile(file, 'utf8');
   await expect.poll(async () => ((await read()).match(/^\*\*(?:我|助手)\*\* \^msg-[ua]-/gm) || []).length).toBe(4);
   assert.ok(!(await read()).includes('127.0.0.1'));
@@ -144,7 +158,7 @@ try {
   await expect(page.locator('.agent-bottom [role=alert]')).toContainText('已找回', { timeout: 15000 });
   await expect(page.locator('.agent-raw')).toContainText('相位因子');
   await page.locator('.agent-foot button').click();
-  await expect(page.locator('[data-document-id="学习对话.md"][data-mode="source"]')).toBeVisible();
+  await expect(page.locator('[data-document-id="06 Agents/学习对话.md"][data-mode="source"]')).toBeVisible();
   assert.equal(((await read()).match(/^\*\*(?:我|助手)\*\* \^msg-[ua]-/gm) || []).length, 5);
   await page.evaluate(() => window.app.workspace.getLeaf('split').openFile(window.app.vault.getAbstractFileByPath('长对话.md')));
   const long = page.locator('.agent-page').last();
@@ -160,6 +174,8 @@ try {
   };
   await ask('继续讨论', 54);
   assert.ok(summaries.length > 0);
+  assert.match(summaries[0].messages.at(-1).content, /^测试摘要上限 \d+ tokens/);
+  assert.equal(summaries[0].messages[0].content, '第二版学习提示词');
   assert.ok(summaries[0].messages.at(-1).content.includes('第0条'));
   assert.ok(requests[3].messages[2].content.includes('测试摘要'));
   assert.ok(requests[3].messages.at(-2).content.includes('第51条'));

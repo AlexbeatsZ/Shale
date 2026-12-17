@@ -15,7 +15,7 @@ function executable() {
   if (!found) throw Error('未找到受支持的本机 Codex，请使用 ChatGPT 登录。');
   return found;
 }
-export async function runCodex(home: string, signal: AbortSignal, turn?: AgentTurn, delta?: (s: string) => void, windowSize?: (n: number) => void): Promise<AgentModel[]> {
+export async function runCodex(home: string, signal: AbortSignal, turn?: AgentTurn, delta?: (s: string) => void, windowSize?: (n: number) => void, instructions = studyInstructions): Promise<AgentModel[]> {
   const cwd = path.join(home, 'study');
   await fs.mkdir(cwd, { recursive: true, mode: 0o700 });
   const settings = ['cli_auth_credentials_store="file"', 'project_doc_max_bytes=0', 'web_search="disabled"',
@@ -67,7 +67,7 @@ export async function runCodex(home: string, signal: AbortSignal, turn?: AgentTu
       return models.data.filter((m: { hidden?: boolean }) => !m.hidden).map((m: { model: string; supportedReasoningEfforts?: { reasoningEffort: string }[] }) =>
         ({ id: m.model, efforts: m.supportedReasoningEfforts?.map(e => e.reasoningEffort) ?? [] }));
     }
-    const started = await rpc('thread/start', { ephemeral: true, baseInstructions: studyInstructions,
+    const started = await rpc('thread/start', { ephemeral: true, baseInstructions: instructions,
       approvalPolicy: 'never', sandbox: 'read-only', environments: [], model: turn.model });
     const threadId = started.thread.id;
     const items = turn.messages.slice(0, -1).map(({ role, text }) =>

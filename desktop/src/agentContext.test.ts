@@ -84,3 +84,17 @@ it('fails closed on oversized input, invalid summary, cancellation and explicit 
   await expect(streamAnswer(Response.json({ error: { code: 'context_length_exceeded' } }, { status: 400 }), false, () => {}))
     .rejects.toBeInstanceOf(ContextExceeded);
 });
+
+it('rebuilds summaries after prompt edits and rejects prompts that exhaust the window', async () => {
+  const { options } = setup();
+  const messages = history(55, 40);
+  await pageContext(messages, options);
+  const summarize = vi.fn(async () => '修订摘要');
+  await pageContext(messages, { ...options, summarize, compaction: '只留结论' });
+  expect(summarize).toHaveBeenCalledWith(expect.stringContaining('只留结论\n摘要控制在'));
+  summarize.mockClear();
+  await pageContext(messages, { ...options, summarize, compaction: '只留结论', instructions: '新教学方式' });
+  expect(summarize).toHaveBeenCalled();
+  await expect(pageContext(messages, { ...options, compaction: '长文本'.repeat(4000) })).rejects.toThrow('压缩提示词');
+  await expect(pageContext(messages, { ...options, instructions: '长文本'.repeat(4000) })).rejects.toThrow('学习提示词');
+});

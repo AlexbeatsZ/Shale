@@ -1,3 +1,4 @@
+import { readAgentPrompts } from './agentPrompts';
 import { connectPlus, endpointFile, external, plus, shared } from './agentPlus';
 import { app, dialog, ipcMain, safeStorage, session, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
@@ -22,7 +23,7 @@ async function atomic(file: string, data: string) {
     await fs.rename(temp, file);
   } finally { await fs.rm(temp, { force: true }); }
 }
-export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWindow | null | undefined) {
+export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWindow | null | undefined, dataDir: string) {
   const root = path.join(app.getPath('userData'), 'agent');
   const home = (id: string) => path.join(root, id);
   const file = (id: string) => path.join(home(id), 'profile.json');
@@ -190,6 +191,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       if (!win.isDestroyed() && !signal.aborted) win.webContents.send('agent:delta', turn.id, s);
     };
     try {
+      const prompts = await readAgentPrompts(dataDir, page.split('.')[0]);
       const connection = shared(turn.account) ? await connectPlus(fetch, signal) : undefined;
       const p: Profile = connection ? (turn.account === plus.id ? plus : external) : await read(turn.account);
       const route = connection?.models(turn.account).find(m => m.id === turn.model);
@@ -199,24 +201,24 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       const infer = async (messages: AgentInput[], stream: (s: string) => void) => {
         signal.throwIfAborted();
         const request = { ...turn, messages };
-        if (connection) return connection.send(request, page, stream);
+        if (connection) return connection.send(request, page, stream, prompts.instructions);
         if (p.kind === 'codex') {
           await runCodex(home(p.id), signal, request, stream, n => {
             if (validWindow(n)) windows.set(modelKey, n);
-          });
+          }, prompts.instructions);
           return;
         }
         const plan = p.kind === 'plan', token = await auth(p);
         const url = plan ? openAI + '/responses' : endpoint(p.base!) + '/chat/completions';
         const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream',
-          ...(token ? { Authorization: 'Bearer ' + token } : {}) }, signal, body: requestBody(request, plan) });
+          ...(token ? { Authorization: 'Bearer ' + token } : {}) }, signal, body: requestBody(request, plan, prompts.instructions) });
         await streamAnswer(res, plan, stream);
       };
       let contextWindow = route?.contextWindow ?? windows.get(modelKey) ?? p.contextWindow ?? (p.kind === 'compatible' ? 32768 : 128000);
       for (let attempt = 0; ; attempt++) {
         try {
           const prepared = await pageContext(turn.messages, {
-            contextWindow, signal,
+            contextWindow, signal, ...prompts,
             read: async () => {
               try {
                 const data = await fs.readFile(target, 'utf8');
