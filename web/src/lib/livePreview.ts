@@ -97,6 +97,15 @@ interface EquationLinkMount {
 }
 const equationLinkMounts = new WeakMap<HTMLElement, EquationLinkMount>();
 
+type HighlightRole = '' | 'mid' | 'start' | 'end' | 'solo';
+function highlightClasses(role: HighlightRole): string {
+  if (!role) return '';
+  if (role === 'solo') return ' cm-highlight cm-highlight-start cm-highlight-end cm-highlight-solo';
+  if (role === 'start') return ' cm-highlight cm-highlight-start';
+  if (role === 'end') return ' cm-highlight cm-highlight-end';
+  return ' cm-highlight';
+}
+
 class WikilinkWidget extends WidgetType {
   destroy(dom: HTMLElement) {
     const mount = equationLinkMounts.get(dom); equationLinkMounts.delete(dom);
@@ -104,16 +113,16 @@ class WikilinkWidget extends WidgetType {
   }
   /** `aria` = default display text, set when an alias overrides it (like Shale).
    * `local` = nearest preceding explicit formula instance in this note; it decides the shown number. */
-  constructor(readonly target: string, readonly label: string, readonly embed: boolean, readonly aria: string | undefined, readonly alias: string | null, readonly sourceLength: number, readonly sourcePath?: string, readonly local?: EquationOccurrence, readonly previewFrom?: number) {
+  constructor(readonly target: string, readonly label: string, readonly embed: boolean, readonly aria: string | undefined, readonly alias: string | null, readonly sourceLength: number, readonly sourcePath?: string, readonly local?: EquationOccurrence, readonly previewFrom?: number, readonly highlight: HighlightRole = '') {
     super();
   }
   eq(o: WikilinkWidget) {
     return o.target === this.target && o.label === this.label && o.embed === this.embed && o.aria === this.aria && o.alias === this.alias && o.sourceLength === this.sourceLength && o.sourcePath === this.sourcePath
-      && o.previewFrom === this.previewFrom && !o.local === !this.local && o.local?.number === this.local?.number;
+      && o.previewFrom === this.previewFrom && o.highlight === this.highlight && !o.local === !this.local && o.local?.number === this.local?.number;
   }
   toDOM(view: EditorView) {
     const a = document.createElement('a');
-    a.className = 'cm-hmd-internal-link cm-wikilink internal-link' + (this.embed ? ' embed' : '');
+    a.className = 'cm-hmd-internal-link cm-wikilink internal-link' + (this.embed ? ' embed' : '') + highlightClasses(this.highlight);
     if (this.previewFrom !== undefined) {
       const from = this.previewFrom;
       a.textContent = this.label;
@@ -217,14 +226,14 @@ class HtmlAttachmentWidget extends WidgetType {
 
 const imageReferenceMounts = new WeakMap<HTMLElement, RenderLifetime>();
 class ImageReferenceWidget extends WidgetType {
-  constructor(readonly target: string, readonly alias: string | null, readonly length: number, readonly model: MarkdownModel, readonly at: number) { super(); }
+  constructor(readonly target: string, readonly alias: string | null, readonly length: number, readonly model: MarkdownModel, readonly at: number, readonly highlight: HighlightRole = '') { super(); }
   eq(other: ImageReferenceWidget) {
-    return other.target === this.target && other.alias === this.alias && other.length === this.length && other.model === this.model && other.at === this.at;
+    return other.target === this.target && other.alias === this.alias && other.length === this.length && other.model === this.model && other.at === this.at && other.highlight === this.highlight;
   }
   destroy(element: HTMLElement) { imageReferenceMounts.get(element)?.unload(); imageReferenceMounts.delete(element); }
   toDOM(view: EditorView) {
     const anchor = view.dom.ownerDocument.createElement('a');
-    anchor.className = 'cm-hmd-internal-link cm-wikilink internal-link'; anchor.dataset.menuLink = this.target;
+    anchor.className = 'cm-hmd-internal-link cm-wikilink internal-link' + highlightClasses(this.highlight); anchor.dataset.menuLink = this.target;
     anchor.dataset.imageReference = this.target;
     anchor.textContent = imageReferenceText(undefined, this.alias, this.target) ?? 'Fig. ?';
     anchor.href = this.target; anchor.dataset.previewLink = this.target;
@@ -496,11 +505,11 @@ class MathWidget extends WidgetType {
     const mount = mathMounts.get(dom); mathMounts.delete(dom);
     mount?.controller?.abort(); mount?.stop();
   }
-  constructor(readonly tex: string, readonly display: boolean, readonly range?: { from: number; to: number }, readonly number?: string, readonly anchor?: string, readonly definitions: readonly string[] = [], readonly preview = false, readonly sourceInTitle = false) {
+  constructor(readonly tex: string, readonly display: boolean, readonly range?: { from: number; to: number }, readonly number?: string, readonly anchor?: string, readonly definitions: readonly string[] = [], readonly preview = false, readonly sourceInTitle = false, readonly highlight: HighlightRole = '') {
     super();
   }
   eq(o: MathWidget) {
-    return o.tex === this.tex && o.display === this.display && o.range?.from === this.range?.from && o.range?.to === this.range?.to && o.number === this.number && o.anchor === this.anchor && o.preview === this.preview && o.sourceInTitle === this.sourceInTitle && o.definitions.length === this.definitions.length && o.definitions.every((d,i) => d === this.definitions[i]);
+    return o.tex === this.tex && o.display === this.display && o.range?.from === this.range?.from && o.range?.to === this.range?.to && o.number === this.number && o.anchor === this.anchor && o.preview === this.preview && o.sourceInTitle === this.sourceInTitle && o.highlight === this.highlight && o.definitions.length === this.definitions.length && o.definitions.every((d,i) => d === this.definitions[i]);
   }
   updateDOM(dom: HTMLElement, _view: EditorView, previous: MathWidget) {
     const mount = mathMounts.get(dom);
@@ -525,6 +534,10 @@ class MathWidget extends WidgetType {
     const present = () => {
       span.classList.toggle('cm-math-edit-preview', widget.preview);
       span.classList.toggle('cm-numbered-equation', Boolean(widget.number));
+      span.classList.toggle('cm-highlight', Boolean(widget.highlight));
+      span.classList.toggle('cm-highlight-start', widget.highlight === 'start' || widget.highlight === 'solo');
+      span.classList.toggle('cm-highlight-end', widget.highlight === 'end' || widget.highlight === 'solo');
+      span.classList.toggle('cm-highlight-solo', widget.highlight === 'solo');
       if (widget.anchor) span.dataset.equationId = widget.anchor;
       else delete span.dataset.equationId;
       span.querySelector(':scope > .cm-equation-number')?.remove();
@@ -967,13 +980,13 @@ function buildMathBlocks(state: EditorState): DecorationSet {
   }
   return Decoration.set(decorations, true);
 }
-function numberedMath(state: EditorState, tex: string, display: boolean, range: { from: number; to: number }, preview = false) {
+function numberedMath(state: EditorState, tex: string, display: boolean, range: { from: number; to: number }, preview = false, highlight: HighlightRole = '') {
   const context = equationsOf(state);
   const equation = display ? equationAt(context, range.from) : undefined;
   const { model, from } = sourceOf(state);
   const definitions = mathDefinitionContext(model, range.from + from);
   return new MathWidget(tex, display, range, equation && !equation.tag ? equationLabel(equation) ?? undefined : undefined,
-    preview || equation?.ambiguous ? undefined : equation?.id, definitions, preview, state.field(blockModel).mathCallout.has(range.from));
+    preview || equation?.ambiguous ? undefined : equation?.id, definitions, preview, state.field(blockModel).mathCallout.has(range.from), highlight);
 }
 export const mathBlockField = StateField.define<DecorationSet>({
   create: buildMathBlocks, update: (value, transaction) => decorationInputsChanged(transaction) ? buildMathBlocks(transaction.state) : value,
@@ -1730,11 +1743,11 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
   // Overlap guard: two content-replacing decorations may not overlap, or CM
   // throws and the whole plugin is disabled. Track claimed replace ranges and
   // skip any new replace that collides. Marks/line decos don't need this.
-  const replaced: { from: number; to: number }[] = [];
+  const replaced: { from: number; to: number; hidden: boolean }[] = [];
   const pushReplace = (from: number, to: number, deco: Decoration) => {
     if (from >= to) return;
     for (const r of replaced) if (from < r.to && to > r.from) return;
-    replaced.push({ from, to });
+    replaced.push({ from, to, hidden: !deco.spec.widget });
     all.push(deco.range(from, to));
   };
 
@@ -2120,7 +2133,8 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
         all.push(Decoration.mark({ class: 'cm-hashtag cm-hashtag-end cm-tag', attributes: { 'data-native-tag': tag.slice(1) } }).range(s + 1, s + tag.length));
       }
 
-      // ==Highlight== → <mark>-style; conceal the markers when the caret is outside.
+      // ==Highlight== → LaTeX \boxed-style; conceal the markers when the caret is outside.
+      const lineHighlights: { from: number; to: number }[] = [];
       const hlRe = /==(?![\s=])(.+?)==/g;
       let m: RegExpExecArray | null;
       while ((m = hlRe.exec(text))) {
@@ -2128,7 +2142,7 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
         const e = s + m[0].length;
         // Only delimiters declare highlighting; a contained formula keeps its own renderer.
         if (inCode(s, s + 2, true) || inCode(e - 2, e, true)) continue;
-        all.push(Decoration.mark({ class: 'cm-highlight' }).range(s + 2, e - 2));
+        lineHighlights.push({ from: s + 2, to: e - 2 });
         if (!touches(s, e)) {
           pushReplace(s, s + 2, hidden);
           pushReplace(e - 2, e, hidden);
@@ -2137,6 +2151,25 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
           all.push(Decoration.mark({ class: 'cm-formatting cm-formatting-highlight' }).range(e - 2, e));
         }
       }
+      const isHiddenRange = (from: number, to: number): boolean => {
+        let pos = from;
+        while (pos < to) {
+          const hit = replaced.find(r => r.hidden && r.from <= pos && r.to > pos);
+          if (!hit) return false;
+          pos = hit.to;
+        }
+        return true;
+      };
+      const highlightRoleFor = (from: number, to: number): HighlightRole => {
+        const host = lineHighlights.find(h => from >= h.from && to <= h.to);
+        if (!host) return '';
+        const start = isHiddenRange(host.from, from);
+        const end = isHiddenRange(to, host.to);
+        if (start && end) return 'solo';
+        if (start) return 'start';
+        if (end) return 'end';
+        return 'mid';
+      };
 
       // %%Comment%% — greyed out (dropped from reading view, visible faint in editor).
       const cmtRe = /%%(.+?)%%/g;
@@ -2151,7 +2184,7 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
       for (const formula of inlineMathByLine.get(line.number) ?? []) {
         const s=formula.from,e=formula.to;
         if(inCode(s,e,true))continue;
-        if(!mathSourceVisible(view.state,formula))pushReplace(s,e,Decoration.replace({widget:numberedMath(view.state,formula.tex,formula.display,formula)}));
+        if(!mathSourceVisible(view.state,formula))pushReplace(s,e,Decoration.replace({widget:numberedMath(view.state,formula.tex,formula.display,formula,false,highlightRoleFor(s,e))}));
         else all.push(Decoration.mark({class:'cm-math'}).range(s,e));
       }
 
@@ -2220,12 +2253,13 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
           const label = alias || (alias === '' && referenceName !== undefined ? referenceName : href);
           const live = !isEmbed && contextOf(view).answerMode === 'preview' && isGlobalContentTarget(href)
             ? answerTargetBefore(model, destination.fragment.slice(1), s) : undefined;
+          const hlRole = highlightRoleFor(s, e);
           const widget = live
             ? new WikilinkWidget(href, contentReferenceLabel(live, alias, calloutConfigurationSnapshot().configuration),
-                false, undefined, alias, e - s, undefined, undefined, live.focus.from)
+                false, undefined, alias, e - s, undefined, undefined, live.focus.from, hlRole)
             : !isEmbed && isImageTarget(href)
-            ? new ImageReferenceWidget(href, alias, e - s, source.model, source.from + s)
-            : new WikilinkWidget(href, label, isEmbed, defaultDisplay !== label ? defaultDisplay : undefined, alias, e - s, referenceName !== undefined ? contextOf(view).sourcePath : undefined, local);
+            ? new ImageReferenceWidget(href, alias, e - s, source.model, source.from + s, hlRole)
+            : new WikilinkWidget(href, label, isEmbed, defaultDisplay !== label ? defaultDisplay : undefined, alias, e - s, referenceName !== undefined ? contextOf(view).sourcePath : undefined, local, undefined, hlRole);
           pushReplace(s, e, Decoration.replace({ widget }));
         }
       }
@@ -2311,6 +2345,49 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
           if (inCode(s, s + 2)) continue;
           if (active) all.push(sourceSyntax('escape').range(s, s + 1));
           else pushReplace(s, s + 1, hidden);
+        }
+      }
+
+      // Emit seamless boxed highlight decorations after all hidden marks & widgets on this line are known.
+      for (const h of lineHighlights) {
+        let visFrom = h.from, visTo = h.to;
+        for (let moved = true; moved && visFrom < visTo; ) {
+          moved = false;
+          for (const r of replaced) {
+            if (r.hidden && r.from <= visFrom && r.to > visFrom) { visFrom = r.to; moved = true; }
+            if (r.hidden && r.from < visTo && r.to >= visTo) { visTo = r.from; moved = true; }
+          }
+        }
+        if (visFrom >= visTo) continue;
+        const widgets = [
+          ...replaced.filter(r => !r.hidden && r.from >= visFrom && r.to <= visTo),
+          ...links.filter(link => link.kind !== 'wiki' && !touches(link.from, link.to) && link.from >= visFrom && link.to <= visTo),
+        ];
+        const splits = new Set<number>([visFrom, visTo]);
+        for (const w of widgets) {
+          if (w.from > visFrom && w.from < visTo) splits.add(w.from);
+          if (w.to > visFrom && w.to < visTo) splits.add(w.to);
+        }
+        const sorted = [...splits].sort((a, b) => a - b);
+        const widgetCovers = (from: number, to: number) =>
+          widgets.some(w => w.from <= from && w.to >= to);
+        const last = sorted.length - 1;
+        const startWidget = widgetCovers(sorted[0], sorted[1]);
+        const endWidget = widgetCovers(sorted[last - 1], sorted[last]);
+        const segFrom = startWidget ? visFrom : h.from;
+        const segTo = endWidget ? visTo : h.to;
+        if (last === 1) {
+          if (!startWidget && !endWidget)
+            all.push(Decoration.mark({ tagName: 'mark', class: 'cm-highlight cm-highlight-start cm-highlight-end' }).range(segFrom, segTo));
+        } else {
+          if (!startWidget)
+            all.push(Decoration.mark({ tagName: 'mark', class: 'cm-highlight cm-highlight-start' }).range(segFrom, sorted[1]));
+          for (let i = 1; i < last - 1; i++) {
+            if (!widgetCovers(sorted[i], sorted[i + 1]))
+              all.push(Decoration.mark({ tagName: 'mark', class: 'cm-highlight' }).range(sorted[i], sorted[i + 1]));
+          }
+          if (!endWidget)
+            all.push(Decoration.mark({ tagName: 'mark', class: 'cm-highlight cm-highlight-end' }).range(sorted[last - 1], segTo));
         }
       }
     }

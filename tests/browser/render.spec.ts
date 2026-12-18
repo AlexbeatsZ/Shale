@@ -393,7 +393,9 @@ test('default typography loads bundled fonts and shares callout presentation', a
     await page.evaluate(theme => { document.querySelector('.theme-light,.theme-dark')!.className = 'theme-' + theme; }, theme);
     const surface = theme === 'dark' ? 'rgb(37, 37, 37)' : 'rgb(250, 250, 250)';
     expect(await page.locator('[data-slot="0"] .md-callout-spacing').first().evaluate(el => getComputedStyle(el, '::after').backgroundColor)).toBe(surface);
-    await expect(page.locator('[data-slot="0"] .cm-highlight').first()).toHaveCSS('background-color', theme === 'dark' ? 'rgb(71, 71, 71)' : 'rgb(224, 224, 224)');
+    await expect(page.locator('[data-slot="0"] .cm-highlight').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(page.locator('[data-slot="0"] .cm-highlight').first()).toHaveCSS('border-top-color', theme === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)');
+    await expect(page.locator('[data-slot="0"] .cm-highlight').first()).toHaveCSS('border-top-width', '1px');
     await page.screenshot({ path: test.info().outputPath('theme-' + theme + '.png') });
   }
   await page.evaluate(() => window.renderHarness.cursor(0, 3));

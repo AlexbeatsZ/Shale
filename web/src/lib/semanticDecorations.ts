@@ -16,12 +16,12 @@ import { mathDefinitionContext } from './mathjax';
 import { RenderLifetime } from './shale/renderLifetime';
 
 class ReferenceLink extends WidgetType {
-  constructor(readonly label: string, readonly target: string, readonly unresolved = false, readonly footnote: boolean | 'definition' = false, readonly highlighted = false) { super(); }
-  eq(other: ReferenceLink) { return other.label === this.label && other.target === this.target && other.unresolved === this.unresolved && other.footnote === this.footnote && other.highlighted === this.highlighted; }
+  constructor(readonly label: string, readonly target: string, readonly unresolved = false, readonly footnote: boolean | 'definition' = false, readonly highlighted = false, readonly highlightClass = '') { super(); }
+  eq(other: ReferenceLink) { return other.label === this.label && other.target === this.target && other.unresolved === this.unresolved && other.footnote === this.footnote && other.highlighted === this.highlighted && other.highlightClass === this.highlightClass; }
   toDOM(view: EditorView) {
     const anchor = document.createElement('a');
     const external = /^https?:/i.test(this.target);
-    anchor.className = this.footnote ? 'cm-footref cm-footnote-' + (this.footnote === 'definition' ? 'definition' : 'reference') + (this.unresolved ? ' is-unresolved' : '') : 'cm-md-link ' + (external ? 'external-link' : 'internal-link');
+    anchor.className = (this.footnote ? 'cm-footref cm-footnote-' + (this.footnote === 'definition' ? 'definition' : 'reference') + (this.unresolved ? ' is-unresolved' : '') : 'cm-md-link ' + (external ? 'external-link' : 'internal-link')) + this.highlightClass;
     if (this.highlighted) anchor.classList.add('cm-navigation-target');
     anchor.textContent = this.label; anchor.title = this.unresolved ? '脚注定义缺失或重复' : this.target;
     if (external && !this.footnote) { const icon = getIcon('external-link'); icon.classList.add('cm-external-icon'); anchor.append(icon); }
@@ -92,6 +92,22 @@ function linkSyntax(text: string, link: SourceSpan & { label: string }): SourceS
 }
 const cache = new WeakMap<MarkdownModel, SemanticItem[]>();
 const footnoteContexts = new WeakMap<MarkdownModel, string>();
+function linkHighlightClass(text: string, from: number, to: number): string {
+  const lineFrom = text.lastIndexOf('\n', from - 1) + 1;
+  const lineEnd = text.indexOf('\n', to);
+  const lineText = text.slice(lineFrom, lineEnd < 0 ? text.length : lineEnd);
+  for (const match of lineText.matchAll(/==(?![\s=])(.+?)==/g)) {
+    const hFrom = lineFrom + match.index! + 2, hTo = lineFrom + match.index! + match[0].length - 2;
+    if (from < hFrom || to > hTo) continue;
+    const start = /^(?:\*{1,3}|_{1,3}|~~)*$/.test(text.slice(hFrom, from));
+    const end = /^(?:\*{1,3}|_{1,3}|~~)*$/.test(text.slice(to, hTo));
+    if (start && end) return ' cm-highlight cm-highlight-start cm-highlight-end cm-highlight-solo';
+    if (start) return ' cm-highlight cm-highlight-start';
+    if (end) return ' cm-highlight cm-highlight-end';
+    return ' cm-highlight';
+  }
+  return '';
+}
 function items(model: MarkdownModel): SemanticItem[] {
   const cached = cache.get(model); if (cached) return cached;
   const meta = extractMetadata(model), result: SemanticItem[] = [];
@@ -101,7 +117,7 @@ function items(model: MarkdownModel): SemanticItem[] {
       source: (meta.linkDefinitions as SourceSpan[]).includes(range) ? [range] : undefined,
       blockId: blockIds.has(range) });
   for (const link of meta.linkOccurrences) if (link.kind !== 'wiki' && !link.embed)
-    result.push({ span: link, decoration: Decoration.replace({ widget: new ReferenceLink(link.label || link.target, link.target) }),
+    result.push({ span: link, decoration: Decoration.replace({ widget: new ReferenceLink(link.label || link.target, link.target, false, false, false, linkHighlightClass(model.text, link.from, link.to)) }),
       source: linkSyntax(model.text, link) });
   cache.set(model, result); return result;
 }

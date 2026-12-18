@@ -98,3 +98,105 @@ test('Vim Normal retains bracket motions and Insert pairs prose without duplicat
   await page.evaluate(() => window.renderHarness.cursor(0, 5));
   await page.keyboard.type('(x)'); await expect.poll(() => source(page)).toBe('word (x)');
 });
+
+test('selection wraps with == on = and $ on $, keeping literal input outside prose selections', async ({ page }) => {
+  // Prose selection + `=` wraps with `==...==` in one undo step and keeps inner selection.
+  await reset(page, '前文 重点 后文', 3, 5);
+  await page.keyboard.type('=');
+  await expect.poll(() => source(page)).toBe('前文 ==重点== 后文');
+  expect(await page.evaluate(() => window.renderHarness.location(0))).toMatchObject({ anchor: 5, head: 7 });
+  await page.evaluate(() => window.renderHarness.undo(0));
+  await expect.poll(() => source(page)).toBe('前文 重点 后文');
+
+  // Prose selection + `$` wraps with `$...$` in one undo step and keeps inner selection.
+  await reset(page, '公式 x+1 结束', 3, 6);
+  await page.keyboard.type('$');
+  await expect.poll(() => source(page)).toBe('公式 $x+1$ 结束');
+  expect(await page.evaluate(() => window.renderHarness.location(0))).toMatchObject({ anchor: 4, head: 7 });
+  await page.evaluate(() => window.renderHarness.undo(0));
+  await expect.poll(() => source(page)).toBe('公式 x+1 结束');
+
+  // Empty caret keeps literal `=` and `$`.
+  await reset(page, 'a ', 2);
+  await page.keyboard.type('=');
+  await expect.poll(() => source(page)).toBe('a =');
+
+  // Selecting an entire formula wraps cleanly with `==...==` or `$$...$$`.
+  await reset(page, '见 $x^2$ 处', 2, 7);
+  await page.keyboard.type('=');
+  await expect.poll(() => source(page)).toBe('见 ==$x^2$== 处');
+
+  await reset(page, '见 $x^2$ 处', 2, 7);
+  await page.keyboard.type('$');
+  await expect.poll(() => source(page)).toBe('见 $$x^2$$ 处');
+
+  // Selecting strictly inside a math body or fenced code replaces normally instead of wrapping.
+  await reset(page, '$a + b$', 3, 4);
+  await page.keyboard.type('=');
+  await expect.poll(() => source(page)).toBe('$a = b$');
+
+  await reset(page, '```js\nlet a + 1\n```', 12, 13);
+  await page.keyboard.type('=');
+  await expect.poll(() => source(page)).toBe('```js\nlet a = 1\n```');
+});
+
+test('boxed highlight renders one continuous border across bold, italic, code, math and adjacent highlights', async ({ page }) => {
+  const raw = [
+    '==纯文字== 与 ==A====B==',
+    '==**全加粗**== 与 **==外加粗==**',
+    '==前文 **加粗** 与 *斜体* 与 `code` 后文==',
+    '==$x^2$== 与 ==公式 $x^2$ 结论==',
+    '> [!note] Callout',
+    '> 在灰底内 ==**加粗高亮** 与 $y=kx$==',
+    '',
+    'end',
+  ].join('\n');
+  await reset(page, raw, raw.length);
+  await expect(page.locator('[data-slot="0"] [data-render-pending]')).toHaveCount(0, { timeout: 20000 });
+
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate(t => { document.querySelector('.theme-light,.theme-dark')!.className = 'theme-' + t; }, theme);
+    const expectedBorder = theme === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)';
+    const boldWeight = theme === 'dark' ? '700' : '600';
+    const lines = page.locator('[data-slot="0"] .cm-line');
+
+    // Line 1: `==纯文字== 与 ==A====B==` -> 3 separate single-box highlights.
+    const l1Starts = lines.nth(0).locator('.cm-highlight-start');
+    const l1Ends = lines.nth(0).locator('.cm-highlight-end');
+    await expect(l1Starts).toHaveCount(3);
+    await expect(l1Ends).toHaveCount(3);
+    await expect(l1Starts.first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(l1Starts.first()).toHaveCSS('border-top-color', expectedBorder);
+    await expect(l1Starts.first()).toHaveCSS('border-left-width', '1px');
+    await expect(l1Starts.first()).toHaveCSS('border-right-width', '1px');
+
+    // Line 2: `==**全加粗**== 与 **==外加粗==**` -> both bold + complete 4-sided box.
+    const l2Boxes = lines.nth(1).locator('.cm-highlight');
+    await expect(l2Boxes).toHaveCount(2);
+    for (let i = 0; i < 2; i++) {
+      await expect(l2Boxes.nth(i)).toHaveCSS('font-weight', boldWeight);
+      await expect(l2Boxes.nth(i)).toHaveCSS('border-left-width', '1px');
+      await expect(l2Boxes.nth(i)).toHaveCSS('border-right-width', '1px');
+    }
+
+    // Line 3: nested bold/italic/code -> ONE single outer <mark> box wrapping bold, italic, and code seamlessly.
+    await expect(lines.nth(2).locator('.cm-highlight')).toHaveCount(1);
+    await expect(lines.nth(2).locator('.cm-highlight-start')).toHaveCount(1);
+    await expect(lines.nth(2).locator('.cm-highlight-end')).toHaveCount(1);
+    await expect(lines.nth(2).locator('.cm-highlight .cm-strong')).toHaveCSS('font-weight', boldWeight);
+    await expect(lines.nth(2).locator('.cm-highlight .cm-em')).toHaveCSS('font-style', 'italic');
+    await expect(lines.nth(2).locator('.cm-highlight .cm-code')).toHaveCount(1);
+
+    // Line 4: solo math box + mixed prose/math continuous box.
+    await expect(lines.nth(3).locator('.cm-math-rendered.cm-highlight-solo')).toHaveCount(1);
+    await expect(lines.nth(3).locator('.cm-highlight-start')).toHaveCount(2);
+    await expect(lines.nth(3).locator('.cm-highlight-end')).toHaveCount(2);
+    const mixedMath = lines.nth(3).locator('.cm-math-rendered.cm-highlight:not(.cm-highlight-solo)');
+    await expect(mixedMath).toHaveCount(1);
+    await expect(mixedMath).toHaveCSS('display', 'inline');
+    await expect(mixedMath).toHaveCSS('border-top-width', '1px');
+    await expect(mixedMath).toHaveCSS('border-left-width', '0px');
+
+    await page.locator('[data-slot="0"]').screenshot({ path: test.info().outputPath(`boxed-highlight-${theme}.png`) });
+  }
+});
