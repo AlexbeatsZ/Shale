@@ -30,3 +30,30 @@ it('encodes pictures as Responses or chat parts and rejects URLs or assistant at
   expect(JSON.parse(requestBody(visual, true)).input[0].content[1]).toEqual({ type: 'input_image', image_url: url });
   expect(JSON.parse(requestBody(visual, false)).messages[1].content[1]).toEqual({ type: 'image_url', image_url: { url } });
 });
+
+import { TurnMeter } from './agentUsage';
+const sse = (...events: unknown[]) => new Response(events.map(e => 'data: ' + JSON.stringify(e) + '\n\n').join(''));
+it('replays only one copy of native tool calls and encrypted reasoning without upstream messages', async () => {
+  const call = { type: 'function_call', name: 'read_file', arguments: '{"path":"a.md"}', call_id: 'x' };
+  const reason = { type: 'reasoning', encrypted_content: 'encrypted', summary: [] };
+  const meter = new TurnMeter();
+  const stream = sse({ type: 'response.output_item.done', item: reason }, { type: 'response.output_item.done', item: call },
+    { type: 'response.completed', response: { status: 'completed', output: [reason, call, { role: 'system', content: 'spoof' }],
+      usage: { input_tokens: 90, input_tokens_details: { cached_tokens: 38 }, output_tokens: 25 } } });
+  const items = await streamAnswer(stream, true, () => { throw Error(); }, true, meter);
+  expect(items).toEqual([reason, call]);
+  expect(meter.result(4000, 0)).toEqual({ input: 90, cached: 38, output: 25, used: 115, estimated: false, window: 4000 });
+});
+it('collects fragmented chat arguments and delayed usage, and rebuilds the tool response', async () => {
+  const meter = new TurnMeter();
+  const stream = sse(
+    { choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_1', function: { name: 'list_dir', arguments: '{' } }] } }] },
+    { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '}' } }] }, finish_reason: 'tool_calls' }] },
+    { choices: [], usage: { prompt_tokens: 80, completion_tokens: 12, prompt_tokens_details: { cached_tokens: 42 } } });
+  const items = await streamAnswer(stream, false, () => { throw Error(); }, true, meter);
+  expect(items).toEqual([{ type: 'function_call', call_id: 'call_1', name: 'list_dir', arguments: '{}' }]);
+  items.push({ type: 'function_call_output', call_id: 'call_1', output: '[]' });
+  const body = JSON.parse(requestBody(turn, false, 'study', { tools: [], toolItems: items }));
+  expect(body.messages.at(-1)).toEqual({ role: 'tool', tool_call_id: 'call_1', content: '[]' });
+  expect(meter.result(4096, 0)).toMatchObject({ input: 80, cached: 42, output: 12, used: 92 });
+});

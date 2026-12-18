@@ -1,0 +1,170 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import type { AgentQuota, AgentUsage } from '../../../desktop/src/agentTypes';
+import Icon from './Icon';
+import LoadingIndicator from './LoadingIndicator';
+import '../styles/agent-usage.css';
+
+function UsagePopover({ label, trigger, children, refresh }: {
+  label: string; trigger: ReactNode; children: ReactNode; refresh?: () => void;
+}) {
+  const [state, show] = useState<'closed' | 'hover' | 'open'>('closed');
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const timer = useRef<number>();
+  const visible = state !== 'closed';
+  const clear = () => window.clearTimeout(timer.current);
+  const leave = () => {
+    clear();
+    timer.current = window.setTimeout(() => show(s => s === 'hover' ? 'closed' : s), 150);
+  };
+  useEffect(() => clear, []);
+  useLayoutEffect(() => {
+    if (!visible) return;
+    const box = panel.current!, anchor = button.current!;
+    const place = () => {
+      const rect = anchor.getBoundingClientRect();
+      const left = refresh ? rect.left : rect.left + (rect.width - box.offsetWidth) / 2;
+      box.style.left = Math.max(8, Math.min(left, window.innerWidth - box.offsetWidth - 8)) + 'px';
+      const above = rect.top > window.innerHeight - rect.bottom;
+      box.style.top = above ? 'auto' : rect.bottom + 6 + 'px';
+      box.style.bottom = above ? window.innerHeight - rect.top + 6 + 'px' : 'auto';
+      box.style.maxHeight = Math.max(0, (above ? rect.top : window.innerHeight - rect.bottom) - 14) + 'px';
+    };
+    const outside = (e: Event) => {
+      if (!anchor.contains(e.target as Node) && !box.contains(e.target as Node)) show('closed');
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      if (box.contains(document.activeElement)) anchor.focus();
+      show('closed');
+    };
+    const observer = new ResizeObserver(place);
+    observer.observe(anchor.closest('.agent-page') ?? anchor);
+    observer.observe(anchor.parentElement!);
+    place();
+    window.addEventListener('resize', place);
+    document.addEventListener('scroll', place, true);
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', escape, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', place);
+      document.removeEventListener('scroll', place, true);
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape, true);
+    };
+  }, [visible, !!refresh]);
+  return <>
+    <button type="button" ref={button} className={refresh ? 'agent-quota-button' : 'agent-context-button'}
+      aria-label={label} aria-expanded={visible}
+      onPointerEnter={e => {
+        clear();
+        if (!refresh && e.pointerType === 'mouse' && state === 'closed') show('hover');
+      }}
+      onPointerLeave={leave}
+      onClick={() => {
+        clear();
+        if (state === 'open') show('closed');
+        else { show('open'); refresh?.(); }
+      }}>{trigger}</button>
+    {visible && createPortal(<div ref={panel} className={'agent-usage-panel ' + (refresh ? 'agent-quotas' : 'agent-context')}
+      aria-label={label} onPointerEnter={clear} onPointerLeave={leave}>{children}</div>, document.body)}
+  </>;
+}
+
+const numeric = (value?: number): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+const count = (n?: number) => numeric(n) ? Math.round(n).toLocaleString('zh-CN') : '—';
+const short = (n: number) => n < 1000 ? count(n) : Math.round(n / 100) / 10 + 'k';
+const percentage = (n: number) => Math.max(0, Math.min(100, n));
+
+export function ContextUsage({ usage }: { usage?: AgentUsage }) {
+  const context = usage && numeric(usage.used) && numeric(usage.window) && usage.window > 0 ? usage : undefined;
+  const percent = context ? percentage(Math.round(context.used / context.window * 100)) : 0;
+  const hit = numeric(usage?.cached) && numeric(usage?.input) && usage.input > 0 && usage.cached <= usage.input
+    ? Math.round(usage.cached / usage.input * 1000) / 10 + '%' : '—';
+  return <UsagePopover label="上下文用量" trigger={
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
+      <circle cx="8" cy="8" r="6" opacity=".25" />
+      {!!percent && <circle cx="8" cy="8" r="6" pathLength="100" strokeDasharray={percent + ' 100'} transform="rotate(-90 8 8)" />}
+    </svg>
+  }>
+    <strong>背景信息窗口</strong>
+    {context ? <>
+      <div className="agent-context-percent">{context.estimated ? '约 ' : ''}{percent}% 已用</div>
+      <div title={count(context.used) + ' / ' + count(context.window)}>
+        已用 {short(context.used)} 个标记，共 {short(context.window)} 个
+      </div>
+    </> : <div>暂无用量数据</div>}
+    <section>
+      <strong>会话累计</strong>
+      <dl>
+        <dt>输入</dt><dd>{count(usage?.input)}</dd>
+        <dt>缓存输入</dt><dd>{count(usage?.cached)}</dd>
+        <dt>缓存命中率</dt><dd>{hit}</dd>
+        <dt>输出</dt><dd>{count(usage?.output)}</dd>
+      </dl>
+    </section>
+    {!!usage?.sources?.length && <section>
+      <strong>上轮提示词与记忆</strong>
+      {usage.sources.map(source => <div className="agent-usage-source" key={source}>{source}</div>)}
+    </section>}
+  </UsagePopover>;
+}
+
+const time = (ms?: number) => numeric(ms) && ms > 0 && ms <= 8.64e15
+  ? new Date(ms).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+  : undefined;
+
+export function AccountQuotas() {
+  const [accounts, set] = useState<AgentQuota[]>([]);
+  const [busy, wait] = useState(false);
+  const [failed, fail] = useState(false);
+  const host = window.shaleDesktop?.agent;
+  if (!host?.quotas) return null;
+  const refresh = async () => {
+    if (busy) return;
+    wait(true); fail(false);
+    try {
+      const next = await host.quotas();
+      if (!Array.isArray(next)) throw Error();
+      set(next.filter(a => a && typeof a.label === 'string' && Array.isArray(a.windows)));
+    } catch { fail(true); }
+    finally { wait(false); }
+  };
+  return <UsagePopover label="账号剩余额度" refresh={refresh} trigger={<>
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" aria-hidden="true">
+      <path d="M2.8 12a6.5 6.5 0 1 1 10.4 0M8 9l3-3" />
+    </svg>
+    额度
+  </>}>
+    <header>
+      <strong>账号剩余额度</strong>
+      <button type="button" aria-label="刷新额度" onClick={refresh} disabled={busy}>
+        {busy ? <LoadingIndicator size="inline" label="正在刷新额度" /> : <Icon name="refresh-cw" size={16} />}
+      </button>
+    </header>
+    {failed && <div role="alert">{accounts.length ? '刷新失败，显示上次结果。' : '无法获取额度，请检查模型服务。'}</div>}
+    {!failed && !busy && !accounts.length && <div>暂无额度数据</div>}
+    {accounts.map((account, i) => {
+      const updated = time(account.updatedAt);
+      const windows = account.windows.filter(w => w && typeof w.name === 'string' && numeric(w.remaining));
+      return <section key={i}>
+        <strong>{account.label}</strong>
+        {windows.length === 0 && <div>暂无额度数据</div>}
+        {windows.map((w, j) => {
+          const reset = time(w.resetsAt);
+          const remaining = percentage(w.remaining);
+          return <div className="agent-quota-window" key={j}>
+            <div><span>{w.name}</span>{reset && <small>{reset} 重置</small>}<b>{Math.round(remaining * 10) / 10}%</b></div>
+            <div className="agent-quota-track"><span style={{ width: remaining + '%' }} /></div>
+          </div>;
+        })}
+        {updated && <small>更新于 {updated}</small>}
+      </section>;
+    })}
+  </UsagePopover>;
+}

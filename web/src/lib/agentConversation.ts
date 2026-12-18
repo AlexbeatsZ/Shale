@@ -1,7 +1,7 @@
 import { clipboardImage } from './attachmentImages';
 import { api, vaultRequestIdentity } from './api';
 import { agentPage, analyzeMarkdown, imageEmbeds, appendAgentMessage, type DocumentSession } from '@shale/markdown-core';
-import type { AgentInput, AgentTurn } from '../../../desktop/src/agentTypes';
+import type { AgentInput, AgentTurn, AgentUsage } from '../../../desktop/src/agentTypes';
 import { needsAgentTitle, titledPath, titleInput } from './agentTitle';
 import { findNode } from './tree';
 import { documents } from './documents';
@@ -48,8 +48,8 @@ export function agentInput(role: AgentInput['role'], text: string, pins: Pin[] =
 }
 
 interface State {
-  uploading?: boolean;
-  autoSkill: boolean; usedSkills: string[]; skillWarning?: string;
+  bookmarks: string[]; uploading?: boolean; usage?: AgentUsage; tool?: string;
+  usedSkills: string[]; skillWarning?: string;
   draft: string; partial: string; error: string; pending: string; pins: Pin[];
   account: string; model: string; effort: string; verbosity: string; compacting: boolean; compressed: number; retryVersion?: number;
 }
@@ -62,7 +62,7 @@ export function conversation(session: DocumentSession) {
 class Conversation {
   constructor(private doc: DocumentSession) {}
   private listeners = new Set<() => void>();
-  private state: State = { autoSkill: true, usedSkills: [], draft: '', partial: '', error: '', pending: '', pins: [], account: '', model: '', effort: '', verbosity: 'high', compacting: false, compressed: 0 };
+  private state: State = { bookmarks: [], usedSkills: [], draft: '', partial: '', error: '', pending: '', pins: [], account: '', model: '', effort: '', verbosity: 'high', compacting: false, compressed: 0 };
   private stopped = false;
   snapshot = () => this.state;
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
@@ -85,10 +85,38 @@ class Conversation {
     if (message?.role !== 'user') return '';
     return [await vaultRequestIdentity(), page!.id, message.id].join('.');
   }
+  private loaded = false;
+  private saving = Promise.resolve();
+  private persistInfo() {
+    this.loaded = true;
+    const page = agentPage(this.doc.analysis), host = window.shaleDesktop?.agent;
+    if (!page?.id || !host) return;
+    const { bookmarks, usage } = this.state;
+    const last = page.messages.findLast(m => m.role === 'assistant')?.id;
+    const vault = vaultRequestIdentity();
+    this.saving = this.saving.then(async () => {
+      await host.pageInfo([await vault, page.id].join('.'), { bookmarks, usage, last });
+    }).catch(() => this.update({ error: '无法保存本机书签和用量。' }));
+  }
+  bookmark = (id: string) => {
+    const next = new Set(this.state.bookmarks);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    this.update({ bookmarks: [...next] });
+    this.persistInfo();
+  };
   async restore() {
     const host = window.shaleDesktop?.agent;
     if (!host || this.state.pending || this.state.partial) return;
     const version = this.doc.snapshot.version;
+    const page = agentPage(this.doc.analysis);
+    if (page?.id && !this.loaded) {
+      const info = await host.pageInfo([await vaultRequestIdentity(), page.id].join('.'));
+      if (!this.loaded && this.doc.snapshot.version === version) {
+        const last = page.messages.findLast(m => m.role === 'assistant')?.id;
+        this.loaded = true;
+        this.update({ bookmarks: info.bookmarks, usage: last && last === info.last ? info.usage : undefined });
+      }
+    }
     const key = await this.key();
     if (!key) return;
     const partial = await host.recovery(key);
@@ -142,7 +170,7 @@ class Conversation {
     const next = titledPath(from, result.answer, (folder?.children ?? []).map(node => node.name));
     if (next) await state.renamePath(from, next, revision);
   }
-  async send() {
+  async send(name: string) {
     const { draft, pending, pins, account, model, effort, verbosity, retryVersion } = this.state;
     const host = window.shaleDesktop?.agent;
     const doc = this.doc, page = agentPage(doc.analysis);
@@ -159,12 +187,13 @@ class Conversation {
     };
     let version = doc.snapshot.version, submitted = false, appended = false;
     this.update({ pending: id, error: '', partial: '', compacting: false });
+    const offTool = host.onTool((key, tool) => { if (key === id) this.update({ tool, compacting: false }); });
     const off = host.onCompacting(key => { if (key === id && !this.stopped && !partial) this.update({ compacting: true }); });
     try {
       this.check(version);
       const retry = retryVersion === version && page.messages.at(-1)?.role === 'user' && page.messages.at(-1)?.text === draft;
       const prior = retry ? page.messages.slice(0, -1) : page.messages;
-      const turn: AgentTurn = { id, skillQuestion: draft, autoSkill: this.state.autoSkill, model, effort, verbosity, account, messages: [
+      const turn: AgentTurn = { id, pagePath: originalPath, skillQuestion: draft, model, effort, verbosity, account, messages: [
         ...prior.map(({ role, text }) => agentInput(role, text)), agentInput('user', draft, pins),
       ] };
       if (!retry) {
@@ -185,15 +214,23 @@ class Conversation {
         timer ??= window.setTimeout(() => { timer = undefined; this.update({ partial }); }, 65);
       });
       const pageKey = recovery.slice(0, recovery.lastIndexOf('.'));
-      const { answer, compressed, usedSkills, skillWarning } = await host.start(turn, pageKey);
+      const { answer, usage, compressed, usedSkills, skillWarning } = await host.start(turn, pageKey);
       release(); release = undefined;
       window.clearTimeout(timer);
       partial = answer;
       if (this.stopped) throw Error('已停止');
       this.check(version);
       persist(partial);
-      doc.edit(version, [appendAgentMessage(doc.analysis, 'assistant', partial)], 'agent-answer');
+      doc.edit(version, [appendAgentMessage(doc.analysis, 'assistant', partial, name)], 'agent-answer');
       appended = true;
+      if (usage) {
+        const previous = this.state.usage;
+        const total = { ...usage };
+        for (const field of ['input', 'cached', 'output'] as const)
+          if (previous?.[field] !== undefined) total[field] = (total[field] ?? 0) + previous[field];
+        this.update({ usage: total });
+        this.persistInfo();
+      }
       this.update({ draft: '', compressed, usedSkills, skillWarning, retryVersion: undefined });
       await doc.save();
       persist('');
@@ -204,7 +241,7 @@ class Conversation {
       const reason = error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '请求失败';
       this.update({ partial: appended ? '' : partial, error: this.stopped ? '已停止，可重新发送。' : reason,
         retryVersion: submitted && !appended ? version : undefined });
-    } finally { off(); window.clearTimeout(timer); release?.(); await checkpoint; this.update({ pending: '', compacting: false }); }
+    } finally { offTool(); off(); window.clearTimeout(timer); release?.(); await checkpoint; this.update({ pending: '', compacting: false, tool: '' }); }
     // A failed or preempted title must never mark a saved answer as failed.
     void nameAfterSave?.().catch(() => {});
   }

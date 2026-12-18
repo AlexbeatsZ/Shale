@@ -1,0 +1,5 @@
+{
+  "label": "描述统计",
+  "command": "node",
+  "args": ["stats.mjs"]
+}

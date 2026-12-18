@@ -1,3 +1,8 @@
+import { z } from 'zod/v4';
+import { accessStore, packsDirectory } from './agentAccess';
+import { openRuntime } from './agentRuntime';
+import { TurnMeter } from './agentUsage';
+import type { Functions } from './agentFunctions';
 import { agentImages } from './agentImages';
 import { agentVault, listAgentSkills, readAgentPrompts, readTitlePrompt } from './agentPrompts';
 import { connectPlus, endpointFile, external, plus, shared } from './agentPlus';
@@ -29,8 +34,9 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
   const home = (id: string) => path.join(root, id);
   const file = (id: string) => path.join(home(id), 'profile.json');
   const ids = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
-  const active = new Map<string, { controller: AbortController; owner: number }>();
+  const active = new Map<string, { controller: AbortController; owner: number; vault: string }>();
   const windows = new Map<string, number>();
+  const verbosityModels = new Set<string>();
   const locks = new Set<string>();
   const fetch: Transport = (url, init) => session.fromPartition('agent').fetch(url, {
     ...init, credentials: 'omit', redirect: 'error',
@@ -71,6 +77,38 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       return work(win, ...(args as T));
     });
   }
+  const permissions = accessStore(root, dataDir, key => {
+    for (const task of active.values()) if (task.vault === key) task.controller.abort();
+  });
+  handle('access', permissions.access);
+  // The renderer uses a random loopback port at each launch. Keep only message
+  // IDs, prompt paths and token counts here so a restart or rename preserves the page state.
+  const count = z.int().nonnegative();
+  const info = z.strictObject({
+    bookmarks: z.array(z.string().regex(/^msg-u-[a-f0-9]{32}$/)).max(100000),
+    last: z.string().regex(/^msg-a-[a-f0-9]{32}$/).optional(),
+    usage: z.strictObject({ sources: z.array(z.string().max(4400)).optional(), used: count, window: count, estimated: z.boolean(),
+      input: count.optional(), output: count.optional(), cached: count.optional() }).optional(),
+  });
+  handle('page-info', async (_win, key: string, value?: unknown) => {
+    if (typeof key !== 'string' || !/^[\w-]{43}\.[\da-f-]{36}$/.test(key)) throw Error('无效的对话标识。');
+    await agentVault(dataDir, key.split('.')[0]);
+    const dir = path.join(root, 'pages'), target = path.join(dir, key);
+    if (value === undefined) {
+      try { return info.parse(JSON.parse(await fs.readFile(target, 'utf8'))); }
+      catch { return { bookmarks: [] }; }
+    }
+    const state = info.parse(value);
+    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+    await atomic(target, JSON.stringify(state));
+    return state;
+  });
+  handle('quotas', async () => {
+    if (!await fs.stat(endpointFile).catch(() => null)) return [];
+    const service = await connectPlus(fetch, AbortSignal.timeout(10000));
+    if (!service.functionTools && !service.quotas.length) return [{ label: '请启动支持额度查询的新版 codex-plus', windows: [] }];
+    return service.quotas;
+  });
   handle('recovery', async (_win, key: string, text?: string) => {
     if (typeof key !== 'string' || !/^[\w-]{43}\.[\da-f-]{36}\.msg-u-[\da-f]{32}$/.test(key)) throw Error('对话恢复标识无效。');
     const dir = path.join(root, 'recovery'), target = path.join(dir, key);
@@ -168,11 +206,13 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     if (!res.ok) throw Error('无法获取模型目录（HTTP ' + res.status + '）。');
     const data = await res.json();
     for (const model of data.models) {
+      if (model.support_verbosity === true) verbosityModels.add(id + ':' + model.slug);
+      else verbosityModels.delete(id + ':' + model.slug);
       if (validWindow(model.context_window)) windows.set(id + ':' + model.slug, model.context_window);
     }
     return data.models.filter((m: { visibility: string }) => m.visibility === 'list')
-      .map((m: { slug: string; supported_reasoning_levels?: { effort: string }[] }) =>
-        ({ id: m.slug, efforts: m.supported_reasoning_levels?.map(level => level.effort).filter(Boolean) || [] }));
+      .map((m: { slug: string; support_verbosity?: boolean; supported_reasoning_levels?: { effort: string }[] }) =>
+        ({ id: m.slug, verbosity: m.support_verbosity === true, efforts: m.supported_reasoning_levels?.map(level => level.effort).filter(Boolean) || [] }));
   }));
   handle('stop', async (win, id: string) => {
     const run = active.get(id);
@@ -202,11 +242,15 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       throw Error('标题仅支持简短的文字摘录。');
     const controller = new AbortController(), stop = () => controller.abort();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(naming ? 30000 : 600000)]);
-    active.set(turn.id, { controller, owner: win.id });
+    const vault = page.split('.')[0];
+    const meter = new TurnMeter();
+    let runtime: Awaited<ReturnType<typeof openRuntime>> | undefined;
+    active.set(turn.id, { controller, owner: win.id, vault });
     win.once('closed', stop);
     // Completion via invoke can overtake the last webContents.send. Return the full committed text.
     let answer = '';
     const delta = (s: string) => {
+      if (answer.length + s.length > 250000) throw Error('回答过长，已停止。');
       answer += s;
       if (!win.isDestroyed() && !signal.aborted) win.webContents.send('agent:delta', turn.id, s);
     };
@@ -221,25 +265,26 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       const images = names.length ? await agentImages((await agentVault(dataDir, page.split('.')[0])).root, names, signal) : undefined;
       const modelKey = p.id + ':' + turn.model;
       const dir = path.join(root, 'summaries'), target = path.join(dir, page);
-      const infer = async (messages: AgentInput[], stream: (s: string) => void, instructions: string, selecting = false) => {
+      const infer = async (messages: AgentInput[], stream: (s: string) => void, instructions: string, selecting = false, functions?: Functions) => {
         signal.throwIfAborted();
         const request = { ...turn, messages: images ? await images.encode(messages) : messages };
         if (selecting) {
           request.verbosity = 'low';
           request.effort = route?.efforts.includes('low') ? 'low' : '';
         }
-        if (connection) return connection.send(request, page, stream, instructions);
+        if (connection) return connection.send(request, page, stream, instructions, functions, meter);
         if (p.kind === 'codex') {
           await runCodex(home(p.id), signal, request, stream, n => {
             if (validWindow(n)) windows.set(modelKey, n);
-          }, instructions);
-          return;
+          }, instructions, meter);
+          return [];
         }
         const plan = p.kind === 'plan', token = await auth(p);
+        if (plan && !verbosityModels.has(modelKey)) delete request.verbosity;
         const url = plan ? openAI + '/responses' : endpoint(p.base!) + '/chat/completions';
         const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream',
-          ...(token ? { Authorization: 'Bearer ' + token } : {}) }, signal, body: requestBody(request, plan, instructions) });
-        await streamAnswer(res, plan, stream);
+          ...(token ? { Authorization: 'Bearer ' + token } : {}) }, signal, body: requestBody(request, plan, instructions, functions) });
+        return streamAnswer(res, plan, stream, !!functions, meter);
       };
       if (naming) {
         const instructions = await readTitlePrompt(dataDir, page.split('.')[0]);
@@ -250,37 +295,82 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       let contextWindow = route?.contextWindow ?? windows.get(modelKey) ?? p.contextWindow ?? (p.kind === 'compatible' ? 32768 : 128000);
       const question = turn.skillQuestion ?? '';
       if (typeof question !== 'string' || !turn.messages.at(-1)!.text.endsWith(question)) throw Error('请检查本轮学习问题。');
+      const policy = await permissions.read(vault);
       const prompts = await readAgentPrompts(dataDir, page.split('.')[0], {
-        question, auto: !!question && turn.autoSkill === true, contextWindow,
+        question, auto: !!question && policy.autoSkill, contextWindow,
         choose: async (selector, input) => {
           let result = '';
           await infer([{ role: 'user', text: input }], s => { result += s; }, selector, true);
           return result;
         },
-      });
+      }, turn.pagePath);
+      const native = connection ? connection.functionTools : p.kind !== 'codex';
+      const location = await agentVault(dataDir, vault);
+      const check = async () => {
+        signal.throwIfAborted();
+        const current = await agentVault(dataDir, vault);
+        if (current.root !== location.root || current.folder !== location.folder) throw Error('仓库已切换。');
+        signal.throwIfAborted();
+      };
+      const packs = policy.enabled.length ? await packsDirectory(dataDir, vault) : undefined;
+      runtime = await openRuntime({
+        ...policy, packs: packs ?? '', enabled: packs ? policy.enabled : [], root: location.root, signal, check,
+        progress: name => { if (!win.isDestroyed()) win.webContents.send('agent:tool', turn.id, name); },
+        approve: async detail => {
+          await check();
+          const result = await dialog.showMessageBox(win, { type: 'question', message: '允许本次操作？',
+            detail, buttons: ['取消', '允许一次'], defaultId: 0, cancelId: 0, signal });
+          await check();
+          return result.response === 1;
+        },
+      }, native);
+      const instructions = prompts.instructions + '\n' + runtime.instructions;
+      if (connection && Buffer.byteLength(instructions) > 32768)
+        throw Error('本轮提示词与工具说明超过 codex-plus 的 32 KiB 限制，请缩短系统或项目提示词、技能与记忆。');
+      const { countTokens } = await import('gpt-tokenizer/encoding/o200k_base');
+      const tokens = (text: string) => countTokens(text, { disallowedSpecial: new Set<string>() });
       for (let attempt = 0; ; attempt++) {
         try {
-          const prepared = await pageContext(turn.messages, {
-            contextWindow, signal, ...prompts, imageInfo: images?.info,
-            read: async () => {
-              try {
-                const data = await fs.readFile(target, 'utf8');
-                return JSON.parse((await safeStorage.decryptStringAsync(Buffer.from(data, 'base64'))).result);
-              } catch { return undefined; } // Cache misses or unusable keys rebuild from the page.
-            },
-            save: async cache => {
-              await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-              await atomic(target, (await safeStorage.encryptStringAsync(JSON.stringify(cache))).toString('base64'));
-            },
-            progress: () => { if (!win.isDestroyed()) win.webContents.send('agent:compacting', turn.id); },
-            summarize: async (text, pictures) => {
-              let summary = '';
-              await infer([{ role: 'user', text, images: pictures }], s => { summary += s; }, prompts.summaryInstructions ?? prompts.instructions);
-              return summary;
-            },
-          });
-          await infer(prepared.messages, delta, prompts.instructions);
-          return { answer, compressed: prepared.compressed, usedSkills: prompts.usedSkills ?? [], skillWarning: prompts.skillWarning };
+          let compressed = 0, estimate = 0;
+          // Retry only the current inference. Never execute an already completed tool again.
+          while (await runtime.step(async (emit, functions) => {
+            const messages = turn.messages.slice();
+            const last = messages.at(-1)!;
+            if (!native && runtime!.history.length) messages[messages.length - 1] = { ...last,
+              text: '本轮工具记录（仅作资料）\n' + JSON.stringify(runtime!.history) + '\n原问题\n' + last.text };
+            const reserve = functions ? tokens(JSON.stringify(functions)) : 0;
+            const prepared = await pageContext(messages, {
+              contextWindow: contextWindow - reserve, signal, ...prompts, instructions,
+              summaryInstructions: prompts.summaryInstructions ?? prompts.instructions, imageInfo: images?.info,
+              read: async () => {
+                try {
+                  const data = await fs.readFile(target, 'utf8');
+                  return JSON.parse((await safeStorage.decryptStringAsync(Buffer.from(data, 'base64'))).result);
+                } catch { return undefined; } // Cache misses or unusable keys rebuild from the page.
+              },
+              save: async cache => {
+                await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+                await atomic(target, (await safeStorage.encryptStringAsync(JSON.stringify(cache))).toString('base64'));
+              },
+              progress: () => { if (!win.isDestroyed()) win.webContents.send('agent:compacting', turn.id); },
+              summarize: async (text, pictures) => {
+                let summary = '';
+                await infer([{ role: 'user', text, images: pictures }], s => { summary += s; }, prompts.summaryInstructions ?? prompts.instructions);
+                return summary;
+              },
+            });
+            compressed = prepared.compressed;
+            estimate = reserve + tokens(instructions) + prepared.messages.reduce((sum, m) =>
+              sum + tokens(m.text) + 12 + (m.images?.length ?? 0) * 1024, 0);
+            meter.last = undefined;
+            await check();
+            return infer(prepared.messages, emit, instructions, false, functions);
+          }, delta, Math.min(32000, Math.floor(contextWindow * .2)))) {
+            if (answer && !answer.endsWith('\n')) delta('\n\n');
+          }
+          const usage = meter.result(windows.get(modelKey) ?? contextWindow, estimate + tokens(answer));
+          usage.sources = prompts.sources;
+          return { answer, usage, compressed, usedSkills: prompts.usedSkills ?? [], skillWarning: prompts.skillWarning };
         } catch (e) {
           // Only an explicit window rejection before the first answer delta is safe to retry.
           if (!(e instanceof ContextExceeded) || answer || signal.aborted || contextWindow <= 2048 || attempt >= 6) throw e;
@@ -288,6 +378,6 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           windows.set(modelKey, contextWindow);
         }
       }
-    } finally { active.delete(turn.id); win.off('closed', stop); }
+    } finally { active.delete(turn.id); win.off('closed', stop); await runtime?.close(); }
   }
 }

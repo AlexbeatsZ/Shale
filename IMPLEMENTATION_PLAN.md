@@ -4,8 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-17（Agent Page 自动命名）
+Cập nhật lần cuối: 2026-12-17（学习对话）
 
+- [x] PRD 1.139 学习对话草稿、模型选择、权限和本机工具、项目提示词与记忆、额度和轮次导航。
 - [x] PRD 1.138 按学习主题自动命名对话。
 
 - [x] Agent Page UI/UX 全面重构（现代 MD3 双轨对话流、悬停置底操作栏、M3E 几何加载态、悬浮回到底部按钮、技能面板 MD3 开关与键盘导航、结构化账号与资料预览卡片、自定义质感下拉控件与 `sparkles` 统一图标、主页入口网格均衡）。
@@ -1294,6 +1295,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-17 PRD 1.139 桌面学习对话与全库读取。详见 tests/reports/agent-tools-20261217.md。
 
 - 2026-12-17 PRD 1.138 自动命名和手动优先。验证重名、抢先追问、草稿、图钉及重启，详见 tests/reports/agent-title-20261217.md。
 

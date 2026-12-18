@@ -1,3 +1,4 @@
+import { draftEditor } from './agent-draft.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -20,8 +21,12 @@ await fs.mkdir(prompts, { recursive: true });
 await fs.writeFile(path.join(prompts, 'System.md'), '第一版学习提示词');
 await fs.writeFile(path.join(prompts, 'Compaction.md'), '测试摘要上限 {{maxTokens}} tokens');
 await fs.writeFile(path.join(profile, 'server-data', 'settings.json'), JSON.stringify({
-  vault: { path: vault, agentFolder: folder, newFileLocation: 'folder', newFileFolder: '01 项目' },
+  ui: { fontTextSize: 21 }, vault: { path: vault, agentFolder: folder, newFileLocation: 'folder', newFileFolder: '01 项目' },
 }));
+await fs.mkdir(path.join(vault, '.shale'));
+await fs.writeFile(path.join(vault, '.shale', 'writing.jsonc'), JSON.stringify({ version: 1,
+  latex: { loadSnippetsFromFile: false, loadSnippetVariablesFromFile: false,
+    snippets: '[{trigger:"dm", replacement:"$$$0$$", options:"tA"}]', snippetVariables: '{}' }, linter: {}, hotkeys: {} }));
 const longPage = path.join(vault, '长对话.md');
 const body = Array.from({ length: 52 }, (_, i) => {
   const role = i % 2 ? '**助手** ^msg-a-' : '**我** ^msg-u-';
@@ -31,6 +36,10 @@ const original = '---\nshale-page: agent\nagent-format: 2\nagent-id: ' + crypto.
 await fs.writeFile(longPage, original);
 await fs.writeFile(path.join(prompts, 'Title.md'), '测试对话标题');
 await fs.writeFile(path.join(vault, folder, '整体相位与概率.md'), '保留原文件');
+await fs.mkdir(path.join(vault, '未打开'));
+await fs.writeFile(path.join(vault, '未打开/讲义.md'), '谱线的编号是 Q73。');
+const lookups = [], actions = [];
+const outside = path.join(root, 'outside.txt');
 const requests = [], summaries = [], selections = [], titles = [];
 let finishTitle;
 const server = createServer(async (req, res) => {
@@ -56,6 +65,28 @@ const server = createServer(async (req, res) => {
     res.end('data: {"choices":[{"delta":{"content":"测试摘要：保留初始定义。"}}]}\n\ndata: [DONE]\n\n');
     return;
   }
+  if (input.messages.some(m => m.content?.endsWith('执行本地统计'))) {
+    actions.push(input);
+    const delta = actions.length === 1 ? { tool_calls: [
+      ['write_file', { path: outside, content: 'temporary' }],
+      ['run_command', { command: 'echo hello' }],
+      ['mcp__study-stats__describe_sample', { values: [3, 5, 7] }],
+    ].map(([name, args], index) => ({ index, id: 'test_' + index, type: 'function',
+      function: { name, arguments: JSON.stringify(args) } })) } : { content: '本地统计完成' };
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.end('data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\ndata: [DONE]\n\n');
+    return;
+  }
+  if (input.messages.some(m => m.content?.endsWith('查找我的谱线编号'))) {
+    lookups.push(input);
+    const call = lookups.length === 1 ? ['search_files', { query: '谱线' }]
+      : lookups.length === 2 ? ['read_file', { path: '未打开/讲义.md' }] : null;
+    const delta = call ? { tool_calls: [{ index: 0, id: 'call_' + lookups.length, type: 'function',
+      function: { name: call[0], arguments: JSON.stringify(call[1]) } }] } : { content: '讲义中的编号为 Q73。' };
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.end('data: ' + JSON.stringify({ choices: [{ delta, finish_reason: call ? 'tool_calls' : 'stop' }] }) + '\n\ndata: [DONE]\n\n');
+    return;
+  }
   requests.push(input);
   res.writeHead(200, { 'Content-Type': 'text/event-stream' });
   const response = requests.length === 1
@@ -65,7 +96,7 @@ const server = createServer(async (req, res) => {
     res.write('data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\n');
   }
   if (input.messages.at(-1).content.endsWith('停止测试')) return;
-  res.end('data: [DONE]\n\n');
+  res.end('data: {"usage":{"prompt_tokens":120,"prompt_tokens_details":{"cached_tokens":60},"completion_tokens":30},"choices":[]}\n\ndata: [DONE]\n\n');
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const config = path.join(root, 'service.json');
@@ -92,8 +123,31 @@ try {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
     dialog.showMessageBox = async () => ({ response: 1 });
   }, config);
-  await page.locator('.agent-accounts button').last().click();
-  await expect(page.locator('.agent-tools select').nth(1)).toHaveValue('study-a');
+  const settings = async () => {
+    const toggle = page.getByLabel('折叠/展开左侧边栏');
+    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+    await page.getByRole('button', { name: '设置', exact: true }).click();
+    await page.getByRole('button', { name: '学习对话', exact: true }).click();
+  };
+  const close = async () => {
+    await page.getByRole('button', { name: '关闭设置', exact: true }).click();
+    const toggle = page.getByLabel('折叠/展开左侧边栏');
+    if (await toggle.getAttribute('aria-expanded') === 'true') await toggle.click();
+  };
+  const add = async n => {
+    await settings();
+    await page.getByText('导入 auth.json 或服务配置', { exact: true }).click();
+    await expect(page.getByText('移除账号', { exact: true })).toHaveCount(n);
+    await close();
+  };
+  const pick = async (view, model, id) => {
+    await view.locator('.agent-model').click();
+    const group = page.locator(id ? '[data-service="' + id + '"]' : '.agent-picker section');
+    await group.getByRole('radio', { name: model, exact: true }).click();
+  };
+  await add(1);
+  await expect(page.locator('.agent-model')).toContainText('study-a');
+  await expect(page.getByLabel('账号', { exact: true })).toHaveCount(0);
   await page.evaluate(() => window.app.workspace.getLeaf('split').openFile(window.app.vault.getAbstractFileByPath('教材.md')));
   // The file tree can cover a narrow split when the new note is revealed.
   const sidebar = page.getByLabel('折叠/展开左侧边栏');
@@ -108,17 +162,35 @@ try {
   await page.getByTitle('固定到上下文').click();
   await expect(page.locator('.agent-chip.fixed')).toHaveCount(1);
   await expect(page.locator('.agent-chip:not(.fixed) button').first()).toHaveText('教材.md');
-  const question = page.locator('.agent-box textarea');
+  const question = draftEditor(page);
+  await question.input.focus();
+  await page.keyboard.type('(');
+  await expect.poll(question.value).toBe('()');
+  await question.fill('');
+  await page.keyboard.type('dm');
+  await expect.poll(question.value).toContain('$$$$');
+  await question.fill('');
+  await page.keyboard.type('[[');
+  await page.keyboard.insertText('教材');
+  await expect(page.locator('.suggestion-title').filter({ hasText: '教材' }).first()).toBeVisible();
+  await question.press('Enter');
+  await expect.poll(question.value).toMatch(/^\[\[教材(?:\.md)?\]\]$/);
+  await question.press('Shift+Enter');
+  await expect.poll(question.value).toMatch(/\n$/);
+  await question.fill('$x^2$\n正文');
+  await expect(page.locator('.agent-draft mjx-container')).toBeVisible();
+  assert.equal(requests.length, 0);
+  console.log('PASS note draft editor, paired brackets, LaTeX snippets, wiki completion, Shift+Enter and live math');
   await question.fill('为什么整体相位不改变概率？');
   await question.press('Enter');
   await expect(page.locator('.agent-message.assistant')).toHaveCount(1, { timeout: 10000 });
   await expect.poll(() => titles.length).toBe(1);
   await question.fill('下一问的草稿');
-  await question.evaluate(box => box.setSelectionRange(1, 3));
+  await question.select(1, 3);
   finishTitle();
   await expect.poll(() => fs.readdir(path.join(vault, folder))).toContain('整体相位与概率 1.md');
-  await expect(question).toHaveValue('下一问的草稿');
-  await expect.poll(() => question.evaluate(box => [box === document.activeElement, box.selectionStart, box.selectionEnd]))
+  await expect.poll(question.value).toBe('下一问的草稿');
+  await expect.poll(() => question.input.evaluate(box => { const sel = box.cmTile.root.view.state.selection.main; return [box === document.activeElement, sel.anchor, sel.head]; }))
     .toEqual([true, 1, 3]);
   assert.equal(await fs.readFile(path.join(vault, folder, '整体相位与概率.md'), 'utf8'), '保留原文件');
   assert.equal(titles.length, 1);
@@ -128,12 +200,12 @@ try {
   assert.ok(excerpt.answer.includes('复共轭') && !JSON.stringify(titles).includes('二能级体系'));
   await expect(page.locator('.agent-chip.fixed')).toHaveCount(1);
   console.log('PASS automatic title, collision, preserved pin and isolated excerpts');
-  assert.equal(requests[0].messages[0].content, '第一版学习提示词');
+  assert.ok(requests[0].messages[0].content.startsWith('第一版学习提示词') && requests[0].messages[0].content.includes('当前 Shale 仓库'));
   await fs.writeFile(path.join(prompts, 'System.md'), '第二版学习提示词');
   assert.ok(requests[0].messages.at(-1).content.includes('二能级体系'));
   assert.ok(!requests[0].messages.at(-1).content.includes('能量零点'));
   await page.getByTitle('移除上下文').click();
-  await page.getByLabel('模型', { exact: true }).selectOption('study-b');
+  await pick(page, 'study-b');
   // Simulate a delayed IPC notification. Saving must use the host's complete result.
   await app.evaluate(({ BrowserWindow }) => {
     const wc = BrowserWindow.getAllWindows().find(win => win.isVisible())?.webContents ?? BrowserWindow.getAllWindows()[0].webContents;
@@ -149,13 +221,13 @@ try {
   await question.fill('平移能量零点时，这个相位因子具体是什么？');
   await question.press('Enter');
   await expect(page.locator('.agent-message.assistant')).toHaveCount(2);
-  assert.equal(requests[1].messages[0].content, '第二版学习提示词');
+  assert.ok(requests[1].messages[0].content.startsWith('第二版学习提示词') && requests[1].messages[0].content.includes('当前 Shale 仓库'));
   assert.equal(requests[1].model, 'study-b');
   assert.equal(requests[1].messages.length, 4);
   assert.ok(!JSON.stringify(requests[1]).includes('二能级体系'));
   const file = path.join(vault, folder, '整体相位与概率 1.md');
   const read = () => fs.readFile(file, 'utf8');
-  await expect.poll(async () => ((await read()).match(/^\*\*(?:我|助手)\*\* \^msg-[ua]-/gm) || []).length).toBe(4);
+  await expect.poll(async () => ((await read()).match(/^\*\*(?:我|study-[ab])\*\* \^msg-[ua]-/gm) || []).length).toBe(4);
   assert.ok(!(await read()).includes('127.0.0.1'));
   assert.ok((await read()).includes('e^{-i(H+cI)t/\\hbar}'));
   await expect(page.locator('.agent-message.assistant').last().locator('mjx-container')).toHaveCount(2);
@@ -165,19 +237,31 @@ try {
   await page.mouse.move(620, 500);
   await page.waitForTimeout(450); // capture after the equation entrance animation
   await screenshot();
-  await page.getByTitle('管理账号').click();
-  await page.getByText('导入 auth.json 或服务配置').click();
-  const account = page.getByLabel('账号', { exact: true });
-  await expect(account.locator('option')).toHaveCount(3);
-  const before = await account.inputValue();
-  const after = (await account.locator('option').evaluateAll(options => options.map(o => o.value))).find(v => v && v !== before);
+  await expect(page.locator('.agent-message.assistant .agent-byline')).toHaveText(['study-a', 'study-b']);
+  const fontSize = el => getComputedStyle(el).fontSize;
+  const size = await note.evaluate(fontSize);
+  assert.equal(size, '21px');
+  for (const item of [question.input, ...await page.locator('.agent-md .cm-content').all()]) assert.equal(await item.evaluate(fontSize), size);
+  await page.locator('.agent-context-button').click();
+  await expect(page.locator('.agent-context')).toContainText('240');
+  await expect(page.locator('.agent-context')).toContainText('50%');
+  await expect(page.locator('.agent-context')).toContainText('06 Agents/Prompts/System.md');
+  await page.keyboard.press('Escape');
+  await page.locator('.agent-turn-mark').first().hover();
+  await page.locator('.agent-turn-bookmark').click();
+  await add(2);
+  await page.locator('.agent-model').click();
+  const before = await page.locator('.agent-picker section:has([aria-checked=true])').getAttribute('data-service');
+  const after = await page.locator('.agent-picker section:not(:has([aria-checked=true]))').getAttribute('data-service');
+  await page.keyboard.press('Escape');
   await question.fill('停止测试');
-  await account.selectOption(after);
-  await expect(question).toHaveValue('停止测试');
+  await pick(page, 'study-b', after);
+  await expect.poll(question.value).toBe('停止测试');
   await expect(page.locator('.agent-chip.fixed')).toHaveCount(1);
-  await expect(page.getByLabel('模型', { exact: true })).toHaveValue('study-b');
+  await expect(page.locator('.agent-model')).toContainText('study-b');
   await question.press('Enter');
   await expect(page.locator('.agent-raw')).toBeVisible();
+  assert.equal(await page.locator('.agent-raw').evaluate(fontSize), size);
   assert.equal(requests[2].messages.length, 6);
   assert.equal(requests[2].messages[1].content, '为什么整体相位不改变概率？');
   assert.ok(requests[2].messages.at(-1).content.includes('二能级体系'));
@@ -189,22 +273,33 @@ try {
   await launch();
   await expect(page.locator('.agent-bottom [role=alert]')).toContainText('已找回', { timeout: 15000 });
   await expect(page.locator('.agent-raw')).toContainText('相位因子');
-  await page.locator('.agent-foot button').click();
+  await page.locator('.agent-context-button').click();
+  await expect(page.locator('.agent-context')).toContainText('240');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.agent-turn-mark').first()).toHaveAttribute('data-saved', 'true');
+  await page.locator('.agent-source-btn').click();
   await expect(page.locator('[data-document-id="06 Agents/整体相位与概率 1.md"][data-mode="source"]')).toBeVisible();
-  assert.equal(((await read()).match(/^\*\*(?:我|助手)\*\* \^msg-[ua]-/gm) || []).length, 5);
+  assert.equal(((await read()).match(/^\*\*(?:我|study-[ab])\*\* \^msg-[ua]-/gm) || []).length, 5);
   await page.evaluate(() => window.app.workspace.getLeaf('split').openFile(window.app.vault.getAbstractFileByPath('长对话.md')));
   const long = page.locator('.agent-page').last();
   await expect(long.locator('.agent-message')).toHaveCount(52);
-  const other = long.getByLabel('账号', { exact: true });
-  await other.selectOption(before);
-  await expect(long.getByLabel('模型', { exact: true })).toHaveValue('study-a');
+  await expect(long.locator('.agent-turn-mark')).toHaveCount(26);
+  await long.locator('.agent-turn-mark').first().hover();
+  await expect(long.locator('.agent-turn-preview')).toContainText('第1条');
+  await long.locator('.agent-turn-bookmark').click();
+  await expect(long.locator('.agent-turn-mark').first()).toHaveAttribute('data-saved', 'true');
+  await long.locator('.agent-turn-mark').first().click();
+  await expect.poll(() => long.locator('.agent-log').evaluate(el => el.scrollTop)).toBeLessThan(150);
+  await pick(long, 'study-a', before);
+  await expect(long.locator('.agent-model')).toContainText('study-a');
   const ask = async (text, count) => {
-    await long.locator('textarea').fill(text);
-    await long.locator('textarea').press('Enter');
+    await draftEditor(long).fill(text);
+    await draftEditor(long).press('Enter');
     await expect(long.locator('.agent-message')).toHaveCount(count, { timeout: 15000 });
     await expect(long.getByTitle('发送')).toBeVisible();
   };
-  await fs.writeFile(path.join(prompts, 'SkillSelection.md'), '测试技能选择');
+  await fs.mkdir(path.join(prompts, 'Skills'), { recursive: true });
+  await fs.writeFile(path.join(prompts, 'Skills/SkillSelection.md'), '测试技能选择');
   for (const [id, description, manual] of [['derive', '推导', false], ['tutor', '引导式教学', true]]) {
     const dir = path.join(prompts, 'Skills', id);
     await fs.mkdir(dir, { recursive: true });
@@ -225,13 +320,13 @@ try {
   assert.ok(requests[3].messages[2].content.includes('测试摘要'));
   assert.ok(requests[3].messages.at(-2).content.includes('第51条'));
   const total = summaries.length;
-  await other.selectOption(after);
-  await expect(long.getByLabel('模型', { exact: true })).toHaveValue('study-a');
-  await long.locator('textarea').fill('@');
+  await pick(long, 'study-a', after);
+  await expect(long.locator('.agent-model')).toContainText('study-a');
+  await draftEditor(long).fill('@');
   await expect(long.locator('.agent-skill-item')).toHaveCount(2);
   await screenshot();
   await long.locator('.agent-skill-item').filter({ hasText: '@tutor' }).click();
-  await expect(long.locator('textarea')).toHaveValue('@tutor ');
+  await expect.poll(draftEditor(long).value).toBe('@tutor ');
   await ask('@tutor 接着推导', 56);
   assert.equal(selections.length, 1);
   assert.ok(requests[4].messages[0].content.includes('技能正文-tutor'));
@@ -240,11 +335,13 @@ try {
   assert.equal(summaries.length, total);
   assert.ok(requests[4].messages[2].content.includes('测试摘要'));
   assert.equal(requests[4].messages.at(-3).content, '继续讨论');
-  await long.getByTitle('选择学习技能').click();
-  await long.getByLabel('自动选择').uncheck();
+  await settings();
+  await page.getByRole('checkbox', { name: '自动选择技能', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: '自动选择技能', exact: true })).not.toBeChecked();
+  await close();
   await ask('下一题', 58);
   assert.equal(selections.length, 1);
-  assert.equal(requests[5].messages[0].content, '第二版学习提示词');
+  assert.ok(requests[5].messages[0].content.startsWith('第二版学习提示词') && requests[5].messages[0].content.includes('当前 Shale 仓库'));
   const persisted = await fs.readFile(longPage, 'utf8');
   assert.ok(persisted.includes('@tutor 接着推导') && !persisted.includes('技能正文'));
   console.log('PASS automatic routing, manual @, no skill in compression, disabled routing and history');
@@ -260,11 +357,11 @@ try {
   });
   const fresh = page.locator('.agent-page').filter({has: page.locator('.agent-empty')});
   await expect(fresh).toHaveCount(1);
-  await fresh.getByLabel('账号', { exact: true }).selectOption(before);
-  await expect(fresh.getByLabel('模型', { exact: true })).toHaveValue('study-a');
+  await pick(fresh, 'study-a', before);
+  await expect(fresh.locator('.agent-model')).toContainText('study-a');
   const freshId = await fresh.getAttribute('data-agent-page');
   const follow = page.locator('[data-agent-page="' + freshId + '"]');
-  const newPage = follow.locator('textarea');
+  const newPage = draftEditor(follow);
   await newPage.fill('@derive 测试手动命名');
   await newPage.press('Enter');
   await expect.poll(() => titles.length).toBe(2);
@@ -281,6 +378,59 @@ try {
   await expect.poll(() => fs.readdir(path.join(vault, folder))).toContain('我的标题.md');
   assert.ok((await fs.readFile(path.join(vault, folder, '我的标题.md'), 'utf8')).includes('测试手动命名'));
   console.log('PASS manual rename during title generation');
+  await fs.mkdir(path.join(vault, folder, '光谱/Prompts'), { recursive: true });
+  await fs.writeFile(path.join(vault, folder, '光谱/Prompts/Agent.md'), '本项目采用波数');
+  await fs.mkdir(path.join(vault, folder, 'Memory'), { recursive: true });
+  await fs.writeFile(path.join(vault, folder, 'Memory/MEMORY.md'), '偏好逐步演算');
+  await page.evaluate(async () => {
+    const v = window.app.vault;
+    await v.rename(v.getAbstractFileByPath('06 Agents/我的标题.md'), '06 Agents/光谱/我的标题.md');
+  });
+  await expect(newPage.input).toBeVisible();
+  await newPage.fill('查找我的谱线编号');
+  await newPage.press('Enter');
+  await expect(follow.locator('.agent-message.assistant').last()).toContainText('Q73');
+  assert.equal(lookups.length, 3);
+  for (const request of lookups) {
+    assert.match(request.messages[0].content, /^第二版学习提示词[\s\S]*本项目采用波数[\s\S]*偏好逐步演算/);
+  }
+  assert.ok(!JSON.stringify(lookups[0]).includes('Q73'));
+  assert.ok(lookups[1].messages.at(-1).content.includes('未打开/讲义.md'));
+  assert.ok(lookups[2].messages.at(-1).content.includes('谱线的编号是 Q73'));
+  assert.ok(!(await fs.readFile(path.join(vault, folder, '光谱/我的标题.md'), 'utf8')).includes('call_1'));
+  console.log('PASS search and read unopened note, Markdown typography, model attribution and unified settings');
+  const pack = path.join(prompts, 'Skills/study-stats');
+  await fs.cp(path.resolve('docs/examples/agent-tools/study-stats'), pack, { recursive: true });
+  await fs.writeFile(path.join(pack, 'tool.json'), JSON.stringify({ label: '描述统计', command: process.execPath, args: ['stats.mjs'] }));
+  await settings();
+  // Simulate the native radio choice inside the disposable profile only.
+  await app.evaluate(({ Menu, dialog }) => {
+    const original = Menu.prototype.popup;
+    Menu.prototype.popup = function (options) {
+      Menu.prototype.popup = original;
+      this.items.find(item => item.label === '完全访问').click();
+      options.callback();
+    };
+    dialog.showMessageBox = async () => { throw Error('unexpected approval'); };
+  });
+  const permission = page.locator('[data-setting-name="权限范围"] button');
+  await expect(permission).toContainText('仓库只读');
+  await permission.click();
+  await expect(permission).toContainText('完全访问');
+  const packSwitch = page.getByRole('checkbox', { name: '描述统计' });
+  await packSwitch.click();
+  await expect(packSwitch).toBeChecked();
+  await close();
+  await expect(follow.locator('.agent-access')).toHaveText('完全访问');
+  await newPage.fill('执行本地统计');
+  await newPage.press('Enter');
+  await expect(follow.locator('.agent-message.assistant').last()).toContainText('本地统计完成', { timeout: 15000 });
+  assert.equal(actions.length, 2);
+  const results = actions[1].messages.filter(m => m.role === 'tool').map(m => JSON.parse(m.content));
+  assert.equal(await fs.readFile(outside, 'utf8'), 'temporary');
+  assert.match(results[1].output, /hello/);
+  assert.equal(results[2].structuredContent.mean, 5);
+  console.log('PASS native permission selection, outside write, command and stdio MCP without per-call prompts');
   assert.deepEqual(errors, []);
   console.log('PASS long history, auto-compaction, cache shared across accounts and intact Markdown');
   console.log('PASS agent creation, import, split selection, pins, streaming, history, math, model, stop, source and disk');

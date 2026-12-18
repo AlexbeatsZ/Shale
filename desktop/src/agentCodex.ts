@@ -1,3 +1,4 @@
+import type { TurnMeter } from './agentUsage';
 import { ContextExceeded } from './agentResponses';
 import { spawn } from 'node:child_process';
 import { existsSync, promises as fs } from 'node:fs';
@@ -15,7 +16,7 @@ function executable() {
   if (!found) throw Error('未找到受支持的本机 Codex，请使用 ChatGPT 登录。');
   return found;
 }
-export async function runCodex(home: string, signal: AbortSignal, turn?: AgentTurn, delta?: (s: string) => void, windowSize?: (n: number) => void, instructions = studyInstructions): Promise<AgentModel[]> {
+export async function runCodex(home: string, signal: AbortSignal, turn?: AgentTurn, delta?: (s: string) => void, windowSize?: (n: number) => void, instructions = studyInstructions, meter?: TurnMeter): Promise<AgentModel[]> {
   const cwd = path.join(home, 'study');
   await fs.mkdir(cwd, { recursive: true, mode: 0o700 });
   const settings = ['cli_auth_credentials_store="file"', 'project_doc_max_bytes=0', 'web_search="disabled"',
@@ -80,7 +81,12 @@ export async function runCodex(home: string, signal: AbortSignal, turn?: AgentTu
     for (;;) {
       const { method, params } = await next();
       if (params?.threadId !== threadId) continue;
-      if (method === 'thread/tokenUsage/updated') windowSize?.(params.tokenUsage?.modelContextWindow);
+      if (method === 'thread/tokenUsage/updated') {
+        windowSize?.(params.tokenUsage?.modelContextWindow);
+        const last = params.tokenUsage?.last;
+        if (last) meter?.record({ input_tokens: last.inputTokens, output_tokens: last.outputTokens,
+          input_tokens_details: { cached_tokens: last.cachedInputTokens } });
+      }
       if (method === 'item/agentMessage/delta' && typeof params.delta === 'string') {
         length += params.delta.length;
         if (length > 250000) throw Error('回答过长，已停止。');

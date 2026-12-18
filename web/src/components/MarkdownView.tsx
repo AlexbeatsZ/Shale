@@ -76,6 +76,7 @@ export interface MarkdownViewProps {
   onUndo?: () => DocumentSnapshot;
   onRedo?: () => DocumentSnapshot;
   onSave?: () => void;
+  onPasteImages?: (files: readonly File[], view: EditorView) => Promise<void>;
   onModeChange?: (mode: MarkdownMode) => void;
   onSearch?: () => void;
   onReady?: (view: EditorView | null) => void;
@@ -111,7 +112,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
   const openContextMenu = context.openMenu;
   const setLeftPanel = (_panel: string) => props.onSearch?.();
   const clipboard = useMemo(() => contentClipboard({
-    pasteImages: (files, current) => insertImageFiles(current, files, true),
+    pasteImages: (files, current) => latest.current.onPasteImages?.(files, current) ?? insertImageFiles(current, files, true),
     source: () => {
       const current = view.current;
       const session = latest.current.documentSession;

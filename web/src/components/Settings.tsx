@@ -34,6 +34,7 @@ import { readNativeFeatures, saveNativeFeatures, type NativeFeaturePreferences }
 import { notifyIndexChanged } from '../lib/indexEvents';
 import { documents } from '../lib/documents';
 import { workspaceMaintenanceBlockers } from '../lib/vaultMaintenance';
+import AgentSettings from './AgentSettings';
 import { SettingRow as Row, SettingGroup, SettingsMobileContext, SettingError, SettingEmpty, SettingsDraftActions } from './SettingRow';
 import { NAV_GROUPS, PLUGIN_TABS_GROUP, DEFAULT_SECTION, SECTION_ICONS, SECTION_LABELS as labels, SECTION_SUMMARIES, SETTINGS_INDEX,
   searchSettings, type SettingsIndexEntry, type SettingsSection as Section } from './settingsCatalog';
@@ -192,7 +193,7 @@ export default function Settings() {
     ...mathPackages.map(entry => ({ section: 'writing' as const, name: entry.name, keywords: 'mathjax 宏包' })),
   ], []);
   const query = navQuery.trim();
-  const available = (s: Section) => s !== 'userscripts' || !!userscriptBridge();
+  const available = (s: Section) => s === 'agent' ? !!window.shaleDesktop?.agent : s !== 'userscripts' || !!userscriptBridge();
   const match = (term: string, text: string) => !!matchName(term, text);
   const results = useMemo(() => query ? searchSettings(query, searchIndex.filter(entry => available(entry.section)), match).slice(0, 60) : [],
     [query, searchIndex]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -306,6 +307,7 @@ export default function Settings() {
             {section === 'editor' && <EditorSettings />}
             {section === 'about' && <About />}
             {section === 'debug' && <DebugSettings />}
+            {section === 'agent' && window.shaleDesktop?.agent && <AgentSettings />}
             {section === 'mcp' && <McpSettings />}
           </div>
           {activePlugin && (!mobile || mobileDetail) && <PluginSettingsTab id={activePlugin} hidden={!mobile && !!searchResults} />}

@@ -43,3 +43,13 @@ it('resolves only the message body, protecting example headers in code and math'
   expect(model.text.slice(target.from, target.to)).toEqual(body);
   expect(agentPage(analyzeMarkdown(model.text.replace('^' + second + '\n\n回答', '^msg-a-wrong\n\n回答')))?.error).toBeTruthy();
 });
+
+it('keeps model attribution across Markdown reloads without changing message references', () => {
+  const doc = analyzeMarkdown(newAgentPage());
+  const name = 'Codex/GPT-6.3 Astra';
+  const change = appendAgentMessage(doc, 'assistant', '正文', name);
+  const saved = analyzeMarkdown(doc.text + change.insert);
+  expect(agentPage(saved)?.messages[0]).toMatchObject({ model: name, role: 'assistant', text: '正文' });
+  expect(contentTargets(saved).targets[0].label).toBe(name + ' · 正文');
+  expect(safeAnswer('**model** ^msg-a-' + '1'.repeat(32))).toMatch(/^\x60{3}text/);
+});

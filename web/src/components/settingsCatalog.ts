@@ -10,18 +10,18 @@
  */
 
 export type SettingsSection =
-  'search' | 'hotkeys' | 'mcp' | 'automation' | 'writing' | 'formatting' | 'userscripts' | 'menus' | 'tags' | 'vault' | 'sync'
+  'agent' | 'search' | 'hotkeys' | 'mcp' | 'automation' | 'writing' | 'formatting' | 'userscripts' | 'menus' | 'tags' | 'vault' | 'sync'
   | 'git' | 'plugins' | 'appearance' | 'interface' | 'editor' | 'about' | 'debug';
 
 export const SECTION_LABELS: Record<SettingsSection, string> = {
-  appearance: '外观', interface: '界面', editor: '编辑器', hotkeys: '快捷键',
+  agent: '学习对话', appearance: '外观', interface: '界面', editor: '编辑器', hotkeys: '快捷键',
   vault: '文件与链接', search: '搜索', tags: '标签', writing: '公式与片段', formatting: '文档格式化',
   automation: '用户指令与模板', menus: '右键菜单', userscripts: '内置浏览器脚本', plugins: '第三方插件', mcp: 'MCP',
   sync: '文件同步', git: 'Git 备份与版本', debug: '调试', about: '关于',
 };
 
 export const SECTION_SUMMARIES: Record<SettingsSection, string> = {
-  appearance: '主题、字体与样式片段', interface: '侧栏与触控板', editor: 'Vim、行号与文档视图', hotkeys: '按键绑定与平台设置',
+  agent: '模型服务、账号与技能', appearance: '主题、字体与样式片段', interface: '侧栏与触控板', editor: 'Vim、行号与文档视图', hotkeys: '按键绑定与平台设置',
   vault: '仓库、文件位置与删除方式', search: '拼音、标签与搜索结果', tags: '标签操作与文件夹规则', writing: '数学公式、宏包与输入片段',
   formatting: '保存、粘贴与排版规则', automation: '命令、模板与自动化', menus: '自定义右键菜单配置', userscripts: '脚本导入、权限与更新',
   plugins: '已安装插件与运行状态', mcp: 'AI 说明笔记与配置', sync: '设备连接与文件同步', git: '远程仓库、自动备份与日志',
@@ -29,7 +29,7 @@ export const SECTION_SUMMARIES: Record<SettingsSection, string> = {
 };
 
 export const SECTION_ICONS: Record<SettingsSection, string> = {
-  appearance: 'palette', interface: 'layout-dashboard', editor: 'square-pen', hotkeys: 'key', vault: 'folder', search: 'search',
+  agent: 'sparkles', appearance: 'palette', interface: 'layout-dashboard', editor: 'square-pen', hotkeys: 'key', vault: 'folder', search: 'search',
   tags: 'hash', writing: 'brackets', formatting: 'align-left', automation: 'command', menus: 'list', userscripts: 'globe',
   plugins: 'puzzle', mcp: 'cpu', sync: 'refresh-cw', git: 'git-branch', debug: 'code', about: 'info',
 };
@@ -38,7 +38,7 @@ export const SECTION_ICONS: Record<SettingsSection, string> = {
 export const NAV_GROUPS: readonly { title: string; sections: readonly SettingsSection[] }[] = [
   { title: '常规', sections: ['appearance', 'interface', 'editor', 'hotkeys'] },
   { title: '文件与内容', sections: ['vault', 'search', 'tags', 'writing', 'formatting'] },
-  { title: '自动化与扩展', sections: ['automation', 'menus', 'userscripts', 'plugins', 'mcp'] },
+  { title: '自动化与扩展', sections: ['automation', 'menus', 'userscripts', 'plugins', 'agent', 'mcp'] },
   { title: '同步与备份', sections: ['sync', 'git'] },
   { title: '系统', sections: ['debug', 'about'] },
 ];
@@ -48,7 +48,7 @@ export const DEFAULT_SECTION: SettingsSection = NAV_GROUPS[0].sections[0];
 
 /** Component sources (relative to web/src/components) whose rows belong to each section. */
 export const SECTION_SOURCES: Record<SettingsSection, readonly string[]> = {
-  appearance: ['Settings.tsx', 'CalloutSettings.tsx'], interface: ['Settings.tsx'], editor: ['Settings.tsx', 'NativeVimSettings.tsx'],
+  agent: ['AgentSettings.tsx'], appearance: ['Settings.tsx', 'CalloutSettings.tsx'], interface: ['Settings.tsx'], editor: ['Settings.tsx', 'NativeVimSettings.tsx'],
   hotkeys: ['HotkeySettings.tsx'], vault: ['Settings.tsx'], search: ['Settings.tsx'], tags: ['TagSettings.tsx'],
   writing: ['WritingSettings.tsx', 'MathSettings.tsx'], formatting: ['WritingSettings.tsx'], automation: ['AutomationSettings.tsx'],
   menus: ['ConfiguredMenuSettings.tsx'], userscripts: ['UserscriptSettings.tsx'], plugins: ['Settings.tsx'], mcp: ['McpSettings.tsx'],
@@ -70,6 +70,13 @@ const rows = (section: SettingsSection, list: readonly (string | Omit<SettingsIn
   list.map(item => typeof item === 'string' ? { section, name: item } : { section, ...item });
 
 export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
+  ...rows('agent', [
+    { name: '权限范围', keywords: '仓库只读 全机只读 操作前询问 完全访问' },
+    { name: '本机工具包', desc: '在学习对话文件夹的 Prompts/Skills 下，每个技能可添加 tool.json。只启用可信的本机程序，配置改动后需要重新启用。只读模式不运行工具包。' },
+    { name: '自动选择技能', desc: '有候选技能时额外请求一次。手动输入 @ 指定的技能优先。' },
+    { name: '模型服务', desc: '刷新后，所有可用模型都会出现在对话的模型选择器中。', keywords: '刷新 codex-plus' },
+    { name: '添加账号', keywords: '登录 重新授权 移除账号 导入 auth.json' },
+  ]),
   ...rows('appearance', [
     { name: '基础颜色', desc: '应用界面与文档使用浅色、深色，或跟随系统切换。', keywords: '主题 暗色 夜间 深色模式 浅色模式 系统' },
     { name: '颜色来源', desc: '自动生成配套的浅色与深色界面色板。', keywords: '主题色 动态配色 强调色 壁纸 默认 自定义 跟随系统' },

@@ -14,9 +14,9 @@ export interface AgentSkillsHandle {
 }
 
 export const AgentSkills = forwardRef<AgentSkillsHandle, {
-  host: AgentBridge; draft: string; auto: boolean;
-  onAuto(value: boolean): void; onInsert(value: string): void; close(): void;
-}>(function AgentSkills({ host, draft, auto, onAuto, onInsert, close }, ref) {
+  host: AgentBridge; draft: string;
+  onInsert(value: string): void; close(): void;
+}>(function AgentSkills({ host, draft, onInsert, close }, ref) {
   const [skills, set] = useState<AgentSkill[]>();
   const [error, fail] = useState('');
   const [active, setActive] = useState(0);
@@ -65,11 +65,7 @@ export const AgentSkills = forwardRef<AgentSkillsHandle, {
 
   return <div className="agent-skills" role="region" aria-label="学习技能">
     <div className="agent-skill-header">
-      <label className="agent-skill-toggle">
-        <input type="checkbox" className="agent-switch" checked={auto} onChange={e => onAuto(e.target.checked)} />
-        <span>自动选择</span>
-      </label>
-      <span className="agent-skill-hint" title="开启后有可用候选时自动额外请求一次选择技能，手动 @ 指定始终优先">有候选时自动匹配 · 手动优先</span>
+      <strong>学习技能</strong>
       <button type="button" className="agent-icon-btn" onClick={close} aria-label="关闭技能列表" title="关闭"><Icon name="x" size={16} /></button>
     </div>
     {error && <p className="agent-skill-error" role="alert">{error}</p>}

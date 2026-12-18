@@ -1,0 +1,52 @@
+export interface FunctionTool {
+  type: 'function'; name: string; description: string; parameters: Record<string, unknown>; strict: false;
+}
+export interface Call { type: 'function_call'; name: string; arguments: string; call_id: string }
+export type Item = Call | { type: 'reasoning'; encrypted_content: string; summary: [] }
+  | { type: 'function_call_output'; call_id: string; output: string };
+export interface Functions { tools: FunctionTool[]; toolItems: Item[] }
+
+// Rebuild only locally recognized fields. Never replay role messages from an upstream event.
+export class FunctionStream {
+  private items: Item[] = [];
+  private chat = new Map<number, Call>();
+  private seen = new Set<string>();
+  private add(item: Item | undefined) {
+    if (!item) return;
+    if (item.type === 'function_call' && typeof item.call_id === 'string' && typeof item.name === 'string' &&
+        typeof item.arguments === 'string' && !this.seen.has(item.call_id)) {
+      this.seen.add(item.call_id);
+      this.items.push({ type: 'function_call', name: item.name, arguments: item.arguments, call_id: item.call_id });
+    } else if (item.type === 'reasoning' && typeof item.encrypted_content === 'string' && !this.seen.has(item.encrypted_content)) {
+      this.seen.add(item.encrypted_content);
+      this.items.push({ type: 'reasoning', encrypted_content: item.encrypted_content, summary: [] });
+    }
+  }
+  event(event: { type?: string; item?: Item; response?: { output?: Item[] }; choices?: { delta?: {
+    tool_calls?: { index: number; id?: string; function?: { name?: string; arguments?: string } }[]
+  } }[] }, responses: boolean) {
+    if (responses) {
+      if (event.type === 'response.output_item.done') this.add(event.item);
+      if (event.type === 'response.completed' && Array.isArray(event.response?.output))
+        for (const item of event.response.output) this.add(item);
+    } else {
+      for (const part of event.choices?.[0]?.delta?.tool_calls ?? []) {
+        const call: Call = this.chat.get(part.index) ?? { type: 'function_call', name: '', arguments: '', call_id: '' };
+        call.name += part.function?.name ?? '';
+        call.arguments += part.function?.arguments ?? '';
+        call.call_id += part.id ?? '';
+        this.chat.set(part.index, call);
+      }
+    }
+  }
+  finish() {
+    for (const call of this.chat.values()) this.add(call);
+    return this.items.some(i => i.type === 'function_call') ? this.items : [];
+  }
+}
+export function chatItems(items: Item[]) {
+  return items.flatMap((item): unknown[] => item.type === 'function_call'
+    ? [{ role: 'assistant', content: null, tool_calls: [{ id: item.call_id, type: 'function',
+      function: { name: item.name, arguments: item.arguments } }] }]
+    : item.type === 'function_call_output' ? [{ role: 'tool', tool_call_id: item.call_id, content: item.output }] : []);
+}

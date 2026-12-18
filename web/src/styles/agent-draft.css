@@ -1,0 +1,18 @@
+.agent-draft {
+  min-width: 0;
+  user-select: text;
+  cursor: text;
+}
+.agent-draft > .cm-host > .cm-editor > .cm-scroller {
+  max-height: min(32vh, 260px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.agent-draft > .cm-host > .cm-editor > .cm-scroller > .cm-content {
+  padding: 6px 8px 8px;
+  min-height: 40px;
+  width: 100%;
+}
+.agent-draft .cm-placeholder {
+  color: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 78%, transparent);
+}

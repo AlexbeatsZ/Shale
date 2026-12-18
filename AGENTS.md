@@ -17,6 +17,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-17 PRD 1.139 / Mac arm64 0.2.32 日用已更新。学习对话复用笔记编辑器，统一模型和设置、四档权限、本机 stdio MCP、额度与轮次书签。每轮 System.md 叠加一级项目 Prompts/Agent.md。技能选择文件已移入 Prompts/Skills/，同级技能包可含 tool.json。日用默认仓库只读。Mac codex-plus 启动入口已换 0.3.37，旧进程须下次显式启动才有原生工具与额度。见 docs/design/agent-page.md、tests/reports/agent-tools-20261217.md。
 - 2026-12-17 PRD 1.138 / Mac arm64 0.2.31，日用已更新。默认名学习对话在回答保存后，使用当前模型和可编辑的 Prompts/Title.md 后台提炼文件名。保留用户命名，主题不明可返回 NONE。取名不占用下一轮提问，文件名沿用工作区重命名与版本保护。见 docs/design/agent-page.md、tests/reports/agent-title-20261217.md。
 - 2026-12-17 Mac arm64 0.2.30。重构 Agent Page 与技能面板为现代 MD3 双轨对话流（右侧气泡、助手无框全宽排版、悬停置底引用/正文复制、M3E 几何加载态、回到底部按钮、技能面板 MD3 开关与 `@` 键盘导航、结构化账号与预览卡片、自定义下拉控件、`sparkles` 统一图标与主页 5 入口网格均衡），并一并落地 2026-12-11 待做的 8 项 UI/UX 调整（#1–#8）。1029 项单元、49 项浏览器回归、三端类型及 Mac 0.2.30 固定签名实包（Agent Page、默认位置、WebViewer 及生命周期）与浅深色截图目视验收通过。
 - 2026-12-17 PRD 1.137 / Mac arm64 0.2.29。Agent 输入框粘贴图片按普通附件设置保存，仅用户消息的显式图片嵌入参与发送和压缩。codex-plus 必须由用户显式启动 0.3.36 及以上版本才支持图片。验收见 tests/reports/agent-images-20261217.md。

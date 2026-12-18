@@ -17,6 +17,7 @@ export interface ContentTarget extends SourceSpan {
   kind: 'figure' | 'heading' | 'equation' | 'code' | 'callout' | 'table' | 'html' | 'range' | 'message';
   focus: SourceSpan;
   label: string;
+  messageAuthor?: string;
   number?: string | null;
   type?: string;
   caption?: string;
@@ -136,7 +137,7 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
     for (const anchor of typed) {
       if (!anchor.id.startsWith('msg-')) continue;
       const at = lineStart(anchor.from);
-      const match = /^\*\*(我|助手)\*\*[ \t]+\^msg-([ua])-[a-f0-9]{32}[ \t]*$/.exec(text.slice(at, lineEnd(at)));
+      const match = /^\*\*([\p{L}\p{M}\p{N} ._+():/@-]{1,250})\*\*[ \t]+\^msg-([ua])-[a-f0-9]{32}[ \t]*$/u.exec(text.slice(at, lineEnd(at)));
       if (!match || !paragraphs.has(at) || (match[1] === '我') !== (match[2] === 'u')) continue;
       headers.push({ at, anchor, label: match[1] });
     }
@@ -146,7 +147,7 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
       while (from < to && text[from] === '\n') from++;
       while (to > from && text[to - 1] === '\n') to--;
       if (!text.slice(from, to).trim()) { issue(anchor.id, 'Empty message'); continue; }
-      add({ id: anchor.id, kind: 'message', from, to, focus: { from, to }, anchor,
+      add({ id: anchor.id, kind: 'message', messageAuthor: label, from, to, focus: { from, to }, anchor,
         label: label + ' · ' + text.slice(from, Math.min(from + 48, to)).replace(/\s+/g, ' ') });
     }
   }

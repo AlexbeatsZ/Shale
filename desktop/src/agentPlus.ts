@@ -1,3 +1,5 @@
+import type { TurnMeter } from './agentUsage';
+import type { Functions } from './agentFunctions';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
@@ -36,11 +38,12 @@ export async function connectPlus(fetch: Transport, signal: AbortSignal, file = 
     Array.isArray(m.efforts) && m.efforts.every(s => typeof s === 'string'));
   const models = (id: string) => routes.filter(m => m.subscription === (id === plus.id));
   return {
-    models, imageInput: data.imageInput === true,
-    async send(turn: AgentTurn, page: string, delta: (text: string) => void, instructions = studyInstructions) {
+    models, quotas: Array.isArray(data.quotas) ? data.quotas : [], functionTools: data.functionTools === true, imageInput: data.imageInput === true,
+    async send(turn: AgentTurn, page: string, delta: (text: string) => void, instructions = studyInstructions, functions?: Functions, meter?: TurnMeter) {
       const route = models(turn.account).find(m => m.id === turn.model);
       if (!route || (turn.effort && !route.efforts.includes(turn.effort))) throw Error('模型配置已变化，请刷新服务。');
       const body = JSON.stringify({
+        ...(functions && { tools: functions.tools, toolItems: functions.toolItems }),
         page: createHash('sha256').update(page).digest('hex'), model: turn.model, instructions,
         input: turn.messages.map(({role, text, images}) => ({ role, content: text, images })), effort: turn.effort,
         ...(route.verbosity ? { verbosity: turn.verbosity || 'high' } : {}),
@@ -49,7 +52,7 @@ export async function connectPlus(fetch: Transport, signal: AbortSignal, file = 
         headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body });
       if ([401, 404, 422].includes(response.status)) throw Error('codex-plus 服务或模型已变化，请刷新服务。');
       if (response.status === 503) throw Error('codex-plus 暂无可用额度或服务，请检查账号池和保留额度。');
-      await streamAnswer(response, true, delta);
+      return streamAnswer(response, true, delta, !!functions, meter);
     },
   };
 }

@@ -1,3 +1,4 @@
+import { draftEditor } from './agent-draft.mjs';
 // Called only by codex-plus's synthetic Rust fixture. The test HOME never points to a live account.
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
@@ -28,22 +29,41 @@ try {
   const page = await app.firstWindow();
   page.setDefaultTimeout(12000);
   const errors = [];
-  page.on('pageerror', err => errors.push(err.message));
+  page.on('pageerror', err => errors.push(err.stack ?? err.message));
   await page.getByText('新建 Agent Page', { exact: true }).first().click({ timeout: 60000 });
-  const account = page.getByLabel('账号', { exact: true });
-  await expect(account).toHaveValue('codex-plus');
-  await expect(page.getByLabel('模型', { exact: true })).toHaveValue(/^cp-pool-/);
+  const picker = page.locator('.agent-model');
+  await expect(picker).toBeEnabled();
+  await expect(page.getByLabel('账号', { exact: true })).toHaveCount(0);
   // Keep the Rust fixture's three calls focused on picture replay. A manual name suppresses title inference.
   await page.evaluate(async () => {
     const v = window.app.vault;
     await v.rename(v.getAbstractFileByPath('学习对话.md'), '我指定的标题.md');
   });
-  await page.getByLabel('推理强度').selectOption('high');
-  await expect(page.getByLabel('回答详略')).toHaveValue('high');
-  await page.getByLabel('回答详略').selectOption('medium');
-  const input = page.locator('.agent-box textarea');
+  await page.waitForTimeout(650); // let both sidebars settle after the rename
+  await page.locator('.agent-quota-button').click();
+  await expect(page.locator('.agent-quotas')).toContainText('订阅账号 1');
+  await page.keyboard.press('Escape');
+  await picker.click();
+  const effort = page.getByLabel('推理强度', { exact: true });
+  await effort.press('Home');
+  for (let i = 0; i < Number(await effort.getAttribute('max')) && await effort.getAttribute('aria-valuetext') !== '高'; i++)
+    await effort.press('ArrowRight');
+  await expect(effort).toHaveAttribute('aria-valuetext', '高');
+  const detail = page.getByLabel('回答详略', { exact: true });
+  await expect(detail).toHaveAttribute('aria-valuetext', '详细');
+  await detail.press('ArrowLeft');
+  await expect(detail).toHaveAttribute('aria-valuetext', '适中');
+  const send = page.locator('.agent-send');
+  await expect.poll(() => send.evaluate(el => {
+    const a = el.getBoundingClientRect(), b = el.closest('.agent-page').getBoundingClientRect();
+    const top = document.elementFromPoint(a.x + a.width / 2, a.y + a.height / 2);
+    return a.right <= b.right && a.left >= b.left && el.contains(top);
+  })).toBe(true);
+  if (process.env.SHALE_AGENT_SCREENSHOT) await page.screenshot({path:process.env.SHALE_AGENT_SCREENSHOT});
+  await page.keyboard.press('Escape');
+  const input = draftEditor(page);
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQUFoFAAEiAN3UvgCaAAAAAElFTkSuQmCC';
-  const paste = () => input.evaluate((box, image) => {
+  const paste = () => input.input.evaluate((box, image) => {
     const clipboardData = new DataTransfer();
     clipboardData.items.add(new File([Uint8Array.from(atob(image), c => c.charCodeAt(0))], 'image.png', { type: 'image/png' }));
     box.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
@@ -51,10 +71,10 @@ try {
   let attachment;
   for (const [i, question] of ['什么是整体相位？','再解释一次'].entries()) {
     await input.fill(question + '替换');
-    await input.evaluate(box => box.setSelectionRange(box.value.length - 2, box.value.length));
+    await input.select(question.length, question.length + 2);
     await paste();
-    await expect(input).toHaveValue(/!\[\[05 附件\/Pasted image .*\.png\]\]/);
-    const value = await input.inputValue();
+    await expect.poll(input.value).toMatch(/!\[\[05 附件\/Pasted image .*\.png\]\]/);
+    const value = await input.value();
     assert.ok(value.startsWith(question + '\n![[') && !value.includes('替换'));
     if (!i) {
       attachment = value.split('![[')[1].split(']]')[0];
@@ -65,10 +85,11 @@ try {
     await expect(page.locator('.agent-message.assistant').last()).toContainText('OK');
   }
   await input.fill('第三问');
-  await account.selectOption('codex-plus-api');
-  await expect(page.getByLabel('模型', { exact: true })).toHaveValue(/^cp-/);
+  await picker.click();
+  await page.locator('.agent-show-models').click();
+  await page.locator('[data-service="codex-plus-api"] button').first().click();
   await expect(page.getByLabel('回答详略')).toHaveCount(0);
-  await expect(input).toHaveValue('第三问');
+  await expect.poll(input.value).toBe('第三问');
   await input.press('Enter');
   await expect(page.locator('.agent-message.assistant')).toHaveCount(3);
   const doc = await fs.readFile(path.join(vault, '我指定的标题.md'), 'utf8');

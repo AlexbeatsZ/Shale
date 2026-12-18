@@ -4,11 +4,25 @@ export interface AgentInput { role: 'user' | 'assistant'; text: string; images?:
 export interface AgentSkill { id: string; name: string; description: string; manual: boolean; automatic: boolean; error?: string }
 export interface AgentTurn {
   purpose?: 'title';
-  autoSkill?: boolean;
+  pagePath?: string;
   skillQuestion?: string;
   id: string; account: string; model: string; effort: string; verbosity?: string; messages: AgentInput[];
 }
+export const agentModes = { vault: '仓库只读', machine: '全机只读', ask: '操作前询问', full: '完全访问' } as const;
+export type AgentMode = keyof typeof agentModes;
+export interface AgentAccess {
+  mode: AgentMode; autoSkill: boolean; packs: { id: string; label: string; error?: string; enabled: boolean }[];
+}
+export type AccessChange = 'folder' | 'choose' | { autoSkill: boolean } | { pack: string; enabled: boolean };
+export interface AgentUsage { sources?: string[]; used: number; window: number; estimated: boolean; input?: number; cached?: number; output?: number }
+export interface AgentQuota { label: string; updatedAt?: number; windows: { name: string; remaining: number; resetsAt?: number }[] }
+export interface AgentPageInfo { bookmarks: string[]; last?: string; usage?: AgentUsage }
 export interface AgentBridge {
+  pageInfo(key: string, value?: AgentPageInfo): Promise<AgentPageInfo>;
+  quotas(): Promise<AgentQuota[]>;
+  access(vault: string, change?: AccessChange): Promise<AgentAccess>;
+  onAccessChange(listener: () => void): () => void;
+  onTool(listener: (id: string, name: string) => void): () => void;
   skills(vault: string): Promise<AgentSkill[]>;
   accounts(): Promise<AgentAccount[]>;
   login(id?: string): Promise<void>;
@@ -16,7 +30,7 @@ export interface AgentBridge {
   remove(id: string): Promise<void>;
   models(id: string): Promise<AgentModel[]>;
   recovery(key: string, text?: string): Promise<string>;
-  start(turn: AgentTurn, page: string): Promise<{ answer: string; compressed: number; usedSkills: string[]; skillWarning?: string }>;
+  start(turn: AgentTurn, page: string): Promise<{ usage?: AgentUsage; answer: string; compressed: number; usedSkills: string[]; skillWarning?: string }>;
   onCompacting(listener: (id: string) => void): () => void;
   stop(id: string): Promise<void>;
   subscribe(listener: (id: string, text: string) => void): () => void;
