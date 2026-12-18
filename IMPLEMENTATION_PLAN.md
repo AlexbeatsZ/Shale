@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（学习对话滚动）
+Cập nhật lần cuối: 2026-12-18（H7 与引用样式）
+
+- [x] PRD 1.166 H7 改用左对齐全宽学术底线，普通引用改用 Callout 同源灰框配 3px 淡左缘，同步行号对齐与反色背景读取。
 
 - [x] 修复长回答中图表和公式重排引起的阅读位置跳动。
 

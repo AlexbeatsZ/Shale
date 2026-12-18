@@ -18,6 +18,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-18 PRD 1.166（源码已提交，尚未打包更新设备）。H7 改为左对齐全宽 1px 学术底线并同步行号顶距；普通引用改用与 Callout 同源的 `.md-quote-spacing` 中性灰框配 3px 淡左缘，嵌套引用与引用内代码/图/反色媒体进入 `--document-nested-surface`。三端类型、1172 单元、生产构建及 28 项相关浏览器回归与浅深色截图验收通过。
 - 2026-12-18 Mac arm64 0.2.56 已原位更新，含 0.2.54 和 0.2.55。学习对话统一保持图表和公式重排时的阅读位置。升级 CodeMirror 须复查 scripts/patch-codemirror-view.mjs 并运行 tests/desktop-agent-html-scroll.mjs。见 tests/reports/agent-scroll-20261218.md。
 - 2026-12-18 PRD 1.165 / 桌面 0.2.55。阅读和问答共用只读 Vim，剪切转复制，文件定位改为单次按钮。当时暂停安装，Mac 后续随 0.2.56 一起更新。见 tests/reports/reader-vim-20261218.md。
 - 2026-12-18 PRD 1.164 / Mac arm64 0.2.54。上轮提示词与记忆按原路径跳转，显示短别名。见 tests/reports/agent-source-links-20261218.md。

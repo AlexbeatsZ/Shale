@@ -9,10 +9,11 @@ class HeadingNumber extends GutterMarker {
   constructor(readonly elementClass: string) { super(); }
 }
 const headingMarkers = [1, 2, 3, 4, 5, 6].map(level => new HeadingNumber('cm-heading-number cm-number-h' + level));
+const bodyHeadingMarker = new HeadingNumber('cm-body-heading-number');
 const headingNumbers = gutterLineClass.compute([documentMetadata, livePreviewState], state =>
   state.field(livePreviewState)
-    ? RangeSet.of(state.field(documentMetadata).headings.filter(h => h.level <= 6)
-      .map(h => headingMarkers[h.level - 1].range(state.doc.lineAt(h.from).from)))
+    ? RangeSet.of(state.field(documentMetadata).headings.filter(h => h.level <= 7)
+      .map(h => (h.level <= 6 ? headingMarkers[h.level - 1] : bodyHeadingMarker).range(state.doc.lineAt(h.from).from)))
     : RangeSet.empty);
 
 class RelativeNumber extends GutterMarker {

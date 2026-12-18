@@ -20,20 +20,28 @@ async function geometry(page: Page) {
     const marker = document.createRange();
     marker.setStart(node, prefix.textContent!.lastIndexOf('>'));
     marker.setEnd(node, prefix.textContent!.lastIndexOf('>') + 1);
-    const rule = getComputedStyle(title, '::before');
+    const isQuote = title.classList.contains('md-quote');
+    const spacing = isQuote ? title.parentElement! : null;
+    const rule = isQuote ? getComputedStyle(spacing!, '::after') : getComputedStyle(title, '::before');
     const icon = title.querySelector<SVGElement>('.cm-callout-icon svg');
-    const ruleLeft = title.getBoundingClientRect().left + parseFloat(rule.left) + parseFloat(rule.width);
+    const parentInset = isQuote ? parseFloat(getComputedStyle(spacing!).gridTemplateColumns) : 0;
+    const ruleLeft = isQuote
+      ? spacing!.getBoundingClientRect().left + parentInset
+      : title.getBoundingClientRect().left + parseFloat(rule.left) + parseFloat(rule.width);
     const own = title.closest<HTMLElement>('.md-callout') ?? title;
     const style = getComputedStyle(title);
     return {
       slot: title.closest('[data-slot]')!.getAttribute('data-slot'),
-      type: title.classList.contains('md-quote') ? 'quote' : own.dataset.callout,
+      type: isQuote ? 'quote' : own.dataset.callout,
       prefix: prefix.textContent, strut: title.dataset.quotePrefix,
       firstLeft: first.getBoundingClientRect().left, markerLeft: marker.getBoundingClientRect().left,
       markerRight: marker.getBoundingClientRect().right,
       frameLeft: own.getBoundingClientRect().left, titleLeft: title.getBoundingClientRect().left,
       ruleLeft, iconGap: icon ? icon.getBoundingClientRect().left - ruleLeft - parseFloat(rule.borderRightWidth) : null,
-      ruleWidth: parseFloat(rule.borderRightWidth), padding: style.paddingLeft, display: style.display,
+      ruleWidth: isQuote ? null : parseFloat(rule.borderRightWidth),
+      boxBg: isQuote ? rule.backgroundColor : null,
+      boxShadow: isQuote ? rule.boxShadow : null,
+      padding: style.paddingLeft, display: style.display,
     };
   }));
 }
@@ -49,16 +57,22 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => { document.querySelector('.theme-light')!.className = 'theme-dark'; });
 });
 
-test('quote origin: Callout rule follows > and ordinary quote rule precedes > with legacy CSS', async ({ page }, info) => {
+test('quote origin: Callout rule follows > and ordinary quote uses gray box starting at >', async ({ page }, info) => {
   const source = '> [!tip]+ 概率论角度理解理想共聚\n> - **恒比共聚**：超几何分布／二项分布\n>     模型：无偏见抓球。\n\n> 普通引用\n\nTail';
   await reset(page, source);
   const baseline = await geometry(page);
   for (const row of baseline) {
     expect(row.prefix).toBe('> '); expect(row.strut).toBe(row.type === 'quote' ? '' : '>');
     expect(Math.abs(row.firstLeft - row.frameLeft)).toBeLessThanOrEqual(0.25);
-    expect(Math.abs(row.type === 'quote' ? row.ruleLeft + row.ruleWidth - row.markerLeft : row.ruleLeft - row.markerRight)).toBeLessThanOrEqual(0.25);
-    expect(row.ruleWidth).toBe(3); expect(row.padding).toBe('0px'); expect(row.display).toBe('block');
-    if (row.iconGap !== null) expect(row.iconGap).toBeGreaterThanOrEqual(6);
+    expect(Math.abs(row.type === 'quote' ? row.ruleLeft - row.markerLeft : row.ruleLeft - row.markerRight)).toBeLessThanOrEqual(0.25);
+    expect(row.padding).toBe('0px');
+    if (row.type === 'quote') {
+      expect(row.boxBg).toBe('rgb(37, 37, 37)');
+      expect(row.boxShadow).toContain('3px 0px 0px 0px inset');
+    } else {
+      expect(row.ruleWidth).toBe(3); expect(row.display).toBe('block');
+      if (row.iconGap !== null) expect(row.iconGap).toBeGreaterThanOrEqual(6);
+    }
   }
   await page.evaluate(() => window.renderHarness.cursor(0, 0));
   await expect(page.locator('[data-slot="0"] .cm-quote-prefix').first()).toHaveClass(/is-revealed/);
@@ -86,9 +100,13 @@ test('quote origin: nesting preserves each raw prefix and limits type color to i
   expect(rows).toHaveLength(6);
   for (const row of rows) {
     expect(Math.abs(row.firstLeft - row.frameLeft)).toBeLessThanOrEqual(0.25);
-    expect(Math.abs(row.type === 'quote' ? row.ruleLeft + row.ruleWidth - row.markerLeft : row.ruleLeft - row.markerRight)).toBeLessThanOrEqual(0.25);
+    expect(Math.abs(row.type === 'quote' ? row.ruleLeft - row.markerLeft : row.ruleLeft - row.markerRight)).toBeLessThanOrEqual(0.25);
     expect(row.prefix).toBe(row.type === 'tip' ? '> > ' : row.type === 'quote' ? '> > > ' : '> ');
     expect(row.strut).toBe(row.type === 'tip' ? '> >' : row.type === 'quote' ? '> > ' : '>');
+    if (row.type === 'quote') {
+      expect(row.boxBg).toBe('rgb(44, 44, 44)');
+      expect(row.boxShadow).toContain('2px 0px 0px 0px inset');
+    }
     if (row.iconGap !== null) expect(row.iconGap).toBeGreaterThanOrEqual(6);
   }
   for (const slot of [0, 1]) {
@@ -205,4 +223,64 @@ test('quote origin: dash rules, hash headings, tables and code keep their own sy
   }
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
   await page.screenshot({ path: info.outputPath('quote-rules.png'), fullPage: true });
+});
+
+test('quote and H7 styling: H7 renders flush-left academic underline and quotes use surface gray box with soft left edge', async ({ page }, info) => {
+  const source = [
+    '### 1. 绝热近似与分子势能面',
+    '',
+    '原子核质量远大于电子质量（$M_I / m_e \\ge 1836$）。',
+    '',
+    '####### B.O. 近似与电子哈密顿量',
+    '固定核构型 $\\mathbf{R}$ 作为参数，先求解电子运动满足的本征方程：',
+    '',
+    '> 短引用测试：在平衡构型附近，核动能算符对电子波函数的导数项可作为微扰忽略。',
+    '',
+    '> 长引用测试：Born–Oppenheimer 近似之所以在大多数基态热化学与振动光谱问题中具有极高精度，并不是因为核动能项的绝对数值为零，而是因为不同电子态之间的能量间隔远大于核运动的特征振动量子。',
+    '>',
+    '> - 一阶导数耦合矢量在势能面接近时按 $1/\\Delta E_{mn}$ 发散；',
+    '> - 二阶标量耦合项在轻核体系中仍会引入可观测的同位素修正。',
+    '>',
+    '> > 嵌套引用：在锥形交叉附近改用透热表象往往更利于数值积分。',
+    '',
+    '####### 非绝热耦合项的物理意义',
+    '当两个势能面发生避免交叉时，系统有一定概率跃迁至另一绝热面。',
+    '',
+    '> [!info]+ Callout 对照',
+    '> Callout 保留彩色标题竖线与中性灰框。',
+    '',
+    'Tail',
+  ].join('\n');
+  await reset(page, source);
+  for (const theme of ['dark', 'light'] as const) {
+    await page.evaluate(mode => { document.querySelector('.theme-light,.theme-dark')!.className = 'theme-' + mode; }, theme);
+    const metrics = await page.evaluate(() => {
+      const host = document.querySelector('[data-slot="0"]')!;
+      const h7 = host.querySelector<HTMLElement>('.cm-body-heading')!;
+      const h7Style = getComputedStyle(h7);
+      const h7Rule = getComputedStyle(h7, '::after');
+      const body = [...host.querySelectorAll<HTMLElement>('.cm-line')].find(line => line.textContent?.startsWith('固定核构型'))!;
+      const outerQuote = host.querySelectorAll<HTMLElement>('.md-quote-spacing')[1];
+      const innerQuote = outerQuote.querySelector<HTMLElement>('.md-quote-spacing')!;
+      return {
+        h7LeftDelta: Math.abs(h7.getBoundingClientRect().left - body.getBoundingClientRect().left),
+        h7BorderLeft: h7Style.borderLeftWidth,
+        h7RuleBottom: h7Rule.borderBottomWidth,
+        h7RuleLeft: parseFloat(h7Rule.left),
+        outerBg: getComputedStyle(outerQuote, '::after').backgroundColor,
+        outerShadow: getComputedStyle(outerQuote, '::after').boxShadow,
+        innerBg: getComputedStyle(innerQuote, '::after').backgroundColor,
+        innerShadow: getComputedStyle(innerQuote, '::after').boxShadow,
+      };
+    });
+    expect(metrics.h7LeftDelta).toBeLessThanOrEqual(0.5);
+    expect(metrics.h7BorderLeft).toBe('0px');
+    expect(metrics.h7RuleBottom).toBe('1px');
+    expect(metrics.h7RuleLeft).toBe(0);
+    expect(metrics.outerBg).toBe(theme === 'dark' ? 'rgb(37, 37, 37)' : 'rgb(250, 250, 250)');
+    expect(metrics.innerBg).toBe(theme === 'dark' ? 'rgb(44, 44, 44)' : 'rgb(245, 245, 245)');
+    expect(metrics.outerShadow).toContain('3px 0px 0px 0px inset');
+    expect(metrics.innerShadow).toContain('2px 0px 0px 0px inset');
+    await page.screenshot({ path: info.outputPath(`h7-quote-${theme}.png`), fullPage: true });
+  }
 });

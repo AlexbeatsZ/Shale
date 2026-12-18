@@ -91,3 +91,7 @@ remains with the coordinated release. See `tests/reports/outline-reliability-202
 ## PRD1.114 大纲视觉（2026-12-04）
 
 共享OutlineNode保留Markdown标题level；level7标题文字前绘制2px正文前景竖线及短间距。只改变大纲外观，普通/连续文档共用，不增加编号或改变叶子层级、折叠及导航。跨项目复用前重新审查docs/design。
+
+## PRD 1.166 正文内标题学术底线（2026-12-18）
+
+H7（`.cm-body-heading` / `.body-heading`）不再沿用原 `> **标题**` 的 3px 左竖线与 24px 左缩进，改为与正文完全左对齐、保留正文同字号与加粗，并在标题下方绘制全宽 1px `var(--document-border)` 细灰底线。实时预览通过 `.cm-body-heading` 的实测上下内边距（`padding-top: var(--p-spacing)`、`padding-bottom: 0.52em`）及 `::after` 绝对定位底线实现，不引入行间 margin；位于引用或列表内部时，底线起点自动避开原生前缀宽度（`--cm-quote-prefix-width` + `--cm-list-prefix-width`）。`editorLineNumbers` 为 level 7 附加 `.cm-body-heading-number` 行号标记，与 `padding-top` 保持垂直对齐。大纲的 2px 竖线标记暂保持不变。

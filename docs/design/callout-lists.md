@@ -232,6 +232,10 @@ A Callout title uses shared quote-prefix measurement while excluding list-specif
 marker handling, even when nested in a parent ListItem. Full source mode retains literal text.
 See reference-editor-layout.md for the local Shale package evidence and limits.
 
+### PRD 1.166 Ordinary quote neutral surface frame (2026-12-18)
+
+Ordinary blockquotes (`>`) replace the former `3px solid var(--text-normal)` left bar with the same two-column neutral surface frame as Callout bodies: `blockLayout` wraps each `quote` block in `.md-quote-spacing` (`data-quote-parent-prefix`) and records `data-quote-inset` on `.md-quote`. Native `>` prefixes remain untouched in flow (`0px` shift on cursor reveal). `.md-quote-spacing::after` paints `var(--document-surface)` with `0.5px` `var(--document-border)` plus a soft `3px` inner-left edge (`--document-quote-edge`), and softens quote prose via `--document-quote-text`; nested quotes (inside quotes or Callouts), code blocks and Mermaid diagrams inside quotes step to `var(--document-nested-surface)` with a `2px` inner-left edge. `mediaFilter` reads `.md-quote-spacing::after` alongside `.md-callout-spacing::after` so dark-mode media inversion matches the actual quote surface. Reading view `.markdown-preview blockquote` mirrors the same palette and nesting rules.
+
 `calloutFoldState` keeps its identity for unrelated transactions. Fold decorations
 depend on document/source/mode/block-effect changes and actual fold toggles,
 instead of rebuilding when the caret moves around ordinary text.

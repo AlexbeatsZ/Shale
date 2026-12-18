@@ -56,6 +56,8 @@
   --document-surface: #fafafa;
   --document-nested-surface: #f5f5f5;
   --document-border: hsl(0 0% 88%);
+  --document-quote-edge: color-mix(in srgb, var(--text-normal) 24%, var(--document-surface));
+  --document-quote-text: color-mix(in srgb, var(--text-normal) 88%, var(--document-surface));
   --document-pure: #000000;
   --color-base-00: #ffffff;
   --color-base-05: #fcfcfc;
@@ -157,6 +159,8 @@
   --document-surface: #252525;
   --document-nested-surface: #2c2c2c;
   --document-border: hsl(0 0% 28%);
+  --document-quote-edge: color-mix(in srgb, var(--text-normal) 28%, var(--document-surface));
+  --document-quote-text: color-mix(in srgb, var(--text-normal) 88%, var(--document-surface));
   --document-pure: #ffffff;
   --color-base-00: #1e1e1e;
   --color-base-05: #212121;
@@ -591,6 +595,9 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
 .cm-editor .cm-lineNumbers .cm-gutterElement.cm-heading-number {
   padding-top: var(--p-spacing); line-height: calc((var(--font-text-size) + var(--heading-size) - 1em) * var(--line-height-tight));
 }
+.cm-editor .cm-lineNumbers .cm-gutterElement.cm-body-heading-number {
+  padding-top: var(--p-spacing);
+}
 .cm-activeLine { background: transparent !important; }
 .cm-activeLineGutter { background: transparent !important; }
 .cm-secondary-selection, .cm-editor ::selection { background: var(--text-selection); }
@@ -660,16 +667,32 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
 .cm-s-shale .HyperMD-header-4 { font-size: var(--h4-size); font-weight: var(--h4-weight); letter-spacing: -0.005em; }
 .cm-s-shale .HyperMD-header-5 { font-size: var(--h5-size); font-weight: var(--h5-weight); letter-spacing: -0.002em; }
 .cm-s-shale .HyperMD-header-6 { font-size: var(--h6-size); font-weight: var(--h6-weight); }
-/* Body-local titles replace the old > **title**: body size, bold, neutral 3px rule.
+/* Body-local titles: flush-left full-width 1px academic underline with body size and bold weight.
    Padding participates in CodeMirror measurement; no inter-line margins. */
 .cm-s-shale .cm-line.cm-body-heading, .markdown-preview .body-heading {
-  --cm-prefix-base-padding: 24px;
-  border-left: 3px solid var(--text-normal); padding: 2px 24px;
   color: var(--text-normal); font-size: 1em;
   font-weight: calc(var(--font-weight) + var(--bold-modifier));
   line-height: var(--line-height-normal);
+  letter-spacing: 0.01em;
 }
-.markdown-preview .body-heading { margin: .8em 0; }
+.cm-s-shale .cm-line.cm-body-heading {
+  padding-top: var(--p-spacing);
+  padding-bottom: 0.52em;
+}
+.cm-s-shale .cm-line.cm-body-heading::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--cm-quote-prefix-width, 0px) + var(--cm-list-prefix-width, 0px));
+  right: 0;
+  bottom: 0.26em;
+  border-bottom: 1px solid var(--document-border);
+  pointer-events: none;
+}
+.markdown-preview .body-heading {
+  padding: 0 0 0.24em;
+  margin: 1em 0 0.5em;
+  border-bottom: 1px solid var(--document-border);
+}
 .markdown-preview .body-heading > p { margin: 0; }
 .cm-s-shale .cm-strong { font-weight: calc(var(--font-weight) + var(--bold-modifier)); }
 .cm-s-shale .cm-formatting-header { color: var(--text-faint); }
@@ -856,9 +879,31 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
 .cm-properties, .cm-html-block, .plugin-code-block { position: relative; }
 .is-reading-mode .cm-props-add,
 .is-reading-mode .prop-pill-x, .is-reading-mode .prop-pill-add, .is-reading-mode .prop-del { visibility: hidden; }
-.md-quote { position: relative; }
-.md-quote::before { content: attr(data-quote-prefix); position: absolute; top: 0; bottom: 0; left: -3px;
-  width: max-content; white-space: pre; color: transparent; border-right: 3px solid var(--text-normal); pointer-events: none; }
+.md-quote-spacing { padding: 10px 0; width: fit-content; min-width: 100%; max-width: none;
+  display: grid; grid-template-columns: max-content minmax(min-content, 1fr); isolation: isolate; }
+.md-quote-spacing::before { content: attr(data-quote-parent-prefix); white-space: pre;
+  color: transparent; grid-column: 1; grid-row: 1; pointer-events: none; }
+.md-quote-spacing::after { content: ''; grid-column: 2; grid-row: 1; z-index: -1;
+  background: var(--document-surface);
+  box-shadow: inset 0 0 0 0.5px var(--document-border), inset 3px 0 0 0 var(--document-quote-edge);
+  border-radius: 4px; pointer-events: none; }
+.md-quote { grid-column: 1 / -1; grid-row: 1; margin: 0; padding: 10px 0; position: relative;
+  width: fit-content; min-width: 100%; max-width: none;
+  display: grid; grid-template-columns: minmax(min-content, 1fr) max-content;
+  color: var(--document-quote-text); }
+.md-quote > * { grid-column: 1; }
+.md-quote::after { content: attr(data-quote-inset); white-space: pre; color: transparent;
+  grid-column: 2; grid-row: 1; height: 0; overflow: hidden; pointer-events: none; }
+:is(.md-quote, .md-callout) .md-quote-spacing { padding: 6px 0; }
+:is(.md-quote, .md-callout) .md-quote-spacing::after {
+  background: var(--document-nested-surface);
+  box-shadow: inset 0 0 0 0.5px var(--document-border), inset 2px 0 0 0 var(--document-border);
+}
+:is(.md-quote, .md-callout) .md-quote { padding: 8px 0; color: var(--text-muted); }
+.md-quote .md-callout-spacing::after { background: var(--document-nested-surface); }
+.md-quote .md-callout { color: var(--text-normal); }
+.md-quote .md-code, .md-quote .cm-code { background: var(--document-nested-surface); }
+.md-quote .cm-mermaid { --diagram-node-surface: var(--document-nested-surface); --diagram-edge-surface: var(--document-surface); }
 .callout { width: fit-content; min-width: 100%; max-width: none; background: var(--document-surface);
   box-shadow: inset 0 0 0 0.5px var(--document-border); border-radius: 4px; padding: 12px 0; margin: 16px 0; }
 /* CM measures wrapper padding, not vertical margins between its text lines. */
@@ -981,7 +1026,23 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
 .markdown-preview .html-render-frame { display: block; width: 100%; height: 70vh;
   border: 1px solid var(--bg-modifier-border); border-radius: var(--radius-s);
   background: #fff; resize: vertical; overflow: auto; }
-.markdown-preview blockquote { border-left: 3px solid var(--text-normal); margin: .8em 0; padding: 2px 24px; color: var(--text-normal); }
+.markdown-preview blockquote {
+  background: var(--document-surface);
+  box-shadow: inset 0 0 0 0.5px var(--document-border), inset 3px 0 0 0 var(--document-quote-edge);
+  border-radius: 4px; margin: 14px 0; padding: 11px 16px 11px 19px;
+  color: var(--document-quote-text);
+}
+.markdown-preview blockquote > :first-child { margin-top: 0; }
+.markdown-preview blockquote > :last-child { margin-bottom: 0; }
+.markdown-preview blockquote blockquote,
+.markdown-preview .callout blockquote {
+  background: var(--document-nested-surface);
+  box-shadow: inset 0 0 0 0.5px var(--document-border), inset 2px 0 0 0 var(--document-border);
+  margin: 10px 0 4px; padding: 9px 14px 9px 16px;
+  color: var(--text-muted);
+}
+.markdown-preview blockquote pre,
+.markdown-preview blockquote code { background: var(--document-nested-surface); }
 .markdown-preview img { max-width: 100%; border-radius: var(--radius); cursor: zoom-in; }
 .markdown-preview table { border-collapse: collapse; margin: .6em 0; }
 .markdown-preview th, .markdown-preview td { border: 1px solid var(--bg-modifier-border); padding: 4px 10px; text-align: left; vertical-align: top; }

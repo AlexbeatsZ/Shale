@@ -56,9 +56,9 @@ function backgroundRgb(element: HTMLElement): Rgb {
   if (!context) return [30, 30, 30];
   const colors: string[] = [];
   for (let parent: HTMLElement | null = element; parent; parent = parent.parentElement) {
-    // Native Callouts paint their surface in the spacing wrapper's pseudo-element.
-    // Its text remains transparent so source prefixes keep their measured origin.
-    if (parent.classList.contains('md-callout-spacing'))
+    // Native Callouts and quotes paint their surface in the spacing wrapper's pseudo-element.
+    // Their text remains transparent so source prefixes keep their measured origin.
+    if (parent.classList.contains('md-callout-spacing') || parent.classList.contains('md-quote-spacing'))
       colors.push(doc.defaultView!.getComputedStyle(parent, '::after').backgroundColor);
     colors.push(doc.defaultView!.getComputedStyle(parent).backgroundColor);
   }

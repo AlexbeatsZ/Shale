@@ -121,7 +121,7 @@ for (const { trigger, opener, closer, keys, tex } of [
   });
 }
 
-test('quoted display preview excludes quote source and retains the single containing quote rule', async ({ page }) => {
+test('quoted display preview excludes quote source and retains the single containing quote frame', async ({ page }) => {
   await page.goto('/__render-test');
   await page.waitForFunction(() => Boolean(window.renderHarness));
   const source = '> $$\n> x+1\n> $$\n\nTail';
@@ -129,17 +129,17 @@ test('quoted display preview excludes quote source and retains the single contai
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
   await page.evaluate(source => window.renderHarness.cursor(0, source.indexOf('x') + 1), source);
   await expect(page.locator('[data-slot="0"] .cm-math-edit-preview svg')).toHaveCount(1);
-  const styles = await page.locator('[data-slot="0"] .cm-math-edit-preview').evaluate(node => {
-    const rules: string[] = [];
+  const frames = await page.locator('[data-slot="0"] .cm-math-edit-preview').evaluate(node => {
+    const hits: string[] = [];
     for (let element: Element | null = node; element && !element.classList.contains('cm-content'); element = element.parentElement) {
-      for (const pseudo of ['::before', '::after']) {
-        const style = getComputedStyle(element, pseudo);
-        if (style.content !== 'none' && parseFloat(style.borderRightWidth) > 0) rules.push(element.className + pseudo);
+      if (element.classList.contains('md-quote-spacing')) {
+        const style = getComputedStyle(element, '::after');
+        if (style.content !== 'none' && style.boxShadow.includes('inset')) hits.push(element.className + '::after');
       }
     }
-    return rules;
+    return hits;
   });
-  expect(styles).toEqual(['md-container md-quote::before']);
+  expect(frames).toEqual(['md-quote-spacing::after']);
   await expect(page.locator('[data-slot="0"] .cm-math-edit-preview .md-quote')).toHaveCount(0);
   await expect(page.locator('[data-slot="0"] .cm-math-edit-preview')).not.toContainText('>');
 });

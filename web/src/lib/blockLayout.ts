@@ -70,10 +70,17 @@ function build(state: EditorState): RangeSet<BlockWrapper> {
       const first = state.doc.lineAt(block.from).text;
       const body = stripQuotePrefix(first, block.depth);
       const prefix = first.slice(0, first.length - body.length);
-      // Ordinary rules precede their own >; colored Callout title rules follow it.
-      // Both struts use only native source text and add no in-flow width.
+      const markerAt = prefix.lastIndexOf('>');
+      // Ordinary quotes share Callout's two-column surface frame so native > prefixes stay in place.
       attributes['data-quote-prefix'] = block.kind === 'quote'
-        ? prefix.slice(0, prefix.lastIndexOf('>')) : prefix.replace(/ $/, '');
+        ? prefix.slice(0, markerAt) : prefix.replace(/ $/, '');
+      if (block.kind === 'quote') {
+        attributes['data-quote-inset'] = prefix.slice(markerAt);
+        ranges.push(BlockWrapper.create({ tagName: 'div',
+          attributes: { class: 'md-quote-spacing',
+            'data-quote-parent-prefix': prefix.slice(0, markerAt) }, rank: rank + 0.25,
+        }).range(block.from, block.to));
+      }
     }
     if (block.kind === 'callout') {
       attributes['data-callout'] = block.type;
