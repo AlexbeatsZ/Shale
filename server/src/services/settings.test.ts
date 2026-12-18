@@ -55,6 +55,15 @@ describe('document appearance in existing UI settings', () => {
     expect((await settings.loadSettings()).ui).toMatchObject({ themeColorSource: 'custom', themeSeed: '#7855a4' });
   });
 
+  it('persists both page colors independently across settings reloads', async () => {
+    await settings.updateSettings(draft => { draft.ui.pageColorLight = '#f8f4e8'; });
+    await settings.updateSettings(draft => { draft.ui.pageColorDark = '#182028'; });
+    vi.resetModules(); settings = await import('./settings');
+    expect((await settings.loadSettings()).ui).toMatchObject({
+      pageColorLight: '#f8f4e8', pageColorDark: '#182028', themeColorSource: 'default',
+    });
+  });
+
   it('accepts a base colour that follows the system appearance', async () => {
     for (const theme of ['shale-light', 'shale-dark', 'system']) expect(UiSettingsSchema.partial().strict().parse({ theme })).toEqual({ theme });
     expect(UiSettingsSchema.safeParse({ theme: 'auto' }).success).toBe(false);

@@ -87,6 +87,8 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
     { name: '颜色来源', desc: '自动生成配套的浅色与深色界面色板。', keywords: '主题色 动态配色 强调色 壁纸 默认 自定义 跟随系统' },
     { name: '自定义主题色', desc: '选择颜色或下方预设主题色。', keywords: '主题色 预设' },
     { name: '系统配色', desc: '读取系统强调色或动态配色', keywords: '刷新系统配色 壁纸 主题色' },
+    { name: '浅色页面', desc: '设置浅色模式下的正文背景。', keywords: '页面颜色 页面色 背景色 纸张 配色' },
+    { name: '深色页面', desc: '设置深色模式下的正文背景。', keywords: '页面颜色 页面色 背景色 纸张 配色' },
     { name: '备用主题色', desc: '系统配色不可用时使用。', keywords: '主题色 系统配色' },
     { name: 'Ctrl＋滚轮调整正文字号', desc: '在 Markdown 编辑和阅读区域按住 Ctrl 滚动滚轮可缩放正文字号。', keywords: '缩放 字体' },
     { name: '正文字号', desc: '编辑和阅读同步生效；不改变界面字号', keywords: '字体 大小' },

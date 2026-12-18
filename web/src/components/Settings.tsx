@@ -46,7 +46,8 @@ import { mathPackages } from '@shale/markdown-core';
 import { GitPreferencesSchema, type GitPreferences } from '../../../server/src/contracts/gitPreferences';
 import { useIsMobile } from '../lib/useIsMobile';
 import { useDialogEscape } from '../lib/useDialogEscape';
-import { documentAppearance, typingPointerGuardDelay, UiSettingsSchema, type UiSettings } from '../../../server/src/contracts/uiSettings';
+import { pagePalette } from '../lib/pageColors';
+import { pageDefaults, documentAppearance, typingPointerGuardDelay, UiSettingsSchema, type UiSettings } from '../../../server/src/contracts/uiSettings';
 import { FilePlacementSchema, type FilePlacement } from '../../../server/src/contracts/filePlacement';
 import { ensureLineNumbers, useLineNumbers, type LineNumberStyle } from '../lib/lineNumberSettings';
 import { saveMarkdownSyntax, MARKDOWN_SYNTAX_PATH, type MarkdownSyntaxState } from '../lib/markdownSyntax';
@@ -781,6 +782,23 @@ function Appearance({ s }: { s: any }) {
         <div className="theme-preview" aria-hidden="true">
           <span className="theme-preview-title">标题</span><span className="theme-preview-body">正文与背景</span><span className="theme-preview-action">主要操作</span>
         </div>
+      </SettingGroup>
+      <SettingGroup title="页面颜色">
+        {(['pageColorLight', 'pageColorDark'] as const).map(key => {
+          const label = key === 'pageColorLight' ? '浅色页面' : '深色页面';
+          const { base, text, surface, nested, border } = pagePalette(key, saver.draft[key] ?? s.ui[key] ?? pageDefaults[key]);
+          return <Fragment key={key}>
+            <Row name={label} desc={base.toUpperCase()} error={errors[key]}>
+              <input type="color" aria-label={label} value={base} onChange={event => saver.change(key, event.target.value)} />
+              <button className="btn secondary" type="button" disabled={base === pageDefaults[key]}
+                aria-label={label + '恢复默认'} onClick={() => saver.change(key, pageDefaults[key])}>恢复默认</button>
+            </Row>
+            <div className="page-color-preview" style={{ background: base, color: text, borderColor: border }}>
+              反应速率
+              <span style={{ background: surface, borderColor: border }}>速率方程 <code style={{ background: nested }}>v = k[A]</code></span>
+            </div>
+          </Fragment>;
+        })}
       </SettingGroup>
       <SettingGroup title="正文">
         <Row name="Ctrl＋滚轮调整正文字号" desc="在 Markdown 编辑和阅读区域按住 Ctrl 滚动滚轮可缩放正文字号。" error={errors.ctrlWheelFontSize}>

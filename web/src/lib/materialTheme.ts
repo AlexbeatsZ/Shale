@@ -1,4 +1,5 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { pageColorsCss } from './pageColors';
+import { useLayoutEffect, useEffect, useSyncExternalStore } from 'react';
 import { DynamicScheme, Hct, SchemeTonalSpot, TonalPalette, argbFromHex, hexFromArgb } from '@material/material-color-utilities';
 import type { UiSettings } from '../../../server/src/contracts/uiSettings';
 import { host } from './host';
@@ -57,6 +58,15 @@ export function materialThemeCss(seed: string, systemColors?: SystemThemeColors)
 }
 export function useMaterialTheme(ui: Partial<UiSettings>) {
   const colors = useSystemTheme();
+  useLayoutEffect(() => {
+    const css = pageColorsCss(ui.pageColorLight, ui.pageColorDark);
+    if (!css) return;
+    const style = document.createElement('style');
+    style.id = 'shale-page-colors';
+    style.textContent = css;
+    document.head.append(style);
+    return () => style.remove();
+  }, [ui.pageColorLight, ui.pageColorDark]);
   useEffect(() => {
     void refreshSystemTheme();
     const update = () => { if (document.visibilityState === 'visible') void refreshSystemTheme({ quiet: true }); };

@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（对话图形、配色与超时）
+Cập nhật lần cuối: 2026-12-18（页面颜色）
+
+- [x] PRD 1.147 浅色和深色页面基色设置、分层预览与动态应用。
 
 - [x] PRD 1.146 闭合图表即时渲染、笔记页面色与长回答空闲超时。
 
@@ -1309,6 +1311,7 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 
 ### Nhật ký tiến độ
 
+- 2026-12-18 PRD 1.147 页面色设置、SVG 资源加载与 Mac 实包验收完成，见 tests/reports/page-colors-20261218.md。
 - 2026-12-18 PRD 1.146 完成 Mac 0.2.39 签名包验收，见 tests/reports/agent-stream-diagrams-20261218.md。
 - 2026-12-18 PRD 1.145 完成 Mac 0.2.38 实包验收，见 tests/reports/agent-stream-20261218.md。
 - 2026-12-18 继续 PRD 1.145，补齐回复参数存档及流式 Markdown 预览。

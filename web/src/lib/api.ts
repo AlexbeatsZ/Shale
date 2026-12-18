@@ -116,7 +116,7 @@ export class ApiError extends Error {
 }
 
 const fileContentUrl = (path: string) => `/api/files/content?path=${encodeURIComponent(path)}`;
-const rawFileUrl = (path: string) => `${fileContentUrl(path)}&vault=${encodeURIComponent(vaultIdentity ?? 'unbound')}`;
+const rawFileUrl = (path: string) => `${fileContentUrl(path)}&raw=1&vault=${encodeURIComponent(vaultIdentity ?? 'unbound')}`;
 
 export const api = {
   // files

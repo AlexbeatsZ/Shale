@@ -101,7 +101,7 @@ export class FileSystemAdapter {
     await api.copy(from, to);
   }
   getResourcePath(path: string) {
-    return api.rawUrl(path) + '&raw=1';
+    return api.rawUrl(path);
   }
 }
 export class Vault extends Events {
