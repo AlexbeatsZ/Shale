@@ -1,3 +1,5 @@
+import { installPdfClient } from './agentVisualPreload';
+import type { AgentEvent } from './agentTypes';
 import { installMacIme } from './imePreload';
 // Preload supplies native chrome; React shares the compact workspace tab row.
 import { contextBridge, ipcRenderer } from 'electron';
@@ -41,6 +43,13 @@ const desktopApi: DesktopBridge = {
     },
   },
   agent: {
+    onPdf: installPdfClient,
+    respond: (token, answers) => ipcRenderer.invoke('agent:respond', token, answers),
+    onInteraction: listener => {
+      const run = (_: Electron.IpcRendererEvent, id: string, event: AgentEvent) => listener(id, event);
+      ipcRenderer.on('agent:interaction', run);
+      return () => ipcRenderer.removeListener('agent:interaction', run);
+    },
     outputs: (key, figures) => ipcRenderer.invoke('agent:outputs', key, figures),
     pageInfo: (key, value) => ipcRenderer.invoke('agent:page-info', key, value),
     quotas: () => ipcRenderer.invoke('agent:quotas'),

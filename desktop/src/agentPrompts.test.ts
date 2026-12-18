@@ -81,6 +81,15 @@ it('enforces explicit and automatic invocation, sends only metadata to selection
     expect((await ask('question', true, 'NONE')).instructions).toEqual(studyInstructions);
     expect((await ask('问题'.repeat(4000))).skillWarning).toBeTruthy();
     expect(calls).toHaveLength(3);
+    const page = (question: string, auto = true) => readAgentPrompts(root, id, {
+      question, auto, contextWindow: 16384, choose: async () => 'NONE',
+    }, 'Agents/page.md');
+    const result = await page('check');
+    expect(result.catalog).toContain('Agents/Prompts/Skills/derive/SKILL.md');
+    expect(result.catalog).not.toMatch(/BODY|tutor|blocked|验算/);
+    expect(result.instructions).not.toContain('BODY');
+    expect((await page('check', false)).catalog).toBeUndefined();
+    expect((await page('@tutor check')).catalog).toBeUndefined();
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 

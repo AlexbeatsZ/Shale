@@ -22,7 +22,19 @@ export interface AgentUsage {
 }
 export interface AgentQuota { label: string; updatedAt?: number; windows: { name: string; remaining: number; resetsAt?: number }[] }
 export interface AgentPageInfo { bookmarks: string[]; last?: string; usage?: AgentUsage }
+export interface AgentChecklist {
+  explanation?: string;
+  plan: { step: string; status: 'pending' | 'in_progress' | 'completed' }[];
+}
+export interface AgentQuestion {
+  id: string; header?: string; question: string; options?: { label: string; description?: string }[];
+}
+export interface AgentInquiry { token: string; questions: AgentQuestion[] }
+export type AgentEvent = { type: 'plan'; data: AgentChecklist } | { type: 'questions'; data?: AgentInquiry };
 export interface AgentBridge {
+  onPdf?(handle: (request: { name: string; input: {path: string}; data?: Uint8Array }) => Promise<object>): void;
+  onInteraction(listener: (id: string, event: AgentEvent) => void): () => void;
+  respond(token: string, answers: string[]): Promise<void>;
   outputs(key: string, figures?: { language: string; body: string }[]): Promise<void>;
   pageInfo(key: string, value?: AgentPageInfo): Promise<AgentPageInfo>;
   quotas(): Promise<AgentQuota[]>;

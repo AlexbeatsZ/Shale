@@ -1,7 +1,7 @@
 import { clipboardImage } from './attachmentImages';
 import { api, vaultRequestIdentity } from './api';
 import { agentPage, analyzeMarkdown, imageEmbeds, appendAgentMessage, type DocumentSession } from '@shale/markdown-core';
-import type { AgentInput, AgentTurn, AgentUsage } from '../../../desktop/src/agentTypes';
+import type { AgentChecklist, AgentInquiry, AgentInput, AgentTurn, AgentUsage } from '../../../desktop/src/agentTypes';
 import { addUsage } from '../../../desktop/src/agentUsage';
 import { needsAgentTitle, titledPath, titleInput } from './agentTitle';
 import { findNode } from './tree';
@@ -48,7 +48,15 @@ export function agentInput(role: AgentInput['role'], text: string, pins: Pin[] =
   return result;
 }
 
+export interface Inquiry extends AgentInquiry {
+  replies: { option?: number; text: string }[];
+  sending?: boolean;
+  error?: string;
+}
+
 interface State {
+  plan?: AgentChecklist;
+  inquiry?: Inquiry;
   bookmarks: string[]; uploading?: boolean; usage?: AgentUsage; tool?: string;
   usedSkills: string[]; skillWarning?: string;
   draft: string; partial: string; error: string; pending: string; pins: Pin[];
@@ -74,7 +82,31 @@ class Conversation {
   };
   stop = () => {
     this.stopped = true;
+    this.update({ plan: undefined, inquiry: undefined, tool: '' });
     void window.shaleDesktop?.agent?.stop(this.state.pending).catch(() => {});
+  };
+  answer = (token: string, index: number, reply: Inquiry['replies'][number]) => {
+    const { inquiry } = this.state;
+    if (!inquiry || inquiry.token !== token || inquiry.sending) return;
+    const replies = inquiry.replies.map((item, i) => i === index ? reply : item);
+    this.update({ inquiry: { ...inquiry, replies, error: undefined } });
+  };
+  respond = async (token: string) => {
+    const host = window.shaleDesktop?.agent;
+    const { inquiry } = this.state;
+    if (!host || !inquiry || inquiry.token !== token || inquiry.sending) return;
+    const answers = inquiry.replies.map(({ option, text }, i) =>
+      option === undefined ? text.trim() : inquiry.questions[i].options![option].label);
+    if (answers.some(answer => !answer)) return;
+    this.update({ inquiry: { ...inquiry, sending: true } });
+    try {
+      await host.respond(token, answers);
+      // A following question can arrive before the reply acknowledgement.
+      if (this.state.inquiry?.token === token) this.update({ inquiry: undefined });
+    } catch (e) {
+      if (this.state.inquiry?.token === token) this.update({ inquiry: { ...inquiry,
+        error: e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '回答未能提交，请重试。' } });
+    }
   };
   private check(version: number) {
     const doc = this.doc;
@@ -188,8 +220,13 @@ class Conversation {
         .catch(() => { this.update({ error: '恢复草稿写入失败，请保留此窗口。' }); });
     };
     let version = doc.snapshot.version, submitted = false, appended = false;
-    this.update({ pending: id, draft: '', error: '', partial: '', compacting: false });
-    const offTool = host.onTool((key, tool) => { if (key === id) this.update({ tool, compacting: false }); });
+    this.update({ pending: id, draft: '', error: '', partial: '', compacting: false, plan: undefined, inquiry: undefined });
+    const offInteraction = host.onInteraction((key, event) => {
+      if (key !== id || this.stopped) return;
+      if (event.type === 'plan') this.update({ plan: event.data });
+      else this.update({ inquiry: event.data && { ...event.data, replies: event.data.questions.map(() => ({ text: '' })) } });
+    });
+    const offTool = host.onTool((key, tool) => { if (key === id && !this.stopped) this.update({ tool, compacting: false }); });
     const off = host.onCompacting(key => { if (key === id && !this.stopped && !partial) this.update({ compacting: true }); });
     try {
       this.check(version);
@@ -241,7 +278,12 @@ class Conversation {
       this.update({ partial: appended ? '' : partial, error: this.stopped ? '已停止，可重新发送。' : reason,
         ...(!appended && !this.state.draft && { draft }),
         retry: submitted && !appended ? { version, draft } : undefined });
-    } finally { offTool(); off(); window.clearTimeout(timer); release?.(); await checkpoint; this.update({ pending: '', compacting: false, tool: '' }); }
+    } finally {
+      offInteraction(); offTool(); off(); window.clearTimeout(timer); release?.();
+      this.update({ plan: undefined, inquiry: undefined, compacting: false, tool: '' });
+      await checkpoint;
+      this.update({ pending: '' });
+    }
     // A failed or preempted title must never mark a saved answer as failed.
     void nameAfterSave?.().catch(() => {});
   }

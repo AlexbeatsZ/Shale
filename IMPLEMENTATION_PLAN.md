@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-17（学习对话发送与缓存统计）
+Cập nhật lần cuối: 2026-12-17（学习工具）
+
+- [x] PRD 1.142 精简学习工具与接入视觉、联网和交互。
 
 - [x] PRD 1.141 发送即清空、异常重试和缓存复用说明。
 
@@ -1298,6 +1300,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-17 PRD 1.142 开始学习工具与视觉、联网、交互集成。
 
 - 2026-12-17 PRD 1.141 发送、重试、滚动跟随和缓存统计通过签名实包验收，见 tests/reports/agent-send-20261217.md。
 

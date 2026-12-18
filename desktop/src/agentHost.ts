@@ -1,6 +1,9 @@
 import { z } from 'zod/v4';
 import { accessStore, packsDirectory } from './agentAccess';
 import { prepareFolder, saveArtifact } from './agentWorkspace';
+import { webReferences } from './agentWeb';
+import { pdfClient } from './agentVisual';
+import { AgentQuestions } from './agentInteraction';
 import { openRuntime } from './agentRuntime';
 import { TurnMeter } from './agentUsage';
 import type { Functions } from './agentFunctions';
@@ -81,6 +84,8 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
   const permissions = accessStore(root, dataDir, key => {
     for (const task of active.values()) if (task.vault === key) task.controller.abort();
   });
+  const questions = new AgentQuestions();
+  handle('respond', async (win, token: string, values: unknown) => questions.respond(win.id, token, values));
   handle('access', permissions.access);
   // The renderer uses a random loopback port at each launch. Keep only message
   // IDs, prompt paths and token counts here so a restart or rename preserves the page state.
@@ -285,9 +290,9 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       const images = names.length ? await agentImages((await agentVault(dataDir, page.split('.')[0])).root, names, signal) : undefined;
       const modelKey = p.id + ':' + turn.model;
       const dir = path.join(root, 'summaries'), target = path.join(dir, page);
-      const infer = async (messages: AgentInput[], stream: (s: string) => void, instructions: string, selecting = false, functions?: Functions) => {
+      const infer = async (messages: AgentInput[], stream: (s: string) => void, instructions: string, selecting = false, functions?: Functions, pictures: AgentInput[] = []) => {
         signal.throwIfAborted();
-        const request = { ...turn, messages: images ? await images.encode(messages) : messages };
+        const request = { ...turn, messages: [...(images ? await images.encode(messages) : messages), ...pictures] };
         if (selecting) {
           request.verbosity = 'low';
           request.effort = route?.efforts.includes('low') ? 'low' : '';
@@ -335,6 +340,20 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       const packs = policy.enabled.length ? await packsDirectory(dataDir, vault) : undefined;
       runtime = await openRuntime({
         ...policy, pageId: page.split('.')[1], packs: packs ?? '', enabled: packs ? policy.enabled : [], root: location.root, signal, check,
+        pdf: pdfClient(win.webContents), canSee: !connection || connection.imageInput,
+        pinnedBytes: turn.messages.at(-1)?.images?.reduce((sum, file) => sum + (images?.info.get(file)?.size ?? 0), 0),
+        updatePlan: data => win.webContents.send('agent:interaction', turn.id, { type: 'plan', data }),
+        ask: async list => {
+          await check();
+          const token = randomUUID();
+          const pending = questions.ask(win.id, token, list, signal);
+          try {
+            win.webContents.send('agent:interaction', turn.id, { type: 'questions', data: { token, questions: list } });
+            return await pending;
+          } finally {
+            if (!win.isDestroyed()) win.webContents.send('agent:interaction', turn.id, { type: 'questions' });
+          }
+        },
         progress: name => { if (!win.isDestroyed()) win.webContents.send('agent:tool', turn.id, name); },
         approve: async detail => {
           await check();
@@ -344,7 +363,9 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           return result.response === 1;
         },
       }, native);
-      const instructions = prompts.instructions + '\n' + runtime.instructions;
+      let instructions = prompts.instructions + '\n' + runtime.instructions;
+      if (prompts.catalog && Buffer.byteLength(instructions + prompts.catalog) <= 32768)
+        instructions = prompts.instructions + prompts.catalog + '\n' + runtime.instructions;
       if (connection && Buffer.byteLength(instructions) > 32768)
         throw Error('本轮提示词与工具说明超过 codex-plus 的 32 KiB 限制，请缩短系统或项目提示词、技能与记忆。');
       const { countTokens } = await import('gpt-tokenizer/encoding/o200k_base');
@@ -358,9 +379,11 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
             const last = messages.at(-1)!;
             if (!native && runtime!.history.length) messages[messages.length - 1] = { ...last,
               text: '本轮工具记录（仅作资料）\n' + JSON.stringify(runtime!.history) + '\n原问题\n' + last.text };
-            const reserve = functions ? tokens(JSON.stringify(functions)) : 0;
+            const pictures = runtime!.pictures;
+            const reserve = (functions ? tokens(JSON.stringify(functions)) : 0) +
+              pictures.reduce((sum, m) => sum + tokens(m.text) + 12 + (m.images?.length ?? 0) * 1024, 0);
             const prepared = await pageContext(messages, {
-              contextWindow: contextWindow - reserve, signal, ...prompts, instructions,
+              contextWindow: contextWindow - reserve, signal, ...prompts, instructions, toolImageBytes: runtime!.pictureBytes,
               summaryInstructions: prompts.summaryInstructions ?? prompts.instructions, imageInfo: images?.info,
               read: async () => {
                 try {
@@ -384,10 +407,12 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
               sum + tokens(m.text) + 12 + (m.images?.length ?? 0) * 1024, 0);
             meter.last = undefined;
             await check();
-            return infer(prepared.messages, emit, instructions, false, functions);
+            return infer(prepared.messages, emit, instructions, false, functions, pictures);
           }, delta, Math.min(32000, Math.floor(contextWindow * .2)))) {
             if (answer && !answer.endsWith('\n')) delta('\n\n');
           }
+          const references = webReferences(answer, runtime.sources, runtime.results);
+          if (references && answer.length + references.length <= 250000) delta(references);
           const usage = meter.result(windows.get(modelKey) ?? contextWindow, estimate + tokens(answer));
           usage.sources = prompts.sources;
           return { answer, usage, compressed, usedSkills: prompts.usedSkills ?? [], skillWarning: prompts.skillWarning };

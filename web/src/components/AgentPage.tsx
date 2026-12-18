@@ -2,6 +2,7 @@ import { agentModes, type AgentMode } from '../../../desktop/src/agentTypes';
 import { vaultRequestIdentity } from '../lib/api';
 import { ContextUsage, AccountQuotas } from './AgentUsage';
 import AgentTurnNav from './AgentTurnNav';
+import { AgentInquiryForm, AgentPlan } from './AgentInteraction';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
 import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
@@ -239,7 +240,8 @@ export default function AgentPage({ doc, page, context, source }: {
         <p>直接提问即可查找库中笔记，输入 @ 选择技能。</p>
       </div>}
       {page.messages.map(message => <Message key={message.id} message={message} pageId={page.id} doc={doc} context={context} />)}
-      {pending && !partial && <article className="agent-turn-live is-streaming">
+      {state.plan && <AgentPlan data={state.plan} />}
+      {pending && !partial && !state.inquiry && <article className="agent-turn-live is-streaming">
         <div className="agent-byline">
           <span className="agent-avatar" aria-hidden="true"><Icon name="sparkles" size={13} /></span>
           <span>{name}</span>
@@ -254,7 +256,7 @@ export default function AgentPage({ doc, page, context, source }: {
           <span>{pending ? name : '未完成的回答'}</span>
         </div>
         <div className="agent-raw">{partial}</div>
-        {pending ? <div className="agent-stream-tail"><LoadingIndicator size="inline" label="正在生成回答" /></div> : (
+        {pending ? !state.inquiry && <div className="agent-stream-tail"><LoadingIndicator size="inline" label="正在生成回答" /></div> : (
           <div className="agent-msg-actions is-visible">
             <button type="button" className="agent-action-btn" title="复制未完成的回答" onClick={async () => {
               await navigator.clipboard.writeText(partial);
@@ -294,7 +296,7 @@ export default function AgentPage({ doc, page, context, source }: {
           {selected?.account.kind === 'codex' && <div className="agent-banner is-info">
             <Icon name="info" size={15} /><span>独立 Codex 运行时可能附加工具和协作指令。</span>
           </div>}
-          {preview && <div className="agent-preview">
+          {!state.inquiry && preview && <div className="agent-preview">
             <div className="agent-preview-head">
               <Icon name={preview.selection ? 'align-left' : 'file-text'} size={15} />
               <strong title={preview.path}>{preview.path}</strong>
@@ -336,7 +338,8 @@ export default function AgentPage({ doc, page, context, source }: {
             </div>}
             <AgentDraft ref={input} doc={doc} context={context} draft={draft} locked={!!pending || !!state.uploading}
               skills={skillsRef} skillsOpen={skillsOpen} openSkills={openSkills} send={send} />
-            <div className="agent-tools">
+            {state.inquiry ? <AgentInquiryForm key={state.inquiry.token} data={state.inquiry}
+              answer={chat.answer} respond={chat.respond} stop={chat.stop} /> : <div className="agent-tools">
               <button type="button" className="agent-icon-btn" title="选择学习技能" aria-expanded={skillsOpen}
                 disabled={!!pending || state.uploading} onClick={() => openSkills(!skillsOpen)}><Icon name="plus" size={20} /></button>
               <span className="agent-access" data-mode={mode}>{mode ? agentModes[mode] : '权限未知'}</span>
@@ -347,7 +350,7 @@ export default function AgentPage({ doc, page, context, source }: {
               {pending
                 ? <button type="button" className="agent-send is-stop" title="停止生成" onClick={chat.stop}><Icon name="stop" size={16} /></button>
                 : <button type="button" className="agent-send" title="发送" disabled={!canSend} onClick={send}><Icon name="arrow-up" size={18} /></button>}
-            </div>
+            </div>}
           </div>
         </>}
         <div className="agent-foot">
@@ -355,7 +358,7 @@ export default function AgentPage({ doc, page, context, source }: {
           {host && page.id && <button type="button" className="agent-source-btn" title="打开本对话的生成文件夹"
             onClick={() => void vaultRequestIdentity().then(key => host.outputs(key + '.' + page.id))
               .catch(error => update({ error: reason(error) }))}><Icon name="folder" size={14} /><span>生成文件</span></button>}
-          {state.tool && <span className="agent-meta-pill">{state.tool}</span>}
+          {state.tool && !['request_user_input', 'update_plan'].includes(state.tool) && <span className="agent-meta-pill">{state.tool}</span>}
           <button type="button" className="agent-source-btn" onClick={source}><Icon name="code" size={14} /><span>源码模式</span></button>
           {hasFootMeta && <div className="agent-foot-meta">
             {state.uploading && <span className="agent-meta-pill" role="status"><LoadingIndicator size="inline" label="正在保存图片" /><span>正在保存图片…</span></span>}

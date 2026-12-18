@@ -1,3 +1,4 @@
+import { AgentQuestions } from '../../../desktop/src/agentInteraction';
 import { ImeHistory } from '../../../desktop/src/imeMonitor';
 import { InputMethodService } from '../../../desktop/src/inputMethod';
 import { desktopActions } from '../../../desktop/src/bridge';
@@ -83,7 +84,8 @@ function fixture(platform = 'win32', switches: string[] = []) {
   const agentExports = {};
   const agentSource = fileURLToPath(new URL('../../../desktop/src/agentHost.ts', import.meta.url));
   runInNewContext(transpileModule(readFileSync(agentSource, 'utf8'), { compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022, esModuleInterop: true } }).outputText, {
-    exports: agentExports, require: (id: string) => id === 'electron' ? electron : id === './agentAccess' ? { accessStore: () => ({ access: vi.fn() }) } : id.startsWith('./agent') ? {} : nativeRequire(id),
+    exports: agentExports, require: (id: string) => id === 'electron' ? electron : id === './agentAccess' ? { accessStore: () => ({ access: vi.fn() }) }
+      : id === './agentInteraction' ? { AgentQuestions } : id.startsWith('./agent') ? {} : nativeRequire(id),
   });
   const actionExports: Record<string, any> = {};
   const actionSource = fileURLToPath(new URL('../../../desktop/src/nativeActions.ts', import.meta.url));

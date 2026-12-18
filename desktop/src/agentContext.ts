@@ -14,6 +14,7 @@ export interface ContextOptions {
   compaction?: string;
   read(): Promise<PageSummary | undefined>;
   save(cache: PageSummary): Promise<void>;
+  toolImageBytes?: number;
   imageInfo?: Map<string, ImageInfo>;
   summarize(prompt: string, images?: string[]): Promise<string>;
   progress(): void;
@@ -58,7 +59,7 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
   if (capacity < 0) throw tooLarge();
   const suffix = new Array<number>(last + 1);
   const imageBytes = (m: AgentInput) => (m.images ?? []).reduce((sum, name) => sum + bytes(name), 0);
-  let total = imageBytes(messages[last]);
+  let total = imageBytes(messages[last]) + (options.toolImageBytes ?? 0);
   if (total > imageLimit) throw Error('本轮图片合计超过 20 MiB，请缩小图片或分次发送。');
   suffix[last] = 0;
   for (let i = last - 1; i >= 0; i--) {

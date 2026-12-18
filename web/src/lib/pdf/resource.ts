@@ -14,22 +14,22 @@ export class PdfResource implements PagedDocumentResource {
   private operations = new Set<Promise<unknown>>();
   private loading?: PDFDocumentLoadingTask;
   readonly ready: Promise<PDFDocumentProxy>;
-  constructor(readonly path: string, readonly vault: string, readonly url: string) {
-    this.ready = this.load();
+  constructor(readonly path: string, readonly vault: string, readonly url: string, data?: Uint8Array) {
+    this.ready = this.load(data);
   }
-  private async load() {
+  private async load(data?: Uint8Array) {
     const signal = this.lifetime.signal;
-    await request(this.url, { method: 'HEAD', headers: { Range: 'bytes=0-0' }, vault: this.vault, signal });
+    if (!data) await request(this.url, { method: 'HEAD', headers: { Range: 'bytes=0-0' }, vault: this.vault, signal });
     assertLive(signal);
     const { loadPdf } = await import('./runtime');
     assertLive(signal);
-    this.loading = loadPdf({ url: this.url, httpHeaders: { 'X-Vault-Identity': this.vault }, withCredentials: true });
+    this.loading = loadPdf(data ? { data } : { url: this.url, httpHeaders: { 'X-Vault-Identity': this.vault }, withCredentials: true });
     try {
       const document = await this.loading.promise;
       assertLive(signal);
       return document;
     } catch (error) {
-      if ((error as { status?: number }).status === 409 && !signal.aborted)
+      if (!data && (error as { status?: number }).status === 409 && !signal.aborted)
         await request(this.url, { method: 'HEAD', vault: this.vault, signal });
       throw error;
     }
@@ -136,9 +136,14 @@ export class PdfResource implements PagedDocumentResource {
 }
 
 const resources = new Map<string, { resource: PagedDocumentResource; users: number }>();
-export async function acquirePdfResource(path: string, signal: AbortSignal) {
+export async function acquirePdfResource(path: string, signal: AbortSignal, data?: Uint8Array) {
   const vault = await vaultRequestIdentity();
   assertLive(signal);
+  if (data) {
+    // Host-authorized local files must never enter the shared Vault path cache.
+    const resource = new PdfResource(path, vault, '', data);
+    return { resource, release: () => { void resource.destroy(); } };
+  }
   const key = `${vault}\0${path}`;
   let entry = resources.get(key);
   if (!entry) {

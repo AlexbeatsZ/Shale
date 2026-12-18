@@ -10,6 +10,11 @@ import './styles/material-settings.css';
 import './styles/material-motion.css';
 import './styles/material-loading.css';
 
+window.shaleDesktop?.agent?.onPdf?.(async ({ name, input, data }) => {
+  const { runPdfOperation } = await import('./lib/pdf/operations');
+  return runPdfOperation(name, input, data);
+});
+
 const root = createRoot(document.getElementById('root')!);
 if (import.meta.env.DEV && location.pathname === '/__plugin-test') {
   void import('./dev/PluginHarness').then(({ default: Harness }) => root.render(<Harness />));

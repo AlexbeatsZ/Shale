@@ -74,3 +74,29 @@ it('retains one page identity across compaction, excludes developer tools, and k
     overflow=true;
     await expect(c.send(turn,'vault.page',()=>{})).rejects.toBeInstanceOf(ContextExceeded);
   }));
+
+it('sends rendered pages through the existing image input separately from tool history', () =>
+  fixture(async (file, secret) => {
+    const image = 'data:image/jpeg;base64,/9j/AA==';
+    const transport: Transport = async (url, init) => {
+      if (url.endsWith('/models')) {
+        const nonce = new Headers(init.headers).get('x-shale-nonce');
+        const proof = createHmac('sha256', secret).update('server:' + nonce).digest('hex');
+        return Response.json({ proof, imageInput: true, functionTools: true,
+          models: [{ id: 'pool', label: 'study', contextWindow: 16384, efforts: [], subscription: true }] });
+      }
+      const body = JSON.parse(String(init.body));
+      expect(body.input.at(-1)).toEqual({ role: 'user', content: 'sample.pdf 第 2 页', images: [image] });
+      expect(JSON.stringify(body.toolItems)).not.toContain('base64');
+      return new Response('data: {"type":"response.output_text.delta","delta":"ok"}\n\ndata: {"type":"response.completed","response":{"status":"completed"}}\n\n');
+    };
+    const connection = await connectPlus(transport, AbortSignal.timeout(3000), file);
+    expect(connection.imageInput && connection.functionTools).toBe(true);
+    await connection.send({ id: 't', account: plus.id, model: 'pool', effort: '', messages: [
+      { role: 'user', text: '请看这张图' }, { role: 'user', text: 'sample.pdf 第 2 页', images: [image] },
+    ] }, 'vault.page', () => {}, 'study', {
+      tools: [{ type: 'function', name: 'view_document', description: 'PDF', strict: false, parameters: { type: 'object' } }],
+      toolItems: [{ type: 'function_call', call_id: 'a', name: 'view_document', arguments: '{"pages":[2]}' },
+        { type: 'function_call_output', call_id: 'a', output: '{"pages":[2]}' }],
+    });
+  }));

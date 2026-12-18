@@ -1,0 +1,97 @@
+import { makePdfFixture } from '../../tests/browser/fixtures/pdf';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { makeVisualPdf, samplePng } from '../../tests/browser/fixtures/agentVisual';
+import { executeVisual, visualTools, type PdfClient } from './agentVisual';
+import { prepareFolder, workspacePaths } from './agentWorkspace';
+
+let base: string, root: string;
+const pdf = vi.fn<PdfClient>();
+const context = (mode: 'vault' | 'machine' | 'full' = 'vault') => ({
+  mode, root, pageId: 'aaaaaaaa-1111-2222-3333-000000000000', signal: new AbortController().signal,
+  approve: vi.fn(async () => false), pdf,
+});
+beforeEach(async () => {
+  pdf.mockReset();
+  const temp = path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', '.agents');
+  await fs.mkdir(temp, { recursive: true });
+  base = await fs.realpath(await fs.mkdtemp(path.join(temp, 'agent-visual-')));
+  root = path.join(base, 'vault');
+  await fs.mkdir(root);
+  for (const dir of [root, base]) {
+    await fs.writeFile(path.join(dir, 'sample.pdf'), makeVisualPdf(makePdfFixture));
+    await fs.writeFile(path.join(dir, 'sample.png'), samplePng);
+  }
+});
+afterEach(async () => { await fs.rm(base, { recursive: true, force: true }); });
+
+it('returns separate image inputs, with no base64 in text', async () => {
+  expect(visualTools.map(t => t.name)).toEqual(['view_image', 'view_document']);
+  for (const [file, ctx] of [['sample.png', context()], ['../sample.png', context('machine')]] as const) {
+    const { text, images } = await executeVisual('view_image', { path: file }, ctx);
+    expect(JSON.parse(text)).toEqual({ path: file, mime_type: 'image/png', bytes: samplePng.length });
+    expect(images).toEqual(['data:image/png;base64,' + samplePng.toString('base64')]);
+    expect(ctx.approve).not.toHaveBeenCalled();
+  }
+});
+
+it('rejects traversal, linked paths, fake images and oversized files before reading', async () => {
+  await fs.symlink(base, path.join(root, 'linked'), 'junction');
+  await fs.writeFile(path.join(root, 'fake.png'), 'plain text');
+  await fs.writeFile(path.join(root, 'fake.pdf'), 'plain text');
+  await fs.truncate(path.join(base, 'sample.png'), 21 * 1024 * 1024);
+  await fs.truncate(path.join(base, 'sample.pdf'), 65 * 1024 * 1024);
+  for (const file of ['../sample', 'linked/sample', 'fake']) {
+    await expect(executeVisual('view_image', { path: file + '.png' }, context())).rejects.toThrow();
+    await expect(executeVisual('view_document', { path: file + '.pdf', action: 'info' }, context())).rejects.toThrow();
+  }
+  await expect(executeVisual('view_image', { path: '../sample.png' }, context('full'))).rejects.toThrow('20 MiB');
+  await expect(executeVisual('view_document', { path: '../sample.pdf', action: 'info' }, context('full'))).rejects.toThrow('64 MiB');
+  expect(pdf).not.toHaveBeenCalled();
+});
+
+it('routes Vault reads by relative path and preserves page selection and order', async () => {
+  const ctx = context();
+  for (const [action, name, args] of [
+    ['info', 'shale_get_pdf_metadata', { start_page: 1, page_count: 2 }],
+    ['search', 'shale_search_pdf_text', { query: 'needle' }],
+    ['read', 'shale_read_pdf_pages', { pages: [2, 1] }],
+  ] as const) {
+    pdf.mockResolvedValueOnce({ page_count: 2 });
+    const result = await executeVisual('view_document', { action, path: 'sample.pdf', ...args }, ctx);
+    expect(result).toEqual({ text: '{"page_count":2,"path":"sample.pdf"}' });
+    expect(pdf).toHaveBeenLastCalledWith({ name, input: { path: 'sample.pdf', ...args }, data: undefined }, ctx.signal);
+  }
+  pdf.mockResolvedValueOnce({ pages: [{ page: 2 }], images: [{ mimeType: 'image/jpeg', data: '/9j/AA==' }] });
+  const result = await executeVisual('view_document', { action: 'render', path: 'sample.pdf', pages: [2], width: 640 }, ctx);
+  expect(result).toEqual({ text: '{"pages":[{"page":2}],"path":"sample.pdf"}', images: ['data:image/jpeg;base64,/9j/AA=='] });
+  expect(pdf).toHaveBeenLastCalledWith({ name: 'shale_render_pdf_pages', input: { path: 'sample.pdf', pages: [2], width: 640 },
+    data: undefined }, ctx.signal);
+});
+
+it('passes authorized machine and output PDFs as data without exposing native paths', async () => {
+  const vault = context(), machine = context('machine');
+  await prepareFolder(vault, 'outputs');
+  await fs.writeFile(path.join(workspacePaths(vault).outputs, 'paper.pdf'), makeVisualPdf(makePdfFixture));
+  for (const [file, ctx] of [[path.join(base, 'sample.pdf'), machine], ['@outputs/paper.pdf', vault]] as const) {
+    pdf.mockResolvedValueOnce({ page_count: 2 });
+    await executeVisual('view_document', { path: file, action: 'info' }, ctx);
+    expect(pdf).toHaveBeenLastCalledWith({ name: 'shale_get_pdf_metadata', input: { path: 'document.pdf' },
+      data: new Uint8Array(makeVisualPdf(makePdfFixture)) }, ctx.signal);
+  }
+});
+
+it('rejects invalid ranges, missing page images and stale results', async () => {
+  for (const args of [{ action: 'search' }, { action: 'read', pages: [0] }, { action: 'render' },
+    { action: 'render', pages: [1, 2, 3, 4] }, { action: 'info', page_count: 101 }, { action: 'info', data: [] }])
+    await expect(executeVisual('view_document', { path: 'sample.pdf', ...args }, context())).rejects.toThrow();
+  expect(pdf).not.toHaveBeenCalled();
+  pdf.mockResolvedValueOnce({ images: [] });
+  await expect(executeVisual('view_document', { path: 'sample.pdf', action: 'render', pages: [2] }, context())).rejects.toThrow();
+  const controller = new AbortController();
+  pdf.mockImplementationOnce(async () => { controller.abort(Error('cancelled')); return {}; });
+  await expect(executeVisual('view_document', { path: 'sample.pdf', action: 'info' },
+    { ...context(), signal: controller.signal })).rejects.toThrow('cancelled');
+});

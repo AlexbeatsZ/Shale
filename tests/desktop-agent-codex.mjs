@@ -66,9 +66,14 @@ try {
     model: models[0].id, effort: '', messages }, s => { output += s; });
   assert.equal(output, '测试成功');
   assert.deepEqual(request.input.slice(-3).map(x => ({ role: x.role, text: x.content[0].text })), messages);
+  // The CLI advertises namespaces under input[type=additional_tools].tools.
+  // Inspect their children too, independently of Shale's own tool catalog.
   const tools = [...(request.tools ?? []), ...request.input.flatMap(item => item.tools ?? [])];
-  console.log('Optional Codex runtime advertised groups:', tools.map(t => t.name ?? t.type));
-  assert.ok(!tools.some(t => t.type === 'shell' || t.name === 'shell'));
+  const names = entries => entries.flatMap(tool => [tool.name ?? tool.type, ...names(tool.tools ?? [])]);
+  const advertised = names(tools);
+  console.log('Optional Codex runtime advertised tools:', advertised);
+  for (const name of ['shell', 'shell_command', 'exec_command', 'write_stdin', 'apply_patch', 'view_image', 'web_search'])
+    assert.ok(!advertised.includes(name), 'Unexpected built-in Codex tool: ' + name);
   assert.ok(JSON.stringify(request).includes('Shale 中的学习助手'));
   assert.ok(!JSON.stringify(request).includes('do-not-load-this-test-rule'));
   console.log('PASS Codex app-server, synthetic auth, models, no project instructions, history and stream');

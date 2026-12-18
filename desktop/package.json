@@ -1,6 +1,6 @@
 {
   "name": "@shale/desktop",
-  "version": "0.2.34",
+  "version": "0.2.35",
   "private": true,
   "description": "Shale native desktop application",
   "author": "xnohat <xnohat@gmail.com>",
@@ -29,6 +29,7 @@
     "extract-zip": "^2.0.1",
     "gpt-tokenizer": "^4.1.2",
     "jose": "^6.2.13",
+    "parse5": "7.3.0",
     "yaml": "^2.9.1",
     "zod": "^3.25.76"
   },

@@ -4,7 +4,7 @@ import { webViewerPartition } from '../webViewerAddress';
 
 export interface FetchResult { status: number; statusText: string; url: string; headers: Record<string, string>; bytes: Buffer }
 /** Electron 33 session.fetch rejects manual redirects instead of returning a 3xx response. */
-function fetchHop(url: string, browsing: Session, options: {
+export function fetchHop(url: string, browsing: Session, options: {
   method: string; headers: Record<string, string>; body?: string; signal: AbortSignal; maxBytes: number; anonymous?: boolean;
 }): Promise<FetchResult> {
   return new Promise((resolve, reject) => {

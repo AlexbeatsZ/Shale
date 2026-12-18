@@ -1,14 +1,14 @@
-import { prepareFolder, saveArtifact, workspacePaths } from './agentWorkspace';
-import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { constants, promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { z } from 'zod/v4';
-import { withFileWrite } from '../../server/src/services/textFile';
+import { prepareFolder, saveArtifact, workspacePaths } from './agentWorkspace';
+import { runTerminal, continueTerminal } from './agentTerminal';
+import { applyPatch, parsePatch } from './agentPatch';
+export { closeTerminals } from './agentTerminal';
 
 type Mode = 'vault' | 'machine' | 'ask' | 'full';
-interface Context {
+export interface Context {
   mode: Mode;
   root: string;
   pageId: string;
@@ -21,32 +21,34 @@ const filePath = z.string().min(1).max(4096).regex(/^[^\0]+$/);
 const offset = z.int().nonnegative().optional();
 const page = { path: filePath.optional(), offset, limit: z.int().min(1).max(100).optional() };
 const body = z.string().max(200000);
+const wait = { yield_time_ms: z.int().min(0).max(300000).optional(), max_output_tokens: z.int().min(1).max(32768).optional() };
 const schemas = {
   list_dir: z.strictObject(page),
   search_files: z.strictObject({ ...page, query: z.string().trim().min(1).max(1024) }),
   read_file: z.strictObject({ path: filePath, offset, limit: z.int().min(4).max(16384).optional(),
     encoding: z.enum(['utf8', 'base64']).optional() }),
   save_artifact: z.strictObject({ name: filePath, content: body.optional(), source: filePath.optional() }),
-  write_file: z.strictObject({ path: filePath, content: body, overwrite: z.boolean().optional() }),
-  edit_file: z.strictObject({ path: filePath, old_text: body.min(1), new_text: body }),
-  run_command: z.strictObject({ command: z.string().min(1).max(32768).regex(/^[^\0]+$/), cwd: filePath.optional(),
-    timeout_ms: z.int().min(1).max(600000).optional() }),
+  apply_patch: z.strictObject({ patch: body.min(1) }),
+  exec_command: z.strictObject({ cmd: z.string().min(1).max(32768).regex(/^[^\0]+$/), workdir: filePath.optional(),
+    timeout_ms: z.int().min(1).max(86400000).optional(), ...wait }),
+  write_stdin: z.strictObject({ session_id: z.int().positive(), chars: body, ...wait }),
 };
 const descriptions: Record<keyof typeof schemas, string> = {
   list_dir: '列出目录，未指定 path 时从当前仓库开始。用 next 作为 offset 翻页。',
   search_files: '在目录中递归搜索文件名和 UTF-8 正文，不区分大小写，返回每个文件的首处命中。超过 4 MiB 的文件只搜索文件名。用 next 作为 offset 翻页。',
   read_file: '读取文件，默认 UTF-8，二进制指定 base64。offset 与 limit 单位为字节，用 next 作为 offset 续读。',
   save_artifact: '保存独立成品到本对话生成文件夹，交给笔记库同步和备份。name 为单个文件名，提供 content 文本或 source 相对工作目录的文件路径，二选一。返回实际路径。同名另存新版本。',
-  write_file: '写入 UTF-8 文本，默认新建，替换现有文件须传 overwrite=true。',
-  edit_file: '替换 UTF-8 文本中唯一的 old_text，找不到或有多处命中时不写入。',
-  run_command: '在本机' + (windows ? ' PowerShell' : ' shell') + '中执行命令，cwd 默认本对话的本机工作目录，默认超时 60 秒。',
+  apply_patch: '用 patch 字符串修改一个或多个 UTF-8 文件。首尾行 *** Begin Patch 和 *** End Patch。*** Add File: 路径 后每行以 + 开头。*** Update File: 路径 可紧接 *** Move to: 新路径，@@ 分段，空格保留上下文，- 删除，+ 插入。删除文件用 *** Delete File: 路径。默认相对仓库，支持 @work/文件名。',
+  exec_command: '在本机' + (windows ? ' PowerShell' : ' shell') + ' 执行 cmd，默认工作目录为本轮对话的 @work，workdir 为 . 时使用仓库根。yield_time_ms 只控制等待时间，默认 1000。未完成时返回 session_id，可用 write_stdin 继续。timeout_ms 可选，超时终止进程。',
+  write_stdin: '向本轮 session_id 写入 chars 并等待新输出。空字符串仅等待，换行提交输入，单个 Ctrl+C (U+0003) 停止，Ctrl+D (U+0004) 关闭输入。',
 };
 const tools = (Object.keys(schemas) as (keyof typeof schemas)[]).map(name => {
   const { $schema, ...parameters } = z.toJSONSchema(schemas[name]);
   return { name, description: descriptions[name], parameters };
 });
 export function toolsFor(mode: Mode) {
-  if (mode === 'ask' || mode === 'full') return tools;
+  if (mode === 'ask') return tools;
+  if (mode === 'full') return tools.filter(t => t.name !== 'list_dir' && t.name !== 'search_files');
   if (mode === 'vault' || mode === 'machine')
     return tools.filter(t => t.name === 'list_dir' || t.name === 'read_file' || t.name === 'search_files');
   return [];
@@ -58,7 +60,7 @@ function parse<T extends z.ZodType>(schema: T, args: unknown): z.output<T> {
   return parsed.data;
 }
 
-function resolve(ctx: Context, input = '.') {
+export function resolve(ctx: Context, input = '.') {
   if (/^[~]([/\\]|$)/.test(input)) input = path.join(homedir(), input.slice(1));
   const { work, outputs } = workspacePaths(ctx);
   const alias = /^@(work|outputs)(?:\/|$)/.exec(input);
@@ -83,7 +85,7 @@ async function checked(ctx: Context, file: string) {
   return file;
 }
 
-async function read(ctx: Context, file: string, start: number, limit: number) {
+export async function read(ctx: Context, file: string, start: number, limit: number) {
   if (!(await fs.stat(await checked(ctx, file))).isFile()) throw Error('只能读取普通文件。');
   const flags = constants.O_RDONLY | (windows ? 0 : constants.O_NONBLOCK | (ctx.mode === 'vault' ? constants.O_NOFOLLOW : 0));
   const handle = await fs.open(file, flags);
@@ -163,101 +165,6 @@ async function authorize(ctx: Context, description: string) {
   ctx.signal.throwIfAborted();
 }
 
-async function write(ctx: Context, action: z.infer<typeof schemas.edit_file> | z.infer<typeof schemas.write_file>) {
-  const file = resolve(ctx, action.path);
-  const edit = 'old_text' in action;
-  const operation = edit ? '替换' : action.overwrite ? '写入或覆盖' : '新建';
-  await authorize(ctx, operation + '文件 ' + file + '\n' + (edit ? action.old_text + '\n→\n' + action.new_text : action.content));
-  if (action.path.startsWith('@work/')) await prepareFolder(ctx, 'work');
-  await withFileWrite(file, async () => {
-    ctx.signal.throwIfAborted();
-    const stat = await fs.lstat(file).catch((e: NodeJS.ErrnoException) => {
-      if (e.code !== 'ENOENT') throw e;
-    });
-    if (stat && !stat.isFile()) throw Error('只能写入普通文件。');
-    let text: string;
-    if (edit) {
-      if (!stat || stat.size > 16 * 1024 * 1024) throw Error('文件不存在或超过 16 MiB。');
-      const bytes = await fs.readFile(file, { signal: ctx.signal });
-      const original = bytes.toString('utf8');
-      if (!Buffer.from(original).equals(bytes) || bytes.includes(0)) throw Error('仅支持编辑 UTF-8 文本。');
-      const pos = original.indexOf(action.old_text);
-      if (pos < 0 || pos !== original.lastIndexOf(action.old_text)) throw Error('原文必须恰好匹配一次。');
-      text = original.replace(action.old_text, () => action.new_text);
-    } else {
-      if (stat && !action.overwrite) throw Error('文件已存在。');
-      text = action.content;
-    }
-    ctx.signal.throwIfAborted();
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    const temp = file + '.tmp-' + randomUUID();
-    try {
-      await fs.writeFile(temp, text, { signal: ctx.signal, flag: 'wx', mode: stat ? stat.mode & 0o777 : 0o600 });
-      ctx.signal.throwIfAborted();
-      if (!stat) await fs.link(temp, file);
-      else {
-        const current = await fs.lstat(file);
-        if (current.ino !== stat.ino || current.ctimeMs !== stat.ctimeMs) throw Error('文件已变化，请重新读取。');
-        await fs.rename(temp, file);
-      }
-    } finally { await fs.rm(temp, { force: true }); }
-  });
-  return { path: file, written: true };
-}
-
-async function run(ctx: Context, args: unknown) {
-  const { command, cwd: directory, timeout_ms = 60000 } = parse(schemas.run_command, args);
-  const local = !directory || directory === '@work';
-  const cwd = local ? workspacePaths(ctx).work : await fs.realpath(resolve(ctx, directory));
-  await authorize(ctx, '工作目录 ' + cwd + '\n执行命令\n' + command);
-  if (local) await prepareFolder(ctx, 'work');
-  ctx.signal.throwIfAborted();
-  const system = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
-  const shell = windows ? path.join(system, 'WindowsPowerShell', 'v1.0', 'powershell.exe') : process.env.SHELL || '/bin/sh';
-  const argv = windows ? ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command] : ['-c', command];
-  const env = { ...process.env };
-  if (local) Object.assign(env, {
-    TMPDIR: cwd, TMP: cwd, TEMP: cwd, SHALE_VAULT: ctx.root,
-    UV_PROJECT_ENVIRONMENT: path.join(cwd, '.venv'),
-    MPLCONFIGDIR: path.join(cwd, '.cache', 'matplotlib'),
-    PYTHONPYCACHEPREFIX: path.join(cwd, '.cache', 'pycache'),
-  });
-  if (!windows) env.PATH = [env.PATH, path.join(homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean).join(':');
-  return new Promise((resolve, reject) => {
-    const child = spawn(shell, argv, { cwd, env, windowsHide: true, detached: !windows, stdio: ['ignore', 'pipe', 'pipe'] });
-    const output = Buffer.alloc(16384);
-    let total = 0, timedOut = false;
-    const collect = (chunk: Buffer) => {
-      if (total < output.length) chunk.copy(output, total);
-      total += chunk.length;
-    };
-    child.stdout.on('data', collect);
-    child.stderr.on('data', collect);
-    const stop = () => {
-      if (!child.pid) return;
-      if (windows) {
-        spawn(path.join(system, 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'],
-          { windowsHide: true, stdio: 'ignore' })
-          .once('error', () => child.kill())
-          .once('exit', code => { if (code) child.kill(); });
-      } else {
-        try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill(); }
-      }
-      child.stdout.destroy();
-      child.stderr.destroy();
-    };
-    const timer = setTimeout(() => { timedOut = true; stop(); }, timeout_ms);
-    ctx.signal.addEventListener('abort', stop, { once: true });
-    child.once('error', reject);
-    child.once('close', (exitCode, signal) => {
-      clearTimeout(timer);
-      ctx.signal.removeEventListener('abort', stop);
-      if (ctx.signal.aborted) reject(ctx.signal.reason);
-      else resolve({ exitCode, signal, timedOut, output: output.toString('utf8', 0, total), truncated: total > output.length });
-    });
-  });
-}
-
 export async function executeTool(name: string, args: unknown, ctx: Context): Promise<unknown> {
   ctx.signal.throwIfAborted();
   if (!toolsFor(ctx.mode).some(t => t.name === name)) throw Error('当前权限不允许使用此工具。');
@@ -274,9 +181,26 @@ export async function executeTool(name: string, args: unknown, ctx: Context): Pr
         (artifact.source === undefined ? artifact.content : '工作目录文件 ' + artifact.source));
       return saveArtifact(ctx, artifact, ctx.signal);
     }
-    case 'write_file': return write(ctx, parse(schemas.write_file, args));
-    case 'edit_file': return write(ctx, parse(schemas.edit_file, args));
-    case 'run_command': return run(ctx, args);
+    case 'apply_patch': {
+      const { patch } = parse(schemas.apply_patch, args);
+      let work = false;
+      const changes = parsePatch(patch, name => {
+        if (name.startsWith('@work/')) work = true;
+        return resolve(ctx, name);
+      });
+      await authorize(ctx, '应用补丁，仓库目录 ' + ctx.root + '\n' + patch);
+      if (work) await prepareFolder(ctx, 'work');
+      return applyPatch(changes, ctx.signal);
+    }
+    case 'exec_command': {
+      const command = parse(schemas.exec_command, args);
+      const local = !command.workdir || command.workdir === '@work';
+      const cwd = local ? workspacePaths(ctx).work : await fs.realpath(resolve(ctx, command.workdir));
+      await authorize(ctx, '工作目录 ' + cwd + '\n执行命令\n' + command.cmd);
+      if (local) await prepareFolder(ctx, 'work');
+      return runTerminal(ctx, cwd, local, command);
+    }
+    case 'write_stdin': return continueTerminal(ctx, parse(schemas.write_stdin, args));
     default: throw Error('未知工具。');
   }
 }

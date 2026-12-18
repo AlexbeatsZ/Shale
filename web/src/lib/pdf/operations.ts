@@ -8,7 +8,7 @@ type PdfInput = { path: string; pages?: number[]; max_chars_per_page?: number; w
 let busy = false;
 
 /** Uses the native reader's resource/worker/queues without changing workspace tabs. */
-export async function runPdfOperation(name: string, input: PdfInput): Promise<object> {
+export async function runPdfOperation(name: string, input: PdfInput, data?: Uint8Array): Promise<object> {
   if (busy) throw new Error('PDF 工具正在处理另一个请求，请稍后重试');
   if (!input || typeof input.path !== 'string' || !/\.pdf$/i.test(input.path)) throw new Error('无效 PDF 请求');
   busy = true;
@@ -18,7 +18,7 @@ export async function runPdfOperation(name: string, input: PdfInput): Promise<ob
   let release: (() => void) | undefined;
   const work = async () => {
     const vault = await vaultRequestIdentity();
-    const acquired = await acquirePdfResource(input.path, signal);
+    const acquired = await acquirePdfResource(input.path, signal, data);
     release = acquired.release;
     const resource = acquired.resource;
     if (!(resource instanceof PdfResource) || resource.vault !== vault) throw new Error('PDF Vault 身份已变化');
@@ -52,7 +52,7 @@ export async function runPdfOperation(name: string, input: PdfInput): Promise<ob
         try {
           await resource.render(page, canvas, input.width ?? 1200, signal, 1);
           const data = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
-          if (data.length > remaining || data.length > 3 * 1024 * 1024) throw new Error('PDF 图片超过响应上限，请减小 width 或每次只请求一页');
+          if (!data || data.length > remaining || data.length > 3 * 1024 * 1024) throw new Error('PDF 图片超过响应上限，请减小 width 或每次只请求一页');
           remaining -= data.length;
           output.push({ page, width: canvas.width, height: canvas.height, mime_type: 'image/jpeg' });
           images.push({ data, mimeType: 'image/jpeg' });

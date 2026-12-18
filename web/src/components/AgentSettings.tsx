@@ -26,10 +26,10 @@ export default function AgentSettings() {
   }, [host]);
   const change = (request?: AccessChange) => run(() => load(request), false);
   const description = {
-    vault: '只读取当前仓库中的文件。不能修改文件或执行命令。',
-    machine: '可读取本机文件，包括仓库外的私人资料。不能写入或执行命令。',
-    ask: '可读取本机文件。写入、执行命令、启动和调用外部工具前询问。',
-    full: '可读写本机文件、运行命令、联网并调用启用的工具。不会逐次询问。',
+    vault: '只读取当前仓库中的文件。不能写入、执行命令或使用联网工具。',
+    machine: '可读取本机文件，包括仓库外的私人资料。不能写入、执行命令或使用联网工具。',
+    ask: '可读取本机文件。写入、执行命令、联网、启动和调用外部工具前都会询问。',
+    full: '可自动读写本机文件、运行命令、联网并调用已启用的工具，无需逐次确认。',
   };
   return <div>
     <h2>学习对话</h2>

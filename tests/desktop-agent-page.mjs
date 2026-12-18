@@ -1,3 +1,5 @@
+import { makePdfFixture } from './browser/fixtures/pdf.ts';
+import { makeVisualPdf, samplePng } from './browser/fixtures/agentVisual.ts';
 import { draftEditor } from './agent-draft.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -30,7 +32,7 @@ await fs.writeFile(path.join(vault, '.shale', 'writing.jsonc'), JSON.stringify({
 const longPage = path.join(vault, '长对话.md');
 const body = Array.from({ length: 52 }, (_, i) => {
   const role = i % 2 ? '**助手** ^msg-a-' : '**我** ^msg-u-';
-  return role + crypto.randomUUID().replaceAll('-', '') + '\n\n第' + i + '条 ' + '量子演化。'.repeat(22);
+  return role + crypto.randomUUID().replaceAll('-', '') + '\n\n第' + i + '条 ' + '量子演化。'.repeat(88);
 }).join('\n\n');
 const original = '---\nshale-page: agent\nagent-format: 2\nagent-id: ' + crypto.randomUUID() + '\n---\n\n' + body + '\n';
 await fs.writeFile(longPage, original);
@@ -38,7 +40,12 @@ await fs.writeFile(path.join(prompts, 'Title.md'), '测试对话标题');
 await fs.writeFile(path.join(vault, folder, '整体相位与概率.md'), '保留原文件');
 await fs.mkdir(path.join(vault, '未打开'));
 await fs.writeFile(path.join(vault, '未打开/讲义.md'), '谱线的编号是 Q73。');
-const lookups = [], actions = [];
+await fs.writeFile(path.join(vault, '未打开/sample.pdf'), makeVisualPdf(makePdfFixture));
+await fs.writeFile(path.join(vault, '未打开/sample.png'), samplePng);
+const lookups = [], actions = [], visuals = [], online = [];
+const calls = (prefix, list) => ({ tool_calls: list.map(([name, args], index) => ({
+  index, id: prefix + index, type: 'function', function: { name, arguments: JSON.stringify(args) },
+})) });
 const outside = path.join(root, 'outside.txt');
 const requests = [], summaries = [], selections = [], titles = [];
 let finishTitle, failRequest;
@@ -59,33 +66,58 @@ const server = createServer(async (req, res) => {
     res.end('data: {"choices":[{"delta":{"content":"derive"}}]}\n\ndata: [DONE]\n\n');
     return;
   }
-  if (input.messages.at(-1).content.startsWith('测试摘要上限')) {
+  const last = input.messages.at(-1).content;
+  const question = input.messages.findLast(m => m.role === 'user' && typeof m.content === 'string')?.content ?? '';
+  if (typeof last === 'string' && last.startsWith('测试摘要上限')) {
     summaries.push(input);
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     res.end('data: {"choices":[{"delta":{"content":"测试摘要：保留初始定义。"}}]}\n\ndata: [DONE]\n\n');
     return;
   }
-  if (input.messages.at(-1).content?.endsWith('画一幅辅助图')) {
+  if (question.endsWith('画一幅辅助图')) {
     assert.ok(!input.tools.some(t => t.function.name === 'save_artifact'));
     const content = await fs.readFile(new URL('../docs/examples/agent-figures.md', import.meta.url), 'utf8');
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     res.end('data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\ndata: [DONE]\n\n');
     return;
   }
-  if (input.messages.some(m => m.content?.endsWith('执行本地统计'))) {
-    actions.push(input);
-    const delta = actions.length === 1 ? { tool_calls: [
-      ['write_file', { path: outside, content: 'temporary' }],
-      ['run_command', { command: 'echo hello\necho 42 > data.csv' }],
-      ['mcp__study-stats__describe_sample', { values: [3, 5, 7] }],
-      ['save_artifact', { name: '实验数据.csv', source: 'data.csv' }],
-    ].map(([name, args], index) => ({ index, id: 'test_' + index, type: 'function',
-      function: { name, arguments: JSON.stringify(args) } })) } : { content: '本地统计完成' };
+  if (question.endsWith('查看原图与扫描页')) {
+    visuals.push(input);
+    const delta = visuals.length === 1 ? calls('visual_', [
+      ['update_plan', { plan: [{ step: '核对扫描图', status: 'in_progress' }] }],
+      ['request_user_input', { questions: [{ id: 'source', question: '需要核对哪份资料？',
+        options: [{ label: '原图' }, { label: '原图和扫描页' }] }] }],
+      ['view_image', { path: '未打开/sample.png' }],
+      ['view_document', { path: '未打开/sample.pdf', action: 'render', pages: [2], width: 612 }],
+    ]) : { content: '已核对原图和扫描页' };
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     res.end('data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\ndata: [DONE]\n\n');
     return;
   }
-  if (input.messages.some(m => m.content?.endsWith('查找我的谱线编号'))) {
+  if (process.env.SHALE_AGENT_WEB === '1' && question.endsWith('查阅公开文档')) {
+    online.push(input);
+    const delta = online.length === 1 ? calls('net_', [
+      ['web_search', { query: 'Electron JavaScript desktop applications', limit: 3 }],
+      ['web_search', { action: 'open', url: 'https://www.electronjs.org/docs/latest/api/session', limit: 400 }],
+    ]) : { content: '已查阅公开文档。' };
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.end('data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\ndata: [DONE]\n\n');
+    return;
+  }
+  if (question.endsWith('执行本地统计')) {
+    actions.push(input);
+    const delta = actions.length === 1 ? calls('discover_', [['tool_search', { query: 'describe_sample' }]])
+      : actions.length === 2 ? calls('test_', [
+        ['apply_patch', { patch: '*** Begin Patch\n*** Add File: ' + outside + '\n+temporary\n*** End Patch' }],
+        ['exec_command', { cmd: 'echo hello\necho 42 > data.csv', yield_time_ms: 5000 }],
+        ['mcp__study-stats__describe_sample', { values: [3, 5, 7] }],
+        ['save_artifact', { name: '实验数据.csv', source: 'data.csv' }],
+      ]) : { content: '本地统计完成' };
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.end('data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\ndata: [DONE]\n\n');
+    return;
+  }
+  if (question.endsWith('查找我的谱线编号')) {
     lookups.push(input);
     const call = lookups.length === 1 ? ['search_files', { query: '谱线' }]
       : lookups.length === 2 ? ['read_file', { path: '未打开/讲义.md' }] : null;
@@ -95,7 +127,7 @@ const server = createServer(async (req, res) => {
     res.end('data: ' + JSON.stringify({ choices: [{ delta, finish_reason: call ? 'tool_calls' : 'stop' }] }) + '\n\ndata: [DONE]\n\n');
     return;
   }
-  if (input.messages.at(-1).content.endsWith('停止测试\n') && !failRequest) {
+  if (question.endsWith('停止测试\n') && !failRequest) {
     failRequest = () => { res.writeHead(500); res.end(); };
     return;
   }
@@ -107,14 +139,14 @@ const server = createServer(async (req, res) => {
   for (const content of response) {
     res.write('data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\n');
   }
-  if (input.messages.at(-1).content.endsWith('停止测试\n')) return;
+  if (question.endsWith('停止测试\n')) return;
   const usage = { prompt_tokens: 120, prompt_tokens_details: { cached_tokens: requests.length === 1 ? 0 : 120 }, completion_tokens: 30 };
   if (requests.length === 4) delete usage.prompt_tokens_details;
   res.end('data: ' + JSON.stringify({ usage, choices: [] }) + '\n\ndata: [DONE]\n\n');
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const config = path.join(root, 'service.json');
-await fs.writeFile(config, JSON.stringify({ baseUrl: 'http://127.0.0.1:' + server.address().port + '/v1', models: ['study-a', 'study-b'], contextWindow: 4096 }));
+await fs.writeFile(config, JSON.stringify({ baseUrl: 'http://127.0.0.1:' + server.address().port + '/v1', models: ['study-a', 'study-b'], contextWindow: 16384 }));
 const env = { ...process.env, HOME: root, USERPROFILE: root }; delete env.ELECTRON_RUN_AS_NODE;
 let app, page;
 const errors = [];
@@ -451,6 +483,52 @@ try {
   assert.ok(lookups[2].messages.at(-1).content.includes('谱线的编号是 Q73'));
   assert.ok(!(await fs.readFile(path.join(vault, folder, '光谱/我的标题.md'), 'utf8')).includes('call_1'));
   console.log('PASS search and read unopened note, Markdown typography, model attribution and unified settings');
+  await newPage.fill('查看原图与扫描页');
+  await newPage.press('Enter');
+  await expect(follow.locator('.agent-plan')).toContainText('核对扫描图');
+  const inquiry = follow.locator('.agent-inquiry');
+  await expect(inquiry).toContainText('需要核对哪份资料？');
+  await inquiry.locator('input[type=radio]').nth(1).check();
+  if (process.env.SHALE_AGENT_INQUIRY) await page.screenshot({ path: process.env.SHALE_AGENT_INQUIRY, scale: 'css' });
+  await inquiry.locator('button[type=submit]').click();
+  await expect(inquiry).toHaveCount(0);
+  await expect(follow.locator('.agent-message.assistant').last()).toContainText('已核对原图和扫描页', { timeout: 30000 });
+  assert.equal(visuals.length, 2);
+  const offered = visuals[0].tools.map(t => t.function.name);
+  for (const name of ['view_image', 'view_document', 'request_user_input', 'update_plan']) assert.ok(offered.includes(name));
+  for (const name of ['tool_search', 'apply_patch', 'exec_command', 'save_artifact']) assert.ok(!offered.includes(name));
+  const visualMessages = visuals[1].messages;
+  const visualResults = visualMessages.filter(m => m.role === 'tool');
+  assert.equal(JSON.parse(visualResults[1].content).answers.source, '原图和扫描页');
+  const parts = visualMessages.filter(m => m.role === 'user' && Array.isArray(m.content)).flatMap(m => m.content);
+  const sources = parts.filter(p => p.type === 'text').map(p => JSON.parse(p.text.split('\n').at(-1)));
+  assert.deepEqual(sources, [{ call_id: 'visual_2', path: '未打开/sample.png' },
+    { call_id: 'visual_3', path: '未打开/sample.pdf', pages: [2] }]);
+  const pictures = parts.filter(p => p.type === 'image_url').map(p => p.image_url.url);
+  assert.equal(pictures.length, 2, JSON.stringify(visualResults).slice(0, 800));
+  assert.equal(pictures[0], 'data:image/png;base64,' + samplePng.toString('base64'));
+  assert.match(pictures[1], /^data:image\/jpeg;base64,\/9j\//);
+  const pixel = await page.evaluate(async url => {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width; canvas.height = image.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    return Array.from(ctx.getImageData(200, 440, 1, 1).data);
+  }, pictures[1]);
+  assert.ok(pixel[0] > 240 && pixel[1] < 10 && pixel[2] < 10, JSON.stringify(pixel));
+  const metadata = JSON.parse(visualResults[3].content);
+  assert.equal(metadata.path, '未打开/sample.pdf');
+  assert.deepEqual(metadata.pages.map(p => p.page), [2]);
+  const plain = visualMessages.flatMap(m => typeof m.content === 'string' ? [m.content] :
+    (m.content ?? []).filter(p => p.type === 'text').map(p => p.text)).join('\n');
+  const archived = await fs.readFile(path.join(vault, folder, '光谱/我的标题.md'), 'utf8');
+  assert.ok(archived.includes('已核对原图和扫描页'));
+  for (const text of [plain, archived]) for (const url of pictures) assert.ok(!text.includes(url.split(',')[1].slice(0, 60)));
+  assert.doesNotMatch(archived, /visual_3|data:image\/|未打开\/sample\.pdf/);
+  console.log('PASS plan, user choice and actual PNG plus bitmap-only PDF page delivered as images outside saved Markdown');
   await newPage.fill('画一幅辅助图');
   await newPage.press('Enter');
   const figure = follow.locator('.agent-message.assistant').last();
@@ -501,9 +579,15 @@ try {
   await newPage.fill('执行本地统计');
   await newPage.press('Enter');
   await expect(follow.locator('.agent-message.assistant').last()).toContainText('本地统计完成', { timeout: 15000 });
-  assert.equal(actions.length, 2);
-  const results = actions[1].messages.filter(m => m.role === 'tool').map(m => JSON.parse(m.content));
-  assert.equal(await fs.readFile(outside, 'utf8'), 'temporary');
+  assert.equal(actions.length, 3);
+  const initial = actions[0].tools.map(t => t.function.name);
+  for (const name of ['read_file', 'tool_search', 'apply_patch', 'exec_command', 'save_artifact', 'web_search'])
+    assert.ok(initial.includes(name), name);
+  assert.ok(!initial.includes('mcp__study-stats__describe_sample'));
+  assert.ok(actions[1].messages.at(-1).content.includes('mcp__study-stats__describe_sample'));
+  assert.ok(actions[1].tools.some(t => t.function.name === 'mcp__study-stats__describe_sample'));
+  const results = actions[2].messages.filter(m => m.role === 'tool' && m.tool_call_id.startsWith('test_')).map(m => JSON.parse(m.content));
+  assert.equal(await fs.readFile(outside, 'utf8'), 'temporary\n');
   assert.match(results[1].output, /hello/);
   assert.equal(results[2].structuredContent.mean, 5);
   assert.ok(results[3].written, JSON.stringify(results[3]));
@@ -511,6 +595,18 @@ try {
   assert.ok((await fs.readdir(outputs)).some(f=>f.endsWith('.csv')));
   await assert.rejects(fs.access(path.join(vault, 'data.csv')));
   console.log('PASS native permission selection, outside write, command and stdio MCP without per-call prompts');
+  if (process.env.SHALE_AGENT_WEB === '1') {
+    await newPage.fill('查阅公开文档');
+    await newPage.press('Enter');
+    const reply = follow.locator('.agent-message.assistant').last();
+    await expect(reply).toContainText('已查阅公开文档。', { timeout: 60000 });
+    const data = online[1].messages.filter(m => m.role === 'tool').map(m => JSON.parse(m.content));
+    assert.ok(data[0].results?.some(r => r.url.startsWith('https://www.electronjs.org/')), JSON.stringify(data[0]).slice(0, 350));
+    assert.ok(data[1].text, JSON.stringify(data[1]));
+    await expect(reply).toContainText('查阅来源');
+    await expect(reply.locator('a[href*="electronjs.org"]')).toHaveCount(1);
+    console.log('PASS live search, public document and clickable source');
+  }
   assert.deepEqual(errors, []);
   console.log('PASS long history, auto-compaction, cache shared across accounts and intact Markdown');
   console.log('PASS agent creation, import, split selection, pins, streaming, history, math, model, stop, source and disk');

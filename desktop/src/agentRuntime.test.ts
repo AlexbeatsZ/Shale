@@ -7,8 +7,8 @@ import { openRuntime } from './agentRuntime';
 
 const note = '练习题.md';
 const read: Call = { type: 'function_call', name: 'read_file', arguments: JSON.stringify({ path: note }), call_id: 'read-1' };
-const write: Call = { type: 'function_call', name: 'write_file', call_id: 'write-1',
-  arguments: JSON.stringify({ path: note, content: '修改', overwrite: true }) };
+const write: Call = { type: 'function_call', name: 'apply_patch', call_id: 'write-1',
+  arguments: JSON.stringify({ patch: '*** Begin Patch\n*** Delete File: ' + note + '\n*** End Patch' }) };
 let root: string;
 const sessions: Awaited<ReturnType<typeof openRuntime>>[] = [];
 beforeEach(async () => {
@@ -27,7 +27,7 @@ function environment() {
   return {
     mode: 'vault' as const, root, pageId: 'aaaaaaaa-1111-2222-3333-000000000000', packs: path.join(root, 'empty-tools'), enabled: [],
     controller, signal: controller.signal, approve: vi.fn(async () => false),
-    check: vi.fn(async () => {}), progress: vi.fn(), delta: vi.fn(),
+    updatePlan: vi.fn(), ask: vi.fn(), check: vi.fn(async () => {}), progress: vi.fn(), delta: vi.fn(),
   };
 }
 
@@ -42,7 +42,7 @@ it('passes permitted native tools, reasoning and actual file results into the ne
   const r = await start(true);
   const reasoning = { type: 'reasoning' as const, encrypted_content: 'opaque', summary: [] as [] };
   expect(await r.step(async (_, functions) => {
-    expect(functions?.tools.map(t => t.name)).toEqual(['list_dir', 'search_files', 'read_file']);
+    expect(functions?.tools.map(t => t.name)).toEqual(['list_dir', 'search_files', 'read_file', 'view_image', 'view_document', 'update_plan', 'request_user_input']);
     expect(functions?.toolItems).toEqual([]);
     return [reasoning, read];
   }, r.delta, 1024)).toBe(true);
@@ -128,4 +128,45 @@ it('stops before opening an aborted turn and before executing calls returned aft
   expect(r.history).toEqual([]);
   expect(r.progress).not.toHaveBeenCalled();
   expect(await fs.readFile(path.join(root, note), 'utf8')).toBe('样本均值是 5');
+});
+
+it('publishes a compact full tool set and requires approval before a web request in ask mode', async () => {
+  const r = await start(true, 'full');
+  await r.step(async (_, fn) => {
+    expect(fn!.tools.map(t => t.name).sort()).toEqual(['apply_patch', 'exec_command', 'read_file', 'request_user_input',
+      'save_artifact', 'update_plan', 'view_document', 'view_image', 'web_search', 'write_stdin']);
+    return [];
+  }, r.delta, 1024);
+  const env = environment();
+  const ask = await openRuntime({ ...env, mode: 'ask' }, true);
+  sessions.push(ask);
+  const search = { ...read, name: 'web_search', arguments: JSON.stringify({ query: 'public question' }) };
+  await ask.step(async () => [search], env.delta, 1024);
+  expect(env.approve).toHaveBeenCalledWith(expect.stringContaining('public question'));
+  expect(ask.history[1]).toMatchObject({ output: expect.stringContaining('用户拒绝联网') });
+  const locked = await start(true);
+  await expect(locked.step(async () => [search], locked.delta, 1024)).rejects.toThrow('未授权');
+});
+
+it('keeps pictures out of the legacy text tool transcript and respects photo limits', async () => {
+  const data = Buffer.from('89504e470d0a1a0a', 'hex');
+  await fs.writeFile(path.join(root, 'test.png'), data);
+  for (const pinnedBytes of [0, 20 * 1024 * 1024]) {
+    const env = environment();
+    const r = await openRuntime({ ...env, pinnedBytes }, false);
+    sessions.push(r);
+    const marker = r.instructions.match(/SHALE_[a-f0-9]{12} /)![0];
+    await r.step(async emit => {
+      emit(marker + JSON.stringify({ name: 'view_image', arguments: { path: 'test.png' } }));
+      return [];
+    }, env.delta, 1024);
+    expect(JSON.stringify(r.history)).not.toContain(data.toString('base64'));
+    if (pinnedBytes) {
+      expect(r.pictures).toHaveLength(0);
+      expect(r.history[1]).toMatchObject({ output: expect.stringContaining('20 MiB') });
+    } else {
+      expect(r.pictures[0].images).toEqual(['data:image/png;base64,' + data.toString('base64')]);
+      expect(r.pictureBytes).toBe(data.length);
+    }
+  }
 });

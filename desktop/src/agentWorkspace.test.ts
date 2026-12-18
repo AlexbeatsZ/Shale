@@ -20,13 +20,13 @@ afterEach(async () => { await fs.rm(root, { recursive: true, force: true }); });
 
 it('keeps work and cache out of Git and sync and snapshots completed files under the stable page id', async () => {
   const ctx = make();
-  expect(await executeTool('list_dir', { path: '@outputs' }, ctx)).toMatchObject({ entries: [] });
-  await expect(executeTool('write_file', { path: '@work/../bad', content: 'x' }, ctx)).rejects.toThrow('相对路径');
+  expect(await executeTool('list_dir', { path: '@outputs' }, { ...ctx, mode: 'vault' })).toMatchObject({ entries: [] });
+  await expect(executeTool('apply_patch', { patch: '*** Begin Patch\n*** Add File: @work/../bad\n+x\n*** End Patch' }, ctx)).rejects.toThrow('相对路径');
   expect(await fs.readdir(root)).toEqual([]);
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
   git('init', '-q');
   const { work, outputs } = workspacePaths(ctx);
-  await executeTool('write_file', { path: '@work/script.py', content: 'print(123)' }, ctx);
+  await executeTool('apply_patch', { patch: '*** Begin Patch\n*** Add File: @work/script.py\n+print(123)\n*** End Patch' }, ctx);
   expect(excludedPath('.shale-agent/work.tmp/' + pageId + '/script.py')).toBe(true);
   await fs.mkdir(path.join(work, '.venv'));
   await fs.writeFile(path.join(work, '.venv/state'), 'cache');
@@ -51,19 +51,29 @@ it('keeps work and cache out of Git and sync and snapshots completed files under
 
 it('does not prepare work or publish when permission is denied', async () => {
   const ctx = { ...make(), mode: 'ask' as const };
-  await expect(executeTool('run_command', { command: 'echo hello' }, ctx)).rejects.toThrow('授权');
+  await expect(executeTool('exec_command', { cmd: 'echo hello' }, ctx)).rejects.toThrow('授权');
   await expect(executeTool('save_artifact', { name: '图.svg', content: '<svg/>' }, ctx)).rejects.toThrow('授权');
   expect(await fs.readdir(root)).toEqual([]);
 });
 
 it('uses the local directory for commands, then publishes explicit results', async () => {
   const ctx = make();
-  await expect(executeTool('run_command', { command: 'echo 42 > result.txt' }, ctx)).resolves.toMatchObject({ exitCode: 0 });
+  await expect(executeTool('exec_command', { cmd: 'echo 42 > result.txt', yield_time_ms: 5000 }, ctx)).resolves.toMatchObject({ exit_code: 0 });
   expect(await fs.readdir(root)).toEqual(['.shale-agent']);
   const saved = await executeTool('save_artifact', { name: '记录.txt', source: 'result.txt' }, ctx);
   expect(saved).toMatchObject({ path: expect.stringContaining('/outputs/' + pageId + '/记录-') });
   expect(await fs.readdir(workspacePaths(ctx).work)).toContain('result.txt');
 });
+
+it('exposes this page’s paths when choosing the vault as the command directory', async () => {
+  const ctx = make();
+  const { work, outputs } = workspacePaths(ctx);
+  const cmd = process.platform === 'win32'
+    ? 'Write-Output (Get-Location).Path $env:SHALE_VAULT $env:SHALE_WORK $env:SHALE_OUTPUTS'
+    : 'pwd; printf "%s\\n" "$SHALE_VAULT" "$SHALE_WORK" "$SHALE_OUTPUTS"';
+  const result = await executeTool('exec_command', { cmd, workdir: '.', yield_time_ms: 5000 }, ctx) as { output: string };
+  expect(result.output.trim().split(/\r?\n/)).toEqual([root, root, work, outputs]);
+}, 7000);
 
 it('rejects invalid destination names, linked inputs, directory redirection and unsupported source choices', async () => {
   const ctx = make();

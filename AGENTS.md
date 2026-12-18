@@ -17,6 +17,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-17 PRD 1.142 / Mac arm64 0.2.35 已原位更新。学习对话的 view_document 与 view_image 传真实图片，web_search 仅询问和完全访问可用。完全访问初始 10 个工具，有扩展时多 tool_search，按需披露 stdio MCP。终端使用标准流，整轮结束回收。运行中的 codex-plus 仍使用文字工具协议。1088 单元、签名包真实搜索与模拟模型图像输入通过。网页生命周期第 124 行切页超时仍开放。见 tests/reports/agent-visual-20261217.md。
 - 2026-12-17 PRD 1.141 / Mac arm64 0.2.34 已更新。发送立即清空，失败或停止恢复，原样重试只留一个问题。修正公式重排时滚动跟随及跨服务缓存统计。网页生命周期切换超时在旧版也复现。见 tests/reports/agent-send-20261217.md。
 - 2026-12-17 PRD 1.140 / Mac arm64 0.2.33 已原位更新。学习对话渲染 SVG、Mermaid 和隔离 HTML，支持保存图形。仓库根 .shale-agent/work.tmp 按对话存本机文件，outputs 下的成品参与原生同步与 Git 备份。见 docs/design/agent-page.md、tests/reports/agent-figures-20261217.md。WebViewer 生命周期后台地址等待两次超时，前台通过。
 - 2026-12-17 PRD 1.139 / Mac arm64 0.2.32 日用已更新。学习对话复用笔记编辑器，统一模型和设置、四档权限、本机 stdio MCP、额度与轮次书签。每轮 System.md 叠加一级项目 Prompts/Agent.md。技能选择文件已移入 Prompts/Skills/，同级技能包可含 tool.json。日用默认仓库只读。Mac codex-plus 启动入口已换 0.3.37，旧进程须下次显式启动才有原生工具与额度。见 docs/design/agent-page.md、tests/reports/agent-tools-20261217.md。

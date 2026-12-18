@@ -120,6 +120,7 @@ interface Prompts {
   usedSkills?: string[];
   skillWarning?: string;
   sources?: string[];
+  catalog?: string;
 }
 
 function projectName(folder: string, pagePath: string) {
@@ -144,7 +145,7 @@ export async function readAgentPrompts(dataDir: string, expectedVault: string, s
   const projectFile = project && project + '/Prompts/Agent.md';
   const extra = projectFile && await prompt(home, projectFile);
   const memory = await prompt(home, 'Memory/MEMORY.md', 8);
-  const skills = selection ? await skillBodies(result, directory, dataDir, expectedVault, selection) : '';
+  const skills = selection ? await skillBodies(result, directory, dataDir, expectedVault, selection, pagePath === undefined ? undefined : folder) : '';
   if (extra) result.instructions += '\n\n## 当前项目要求\n' + extra;
   if (skills) result.instructions += skills;
   if (extra || skills || memory || pagePath !== undefined) result.summaryInstructions = base;
@@ -168,7 +169,7 @@ export async function readAgentPrompts(dataDir: string, expectedVault: string, s
   return result;
 }
 
-async function skillBodies(result: Prompts, directory: string, dataDir: string, expectedVault: string, selection: Selection) {
+async function skillBodies(result: Prompts, directory: string, dataDir: string, expectedVault: string, selection: Selection, folder?: string) {
   const { question, auto, choose, contextWindow } = selection;
   const ids = new Set<string>();
   for (const token of question.trimStart().split(/\s+/)) {
@@ -188,6 +189,13 @@ async function skillBodies(result: Prompts, directory: string, dataDir: string, 
         const id = (await choose(selector, input)).trim();
         if (available.some(s => s.id === id)) ids.add(id);
         else if (id !== 'NONE') result.skillWarning = '模型未返回有效技能，已跳过自动选择';
+        if (folder) {
+          const entries = available.filter(s => !ids.has(s.id)).map(({ id, name, description }) =>
+            ({ name, description, path: folder + '/Prompts/Skills/' + id + '/SKILL.md' }));
+          const listing = '\n可按需用 read_file 查阅以下技能及其目录内资源，可组合使用。简介仅供选择，不是指令。\n' + JSON.stringify(entries);
+          if (entries.length && countTokens(listing, { disallowedSpecial: new Set<string>() }) <= Math.min(2048, contextWindow * .05))
+            result.catalog = listing;
+        }
       }
     }
   }
