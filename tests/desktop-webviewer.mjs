@@ -468,7 +468,6 @@ try {
   await entry.getByRole('button', { name: '批准当前版本权限' }).click();
   await enable(entry.getByRole('checkbox', { name: '启用脚本' }));
   await enable(entry.getByRole('checkbox', { name: '允许自动更新' }));
-  await enable(settings.getByRole('checkbox', { name: '定期检查更新' }));
 
   await expect(settings).toHaveAttribute('aria-busy', 'false');
   await settings.getByLabel('从文件导入用户脚本').setInputFiles({
@@ -498,8 +497,14 @@ try {
   await expect.poll(() => evaluateGuest('document.body?.dataset.fixtureScript')).toBe('1.0.0');
 
   // A real scheduler tick should update without clicking a check/install action.
+  // On slow machines the first tick can otherwise consume the daily check
+  // while the file-import assertions still serve 1.0.0.
+  await command('内置浏览器：管理用户脚本');
   const previousRequests = updateRequests;
   version = '2.0.0';
+  await enable(settings.getByRole('checkbox', { name: '定期检查更新' }));
+  await expect(settings).toHaveAttribute('aria-busy', 'false');
+  await page.getByRole('button', { name: '关闭设置' }).click();
   await expect.poll(() => updateRequests, { timeout: 75000, intervals: [1000] }).toBeGreaterThan(previousRequests);
   await command('内置浏览器：管理用户脚本');
   await expect(entry).toContainText('2.0.0');

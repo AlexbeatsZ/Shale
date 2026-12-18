@@ -34,7 +34,8 @@ try {
   await page.setViewportSize({width:1080,height:780});
   const log = page.locator('.agent-log'), draft = page.locator('.agent-draft .cm-content');
   const press = async (...keys)=>{for (const key of keys) await page.keyboard.press(key);};
-  const clipboard = text => expect.poll(()=>readClipboardText(app)).toBe(text);
+  // The Windows text clipboard serializes LF as CRLF.
+  const clipboard = text => expect.poll(()=>readClipboardText(app)).toBe(process.platform === 'win32' ? text.replaceAll('\n','\r\n') : text);
   const top = ()=>log.evaluate(el=>el.scrollTop);
   await expect(log.locator('.agent-md')).toHaveCount(6,{timeout:60000});
   await expect(log).toBeFocused();
@@ -79,7 +80,8 @@ try {
   const half = await top(), height = await log.evaluate(el=>el.clientHeight);
   assert.ok(Math.abs(half - height / 2) < 2, JSON.stringify({half,height}));
   await press('Control+f'); assert.ok(await top() > height);
-  await press('Control+b','Control+u'); await expect.poll(top).toBe(0);
+  // Odd viewport heights can round both half-page writes up by half a pixel.
+  await press('Control+b','Control+u'); await expect.poll(top).toBeLessThanOrEqual(1);
   await press('G','y','y'); await clipboard('回答第85行\n');
   await press('i','d','d','p','x','u','Escape');
   await expect(log.locator('[contenteditable=true]')).toHaveCount(0);

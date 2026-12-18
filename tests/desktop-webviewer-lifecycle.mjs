@@ -85,6 +85,9 @@ try {
   };
   const tab = name => tabs.getByRole('tab', { name: new RegExp('Life /' + name) });
   const guestKey = async key => {
+    // The swapped pane can be visible before the new guest owns focus.
+    // The host deliberately rejects shortcuts from inactive guests.
+    await expect.poll(() => page.locator('.workspace .main-pane webview').evaluate(view => document.activeElement === view)).toBe(true);
     const id = await page.locator('.workspace .main-pane webview').evaluate(view => view.getWebContentsId());
     const observed = await app.evaluate(({ webContents }, { id, key, groupMod }) => new Promise(resolve => {
       const guest = webContents.fromId(id);

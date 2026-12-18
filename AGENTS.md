@@ -18,9 +18,9 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
-- 2026-12-18 PRD 1.163 / Mac arm64 0.2.52。学习对话大纲按轮次折叠，标题按消息内位置跳转。用户要求本轮仅发布，不安装、不重启日用 Shale。见 tests/reports/agent-outline-20261218.md。
+- 2026-12-18 PRD 1.163 / 桌面 0.2.52 已按用户后续要求合并交付 Mac、OMEN 和 ROG。学习对话大纲按轮次折叠，标题按消息内位置跳转。Mac 恢复 8 个标签，两台 Windows 保持关闭。见 tests/reports/agent-outline-20261218.md、tests/reports/table-navigation-20261218.md。
 - 2026-12-18 PRD 1.162 / Mac arm64 0.2.51 已原位更新，包含 0.2.50。学习对话同一问题回传公开进度，运行命令可展开查看原文和工作目录。仅当前文档会话保留。模拟模型已验，真实重复频率待观察，见 tests/reports/agent-commands-20261218.md。
-- 2026-12-18 PRD 1.161 / 桌面 0.2.50。渲染表格逐格导航，Delete 删除整行整列，Backspace 清空。新建页面不打开侧栏，对话沿用浮动覆盖。用户要求本轮不安装，由其他对话安排。后续包须包含本次改动，见 tests/reports/table-navigation-20261218.md。
+- 2026-12-18 PRD 1.161 / 桌面 0.2.50。渲染表格逐格导航，Delete 删除整行整列，Backspace 清空。新建页面不打开侧栏，对话沿用浮动覆盖。已随 0.2.52 交付，见 tests/reports/table-navigation-20261218.md。
 - 2026-12-18 PRD 1.160 / Mac arm64 0.2.49 已原位更新。分屏摘抄笔记和学习对话保留所选 Markdown 源码，PDF/PPT 取文字层，内置网页按可用结构还原。见 docs/design/hotkeys.md、tests/reports/excerpt-source-20261218.md。
 - 2026-12-18 PRD 1.159 / Mac arm64 0.2.48 已原位更新。学习对话问答区共用只读 Vim，输入框独立，y 写共享寄存器和系统剪贴板。Mac 普通与可视模式通过 shale_vim_command 放行 Karabiner 左 Option。见 tests/reports/agent-vim-20261218.md。
 - 2026-12-18 PRD 1.158 / Mac arm64 0.2.47 已原位更新。场景按对象、分屏、选区配置菜单和绑定，Command+Option+J 将选文插到另一页光标处。菜单规则新增 split，旧客户端不识别，混用前同步升级。见 docs/design/hotkeys.md、docs/design/configured-menus.md、tests/reports/scene-actions-20261218.md。
