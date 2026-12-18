@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（外部 MCP）
+Cập nhật lần cuối: 2026-12-18（链接快捷操作）
+
+- [x] PRD 1.157 链接上的鼠标、键盘和分屏绑定及中央后台标签。
 
 - [x] PRD 1.156 本机开关、停止外部访问与 Mac 钥匙串授权。
 
@@ -1330,6 +1332,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-18 PRD 1.157 链接快捷操作和后台追加通过 Mac 0.2.46 签名包验收，见 tests/reports/link-hotkeys-20261218.md。
 
 - 2026-12-18 PRD 1.156 外部 MCP 开关与独立 Mac 钥匙串，见 tests/reports/mcp-switch-20261218.md。
 

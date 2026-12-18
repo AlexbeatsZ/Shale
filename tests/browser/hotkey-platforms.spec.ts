@@ -70,4 +70,14 @@ test('both platform columns persist, inherit, disable and retain physical Contro
   await expect(windows.locator('kbd')).toHaveText('Ctrl + 7');
   await expect(mac.locator('kbd')).toHaveText('Control + Option + 7');
   await page.screenshot({ path: test.info().outputPath('platform-hotkeys.png') });
+  await page.getByRole('searchbox', { name: '搜索快捷键' }).fill('');
+  await page.getByLabel('使用场景').selectOption('link');
+  const link = page.getByRole('group', { name: /在新侧栏标签页打开/ }).locator('[data-hotkey-platform="mac"]');
+  await expect(link.locator('.hotkey-empty')).toHaveText('未分配');
+  await expect(page.getByRole('group', { name: /末尾后台打开/ }).locator('[data-hotkey-platform="mac"] kbd')).toHaveText(['⌘ + 左键', '中键']);
+  await link.getByRole('button', { name: /添加快捷键/ }).click();
+  await link.getByText('在此按左键或中键', { exact: false }).click({ button: 'middle', modifiers: ['Alt'] });
+  await expect(link.locator('kbd')).toHaveText('Option + 中键');
+  expect(config.platforms?.mac?.['pointer:link:sidebar']).toEqual([{ modifiers: ['Alt'], key: 'MouseMiddle' }]);
+  await page.screenshot({ path: test.info().outputPath('link-hotkeys.png'), fullPage: true });
 });

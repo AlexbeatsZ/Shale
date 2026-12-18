@@ -35,7 +35,8 @@ import { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePr
 export { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
 import { BODY_HEADING_NODE, BODY_HEADING_LEVEL, bodyHeadingParts, changeTable, editTableCell, type SourceChange, type TableModel, type TableOperation, type MathRegion, type SourceSpan, stripQuotePrefix, sourceLinePrefix, selectionTouches, sanitizeHtmlFragment as sanitizeHtml } from '@shale/markdown-core';
 import { contextOf, renderContext, type RenderMenuItem as LpMenuItem } from './renderContext';
-import { followRenderedLink, revealNavigation, linkIntent } from './fragmentNavigation';
+import { followRenderedLink, revealNavigation } from './fragmentNavigation';
+import { bindLinkActions } from './linkHotkeys';
 import { bindRenderedLink } from './linkPreview';
 import { renderMath, readMathMetrics, type MathMetrics, mathDefinitionContext, subscribeMathConfiguration } from './mathjax';
 import { editorMathRegions, mathSourceVisible, mathPreview, mathPreviewTex } from './writing/latex/editor_context/mathPresentation';
@@ -224,16 +225,15 @@ class ImageReferenceWidget extends WidgetType {
     anchor.className = 'cm-hmd-internal-link cm-wikilink internal-link'; anchor.dataset.menuLink = this.target;
     anchor.dataset.imageReference = this.target;
     anchor.textContent = imageReferenceText(undefined, this.alias, this.target) ?? 'Fig. ?';
-    bindRenderedLink(anchor, view, this.target);
+    anchor.href = this.target; anchor.dataset.previewLink = this.target;
     const lifetime = new RenderLifetime(); imageReferenceMounts.set(anchor, lifetime);
     let generation = 0;
     let resolved: Awaited<ReturnType<typeof resolveImageReference>> | undefined;
-    const navigate = (event: MouseEvent) => {
-      if (event.button > 1 || !resolved?.sourcePath || resolved.line === undefined) return;
-      event.preventDefault(); event.stopImmediatePropagation();
-      contextOf(view).openLink(resolved.sourcePath, { ...linkIntent(event), source: view, line: resolved.line });
-    };
-    anchor.addEventListener('click', navigate, true); anchor.addEventListener('auxclick', navigate, true);
+    bindLinkActions(anchor, intent => {
+      if (resolved?.sourcePath && resolved.line !== undefined)
+        contextOf(view).openLink(resolved.sourcePath, { ...intent, source: view, line: resolved.line });
+      else followRenderedLink(view, this.target, intent);
+    });
     const paint = () => {
       const version = ++generation, context = contextOf(view);
       void resolveImageReference(this.target + (this.alias === null ? '' : '|' + this.alias), context.sourcePath,
@@ -1633,13 +1633,8 @@ class HtmlBlockWidget extends WidgetType {
     if (range && (this.referenceable || !view.state.readOnly)) div.appendChild(blockControls(view,
       this.referenceable ? { range: () => range, kind: 'html' } : undefined,
       view.state.readOnly ? undefined : sourceButton(view, range, 'HTML')));
-    div.addEventListener('mousedown', (e) => {
-      const a = (e.target as HTMLElement).closest('a');
-      if (!a) return;
-      e.preventDefault();
-      const href = a.getAttribute('href') || '';
-      followRenderedLink(view, href);
-    });
+    for (const anchor of div.querySelectorAll('a[href]'))
+      bindLinkActions(anchor as HTMLAnchorElement, intent => followRenderedLink(view, anchor.getAttribute('href')!, intent));
     return div;
   }
   ignoreEvent() {

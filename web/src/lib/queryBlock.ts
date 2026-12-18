@@ -1,7 +1,7 @@
 import { isCalloutSearchText, parseSearchQuery } from '@shale/search-core';
 import { api } from './api';
 import { subscribeSearch } from './search';
-import { linkIntent } from './fragmentNavigation';
+import { bindLinkActions } from './linkHotkeys';
 import { Component } from './shale/events';
 import { registerCodeProcessor, type CodeBlockContext } from './shale/markdown';
 import { createLoadingElement } from './loadingElement';
@@ -53,14 +53,7 @@ export function installQueryBlocks(): () => void {
           link.className = 'internal-link';
           link.textContent = hit.title || hit.path;
           link.title = hit.path;
-          link.addEventListener('mousedown', event => { if (event.button < 2) event.preventDefault(); });
-          const open = (event: MouseEvent) => {
-            if (event.button > 1) return;
-            event.preventDefault(); event.stopPropagation();
-            context.renderContext.openLink(hit.path, linkIntent(event));
-          };
-          link.addEventListener('click', open);
-          link.addEventListener('auxclick', open);
+          bindLinkActions(link, intent => context.renderContext.openLink(hit.path, intent));
           row.append(link);
           if (hit.snippet) {
             const snippet = element.ownerDocument.createElement('div');

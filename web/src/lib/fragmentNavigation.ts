@@ -24,7 +24,7 @@ export interface NavigationLocation {
   fragment?: string; mode?: 'live' | 'reading' | 'source'; version?: number;
   context?: { text: string; offset: number };
 }
-export interface LinkIntent { disposition?: 'current' | 'tab' | 'side'; source?: EditorView; viewId?: string; focus?: boolean; line?: number }
+export interface LinkIntent { disposition?: 'current' | 'background' | 'sidebar' | 'side'; source?: EditorView; viewId?: string; focus?: boolean; line?: number }
 export interface NavigationRequest extends LinkIntent {
   fragment?: string; range?: SourceSpan; text?: string; location?: NavigationLocation; history?: boolean;
   scrollOnly?: boolean;
@@ -210,9 +210,6 @@ export function followRenderedLink(view: EditorView, target: string, intent: Lin
     }
   }
   context.openLink(target, { ...intent, source: view, viewId: intent.viewId ?? views.get(view)?.id });
-}
-export function linkIntent(event: MouseEvent): LinkIntent {
-  return { disposition: event.shiftKey ? 'side' : event.ctrlKey || event.metaKey || event.button === 1 ? 'tab' : 'current' };
 }
 
 export const navigationExtensions: Extension = [highlight, ViewPlugin.fromClass(class {

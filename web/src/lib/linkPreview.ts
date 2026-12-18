@@ -1,7 +1,8 @@
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view';
 import { equationContext, extractMetadata, footnotes, footnoteFragment, fragmentRange, isGlobalContentTarget, parseLinkTarget, resolveTarget } from '@shale/markdown-core';
 import { contextOf, nonExecutingContext, renderContext, type RenderContext } from './renderContext';
-import { followRenderedLink, linkIntent } from './fragmentNavigation';
+import { followRenderedLink } from './fragmentNavigation';
+import { bindLinkActions } from './linkHotkeys';
 import { syntaxModel, sourceOf } from './syntaxModel';
 import { livePreviewReadonly } from './renderState';
 import { RenderLifetime } from './shale/renderLifetime';
@@ -13,22 +14,12 @@ import { createLoadingElement } from './loadingElement';
 export function bindRenderedLink(anchor: HTMLAnchorElement, view: EditorView, target: string, footnote = false) {
   anchor.href = target; anchor.dataset.previewLink = target;
   if (footnote) anchor.dataset.footnote = 'true';
-  anchor.addEventListener('mousedown', event => { if (event.button < 2) event.preventDefault(); });
-  const open = (event: MouseEvent) => {
-    if (event.button > 1) return;
-    event.preventDefault(); event.stopPropagation();
-    const intent = linkIntent(event);
+  bindLinkActions(anchor, intent => {
     if (footnote && anchor.classList.contains('cm-footnote-reference') && intent.disposition === 'current' &&
         !view.state.field(livePreviewReadonly) && editFootnoteTarget(view, target, anchor)) {
       view.plugin(linkPreview)?.close(); return;
     }
     followRenderedLink(view, target, intent);
-  };
-  anchor.addEventListener('click', open); anchor.addEventListener('auxclick', open);
-  // Chromium on macOS emits contextmenu instead of click for Control+primary.
-  // A real secondary-button click continues through the ordinary context menu.
-  anchor.addEventListener('contextmenu', event => {
-    if (event.button === 0 && (event.ctrlKey || event.metaKey)) open(event);
   });
 }
 
@@ -38,7 +29,7 @@ export function mountLinkPreview(host: HTMLElement, context: RenderContext, targ
   const resolved = resolveTarget(target, context.sourcePath, context.files());
   const title = document.createElement('a'); title.className = 'cm-link-preview-header';
   title.textContent = resolved.status === 'resolved' ? resolved.path + (resolved.fragment ? '#' + resolved.fragment : '') : target;
-  title.href = target; title.onclick = event => { event.preventDefault(); context.openLink(target, linkIntent(event)); };
+  title.href = target; bindLinkActions(title, intent => context.openLink(target, intent));
   const body = document.createElement('div'); body.className = 'cm-link-preview-body';
   host.append(title);
   if (editFootnote) {

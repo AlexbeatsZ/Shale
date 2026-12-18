@@ -10,6 +10,7 @@ import { contextOf } from './renderContext';
 import { documents } from './documents';
 import { useStore } from './store';
 import { eventHotkey, hotkeySignature, resolveHotkeys, hasHotkeyOverride, portableHotkey, type Hotkey } from '@shale/search-core';
+import { dispatchHoveredLink, linkCommand, linkCommands } from './linkHotkeys';
 import { hotkeySettings } from './search';
 
 export interface CommandContext {
@@ -79,14 +80,14 @@ export class CommandManager extends Events {
     return [...native.values(), ...[...this.registered.values()].filter(c => !native.has(c.id))];
   }
   findCommand(id: string) { id = this.resolveId(id); return this.nativeCommands().get(id) ?? this.registered.get(id); }
-  getDefaultHotkeys(id: string): Hotkey[] { return this.findCommand(id)?.hotkeys ?? []; }
+  getDefaultHotkeys(id: string): Hotkey[] { return linkCommand(id)?.hotkeys ?? this.findCommand(id)?.hotkeys ?? []; }
   getHotkeys(id: string, mac = isMacOS()): Hotkey[] {
     id = this.resolveId(id);
     return resolveHotkeys(hotkeySettings(), id, this.getDefaultHotkeys(id), mac);
   }
   /** Settings also keeps imported commands whose plugin/capability is absent. */
   hotkeyCatalog() {
-    const commands = this.listCommands(), known = new Set(commands.map(command => command.id));
+    const commands = [...this.listCommands(), ...linkCommands], known = new Set(commands.map(command => command.id));
     return [...commands.map(command => ({ ...command, installed: true })),
       ...[...new Set([...Object.keys(hotkeySettings().bindings), ...Object.values(hotkeySettings().platforms ?? {}).flatMap(map => Object.keys(map))])].filter(id => !known.has(id)).map(id => ({ id, name: id, installed: false }))];
   }
@@ -126,10 +127,11 @@ export class CommandManager extends Events {
         (!event.ctrlKey || /^[rdufbeyoivax]$/i.test(event.key));
     const binding = eventHotkey(event);
     if (!binding) return false;
-    const index = this.keyIndex(), signature = hotkeySignature(binding, isMacOS());
     const inEditor = !!target?.closest('.cm-editor'), typing = !!target?.closest('input, textarea, [contenteditable="true"]');
-    let candidates = (index.bindings.get(signature) ?? []).filter(({ command }) => command.hotkeyScope !== 'editor' || inEditor);
     if (typing && !inEditor && !event.ctrlKey && !event.metaKey && !event.altKey) return false;
+    if (!vimKey && (!typing || inEditor) && dispatchHoveredLink(binding, event)) return true;
+    const index = this.keyIndex(), signature = hotkeySignature(binding, isMacOS());
+    let candidates = (index.bindings.get(signature) ?? []).filter(({ command }) => command.hotkeyScope !== 'editor' || inEditor);
     // User bindings replace defaults. Equal-priority collisions are never resolved
     // by registration order; the settings page exposes both affected commands.
     if (candidates.some(candidate => candidate.custom)) candidates = candidates.filter(candidate => candidate.custom);

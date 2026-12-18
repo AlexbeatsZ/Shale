@@ -229,8 +229,57 @@ test.describe('workspace navigation', () => {
     expect(await page.evaluate(() => (window as any).navigationStore.getState().panes.main.history.length)).toBe(3);
   });
 
-  test('modifier opens a separate sidebar view and reuses its identity for following links', async ({ page }) => {
-    await page.locator('.workspace [data-preview-link="#End"]').click({ modifiers: ['Control'] });
+  test('primary click and middle click append in order and defer the same-note jump until activation', async ({ page }) => {
+    const panes = () => page.evaluate(() => (window as any).navigationStore.getState().panes);
+    const before = await panes();
+    await page.locator('.workspace [data-preview-link="#End"]').click({ modifiers: ['ControlOrMeta'] });
+    await page.locator('.workspace [data-preview-link="b#Other"]').click({ button: 'middle' });
+    await expect.poll(() => page.evaluate(() => (window as any).navigationStore.getState().tabs.map(t => t.path)))
+      .toEqual(['a.md', 'a.md', 'b.md']);
+    expect(await panes()).toEqual(before);
+    await expect(page.locator('.workspace .cm-navigation-target')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).navigationStore.getState().rightTabs)).toEqual([]);
+    await page.evaluate(() => {
+      const s = (window as any).navigationStore.getState();
+      return s.showTab(s.tabs[1].id);
+    });
+    await expect(page.locator('.workspace .cm-navigation-target')).toContainText('End');
+  });
+
+  test('split links inherit ordinary mouse bindings and prefer a split-only hovered key', async ({ page }) => {
+    await page.route('**/api/settings/hotkeys', route => route.fulfill({ json: { version: 1, vault: 'browser-fixture',
+      bindings: { 'pointer:link:current': [{ key: 'F8', modifiers: [] }], 'pointer:splitLink:background': [{ key: 'F8', modifiers: [] }] } } }));
+    await page.evaluate(async () => {
+      const load = (path: string) => import(path);
+      const { sharedApp } = await load('/src/lib/plugins.ts');
+      await (await load('/src/lib/search.ts')).refreshHotkeys();
+      window.addEventListener('keydown', event => {
+        if (sharedApp.commands.dispatchHotkey(event)) { event.preventDefault(); event.stopImmediatePropagation(); }
+      }, true);
+      await (window as any).navigationStore.getState().openToSide('b.md');
+    });
+    const link = page.locator('.workspace [data-preview-link="#End"]');
+    await link.hover();
+    await page.keyboard.press('F8');
+    const paths = () => page.evaluate(() => (window as any).navigationStore.getState().tabs.map(t => t.path));
+    await expect.poll(paths).toEqual(['a.md', 'b.md', 'a.md']);
+    await link.click({ modifiers: ['ControlOrMeta'] });
+    await expect.poll(paths).toEqual(['a.md', 'b.md', 'a.md', 'a.md']);
+    await expect(page.locator('.workspace .cm-navigation-target')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).navigationStore.getState().panes.split.path)).toBe('b.md');
+    await page.mouse.move(0, 0);
+    await page.keyboard.press('F8');
+    expect(await paths()).toHaveLength(4);
+  });
+
+  test('custom binding opens a separate sidebar view and reuses its identity for following links', async ({ page }) => {
+    await page.route('**/api/settings/hotkeys', route => route.fulfill({ json: { version: 1, vault: 'browser-fixture',
+      bindings: { 'pointer:link:sidebar': [{ modifiers: ['Ctrl'], key: 'MouseLeft' }] } } }));
+    await page.evaluate(async () => {
+      const load = (path: string) => import(path);
+      await (await load('/src/lib/search.ts')).refreshHotkeys();
+    });
+    await page.locator('.workspace [data-preview-link="#End"]').click({ modifiers: ['ControlOrMeta'] });
     const sidebar = page.locator('[data-sidebar-tab] .cm-content');
     await expect(sidebar).toContainText('End');
     expect(await page.evaluate(() => (window as any).navigationStore.getState().panes.main.path)).toBe('a.md');

@@ -255,7 +255,8 @@ export default function MarkdownView(props: MarkdownViewProps) {
     const linkItems: RenderMenuItem[] = link && v ? [
       ...(linkElement?.dataset.footnote ? [{ id: 'link:edit-footnote', label: '编辑脚注', onClick: () => editFootnoteTarget(v, link) }] : []),
       { id: 'link:open', label: '打开链接', onClick: () => followRenderedLink(v, link) },
-      { id: 'link:tab', label: '在新侧栏标签页打开', onClick: () => followRenderedLink(v, link, { disposition: 'tab' }) },
+      { id: 'link:background', label: '在中央标签栏末尾后台打开', onClick: () => followRenderedLink(v, link, { disposition: 'background' }) },
+      { id: 'link:tab', label: '在新侧栏标签页打开', onClick: () => followRenderedLink(v, link, { disposition: 'sidebar' }) },
       { id: 'link:side', label: '在分栏打开', onClick: () => followRenderedLink(v, link, { disposition: 'side' }) },
       { id: 'link:copy', label: '复制链接', onClick: () => { void navigator.clipboard.writeText(link); } },
     ] : [];

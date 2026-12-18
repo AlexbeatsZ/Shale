@@ -59,6 +59,7 @@ const tabTitle = (path: string) => isHomepagePath(path) ? '主页' : path === GR
 export interface Tab extends TabProperties {
   path: string;
   webUrl?: string;
+  initialTarget?: { fragment?: string; line?: number };
 }
 
 /** A color group in the graph (nodes matching `query` are tinted `color`). */
@@ -444,7 +445,9 @@ function applyPersisted(s: any, set: (p: any) => void): void {
     const key = id ?? tab.path;
     if (seen.has(key)) return [];
     seen.add(key);
-    return [{ path: tab.path, title: typeof tab.title === 'string' ? tab.title : tabTitle(tab.path),
+    const fragment = typeof tab.initialTarget?.fragment === 'string' ? tab.initialTarget.fragment : undefined;
+    const line = Number.isSafeInteger(tab.initialTarget?.line) ? tab.initialTarget?.line : undefined;
+    return [{ ...(fragment || line !== undefined ? { initialTarget: { fragment, line } } : {}), path: tab.path, title: typeof tab.title === 'string' ? tab.title : tabTitle(tab.path),
       ...(id ? { id } : {}), ...(isWebViewerPath(tab.path) ? { webUrl: tab.webUrl ?? '' } : {}), ...restoreTabGrouping(tab) }];
   });
   const available = (path: unknown): path is string => typeof path === 'string' &&
@@ -741,6 +744,40 @@ export const useStore = create<AppState>()(
         catch (error) { get().notify('恢复历史位置失败：' + String(error)); }
       }
 
+      let backgroundQueue = Promise.resolve();
+      async function followLink(target: string, origin: string, intent: LinkIntent, viewId: string) {
+        if (get().vaultSessionStale) return;
+        const background = intent.disposition === 'background';
+        const generation = (linkGenerations.get(viewId) ?? 0) + 1;
+        if (!background) linkGenerations.set(viewId, generation);
+        try {
+          const resolved = await resolveContentLink(target, origin);
+          if (get().vaultSessionStale || (!background && linkGenerations.get(viewId) !== generation)) return;
+          const { path } = resolved;
+          if (resolved.status === 'ambiguous' || resolved.status === 'denied') {
+            get().notify(resolved.status === 'ambiguous' ? '链接有歧义：' + target : '不允许打开该链接');
+            return;
+          }
+          if (path) {
+            const fragment = parseLinkTarget(target).fragment;
+            await get().navigate(path, { ...intent, viewId, fragment });
+          }
+          else {
+            if (isGlobalContentTarget(target)) { get().notify('未找到引用目标：' + target); return; }
+            // Only append `.md` when the target has no extension at all — a target
+            // like `Foo.canvas` must stay `Foo.canvas`, not become `Foo.canvas.md`.
+            const destination = resolved.normalizedTarget ?? parseLinkTarget(target).path;
+            const hasExt = /\.[^./]+$/.test(destination);
+            const newPath = await newFilePath(hasExt ? destination : `${destination}.md`, origin);
+            const { sharedApp } = await import('./plugins');
+            await sharedApp.vault.create(newPath, `# ${target.replace(/\.md$/, '')}\n`, true);
+            await get().navigate(newPath, { ...intent, viewId, fragment: parseLinkTarget(target).fragment });
+          }
+        } catch (error) {
+          get().notify('打开链接失败：' + String(error));
+        }
+      }
+
       return ({
       tree: null,
       filePaths: [],
@@ -867,17 +904,25 @@ export const useStore = create<AppState>()(
         });
       },
       navigate: async (path, request = {}) => {
+        if (request.disposition === 'background') {
+          if (!canOpenWorkspaceContent(path)) return;
+          const { fragment, line } = request;
+          const tab: Tab = { path, title: tabTitle(path), id: 'tab:' + crypto.randomUUID() };
+          if (/\.(md|markdown)$/i.test(path) && (fragment || line !== undefined)) tab.initialTarget = { fragment, line };
+          set(state => ({ tabs: [...state.tabs, tab] }));
+          return;
+        }
         const source = request.source;
         let viewId = request.viewId ?? (source ? contextOf(source).navigationId : undefined) ?? get().currentViewId();
         const origin = source ? contextOf(source).sourcePath : get().currentPath(viewId) ?? path;
         const before = captureLocation(origin, viewId, source);
-        if (request.disposition === 'side') viewId = 'split';
-        if (isPaneId(viewId) && request.disposition !== 'tab') {
+        if (request.disposition === 'side') viewId = viewId === 'split' || !get().panes.main.path ? 'main' : 'split';
+        if (isPaneId(viewId) && request.disposition !== 'sidebar') {
           if (!await openPane(viewId, path, false)) return;
         } else {
           const tab = get().rightTabs.find(tab => 'sidebar:' + tab.id === viewId);
           const id = await get().openSidebarTab(tab?.side ?? 'right', sidebarFileType(path), { file: path },
-            request.disposition === 'tab' ? undefined : tab?.id);
+            request.disposition === 'sidebar' ? undefined : tab?.id);
           if (!id) return;
           viewId = 'sidebar:' + id;
           activateNavigation(viewId);
@@ -1187,34 +1232,14 @@ export const useStore = create<AppState>()(
         });
       },
 
-      openWikilink: async (target, sourcePath, intent = {}) => {
-        const viewId = intent.viewId ?? (intent.source ? contextOf(intent.source).navigationId : undefined) ?? get().currentViewId(), generation = (linkGenerations.get(viewId) ?? 0) + 1;
-        linkGenerations.set(viewId, generation);
-        try {
-          const origin = sourcePath ?? get().currentPath(viewId) ?? '';
-          const resolved = await resolveContentLink(target, origin);
-          if (linkGenerations.get(viewId) !== generation) return;
-          const { path } = resolved;
-          if (resolved.status === 'ambiguous' || resolved.status === 'denied') {
-            get().notify(resolved.status === 'ambiguous' ? '链接有歧义：' + target : '不允许打开该链接');
-            return;
-          }
-          if (path) {
-            const fragment = parseLinkTarget(target).fragment;
-            await get().navigate(path, { ...intent, viewId, fragment });
-          }
-          else {
-            if (isGlobalContentTarget(target)) { get().notify('未找到引用目标：' + target); return; }
-            // Only append `.md` when the target has no extension at all — a target
-            // like `Foo.canvas` must stay `Foo.canvas`, not become `Foo.canvas.md`.
-            const destination = resolved.normalizedTarget ?? parseLinkTarget(target).path;
-            const hasExt = /\.[^./]+$/.test(destination);
-            const newPath = await newFilePath(hasExt ? destination : `${destination}.md`, origin);
-            await get().createNote(newPath, `# ${target.replace(/\.md$/, '')}\n`);
-          }
-        } catch (error) {
-          get().notify('打开链接失败：' + String(error));
-        }
+      openWikilink: (target, sourcePath, intent = {}) => {
+        const viewId = intent.viewId ?? (intent.source ? contextOf(intent.source).navigationId : undefined) ?? get().currentViewId();
+        const origin = sourcePath ?? get().currentPath(viewId) ?? '';
+        const open = () => followLink(target, origin, intent, viewId);
+        if (intent.disposition !== 'background') return open();
+        // A later click must neither cancel an earlier append nor overtake it.
+        backgroundQueue = backgroundQueue.then(open, open);
+        return backgroundQueue;
       },
 
       closeTab: async key => {
@@ -1442,6 +1467,17 @@ useStore.subscribe((state, prev) => {
   if (state.panes !== prev.panes || state.leftOpen !== prev.leftOpen || state.rightOpen !== prev.rightOpen
     || state.leftActiveId !== prev.leftActiveId || state.rightActiveId !== prev.rightActiveId || state.viewOptions !== prev.viewOptions) {
     documents.refreshRecoveryNotices();
+  }
+  if (state.panes !== prev.panes) {
+    for (const viewId of paneIds) {
+      const key = paneTabKey(state, viewId);
+      if (!key || key === paneTabKey(prev, viewId)) continue;
+      const tab = state.tabs.find(item => tabKey(item) === key);
+      if (!tab?.initialTarget) continue;
+      const { initialTarget, ...shown } = tab;
+      useStore.setState(s => ({ tabs: s.tabs.map(item => item === tab ? shown : item) }));
+      void navigateTo(tab.path, { ...initialTarget, viewId, history: false });
+    }
   }
   if (state.tabs !== prev.tabs || state.rightTabs !== prev.rightTabs) {
     const keys = new Set([...state.tabs.map(tabKey), ...state.rightTabs.map(tab => 'sidebar:' + tab.id)]);
