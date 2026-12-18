@@ -542,6 +542,10 @@ export default {
       'name': '转换 TeX 公式定界符',
       'description': '把 <code>\\( … \\)</code> 转为 <code>$…$</code>,<code>\\[ … \\]</code> 转为 <code>$$ … $$</code>(常见于 AI 输出)。转义的字面方括号和代码不受影响。',
     },
+    'remove-heading-bold': {
+      'name': '去除标题内的加粗',
+      'description': '去掉一至七级标题中多余的 Markdown 加粗标记，保留斜体与公式。',
+    },
     'collapse-inline-math': {
       'name': '行内公式压成单行',
       'description': '格式化和粘贴时合并已闭合行内公式中的换行和空行；含 TeX 注释或原样文本命令的公式保留物理换行。',

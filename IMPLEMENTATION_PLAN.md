@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（图内公式与淡填充）
+Cập nhật lần cuối: 2026-12-18（嵌入表格与标题格式化）
+
+- [x] PRD 1.168 收紧单表引用，格式化时去除标题加粗。
 
 - [x] PRD 1.167 修复复用 SVG 标签的数学排版，统一 Mermaid 节点淡填充提示词。
 
@@ -1358,6 +1360,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-18 PRD 1.168 只读引用表格不再为隐藏锚点和增行留白，格式化默认去除标题加粗，暂缓部署。
 
 - 2026-12-18 PRD 1.167 静态 SVG 复用公式按实例排版。Mermaid 提示词采用 8% 填充。
 

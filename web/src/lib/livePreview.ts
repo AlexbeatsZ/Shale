@@ -713,6 +713,7 @@ class NoteEmbedWidget extends WidgetType {
     controls.prepend(open);
     // Copying an embedded typed target yields the original object's references, never this embed's position.
     const destination = parseLinkTarget(this.target);
+    if (destination.fragment.startsWith('^table-')) box.classList.add('cm-table-embed');
     if (isGlobalContentTarget(destination.fragment)) controls.prepend(...knownReferenceButtons(destination.fragment.slice(1)));
     const content = document.createElement('div');
     content.className = 'markdown-embed-content';
@@ -2464,7 +2465,12 @@ function buildTables(state: EditorState): DecorationSet {
   const ranges: Range<Decoration>[] = tables.map((t) => {
     const academic = academicBlocks(model).find(block => block.kind === 'table' && block.from === t.from + source.from);
     const target = contentTargets(model).targets.find(target => target.kind === 'table' && target.focus.from === t.from + source.from);
-    const range = academic?.captionRange ? { from: academic.captionRange.from - source.from, to: t.to } : t;
+    // An exact table transclusion retains the source ID for numbering but has
+    // no editable lines after the table. Fold its separator and anchor together.
+    const compact = ro && !!state.facet(renderContext).embedTrail?.length && target &&
+      target.from === source.from && target.to === source.from + state.doc.length;
+    const range = { from: academic?.captionRange ? academic.captionRange.from - source.from : t.from,
+      to: compact ? state.doc.length : t.to };
     return sourceBlockReplacement(state, range, new TableWidget(t, ro, JSON.stringify([
       t.key.includes('[[') ? referenceKey : '', mathDefinitionContext(model, t.to + source.from), academic?.number, academic?.caption, target?.id,
     ])), { sourceNavigation: false, tableFrom: t.from });

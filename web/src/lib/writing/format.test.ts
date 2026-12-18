@@ -55,8 +55,8 @@ describe('native formatting compatibility', () => {
     expect(output).toBe(input.replace('Wait...', 'Wait…') + '\n\n');
   });
   it('retains the installed rule inventory and ordered custom replacements', () => {
-    expect(formatRules).toHaveLength(70);
-    expect(new Set(formatRules.map(rule => rule.alias)).size).toBe(70);
+    expect(formatRules).toHaveLength(71);
+    expect(new Set(formatRules.map(rule => rule.alias)).size).toBe(71);
     for (const alias of ['dedupe-yaml-array-values', 'format-yaml-array', 'sort-yaml-array-values']) {
       expect(formatRules.filter(rule => rule.alias === alias)).toHaveLength(1);
     }
@@ -159,4 +159,28 @@ it('keeps exact inline range identities through native formatting', () => {
   const formatted=formatText(marked,'notes/example.md');
   const target=contentTargets(analyzeMarkdown(formatted)).targets.find(target=>target.id==='range-formatting')!;
   expect(formatted.slice(target.from,target.to)).toBe('selected');
+});
+
+describe('heading bold markers', () => {
+  const run = (s: string, enabled = true) => formatText(s, 'title.md', {}, compileFormattingSettings(enabled ? {} :
+    { ruleConfigs: { 'remove-heading-bold': { enabled: false } } }), now).trimEnd();
+  it('removes only strong markers, including body headings, preserving IDs, italics and formula syntax', () => {
+    const input = ['# **光化学** ^heading-light','## A __B__ ***C*** **$S_1$** ##','> ### **标题**',
+      '####### **结论**','正文 **加粗**','######## **普通文字**'].join('\n');
+    const output = ['# 光化学 ^heading-light','## A B *C* $S_1$ ##','> ### 标题',
+      '####### 结论','正文 **加粗**','######## **普通文字**'].join('\n');
+    expect(run(input)).toBe(output);
+    expect(run(output)).toBe(output);
+    expect(run(input, false)).toBe(input);
+  });
+  it('handles nested emphasis and prevents TeX markers pairing with title markers', () => {
+    expect(run('# **a __内__ b**\n## ****重复****\n### **a $x**y**$ b**'))
+      .toBe('# a 内 b\n## 重复\n### a $x**y**$ b');
+    expect(run('# **中**和**英**')).toBe('# 中和英');
+  });
+  it('keeps literal content, links and math intact', () => {
+    const input = ['---','title: "**YAML**"','---','# `**code**` $a**x**b$ \\(a**x**b\\) [[a|**b**]] [**x**](url)',
+      '~~~md','# **code**','~~~','<!--','# **comment**','-->','\\*\\*plain\\*\\*'].join('\n');
+    expect(run(input)).toBe(input);
+  });
 });

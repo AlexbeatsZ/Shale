@@ -18,6 +18,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-18 用户已要求暂缓部署，Mac 日用保持 0.2.56。PRD 1.168 的单表引用间距与标题去粗已并入 0.2.57 候选，含 H7、引用、大纲、链接悬停、SVG 与 Mermaid。后续安装需按最新 main 合并重新构建。
 - 2026-12-18 PRD 1.167 桌面 0.2.57 合并本地 SVG use 公式排版与 Mermaid 8% 填充提示词。仅在过滤后的静态 SVG 投影内展开，见 docs/design/rendering-unification.md。
 - 2026-12-18 链接预览按当前编辑器与可见字符判定，禁止从嵌入留白或过期悬停触发。与 H7、引用样式及 SVG / Mermaid 修改一起打包安装。见 docs/design/link-navigation.md。
 - 2026-12-18 PRD 1.166（源码已提交，尚未打包更新设备）。H7 正文与大纲均改为左对齐全宽 1px 学术底线并同步行号顶距；普通引用改用与 Callout 同源的 `.md-quote-spacing` 中性灰框配 3px 淡左缘，嵌套引用与引用内代码/图/反色媒体进入 `--document-nested-surface`。三端类型、1172 单元、生产构建及浏览器回归与截图验收通过。

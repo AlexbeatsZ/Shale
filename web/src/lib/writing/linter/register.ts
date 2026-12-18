@@ -54,6 +54,7 @@ import './rules/remove-multiple-blank-lines-on-paste';
 import './rules/remove-multiple-spaces';
 import './rules/remove-space-around-characters';
 import './rules/remove-space-before-or-after-characters';
+import './rules/remove-heading-bold';
 import './rules/remove-trailing-punctuation-in-heading';
 import './rules/remove-yaml-keys';
 import './rules/sort-yaml-array-values';

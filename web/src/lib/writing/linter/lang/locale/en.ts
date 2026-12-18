@@ -550,6 +550,10 @@ export default {
       'name': 'Convert TeX Math Delimiters',
       'description': 'Convert <code>\\( … \\)</code> to <code>$…$</code> and <code>\\[ … \\]</code> to <code>$$ … $$</code> (common in AI output). Escaped literal brackets and code are left alone.',
     },
+    'remove-heading-bold': {
+      'name': 'Remove bold in headings',
+      'description': 'Remove redundant Markdown bold markers in H1–H7 while retaining italics and math.',
+    },
     'collapse-inline-math': {
       'name': 'Keep Inline Math on One Line',
       'description': 'Join source line breaks inside closed inline formulas when formatting or pasting. TeX comments and verbatim arguments retain physical lines.',

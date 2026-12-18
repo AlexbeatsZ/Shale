@@ -1884,6 +1884,8 @@ html[data-desktop-titlebar] .app.mobile::after { top: 32px; }
 .cm-image-wrap img.cm-embed-image { max-width: var(--image-max-width, 100%); height: auto; border-radius: var(--radius); cursor: zoom-in; display: block; margin: 6px 0; }
 .cm-table .cm-image-wrap:has(> img[width]) { max-width: none; --image-max-width: none; }
 .cm-table-wrap { --table-column-handle-offset: 0px; display: block; width: fit-content; min-width: 100%; max-width: none; padding: 4px 18px 18px 0; }
+.cm-table-embed:not([data-embed-editing="true"]) { display: inline-block; vertical-align: top; }
+.cm-table-embed:not([data-embed-editing="true"]) .cm-table-wrap { padding-bottom: 0; }
 .cm-table-frame { position: relative; width: fit-content; }
 .sidebar-panel-state { display: contents; }
 caption.cm-table-caption { box-sizing: border-box; position: relative; width: max-content; padding-inline-end: 88px; text-align: left; white-space: normal; overflow-wrap: anywhere; }

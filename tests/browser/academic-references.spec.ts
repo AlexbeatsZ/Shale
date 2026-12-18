@@ -139,3 +139,19 @@ for (const scope of ['~', 'target.md', '']) test(`number search includes unident
   expect(source).toMatch(/\[\[\^eq-[\w-]+\]\]/);
   if (scope === '~') expect(source).toMatch(/\$\$x=27\$\$ \^eq-/);
 });
+
+test('a table transclusion occupies only its table, retaining its caption and source anchor',async({page})=>{
+  const source = '| 符号 | 物理意义 |\n|---|---|\n| $S_0$ | 基态 |\n\n^table-state-notation';
+  await page.evaluate(raw=>{
+    window.renderHarness.notes({'t.md':raw});
+    window.renderHarness.reset('intro\n\n![[^table-state-notation]]\n\nnext');
+  }, source);
+  for(const slot of [0,1]){
+    const box=page.locator('[data-slot="'+slot+'"] .cm-note-embed');
+    await expect(box.locator('table mjx-container')).toBeVisible();
+    await expect(box.locator('caption')).toContainText('Table');
+    const gap=await box.evaluate(el=>el.getBoundingClientRect().bottom-el.querySelector('table')!.getBoundingClientRect().bottom);
+    expect(gap).toBeLessThan(2);
+    expect(await page.evaluate(i=>window.renderHarness.source(i),slot)).toContain('![[^table-state-notation]]');
+  }
+});

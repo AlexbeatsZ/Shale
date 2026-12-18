@@ -45,7 +45,7 @@ export function compileFormattingSettings(raw: Record<string, any>) {
   const ruleConfigs = Object.fromEntries(
     rules.map((rule) => [rule.alias, {
       ...rule.getDefaultOptions(),
-      ...(['remove-math-tags', 'remove-math-tags-on-paste', 'collapse-display-math', 'collapse-inline-math', 'line-break-at-document-end'].includes(rule.alias) ? { enabled: true } : {}),
+      ...(['remove-heading-bold', 'remove-math-tags', 'remove-math-tags-on-paste', 'collapse-display-math', 'collapse-inline-math', 'line-break-at-document-end'].includes(rule.alias) ? { enabled: true } : {}),
       ...raw.ruleConfigs?.[rule.alias],
     }]),
   );
