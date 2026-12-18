@@ -3,6 +3,7 @@ export interface AgentModel { id: string; label?: string; verbosity?: boolean; e
 export interface AgentInput { role: 'user' | 'assistant'; text: string; images?: string[] }
 export interface AgentSkill { id: string; name: string; description: string; manual: boolean; automatic: boolean; error?: string }
 export interface AgentTurn {
+  purpose?: 'title';
   autoSkill?: boolean;
   skillQuestion?: string;
   id: string; account: string; model: string; effort: string; verbosity?: string; messages: AgentInput[];

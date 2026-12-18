@@ -2,6 +2,8 @@ import { clipboardImage } from './attachmentImages';
 import { api, vaultRequestIdentity } from './api';
 import { agentPage, analyzeMarkdown, imageEmbeds, appendAgentMessage, type DocumentSession } from '@shale/markdown-core';
 import type { AgentInput, AgentTurn } from '../../../desktop/src/agentTypes';
+import { needsAgentTitle, titledPath, titleInput } from './agentTitle';
+import { findNode } from './tree';
 import { documents } from './documents';
 import { useStore } from './store';
 import { captureMcpContextTarget } from './review/client';
@@ -121,12 +123,33 @@ class Conversation {
       return from + insert.length;
     } finally { this.update({ uploading: false, error: errors.join(' ') }); }
   }
+  private async namePage(from: string, page: string, turn: AgentTurn, answer: string) {
+    const host = window.shaleDesktop?.agent;
+    const doc = this.doc;
+    const { version, revision } = doc.snapshot;
+    if (!host || !revision || doc.id !== from || !needsAgentTitle(from)) return;
+    const { account, model } = turn;
+    const result = await host.start({
+      id: crypto.randomUUID(), purpose: 'title', account, model, effort: '',
+      messages: [{ role: 'user', text: titleInput(turn.skillQuestion ?? '', answer) }],
+    }, page);
+    const state = useStore.getState();
+    if (state.vaultSessionStale || state.renamingPath === from || documents.get(from) !== doc ||
+        doc.id !== from || doc.snapshot.version !== version || doc.snapshot.revision !== revision ||
+        doc.snapshot.dirty || doc.snapshot.locked || doc.snapshot.conflict || this.state.pending || this.state.uploading) return;
+    const dir = from.split('/').slice(0, -1).join('/');
+    const folder = dir ? findNode(state.tree, dir) : state.tree;
+    const next = titledPath(from, result.answer, (folder?.children ?? []).map(node => node.name));
+    if (next) await state.renamePath(from, next, revision);
+  }
   async send() {
     const { draft, pending, pins, account, model, effort, verbosity, retryVersion } = this.state;
     const host = window.shaleDesktop?.agent;
     const doc = this.doc, page = agentPage(doc.analysis);
     if (!host || !page || page.error || this.state.uploading || pending || !draft.trim() || !account || !model) return;
     const id = crypto.randomUUID();
+    const originalPath = doc.id;
+    let nameAfterSave: (() => Promise<void>) | undefined;
     this.stopped = false;
     let partial = '', timer: number | undefined, release: (() => void) | undefined;
     let recovery = '', checkpoint = Promise.resolve(), last = 0;
@@ -161,7 +184,8 @@ class Conversation {
         if (Date.now() - last >= 1000) { last = Date.now(); persist(partial); }
         timer ??= window.setTimeout(() => { timer = undefined; this.update({ partial }); }, 65);
       });
-      const { answer, compressed, usedSkills, skillWarning } = await host.start(turn, recovery.slice(0, recovery.lastIndexOf('.')));
+      const pageKey = recovery.slice(0, recovery.lastIndexOf('.'));
+      const { answer, compressed, usedSkills, skillWarning } = await host.start(turn, pageKey);
       release(); release = undefined;
       window.clearTimeout(timer);
       partial = answer;
@@ -174,11 +198,14 @@ class Conversation {
       await doc.save();
       persist('');
       this.update({ partial: '' });
+      nameAfterSave = () => this.namePage(originalPath, pageKey, turn, answer);
     } catch (error) {
       if (recovery && partial) persist(partial);
       const reason = error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '请求失败';
       this.update({ partial: appended ? '' : partial, error: this.stopped ? '已停止，可重新发送。' : reason,
         retryVersion: submitted && !appended ? version : undefined });
     } finally { off(); window.clearTimeout(timer); release?.(); await checkpoint; this.update({ pending: '', compacting: false }); }
+    // A failed or preempted title must never mark a saved answer as failed.
+    void nameAfterSave?.().catch(() => {});
   }
 }

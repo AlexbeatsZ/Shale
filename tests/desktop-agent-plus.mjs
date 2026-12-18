@@ -33,6 +33,11 @@ try {
   const account = page.getByLabel('账号', { exact: true });
   await expect(account).toHaveValue('codex-plus');
   await expect(page.getByLabel('模型', { exact: true })).toHaveValue(/^cp-pool-/);
+  // Keep the Rust fixture's three calls focused on picture replay. A manual name suppresses title inference.
+  await page.evaluate(async () => {
+    const v = window.app.vault;
+    await v.rename(v.getAbstractFileByPath('学习对话.md'), '我指定的标题.md');
+  });
   await page.getByLabel('推理强度').selectOption('high');
   await expect(page.getByLabel('回答详略')).toHaveValue('high');
   await page.getByLabel('回答详略').selectOption('medium');
@@ -66,7 +71,7 @@ try {
   await expect(input).toHaveValue('第三问');
   await input.press('Enter');
   await expect(page.locator('.agent-message.assistant')).toHaveCount(3);
-  const doc = await fs.readFile(path.join(vault,(await fs.readdir(vault)).find(n => n.endsWith('.md'))),'utf8');
+  const doc = await fs.readFile(path.join(vault, '我指定的标题.md'), 'utf8');
   assert.ok(doc.includes('再解释一次') && !doc.includes('codex-plus') && !doc.includes('shale-endpoint'));
   assert.ok(doc.includes('![[' + attachment + ']]') && !doc.includes('base64') && !doc.includes(png));
   await expect.poll(() => page.locator('.agent-message.user .cm-image-wrap img[src]').first().evaluate(img => img.naturalWidth)).toBe(1);

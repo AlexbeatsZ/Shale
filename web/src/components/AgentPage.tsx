@@ -62,18 +62,24 @@ function Message({ message, context, doc }: { message: AgentMessage; context: Re
   </article>;
 }
 
-function useCandidate() {
-  const [candidate, set] = useState<Pin>();
+// The workspace remounts a renamed file. Carry ephemeral UI state across that same session only.
+const candidates = new WeakMap<DocumentSession, Pin>();
+const carets = new WeakMap<DocumentSession, { view?: string; start: number; end: number }>();
+function useCandidate(doc: DocumentSession) {
+  const [candidate, set] = useState<Pin | undefined>(() => {
+    const saved = candidates.get(doc);
+    return saved && documents.get(saved.path)?.snapshot.version === saved.version ? saved : undefined;
+  });
   useEffect(() => {
     let frame = 0;
     const update = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const next = capturePin();
-        if (next) set(next);
+        if (next) { candidates.set(doc, next); set(next); }
       });
     };
-    const clear = () => set(undefined);
+    const clear = () => { candidates.delete(doc); set(undefined); };
     const unsub = subscribeActiveNavigation(update);
     const events = ['selectionchange', 'pointerup', 'keyup', 'focusin'];
     events.forEach(event => document.addEventListener(event, update));
@@ -83,7 +89,7 @@ function useCandidate() {
       cancelAnimationFrame(frame); unsub(); window.removeEventListener('vault-changed', clear);
       events.forEach(event => document.removeEventListener(event, update));
     };
-  }, []);
+  }, [doc]);
   return candidate;
 }
 
@@ -105,7 +111,7 @@ export default function AgentPage({ doc, page, context, source }: {
   const [generation, refresh] = useState(0);
   const [scrolledUp, setScrolledUp] = useState(false);
   const [copiedPartial, setCopiedPartial] = useState(false);
-  const focused = useCandidate();
+  const focused = useCandidate(doc);
   const candidate = useMemo(() => {
     if (!focused || !focused.selection || !pins.some(p => same(p, focused))) return focused;
     const note = documents.get(focused.path);
@@ -115,6 +121,21 @@ export default function AgentPage({ doc, page, context, source }: {
   const selected = accounts.find(a => a.id === account);
   const log = useRef<HTMLDivElement>(null), bottom = useRef(true);
   const input = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const original = doc.id, box = input.current, caret = carets.get(doc);
+    if (!box) return;
+    if (caret && caret.view === context.navigationId) {
+      carets.delete(doc);
+      if (document.activeElement === document.body) {
+        box.focus({ preventScroll: true });
+        box.setSelectionRange(caret.start, caret.end);
+      }
+    }
+    return () => {
+      if (original !== doc.id && document.activeElement === box)
+        carets.set(doc, { view: context.navigationId, start: box.selectionStart, end: box.selectionEnd });
+    };
+  }, [doc, context.navigationId]);
   const skillsRef = useRef<AgentSkillsHandle>(null);
   const update = chat.update;
 

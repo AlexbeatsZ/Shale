@@ -1,5 +1,5 @@
 import { agentImages } from './agentImages';
-import { agentVault, listAgentSkills, readAgentPrompts } from './agentPrompts';
+import { agentVault, listAgentSkills, readAgentPrompts, readTitlePrompt } from './agentPrompts';
 import { connectPlus, endpointFile, external, plus, shared } from './agentPlus';
 import { app, dialog, ipcMain, safeStorage, session, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
@@ -178,12 +178,30 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     const run = active.get(id);
     if (run?.owner === win.id) run.controller.abort();
   });
-  handle('start', async (win, turn: AgentTurn, page: string) => exclusive(shared(turn.account) ? 'page:' + page : turn.account, async () => {
+  const titles = new Map<string, { stop(): void; done: Promise<unknown> }>();
+  handle('start', async (win, turn: AgentTurn, page: string) => {
+    const key = shared(turn.account) ? 'page:' + page : turn.account;
+    // An optional naming request must yield the account lock to the next question.
+    const previous = titles.get(key);
+    if (previous && turn.purpose !== 'title') {
+      previous.stop();
+      await previous.done.catch(() => {});
+    }
+    const done = exclusive(key, () => run(win, turn, page));
+    if (turn.purpose !== 'title' || previous) return done;
+    titles.set(key, { stop: () => active.get(turn.id)?.controller.abort(), done });
+    try { return await done; } finally { titles.delete(key); }
+  });
+
+  async function run(win: BrowserWindow, turn: AgentTurn, page: string) {
     validateTurn(turn);
     if (typeof page !== 'string' || !/^[\w-]{43}\.[\da-f-]{36}$/.test(page)) throw Error('无效的对话标识。');
     if (active.has(turn.id)) throw Error('回答正在生成。');
+    const naming = turn.purpose === 'title';
+    if (naming && (turn.messages.length !== 1 || turn.messages[0].images || turn.messages[0].text.length > 8192))
+      throw Error('标题仅支持简短的文字摘录。');
     const controller = new AbortController(), stop = () => controller.abort();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(600000)]);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(naming ? 30000 : 600000)]);
     active.set(turn.id, { controller, owner: win.id });
     win.once('closed', stop);
     // Completion via invoke can overtake the last webContents.send. Return the full committed text.
@@ -223,6 +241,12 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           ...(token ? { Authorization: 'Bearer ' + token } : {}) }, signal, body: requestBody(request, plan, instructions) });
         await streamAnswer(res, plan, stream);
       };
+      if (naming) {
+        const instructions = await readTitlePrompt(dataDir, page.split('.')[0]);
+        await infer(turn.messages, s => { answer += s; }, instructions, true);
+        signal.throwIfAborted();
+        return { answer, compressed: 0, usedSkills: [] };
+      }
       let contextWindow = route?.contextWindow ?? windows.get(modelKey) ?? p.contextWindow ?? (p.kind === 'compatible' ? 32768 : 128000);
       const question = turn.skillQuestion ?? '';
       if (typeof question !== 'string' || !turn.messages.at(-1)!.text.endsWith(question)) throw Error('请检查本轮学习问题。');
@@ -265,5 +289,5 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
         }
       }
     } finally { active.delete(turn.id); win.off('closed', stop); }
-  }));
+  }
 }

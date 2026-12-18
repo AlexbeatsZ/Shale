@@ -29,11 +29,21 @@ const body = Array.from({ length: 52 }, (_, i) => {
 }).join('\n\n');
 const original = '---\nshale-page: agent\nagent-format: 2\nagent-id: ' + crypto.randomUUID() + '\n---\n\n' + body + '\n';
 await fs.writeFile(longPage, original);
-const requests = [], summaries = [], selections = [];
+await fs.writeFile(path.join(prompts, 'Title.md'), '测试对话标题');
+await fs.writeFile(path.join(vault, folder, '整体相位与概率.md'), '保留原文件');
+const requests = [], summaries = [], selections = [], titles = [];
+let finishTitle;
 const server = createServer(async (req, res) => {
   let data = '';
   for await (const chunk of req) data += chunk;
   const input = JSON.parse(data);
+  if (input.messages[0].content === '测试对话标题') {
+    titles.push(input);
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const finish = () => res.end('data: {"choices":[{"delta":{"content":"整体相位与概率"}}]}\n\ndata: [DONE]\n\n');
+    finishTitle = finish;
+    return;
+  }
   if (input.messages[0].content === '测试技能选择') {
     selections.push(input);
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -102,6 +112,22 @@ try {
   await question.fill('为什么整体相位不改变概率？');
   await question.press('Enter');
   await expect(page.locator('.agent-message.assistant')).toHaveCount(1, { timeout: 10000 });
+  await expect.poll(() => titles.length).toBe(1);
+  await question.fill('下一问的草稿');
+  await question.evaluate(box => box.setSelectionRange(1, 3));
+  finishTitle();
+  await expect.poll(() => fs.readdir(path.join(vault, folder))).toContain('整体相位与概率 1.md');
+  await expect(question).toHaveValue('下一问的草稿');
+  await expect.poll(() => question.evaluate(box => [box === document.activeElement, box.selectionStart, box.selectionEnd]))
+    .toEqual([true, 1, 3]);
+  assert.equal(await fs.readFile(path.join(vault, folder, '整体相位与概率.md'), 'utf8'), '保留原文件');
+  assert.equal(titles.length, 1);
+  assert.equal(titles[0].messages.length, 2);
+  const excerpt = JSON.parse(titles[0].messages[1].content);
+  assert.equal(excerpt.question, '为什么整体相位不改变概率？');
+  assert.ok(excerpt.answer.includes('复共轭') && !JSON.stringify(titles).includes('二能级体系'));
+  await expect(page.locator('.agent-chip.fixed')).toHaveCount(1);
+  console.log('PASS automatic title, collision, preserved pin and isolated excerpts');
   assert.equal(requests[0].messages[0].content, '第一版学习提示词');
   await fs.writeFile(path.join(prompts, 'System.md'), '第二版学习提示词');
   assert.ok(requests[0].messages.at(-1).content.includes('二能级体系'));
@@ -127,7 +153,7 @@ try {
   assert.equal(requests[1].model, 'study-b');
   assert.equal(requests[1].messages.length, 4);
   assert.ok(!JSON.stringify(requests[1]).includes('二能级体系'));
-  const file = path.join(vault, folder, '学习对话.md');
+  const file = path.join(vault, folder, '整体相位与概率 1.md');
   const read = () => fs.readFile(file, 'utf8');
   await expect.poll(async () => ((await read()).match(/^\*\*(?:我|助手)\*\* \^msg-[ua]-/gm) || []).length).toBe(4);
   assert.ok(!(await read()).includes('127.0.0.1'));
@@ -164,7 +190,7 @@ try {
   await expect(page.locator('.agent-bottom [role=alert]')).toContainText('已找回', { timeout: 15000 });
   await expect(page.locator('.agent-raw')).toContainText('相位因子');
   await page.locator('.agent-foot button').click();
-  await expect(page.locator('[data-document-id="06 Agents/学习对话.md"][data-mode="source"]')).toBeVisible();
+  await expect(page.locator('[data-document-id="06 Agents/整体相位与概率 1.md"][data-mode="source"]')).toBeVisible();
   assert.equal(((await read()).match(/^\*\*(?:我|助手)\*\* \^msg-[ua]-/gm) || []).length, 5);
   await page.evaluate(() => window.app.workspace.getLeaf('split').openFile(window.app.vault.getAbstractFileByPath('长对话.md')));
   const long = page.locator('.agent-page').last();
@@ -224,6 +250,37 @@ try {
   console.log('PASS automatic routing, manual @, no skill in compression, disabled routing and history');
   assert.ok(persisted.startsWith(original));
   assert.ok(!persisted.includes('测试摘要') && !persisted.includes('range-msg-'));
+  assert.equal(titles.length, 1);
+  // A manual rename while generation is outstanding takes precedence.
+  await page.evaluate(async () => {
+    const app = window.app;
+    const file = await app.vault.create('06 Agents/学习对话 2.md',
+      '---\nshale-page: agent\nagent-format: 2\nagent-id: ' + crypto.randomUUID() + '\n---\n');
+    await app.workspace.getLeaf(false).openFile(file);
+  });
+  const fresh = page.locator('.agent-page').filter({has: page.locator('.agent-empty')});
+  await expect(fresh).toHaveCount(1);
+  await fresh.getByLabel('账号', { exact: true }).selectOption(before);
+  await expect(fresh.getByLabel('模型', { exact: true })).toHaveValue('study-a');
+  const freshId = await fresh.getAttribute('data-agent-page');
+  const follow = page.locator('[data-agent-page="' + freshId + '"]');
+  const newPage = follow.locator('textarea');
+  await newPage.fill('@derive 测试手动命名');
+  await newPage.press('Enter');
+  await expect.poll(() => titles.length).toBe(2);
+  await newPage.fill('@derive 立即追问');
+  await newPage.press('Enter');
+  await expect(follow.locator('.agent-message.assistant')).toHaveCount(2);
+  await expect.poll(() => titles.length).toBe(3);
+  console.log('PASS immediate followup preempts title generation');
+  await page.evaluate(async () => {
+    const v = window.app.vault;
+    await v.rename(v.getAbstractFileByPath('06 Agents/学习对话 2.md'), '06 Agents/我的标题.md');
+  });
+  finishTitle();
+  await expect.poll(() => fs.readdir(path.join(vault, folder))).toContain('我的标题.md');
+  assert.ok((await fs.readFile(path.join(vault, folder, '我的标题.md'), 'utf8')).includes('测试手动命名'));
+  console.log('PASS manual rename during title generation');
   assert.deepEqual(errors, []);
   console.log('PASS long history, auto-compaction, cache shared across accounts and intact Markdown');
   console.log('PASS agent creation, import, split selection, pins, streaming, history, math, model, stop, source and disk');
