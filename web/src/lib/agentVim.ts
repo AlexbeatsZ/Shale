@@ -1,6 +1,7 @@
-import { EditorSelection } from '@codemirror/state';
+import { EditorSelection, EditorState, Text } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { getCM, Vim } from '@replit/codemirror-vim';
+import { initVim } from '@replit/codemirror-vim-core';
+import { CodeMirror, getCM, Vim } from '@replit/codemirror-vim';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { getActiveNavigationId } from './activeEditor';
 import { useVimSettings } from './vimSettings';
@@ -57,7 +58,7 @@ function move(views: EditorView[], p: Point, dir: Direction, count: number) {
         if (next) break;
       }
     }
-    if (!next) break;
+    if (!next || (next.view === p.view && next.pos === p.pos)) break;
     p = next;
   }
   return p;
@@ -71,12 +72,197 @@ function excerpt(views: EditorView[], { start, end }: ReturnType<typeof span>) {
   ).join('\n\n');
 }
 
-async function yank(text: string, whole: boolean, report?: (message: string) => void) {
+async function yank(text: string, whole: boolean, report?: (message: string) => void, register?: string, block = false) {
+  if (register === '_') return;
   const registers = Vim.getRegisterController();
-  registers.pushText(undefined, 'yank', text, whole);
+  registers.pushText(register, 'yank', text, whole, block);
   const value = registers.getRegister().toString();
   try { await navigator.clipboard.writeText(value); }
   catch { report?.('已复制到 Vim 寄存器，无法写入系统剪贴板。'); }
+}
+
+// Each reader owns its Vim state, including pending operators, search and marks.
+// Only immutable Text is shared with the document. No session, history, writable
+// view or application Ex command is reachable from this adapter.
+function readerEngine(root: HTMLElement, views: EditorView[], start: Point, focus: HTMLElement,
+  update: (p: Point, a?: Point, whole?: boolean, scrolled?: boolean) => void,
+  report?: (message: string) => void) {
+  const docs = views.map(v => v.state.doc);
+  const offsets = [0];
+  const doc = docs.reduce((text, next) => {
+    offsets.push(text.length + 1);
+    return text.append(Text.of(['',''])).append(next);
+  });
+  const scratch = new EditorView({ state: EditorState.create({ doc, extensions: [
+    EditorState.readOnly.of(true), EditorView.editable.of(false), EditorState.allowMultipleSelections.of(true),
+    EditorState.transactionFilter.of(tr => tr.docChanged ? [] : tr),
+  ] }) });
+  const cm = new CodeMirror(scratch);
+  const vim = initVim(CodeMirror);
+  const state = vim.maybeInitVimState_(cm);
+  type Pos = ReturnType<typeof cm.getCursor>;
+  const index = (p: Point) => {
+    const out = outer(p);
+    return offsets[views.indexOf(out.view)] + out.pos;
+  };
+  const source = (n: number) => {
+    let i = offsets.length - 1;
+    while (i && offsets[i] > n) i--;
+    return { view: views[i], pos: n - offsets[i] };
+  };
+  let current = start, scrolled = false, panel: HTMLElement | undefined;
+  const position = (p: Point) => cm.posFromIndex(index(p));
+  const point = (pos: Pos) => {
+    const n = cm.indexFromPos(pos);
+    if (index(current) === n) return current;
+    const p = source(n);
+    const cell = cellOf(current.view);
+    if (cell && cell.parent === p.view && p.pos >= cell.offset && p.pos <= cell.offset + current.view.state.doc.length)
+      return at(current.view, p.pos - cell.offset);
+    return at(p.view, p.pos);
+  };
+  const go = (p: Point) => position(current = p);
+  cm.setCursor(position(start));
+  const blockRanges = () => state.visualBlock && state.visualMode ? scratch.state.selection.ranges.map(r =>
+    ({start: source(r.from), end: source(r.to)})) : undefined;
+  const sync = () => {
+    const anchor = state.visualMode ? point(state.sel.anchor) : undefined;
+    current = point(state.visualMode ? state.sel.head : cm.getCursor());
+    update(current, anchor, state.visualLine, scrolled);
+    scrolled = false;
+  };
+  const firstNonblank = (p: Point) => at(p.view, line(p).from + line(p).text.match(/^\s*/)![0].length);
+  // Line boundaries in a rendered cell refer to the cell, not its pipe row.
+  vim.defineMotion('moveToStartOfLine', (_, pos) => {
+    const p = point(pos);
+    return go(at(p.view, line(p).from));
+  });
+  vim.defineMotion('moveToFirstNonWhiteSpaceCharacter', (_, pos) => go(firstNonblank(point(pos))));
+  vim.defineMotion('moveToEol', (_, pos, args) => {
+    const p = move(views, point(pos), 'j', args.repeat - 1);
+    return go(at(p.view, line(p).to));
+  });
+  vim.defineMotion('moveByLines', (_, pos, args) => {
+    const p = move(views, point(pos), args.forward ? 'j' : 'k', args.repeat + (args.repeatOffset ?? 0));
+    return go(args.toFirstChar ? firstNonblank(p) : p);
+  });
+  vim.defineMotion('moveByDisplayLines', (_, pos, args) => {
+    let p = point(pos);
+    for (let i = 0; i < args.repeat; i++) {
+      const next = p.view.moveVertically(EditorSelection.cursor(p.pos), !!args.forward).head;
+      const q = p.view.state.doc.lineAt(next).number === line(p).number && next !== p.pos
+        ? at(p.view, next) : move(views, p, args.forward ? 'j' : 'k', 1);
+      if (q.view === p.view && q.pos === p.pos) break;
+      p = q;
+    }
+    return go(p);
+  });
+  vim.defineMotion('moveByCharacters', (_, pos, args, _state, input) => {
+    const p = point(pos);
+    if (input.operator) {
+      let end = p;
+      for (let i = 0; i < args.repeat; i++) {
+        const next = step(end, !!args.forward);
+        if (next === end.pos) break;
+        end = { view: p.view, pos: next };
+      }
+      return position(end);
+    }
+    return go(move(views, p, args.forward ? 'l' : 'h', args.repeat));
+  });
+  vim.defineMotion('moveToLineOrEdgeOfDocument', (_, _pos, args) => {
+    const first = destination(views[0], 1, 'j') ?? at(views[0], 0);
+    if (args.repeatIsExplicit) return go(firstNonblank(move(views, first, 'j', args.repeat - 1)));
+    const last = views.at(-1)!;
+    scrolled = true;
+    root.scrollTop = args.forward ? root.scrollHeight : 0;
+    return go(firstNonblank(args.forward ? destination(last, last.state.doc.lines, 'k') ?? at(last, last.state.doc.length) : first));
+  });
+  const screen = (y: number) => pointAt(views, root.getBoundingClientRect().top + y);
+  for (const name of ['moveByPage','moveByScroll']) vim.defineMotion(name, (_, _pos, args) => {
+    const amount = name === 'moveByPage' ? Math.max(1, root.clientHeight - 32) * args.repeat :
+      args.repeatIsExplicit ? args.repeat * current.view.defaultLineHeight : root.clientHeight / 2;
+    scrolled = true;
+    root.scrollTop += args.forward ? amount : -amount;
+    return go(screen(20));
+  });
+  for (const edge of ['Top','Middle','Bottom']) vim.defineMotion('moveTo' + edge + 'Line', (_, _pos, args) => {
+    const inset = 12 + (args.repeat - 1) * current.view.defaultLineHeight;
+    return go(screen(edge === 'Top' ? inset : edge === 'Middle' ? root.clientHeight / 2 : root.clientHeight - inset));
+  });
+  vim.defineAction('scroll', (_, args) => {
+    scrolled = true;
+    root.scrollTop += (args.forward ? 1 : -1) * current.view.defaultLineHeight * args.repeat;
+    const box = root.getBoundingClientRect(), rect = current.view.coordsAtPos(current.pos);
+    if (!rect || rect.top < box.top || rect.bottom > box.bottom)
+      cm.setCursor(go(screen(args.forward ? 12 : root.clientHeight - 12)));
+  });
+  vim.defineAction('scrollToCursor', (_, args) => {
+    const rect = current.view.coordsAtPos(current.pos);
+    if (!rect) return;
+    const box = root.getBoundingClientRect();
+    scrolled = true;
+    root.scrollTop += args.position === 'center' ? (rect.top + rect.bottom - box.top - box.bottom) / 2 :
+      args.position === 'bottom' ? rect.bottom - box.bottom : rect.top - box.top;
+  });
+  for (const name of ['delete','change','yank']) vim.defineOperator(name, (_, args, _ranges, old) => {
+    const { main: { from, to }, ranges } = scratch.state.selection;
+    const end = args.linewise && to > from && doc.sliceString(to - 1, to) === '\n' ? to - 1 : to;
+    const block = !!state.visualBlock;
+    const value = block ? ranges.map(r => doc.sliceString(r.from, r.to)).join('\n') :
+      args.linewise && cellOf(current.view) && doc.lineAt(from).number === doc.lineAt(end).number
+        ? line(current).text : excerpt(views, { start: source(from), end: source(end) });
+    void yank(value, !!args.linewise, report, args.registerName ?? undefined, block);
+    return state.visualMode ? cm.posFromIndex(from) : old;
+  });
+  for (const name of ['indentAuto','indent','changeCase','toggleComment','hardWrap','rot13'])
+    vim.defineOperator(name, (_, _args, _ranges, old) => old);
+  for (const name of ['noop','enterInsertMode','newLineAndEnterInsertMode','paste','replace','replayMacro',
+    'enterMacroRecordMode','undo','redo','joinLines','incrementNumberToken','repeatLastEdit'])
+    vim.defineAction(name, () => {});
+  vim.mapCommand(':', 'action', 'noop', {}, {});
+  cm.focus = () => focus.focus({ preventScroll: true });
+  cm.scrollIntoView = () => {};
+  cm.openNotification = () => () => {};
+  cm.openDialog = (template, callback, options) => {
+    panel?.remove();
+    const bar = panel = document.createElement('div');
+    bar.className = 'reader-search';
+    bar.append(template);
+    root.after(bar);
+    const input = bar.querySelector('input')!;
+    const close = (value?: string) => {
+      if (value !== undefined) { input.value = value; return; }
+      input.onblur = null;
+      bar.remove();
+      panel = undefined;
+    };
+    input.value = options.value ?? '';
+    input.onkeydown = e => {
+      options.onKeyDown?.(e, input.value, close);
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        close(); cm.focus(); callback?.(input.value); sync();
+      }
+      e.stopPropagation();
+    };
+    input.onkeyup = e => options.onKeyUp?.(e, input.value, close);
+    input.onblur = () => close();
+    input.focus({ preventScroll: true });
+    return close;
+  };
+  return {
+    matches: (next: EditorView[]) => next.length === views.length && next.every((v, i) => v === views[i] && docs[i] === v.state.doc),
+    operator: () => state.inputState.operator,
+    blockRanges,
+    handle(event: KeyboardEvent, override?: string) {
+      const key = override ?? vim.vimKeyFromEvent(event, state);
+      if (!key) return;
+      vim.handleKey(cm, key, 'user');
+      sync();
+    },
+    destroy() { panel?.querySelector('input')?.blur(); panel?.remove(); scratch.destroy(); },
+  };
 }
 
 /** One focus and one Visual range across the independent read-only views.
@@ -99,11 +285,19 @@ export function installReader(root: HTMLElement, report?: (message: string) => v
   const focusTarget = note && !live ? note.contentDOM : root;
   const tag = note && !live ? note.dom : root;
   let head: Point | undefined, anchor: Point | undefined, whole = false;
-  let count = '', pending = '';
+  let engine: ReturnType<typeof readerEngine> | undefined;
+  let blockMark: Highlight | undefined;
+  let useViewport = false;
+  const clearBlock = () => {
+    if (blockMark && CSS.highlights.get('reader-block') === blockMark) CSS.highlights.delete('reader-block');
+    blockMark = undefined;
+  };
   const clear = () => {
     if (anchor && root.contains(document.getSelection()?.anchorNode ?? null)) document.getSelection()?.removeAllRanges();
     anchor = head = undefined;
-    pending = count = '';
+    clearBlock();
+    useViewport = false;
+    engine?.destroy(); engine = undefined;
     whole = false;
     if (live) delete tag.dataset.vimMode; else tag.dataset.vimMode = 'normal';
     root.removeAttribute('data-reader-cursor');
@@ -112,7 +306,7 @@ export function installReader(root: HTMLElement, report?: (message: string) => v
   register?.(focus);
   const draw = () => {
     if (!head) return;
-    if (!root.contains(head.view.dom) || head.pos > head.view.state.doc.length) return clear();
+    if (!root.contains(head.view.contentDOM) || head.pos > head.view.state.doc.length) return clear();
     const rect = head.view.coordsAtPos(head.pos);
     if (!rect) { root.removeAttribute('data-reader-cursor'); return; }
     const box = root.getBoundingClientRect();
@@ -124,8 +318,21 @@ export function installReader(root: HTMLElement, report?: (message: string) => v
   };
   const select = () => {
     tag.dataset.vimMode = anchor ? 'visual' : 'normal';
+    clearBlock();
     if (!anchor || !head) return;
-    const { start, end } = span(anchor, head, whole);
+    const ranges = engine?.blockRanges();
+    if (ranges && typeof Highlight !== 'undefined') {
+      blockMark = new Highlight();
+      for (const {start, end} of ranges) {
+        const range = new Range();
+        const a = start.view.domAtPos(start.pos), b = end.view.domAtPos(end.pos);
+        range.setStart(a.node, a.offset);
+        range.setEnd(b.node, b.offset);
+        blockMark.add(range);
+      }
+      CSS.highlights.set('reader-block', blockMark);
+    }
+    const { start, end } = ranges?.[0] ?? span(anchor, head, whole);
     const a = start.view.domAtPos(start.pos), b = end.view.domAtPos(end.pos);
     document.getSelection()?.setBaseAndExtent(a.node, a.offset, b.node, b.offset);
   };
@@ -133,7 +340,8 @@ export function installReader(root: HTMLElement, report?: (message: string) => v
     if (!anchor || !head || !event.clipboardData || document.activeElement !== focusTarget) return;
     const views = list();
     if (!views.includes(outer(anchor).view) || !views.includes(outer(head).view)) return;
-    event.clipboardData.setData('text/plain', excerpt(views, span(anchor, head, whole)));
+    const block = engine?.blockRanges();
+    event.clipboardData.setData('text/plain', block ? block.map(r => excerpt(views, r)).join('\n') : excerpt(views, span(anchor, head, whole)));
     event.preventDefault();
   };
   const showCell = (point: Point) => {
@@ -151,7 +359,7 @@ export function installReader(root: HTMLElement, report?: (message: string) => v
   };
   const keydown = (event: KeyboardEvent) => {
     const target = event.target;
-    if (!(target instanceof HTMLElement) || event.defaultPrevented || event.metaKey || event.altKey ||
+    if (!(target instanceof HTMLElement) || event.defaultPrevented || (event.metaKey && event.key !== 'x') || event.altKey ||
         event.isComposing || event.keyCode === 229 || ['Shift','Control','Alt','Meta'].includes(event.key)) return;
     const key = event.ctrlKey ? 'Ctrl-' + event.key.toLowerCase() : directions[event.key] ?? event.key;
     if (note && live && target !== root) {
@@ -193,8 +401,8 @@ export function installReader(root: HTMLElement, report?: (message: string) => v
       return;
     }
     if (live && note && target === root) {
-      if (!head || !root.contains(head.view.dom)) { clear(); note.focus(); return; }
-      if ((key === 'i' || key === 'a') && !anchor) {
+      if (!head || !root.contains(head.view.contentDOM)) { clear(); note.focus(); return; }
+      if ((key === 'i' || key === 'a') && !anchor && !engine?.operator()) {
         const cell = cellOf(head.view);
         if (cell?.edit) {
           event.preventDefault(); event.stopPropagation();
@@ -206,29 +414,22 @@ export function installReader(root: HTMLElement, report?: (message: string) => v
         return;
       }
     }
-    if (!/^(?:[0-9ghjklwbeyvVG$^Y]|Escape|PageUp|PageDown|Ctrl-[udbf])$/.test(key)) {
-      pending = count = ''; return;
-    }
     const views = list();
     if (!views.length || (target !== root && !views.some(view => view.contentDOM === target))) return;
+    if (event.key === 'Tab' || (event.ctrlKey && !['[',']'].includes(event.key) && !/^[rudfbeyoivaxcq]$/i.test(event.key))) return;
+    const cut = (event.metaKey || event.ctrlKey) && event.key === 'x';
+    if (event.ctrlKey && event.key === 'c' && !document.getSelection()?.isCollapsed) return;
     event.preventDefault(); event.stopPropagation();
-    if (key === 'Escape') {
-      const saved = head;
-      focus();
-      head = saved;
-      draw();
-      return;
-    }
-    if (/^[0-9]$/.test(key) && (key !== '0' || count)) { count = (count + key).slice(0, 5); return; }
-    if (key === 'g' && pending !== 'g') { pending = 'g'; return; }
+    if (engine && !engine.matches(views)) clear();
     const box = root.getBoundingClientRect();
-    const valid = (p?: Point) => p && root.contains(p.view.dom) && views.includes(outer(p).view) && p.pos <= p.view.state.doc.length;
-    if (!valid(head) || (anchor && !valid(anchor))) { head = anchor = undefined; whole = false; }
+    const valid = (p?: Point) => p && root.contains(p.view.contentDOM) && views.includes(outer(p).view) && p.pos <= p.view.state.doc.length;
+    if (head && (!valid(head) || (anchor && !valid(anchor)))) clear();
     const selection = document.getSelection();
     if (!head) {
       const clicked = views.find(v => v.contentDOM === target);
-      head = clicked ? at(clicked, clicked.state.selection.main.head) : pointAt(views, box.top + 20);
-      if (key === 'y' && selection && !selection.isCollapsed) {
+      head = clicked && !useViewport ? at(clicked, clicked.state.selection.main.head) : pointAt(views, box.top + 20);
+      useViewport = false;
+      if ((cut || /^[ydcx]$/.test(key)) && selection && !selection.isCollapsed) {
         const from = views.find(v => v.contentDOM.contains(selection.anchorNode));
         const to = views.find(v => v.contentDOM.contains(selection.focusNode));
         if (from && to) {
@@ -244,63 +445,29 @@ export function installReader(root: HTMLElement, report?: (message: string) => v
         }
       }
     }
-    const n = Number(count) || 1, edge = !count && (key === 'g' || key === 'G');
-    if (key === 'y' && !anchor && pending !== 'y') { pending = 'y'; return; }
     focusTarget.focus({ preventScroll: true });
-    const initial: Point = head;
-    const page = /^(Page|Ctrl-)/.test(key);
-    if (page) {
-      const forward = ['PageDown','Ctrl-f','Ctrl-d'].includes(key);
-      const amount = ['Ctrl-u','Ctrl-d'].includes(key) ? root.clientHeight / 2 : root.clientHeight - 32;
-      root.scrollTop += (forward ? 1 : -1) * n * Math.max(1, amount);
-      head = pointAt(views, box.top + 20);
-    } else if (key === 'g' || key === 'G') {
-      const last = views.at(-1)!;
-      const first = destination(views[0], 1, 'j') ?? at(views[0], 0);
-      head = count ? move(views, first, 'j', n - 1) :
-        key === 'g' ? first : destination(last, last.state.doc.lines, 'k') ?? at(last, last.state.doc.length);
-      if (!count) root.scrollTop = key === 'g' ? 0 : root.scrollHeight;
-    } else if (key === 'v' || key === 'V') {
-      anchor = anchor && whole === (key === 'V') ? undefined : anchor ?? head;
-      whole = key === 'V';
-    } else if (/^[hjkl]$/.test(key)) head = move(views, head, key as Direction, n);
-    else if (key === '0' || key === '^' || key === '$') {
-      const row = line(head);
-      head = at(head.view, key === '$' ? row.to : row.from + (key === '^' ? row.text.match(/^\s*/)![0].length : 0));
-    } else if (key === 'y' || key === 'Y') {
-      if (!anchor) { anchor = move(views, head, 'j', n - 1); whole = true; }
-    } else {
-      const view = head.view;
-      for (let i = 0; i < n; i++) {
-        const pos = view.moveByGroup(EditorSelection.cursor(head.pos), key !== 'b').head;
-        const next = at(view, key === 'e' && pos > head.pos ? step({ view, pos }, false) : pos);
-        if (next.pos === head.pos) break;
-        head = next;
-      }
-    }
-    if (key === 'y' || key === 'Y' || pending === 'y') {
-      const origin = anchor ?? initial;
-      const linewise = whole || !anchor && ['j','k','G'].includes(key);
-      const range = span(origin, head, linewise);
-      if (!anchor && ['h','l','b','w','0','^'].includes(key))
-        range.end = before(origin, head) ? head : origin;
-      void yank(excerpt(views, range), linewise, report);
-      head = before(origin, head) ? origin : head;
-      anchor = undefined;
-    }
-    pending = count = '';
-    if (!anchor) { whole = false; selection?.removeAllRanges(); }
+    engine ??= readerEngine(root, views, head, focusTarget, render, report);
+    engine.handle(event, cut ? (anchor ? 'y' : 'Y') : undefined);
+  };
+  function render(next: Point, origin?: Point, linewise = false, scrolled = false) {
+    head = next; anchor = origin; whole = linewise;
+    const box = root.getBoundingClientRect();
+    if (!anchor) document.getSelection()?.removeAllRanges();
     if (live && note && head.view === note && !anchor) return leaveCell(head);
     cellOf(head.view)?.element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     select();
-    if (note && !live && !page && !edge && head.view === note && !note.coordsAtPos(head.pos))
+    if (note && !live && !scrolled && head.view === note && !note.coordsAtPos(head.pos))
       note.dispatch({ effects: EditorView.scrollIntoView(head.pos) });
-    if (!page && !edge) {
+    if (!scrolled) {
       const rect = head.view.coordsAtPos(head.pos);
       if (rect && rect.top < box.top) root.scrollTop += rect.top - box.top - 12;
       else if (rect && rect.bottom > box.bottom) root.scrollTop += rect.bottom - box.bottom + 12;
     }
     draw();
+  };
+  const wheel = () => {
+    if (anchor || live) return;
+    clear(); useViewport = true;
   };
   const blur = () => { if (live && head) clear(); };
   if (note) root.addEventListener('scroll', draw, { passive: true });
@@ -308,22 +475,31 @@ export function installReader(root: HTMLElement, report?: (message: string) => v
   const observer = new ResizeObserver(draw);
   observer.observe(note?.contentDOM ?? root.firstElementChild!);
   if (live) root.tabIndex = -1;
-  if (!live) tag.dataset.vimMode = 'normal';
-  root.addEventListener('copy', copy);
+  if (!live) {
+    tag.dataset.vimMode = 'normal';
+    tag.dataset.vimReader = '';
+  }
+  root.addEventListener('copy', copy, true);
   root.addEventListener('keydown', keydown, true);
   root.addEventListener('pointerdown', clear, true);
-  root.addEventListener('wheel', clear, { passive: true });
-  if (!note && navigation === getActiveNavigationId() && root.querySelector('.agent-md') &&
-      !document.activeElement?.closest('.agent-draft, [role=dialog], .settings-overlay, .palette-backdrop')) focus();
+  root.addEventListener('wheel', wheel, { passive: true });
+  if (!live && navigation && navigation === getActiveNavigationId() && (note || root.querySelector('.agent-md')) &&
+      root.getClientRects().length && !document.activeElement?.closest('input, textarea, .agent-draft, [role=dialog], .settings-overlay, .palette-backdrop')) {
+    focus();
+    if (note) {
+      head = at(note, note.state.selection.main.head);
+      draw();
+    }
+  }
   return () => {
     root.removeEventListener('blur', blur);
     root.removeEventListener('scroll', draw);
     observer.disconnect(); register?.();
-    root.removeEventListener('copy', copy);
+    root.removeEventListener('copy', copy, true);
     root.removeEventListener('keydown', keydown, true);
     root.removeEventListener('pointerdown', clear, true);
-    root.removeEventListener('wheel', clear);
-    clear(); delete tag.dataset.vimMode;
+    root.removeEventListener('wheel', wheel);
+    clear(); delete tag.dataset.vimMode; delete tag.dataset.vimReader;
     if (live) root.removeAttribute('tabindex');
   };
 }

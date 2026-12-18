@@ -112,7 +112,8 @@ export function nativeVimExtensions(commands: Actions): Extension {
       }
       nativeVimStates.delete(this.view);
       delete this.view.dom.dataset.vimOwner;
-      delete this.view.dom.dataset.vimMode; this.syncEditable();
+      if (!this.view.dom.hasAttribute('data-vim-reader')) delete this.view.dom.dataset.vimMode;
+      this.syncEditable();
       this.send('release');
     }
     private renderMode(mode: string) { this.view.dom.dataset.vimMode = mode; }

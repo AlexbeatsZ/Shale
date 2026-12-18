@@ -175,8 +175,16 @@ test('Normal motions/delete, Insert, Visual and native undo/redo share one histo
   await expect(view).toHaveAttribute('data-vim-mode', 'visual');
   await page.keyboard.press('Escape');
   await expect(view).toHaveAttribute('data-vim-mode', 'normal');
+  const previous = await source(page);
   await page.evaluate(() => window.renderHarness.mode(0, 'reading'));
-  await expect(view).not.toHaveAttribute('data-vim-mode');
+  await expect(view).toHaveAttribute('data-vim-reader', '');
+  await expect(view).toHaveAttribute('data-vim-mode', 'normal');
+  await page.evaluate(() => window.renderHarness.focus(0));
+  await page.keyboard.type('ggiopdd');
+  expect(await source(page)).toBe(previous);
+  await page.evaluate(() => window.renderHarness.mode(0, 'live'));
+  await expect(view).not.toHaveAttribute('data-vim-reader');
+  await expect(view).toHaveAttribute('data-vim-mode', 'normal');
 });
 
 test('rapid native mode requests preserve focus ownership and release on blur/disable', async ({ page }) => {

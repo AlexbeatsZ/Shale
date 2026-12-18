@@ -474,43 +474,29 @@ export default function FileTree() {
   const openContextMenu = useStore((s) => s.openContextMenu);
   const newNote = useStore((s) => s.newNote);
   const newFolder = useStore((s) => s.newFolder);
-  const activePath = useStore((s) => s.panes.main.path);
-  const autoReveal = useStore((s) => s.autoReveal);
-  const setExpanded = useStore((s) => s.setExpanded);
   const selected = useStore((s) => s.selected);
   const setMovePath = useStore((s) => s.setMovePath);
 
-  // Auto-reveal: when enabled, expand ancestors of the active file + scroll to it.
-  useEffect(() => {
-    if (!autoReveal || !activePath || !activePath.includes('.')) return;
-    const segs = activePath.split('/');
-    segs.pop();
-    const ancestors: string[] = [];
-    let acc = '';
-    for (const s of segs) { acc = acc ? `${acc}/${s}` : s; ancestors.push(acc); }
-    const cur = useStore.getState().expanded;
-    const missing = ancestors.filter((a) => !cur.includes(a));
-    if (missing.length) setExpanded([...cur, ...missing]);
-    window.setTimeout(() => {
-      window.dispatchEvent(new CustomEvent('wo-reveal-file', { detail: { path: activePath } }));
-    }, 60);
-  }, [activePath, autoReveal, setExpanded]);
-
   // "Reveal file in navigation": scroll + flash the row once its folders expand.
   useEffect(() => {
+    let previous: HTMLElement | undefined, timer = 0, frame = 0;
     const onReveal = (e: Event) => {
       const path = (e as CustomEvent<{ path: string }>).detail?.path;
       if (!path) return;
-      requestAnimationFrame(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
         const el = document.querySelector<HTMLElement>(`.tree-row[data-path="${CSS.escape(path)}"]`);
         if (!el) return;
+        window.clearTimeout(timer);
+        previous?.classList.remove('reveal-flash');
+        previous = el;
         el.scrollIntoView({ block: 'center' });
         el.classList.add('reveal-flash');
-        window.setTimeout(() => el.classList.remove('reveal-flash'), 1200);
+        timer = window.setTimeout(() => el.classList.remove('reveal-flash'), 1200);
       });
     };
     window.addEventListener('wo-reveal-file', onReveal);
-    return () => window.removeEventListener('wo-reveal-file', onReveal);
+    return () => { cancelAnimationFrame(frame); window.clearTimeout(timer); window.removeEventListener('wo-reveal-file', onReveal); };
   }, []);
 
   const setSelected = useStore((s) => s.setSelected);

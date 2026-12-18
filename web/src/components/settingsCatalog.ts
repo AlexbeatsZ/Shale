@@ -100,7 +100,6 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   ]),
   ...rows('interface', [
     '显示左侧栏', '显示右侧栏',
-    { name: '自动定位当前文件', desc: '在文件列表中展开并显示当前笔记。' },
     { name: '打字时忽略触控板点击', desc: '打字后短暂忽略触控板或鼠标点击，防止手掌误触（组合键点击、滚动与触屏不受影响）。', keywords: '防误触' },
     { name: '忽略时长（毫秒）', desc: '最后一次按键后开始计时', keywords: '防误触 触控板' },
   ]),

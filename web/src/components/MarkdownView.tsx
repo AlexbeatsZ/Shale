@@ -474,7 +474,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
   useEffect(() => {
     const v = view.current;
     if (!v || layout !== 'page' || mode === 'source' || (mode === 'reading' && !vimEnabled)) return;
-    return installReader(v.scrollDOM, message => latest.current.context.reportError?.(message), v, mode === 'live');
+    return installReader(v.scrollDOM, message => latest.current.context.reportError?.(message), v, mode === 'live', undefined, context.navigationId);
   }, [mode, layout, vimEnabled, props.documentSession, snapshot.id, context.embedTrail?.length, context.equations?.from, context.navigationId, context.sourceFragment]);
 
   const cls = ['cm-host markdown-source-view cm-s-shale mod-cm6',

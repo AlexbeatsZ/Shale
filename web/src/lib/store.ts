@@ -166,11 +166,9 @@ interface AppState {
   expanded: string[];
   toggleFolder: (path: string) => void;
   setExpanded: (paths: string[]) => void;
-  // file tree sort order + auto-reveal active file (both persisted)
+  // file tree sort order (persisted)
   treeSort: TreeSort;
   setTreeSort: (s: TreeSort) => void;
-  autoReveal: boolean;
-  toggleAutoReveal: () => void;
 
   // split pane (open to the side)
   /** Which edge the split pane is docked to ('right' = columns, 'down' = rows). */
@@ -417,7 +415,7 @@ function visibleSplit(s: AppState): [string, string] | null {
 const PERSIST_KEYS = [
   'tabs', 'markdownTabOrder', 'defaultViewMode', 'viewOptions', 'expanded', 'splitDirection', 'parkedSplits',
   'recent', 'bookmarks', 'leftPanel', 'rightPanel', 'leftOpen', 'rightOpen', 'graphSettings',
-  'treeSort', 'autoReveal', 'pdfDarkOverrides',
+  'treeSort', 'pdfDarkOverrides',
   'rightTabs', 'rightActiveId', 'leftActiveId',
 ] as const;
 
@@ -489,7 +487,6 @@ function applyPersisted(s: any, set: (p: any) => void): void {
     pdfDarkOverrides: restorePdfDarkPreferences(s),
     expanded: Array.isArray(s.expanded) ? s.expanded : [],
     treeSort: TREE_SORTS.includes(s.treeSort) ? s.treeSort : 'name-asc',
-    autoReveal: s.autoReveal === true,
     splitDirection: s.splitDirection === 'down' ? 'down' : 'right',
     parkedSplits,
     recent: Array.isArray(s.recent) ? s.recent : [],
@@ -960,8 +957,6 @@ export const useStore = create<AppState>()(
       setExpanded: (paths) => set({ expanded: paths }),
       treeSort: 'name-asc',
       setTreeSort: (treeSort) => set({ treeSort }),
-      autoReveal: false,
-      toggleAutoReveal: () => set((s) => ({ autoReveal: !s.autoReveal })),
 
       splitDirection: 'right',
       openToSide: async (key, direction) => {

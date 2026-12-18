@@ -21,8 +21,6 @@ export default function Sidebar({ open }: { open: boolean }) {
   const setExpanded = useStore((s) => s.setExpanded);
   const treeSort = useStore((s) => s.treeSort);
   const setTreeSort = useStore((s) => s.setTreeSort);
-  const autoReveal = useStore((s) => s.autoReveal);
-  const toggleAutoReveal = useStore((s) => s.toggleAutoReveal);
   const openContextMenu = useStore((s) => s.openContextMenu);
   const vaultName = tree?.name || '仓库';
 
@@ -62,11 +60,10 @@ export default function Sidebar({ open }: { open: boolean }) {
             <button className="nav-action" title="更改排序方式" onClick={openSortMenu}>
               <Icon name="arrow-up-narrow-wide" size={16} />
             </button>
-            <button
-              className={`nav-action ${autoReveal ? 'active' : ''}`}
-              title="自动定位当前文件"
-              onClick={() => toggleAutoReveal()}
-            >
+            <button className="nav-action" title="定位当前文件" onClick={() => {
+              const state = useStore.getState(), path = state.currentPath();
+              if (path && state.filePaths.includes(path)) state.revealInTree(path);
+            }}>
               <Icon name="crosshair" size={16} />
             </button>
             <button

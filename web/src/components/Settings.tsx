@@ -852,13 +852,11 @@ function Appearance({ s }: { s: any }) {
 
 function InterfaceSettings({ s }: { s: any }) {
   const leftOpen = useStore(state => state.leftOpen), rightOpen = useStore(state => state.rightOpen);
-  const autoReveal = useStore(state => state.autoReveal);
   return <div>
     <h2>界面</h2>
     <SettingGroup title="侧栏">
       <Row name="显示左侧栏"><input type="checkbox" checked={leftOpen} onChange={() => useStore.getState().toggleLeft()} /></Row>
       <Row name="显示右侧栏"><input type="checkbox" checked={rightOpen} onChange={() => useStore.getState().toggleRight()} /></Row>
-      <Row name="自动定位当前文件" desc="在文件列表中展开并显示当前笔记。"><input type="checkbox" checked={autoReveal} onChange={() => useStore.getState().toggleAutoReveal()} /></Row>
     </SettingGroup>
     {s ? <TypingPointerGuardSettings ui={s.ui} /> : <div className="loading-state"><LoadingIndicator label="正在读取设置" compact /></div>}
   </div>;

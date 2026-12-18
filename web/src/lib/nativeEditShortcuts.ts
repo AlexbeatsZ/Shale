@@ -11,6 +11,7 @@ export function dispatchNativeEdit(event: KeyboardEvent): boolean {
   if (target?.closest('[data-hotkey-recorder]')) return false;
   const action = nativeEditShortcut(event, isMacOS());
   if (!action) return false;
+  if (target?.closest('[data-vim-reader]') && (action === 'cut' || (event.ctrlKey && action === 'paste'))) return false;
   const editor = target?.closest<HTMLElement>('.cm-editor');
   if (action === 'selectAll' && editor && target?.closest('.cm-content') && !target.closest('input, textarea, select')) {
     const view = EditorView.findFromDOM(editor);

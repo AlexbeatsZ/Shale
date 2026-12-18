@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（学习对话来源链接）
+Cập nhật lần cuối: 2026-12-18（只读 Vim 与文件定位）
+
+- [x] PRD 1.165 阅读与学习对话只读 Vim、剪切转复制、重复定位聚焦文件。
 
 - [x] PRD 1.164 学习对话提示词和记忆使用短别名链接。
 
@@ -1348,6 +1350,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-18 PRD 1.165 统一阅读与问答的只读 Vim，修复光标误清除和表格行首移动。文件定位改为按焦点单次执行。用户暂停安装。
 
 - 2026-12-18 Mac 0.2.53 修复学习对话 HTML 预览测高时的上滑跳动。原对话副本与双预览往返滚动通过。
 
