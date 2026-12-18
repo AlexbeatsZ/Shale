@@ -2,7 +2,9 @@ import { expect, it } from 'vitest';
 import { DocumentSession } from './session.js';
 import { analyzeMarkdown } from './syntax.js';
 import { agentPage, appendAgentMessage, newAgentPage, safeAnswer, streamingAnswer, setAgentEffort } from './agentPage.js';
-import { contentTargets } from './contentTargets.js';
+import { fragmentRange } from './fragments.js';
+import { equationContext, equationTarget } from './equations.js';
+import { contentTargets, createContentTarget } from './contentTargets.js';
 
 it('keeps ordinary markdown and unknown formats out of the composer', () => {
   expect(agentPage(analyzeMarkdown('# shale-page: agent'))).toBeNull();
@@ -156,4 +158,39 @@ it('renders checked static figures immediately, even before the next fence close
     expect(live).not.toContain(tail);
     expect(live).toContain(tail.replace(/^[^\n]*\n/, '').replace(/\n```$/, ''));
   }
+});
+
+it('indexes answer blocks without writing anchors, even after moving, appending or changing page options', () => {
+  const doc = new DocumentSession('原名.md', newAgentPage(), '', async () => ({}));
+  const body = ['$$x$$', '$$x$$', '\\[y\\]', '~~~mermaid\ngraph LR\nA-->B\n~~~', '~~~svg\n<svg/>\n~~~',
+    '~~~html\n<button>测试</button>\n~~~', '> [!note] 提示\n> 文字', '[|标题]\n|a|b|\n|---|---|\n|1|2|'].join('\n\n');
+  for (const role of ['user','assistant'] as const)
+    doc.edit(doc.snapshot.version, [appendAgentMessage(doc.analysis, role, body)]);
+  const source = doc.snapshot.text;
+  const targets = contentTargets(doc.analysis).targets.filter(t => t.kind !== 'message');
+  expect(targets.map(t => t.kind)).toEqual(['equation','equation','equation','code','code','html','callout','table']);
+  expect(new Set(targets.map(t => t.id)).size).toBe(targets.length);
+  expect(source.slice(targets.at(-1)!.from)).toMatch(/^\[\|标题\]/);
+  for (const t of targets) {
+    expect(source).not.toContain(t.id);
+    expect(createContentTarget(doc.analysis, t.focus, t.kind)).toEqual({id:t.id, changes:[]});
+  }
+  doc.edit(doc.snapshot.version, setAgentEffort(doc.analysis,'high'));
+  doc.edit(doc.snapshot.version, [appendAgentMessage(doc.analysis, 'user', '继续')]);
+  const moved = analyzeMarkdown(doc.snapshot.text, '新名.md');
+  for (const t of targets) {
+    const range = fragmentRange(moved,'^'+t.id)!;
+    expect(moved.text.slice(range.from,range.to)).toBe(source.slice(t.from,t.to));
+  }
+  expect(equationTarget(equationContext(moved),'^'+targets[1].id)?.number).toBe('0-5');
+  expect(fragmentRange(analyzeMarkdown(source.replaceAll('$$x$$',() => '$$z$$')),'^'+targets[0].id)).toBeNull();
+  expect(fragmentRange(analyzeMarkdown(source.replace('shale-page: agent','shale-page: note')),'^'+targets[0].id)).toBeNull();
+});
+
+it('prefers explicit identities and rejects duplicate or malformed answer headers', () => {
+  const page = newAgentPage(), answer = appendAgentMessage(analyzeMarkdown(page),'assistant','$$x$$ ^eq-original\n\n$$y$$').insert;
+  const targets = (text: string) => contentTargets(analyzeMarkdown(text)).targets.filter(t => t.kind === 'equation');
+  expect(targets(page+answer)[0].id).toBe('eq-original');
+  expect(targets(page+answer+answer)).toHaveLength(0);
+  expect(targets(page+answer.replace('msg-a-', 'msg-u-')).map(t => t.id)).toEqual(['eq-original']);
 });

@@ -18,6 +18,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-18 PRD 1.149 / Mac arm64 0.2.42。学习对话回答可分块复制、显式嵌入或隐式链接，嵌入保持只读。无锚点的回答块按消息和原文范围派生身份，目录缓存版本 12。手动改源码可能使引用失效。见 docs/design/content-references.md、tests/reports/agent-reading-20261218.md。
 - 2026-12-18 PRD 1.148 / Mac arm64 0.2.41。HTML、SVG text、Mermaid 流程图节点与连线识别 $...$，跟随正文和宏。Pele 两遍排版，含字 SVG 走隔离帧。已有纯文本 kIC 不自动推断。见 docs/examples/agent-diagram-prompt.md、tests/reports/diagram-math-20261218.md。
 - 2026-12-18 PRD 1.147 / Mac arm64 0.2.40。设置 › 外观 › 页面颜色，浅色、深色独立预览与恢复。SVG 资源使用 raw=1，文本读取仍用快照。见 docs/design/page-colors.md、tests/reports/page-colors-20261218.md。
 - 2026-12-18 PRD 1.146 / Mac arm64 0.2.39。流式与找回片段均展示已检查的闭合 Mermaid 和 SVG，学习对话沿用笔记页面色。前台回答改为连续 10 分钟无进展才超时。中断草稿可复制，重试会重新请求模型。见 tests/reports/agent-stream-diagrams-20261218.md。网页生命周期第 124 行首次超时，复跑通过。

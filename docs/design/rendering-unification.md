@@ -19,12 +19,13 @@ text elements. Math fragments go through the same token-bound renderMath
 channel as explicit data-shale-math. Use callback replacement when injecting
 the serialized script so literal dollar signs survive.
 
-Only the read-only answer fragment sets agentHtmlPreview. An outer opaque
+Only a read-only answer or a resolved embed of its contents can set agentHtmlPreview. An outer opaque
 frame limits navigation of the inner HTML document. The relay accepts only
 presentation, sizing, font and math messages for its token and frame pair.
 The inner frame uses the offline HTML runtime without a widget bridge. Keep
-normal note HTML opt-in. Clear preview privileges when crossing into an
-embed. Recheck docs/design/ before importing code from other projects,
+normal note HTML opt-in. Clear inherited privileges for nested fragments. An explicit
+embed obtains its own isolated preview only from a resolved answer in the
+vault. It receives no edit binding, plugins, block effects or host scripts. Recheck docs/design/ before importing code from other projects,
 especially frame origins, IPC and network access.
 
 ## Source-backed embedded editing

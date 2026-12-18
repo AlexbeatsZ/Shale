@@ -1,3 +1,4 @@
+import { answerBlockId, messageBodies } from './messageBodies.js';
 import { analyzeMarkdown, markdownComments, type MarkdownModel, type SourceSpan, type SyntaxRange } from './syntax.js';
 import type { SourceChange } from './source.js';
 import { extractMetadata } from './metadata.js';
@@ -60,7 +61,12 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
   for (const anchor of meta.blockIds) counts.set(anchor.id, (counts.get(anchor.id) ?? 0) + 1);
   const typed = meta.blockIds.filter(anchor => contentTargetPrefix.test(anchor.id));
   const used = new Set<number>();
+  const derived = new Set<string>();
   const add = (target: Omit<ContentTarget, 'protectedSpans'>) => {
+    if (!target.anchor && !target.startAnchor) {
+      if (counts.has(target.id) || derived.has(target.id)) issue(target.id, 'Duplicate answer block ID');
+      derived.add(target.id);
+    }
     targets.push({ ...target, protectedSpans: [target.anchor, target.startAnchor, target.endAnchor].filter((span): span is SourceSpan => !!span) });
     if (target.anchor) used.add(target.anchor.from);
   };
@@ -86,19 +92,19 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
       label: `HTML ${content.number}`, number: content.number, caption: embed.alias ?? '', anchor: embed.anchor });
   }
   for (const equation of equations(model)) {
-    if (!equation.id?.startsWith('eq-') || !equation.anchor || !validContentTargetId(equation.id)) continue;
+    if (!equation.id?.startsWith('eq-') || !validContentTargetId(equation.id)) continue;
     if (!equation.referenceable || equation.ambiguous) { issue(equation.id, 'Equation is not a unique referenceable target'); continue; }
     const start = lineStart(equation.from);
-    add({ id: equation.id, kind: 'equation', from: /^(?:[\t ]*> ?)*[\t ]*$/.test(text.slice(start, equation.from)) ? start : equation.from, to: equation.anchor.to,
+    add({ id: equation.id, kind: 'equation', from: /^(?:[\t ]*> ?)*[\t ]*$/.test(text.slice(start, equation.from)) ? start : equation.from, to: equation.anchor?.to ?? equation.to,
       focus: { from: equation.from, to: equation.to }, label: equation.number ? `Eq. (${equation.number})` : equation.tex.trim(), number: equation.number,
       ...(equation.number ? { detail: equation.tex.trim().slice(0, 240) } : {}), anchor: equation.anchor });
   }
   for (const block of blockContainers(model)) {
     if (block.kind === 'quote' || (block.kind === 'code' && !block.closed)) continue;
     const html = block.kind === 'code' && block.language.toLowerCase() === 'html' ? htmlContents(model).find(entry => entry.from === block.from) : undefined;
-    const namespace = (html ? 'html' : block.kind === 'callout' ? block.type : block.kind) + '-';
+    const namespace = html ? 'html' : block.kind === 'callout' ? block.type : block.kind;
     const anchor = typed.find(candidate => {
-      if (!candidate.id.startsWith(namespace) || !validContentTargetId(candidate.id)) return false;
+      if (!candidate.id.startsWith(namespace + '-') || !validContentTargetId(candidate.id)) return false;
       if (block.kind === 'callout' && candidate.from >= block.bodyFrom && candidate.to === block.to) {
         const containing = blockContainers(model).filter(container => container.from <= candidate.from && container.to >= candidate.to);
         return containing.at(-1) === block;
@@ -108,49 +114,34 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
       const ownerPrefix = block.kind === 'callout' ? prefix(block.from).replace(/>[\t ]?$/, '') : prefix(block.from);
       return rawPrefix === prefix(candidate.from) && prefix(candidate.from) === ownerPrefix;
     });
-    if (!anchor) continue;
+    const id = anchor?.id ?? answerBlockId(model, block, namespace);
+    if (!id || !validContentTargetId(id)) continue;
     const academic = academicBlocks(model).find(item => item.kind === 'callout' && item.from === block.from);
-    add({ id: anchor.id, kind: html ? 'html' : block.kind, from: block.from, to: Math.max(block.to, anchor.to),
+    add({ id, kind: html ? 'html' : block.kind, from: block.from, to: Math.max(block.to, anchor?.to ?? 0),
       focus: { from: block.from, to: block.to }, label: block.kind === 'code' ? block.language || 'Code' : block.title || block.type,
       ...(html ? { number: html.number, label: `HTML ${html.number}` } : {}),
       ...(academic ? { type: block.type, number: academic.number } : {}), anchor });
   }
   for (const block of separatedBlocks(model)) {
     const blank = lineEnd(block.to) + 1;
-    if (blank > text.length || text.slice(blank, lineEnd(blank)).trimEnd() !== prefix(block.from).trimEnd()) continue;
-    const anchor = typed.find(candidate => candidate.id.startsWith(block.kind + '-') && validContentTargetId(candidate.id) &&
-      lineStart(candidate.from) === lineEnd(blank) + 1 && text.slice(lineStart(candidate.from), candidate.from) === prefix(block.from));
-    if (anchor) {
+    const separated = blank <= text.length && text.slice(blank, lineEnd(blank)).trimEnd() === prefix(block.from).trimEnd();
+    const anchor = separated ? typed.find(candidate => candidate.id.startsWith(block.kind + '-') && validContentTargetId(candidate.id) &&
+      lineStart(candidate.from) === lineEnd(blank) + 1 && text.slice(lineStart(candidate.from), candidate.from) === prefix(block.from)) : undefined;
+    const id = anchor?.id ?? (block.kind === 'table' ? answerBlockId(model, block, 'table') : undefined);
+    if (id) {
       const academic = block.kind === 'table' ? academicBlocks(model).find(item => item.kind === 'table' && item.from === block.from) : undefined;
       const html = block.kind === 'html' ? htmlContents(model).find(entry => entry.from === block.from && entry.representation === 'block') : undefined;
-      add({ id: anchor.id, kind: block.kind, from: academic?.captionRange?.from ?? block.from, to: anchor.to,
+      add({ id, kind: block.kind, from: academic?.captionRange?.from ?? block.from, to: anchor?.to ?? block.to,
         focus: { from: block.from, to: block.to }, label: academic ? `Table ${academic.number}` : block.label,
         ...(academic ? { number: academic.number, caption: academic.caption, captionRange: academic.captionRange } : {}),
         ...(html ? { number: html.number, label: `HTML ${html.number}` } : {}), anchor });
     }
   }
   const forbidden = [...model.literal, ...model.html, ...model.htmlBlocks, ...markdownComments(model), ...mathRegions(model), ...(model.frontmatter ? [model.frontmatter] : [])];
-  // Only metadata-backed, top-level paragraphs can start a message. Code, math,
-  // comments, blockquotes and front matter are excluded by the Markdown model.
-  if (text.includes('^msg-')) {
-    const headers: { at: number; anchor: typeof typed[number]; label: string; options?: string }[] = [];
-    const paragraphs = new Set(nodes.filter(n => n.name === 'Paragraph' && n.parent === 0).map(n => n.from));
-    for (const anchor of typed) {
-      if (!anchor.id.startsWith('msg-')) continue;
-      const at = lineStart(anchor.from);
-      const match = /^\*\*([\p{L}\p{M}\p{N} ._+():/@-]{1,250})\*\*(?: · \{([a-zA-Z0-9%_.=;~-]{1,1500})\})?[ \t]+\^msg-([ua])-[a-f0-9]{32}[ \t]*$/u.exec(text.slice(at, lineEnd(at)));
-      if (!match || !paragraphs.has(at) || (match[1] === '我') !== (match[3] === 'u') || (match[2] && match[3] === 'u')) continue;
-      headers.push({ at, anchor, label: match[1], options: match[2] });
-    }
-    for (let i = 0; i < headers.length; i++) {
-      const { anchor, label } = headers[i];
-      let from = Math.min(text.length, lineEnd(anchor.to) + 1), to = headers[i + 1]?.at ?? text.length;
-      while (from < to && text[from] === '\n') from++;
-      while (to > from && text[to - 1] === '\n') to--;
-      if (!text.slice(from, to).trim()) { issue(anchor.id, 'Empty message'); continue; }
-      add({ id: anchor.id, kind: 'message', messageAuthor: label, messageOptions: headers[i].options, from, to, focus: { from, to }, anchor,
-        label: label + ' · ' + text.slice(from, Math.min(from + 48, to)).replace(/\s+/g, ' ') });
-    }
+  for (const { anchor, label, options, from, to } of messageBodies(model)) {
+    if (!text.slice(from, to).trim()) { issue(anchor.id, 'Empty message'); continue; }
+    add({ id: anchor.id, kind: 'message', messageAuthor: label, messageOptions: options, from, to, focus: { from, to }, anchor,
+      label: label + ' · ' + text.slice(from, Math.min(from + 48, to)).replace(/\s+/g, ' ') });
   }
   const markers: { id: string; edge: string; from: number; to: number; node?: SyntaxRange; inline?: boolean }[] = [];
   for (const match of text.matchAll(/^(?:[\t ]*>[\t ]?)*[\t ]*(\^range-[^\s:]+):([^\s]+)[\t ]*$/gm)) {

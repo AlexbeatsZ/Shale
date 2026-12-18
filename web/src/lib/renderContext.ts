@@ -11,6 +11,7 @@ export interface RenderMenuItem {
 }
 export interface PropertySuggestion { key: string; type: string; count: number }
 export interface FragmentOptions {
+  answerPreview?: boolean;
   edit?: FragmentEditBinding;
   id: string; mode?: 'live' | 'reading'; sourceFrom?: number; autoFocus?: boolean;
   context?: RenderContext; onCommit?: (source: string) => void;
@@ -42,6 +43,8 @@ export interface RenderContext {
   equations?: EquationContext;
   mathSource?: { model: MarkdownModel; from: number };
   sourceFragment?: boolean;
+  /** Top-level answer controls only. Previews have no persistent identity. */
+  answerMode?: 'saved' | 'preview';
   openLink: (target: string, intent?: LinkIntent) => void;
   navigationId?: string;
   recordNavigation?: (before: NavigationLocation, after: NavigationLocation) => void;
@@ -86,7 +89,7 @@ export const contextOf = (view: EditorView): RenderContext => view.state.facet(r
 
 /** Print and generated Markdown must not regain execution through nested embeds. */
 export function nonExecutingContext(context: RenderContext): RenderContext {
-  return { ...context, bindEditor: undefined, allowScriptExecution: false, allowPlugins: false, allowHtmlExecution: false, agentHtmlPreview: false,
+  return { ...context, answerMode: undefined, bindEditor: undefined, allowScriptExecution: false, allowPlugins: false, allowHtmlExecution: false, agentHtmlPreview: false,
     renderEmbed: async (target, signal) => {
       const note = await context.renderEmbed(target, signal);
       return note ? { get path() { return note.path; }, get context() { return nonExecutingContext(note.context); },

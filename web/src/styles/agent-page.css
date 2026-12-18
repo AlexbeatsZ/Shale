@@ -165,6 +165,20 @@
   background: transparent;
 }
 
+.agent-md .math-inline > .cm-block-controls {
+  top: auto;
+  bottom: 100%;
+  right: 0;
+  visibility: hidden;
+}
+.agent-md .math-inline:hover > .cm-block-controls,
+.agent-md .math-inline:focus-within > .cm-block-controls {
+  visibility: visible;
+}
+.agent-md .cm-block-controls:not(:hover):not(:focus-within) {
+  transition: opacity 100ms;
+}
+
 .agent-turn-live.is-partial {
   padding: 14px 16px;
   border-radius: var(--md-sys-shape-corner-large);

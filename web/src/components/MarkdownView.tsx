@@ -97,7 +97,8 @@ export default function MarkdownView(props: MarkdownViewProps) {
   const latest = useRef(props);
   latest.current = props;
   const mountFragment = useCallback((host: HTMLElement, source: string, options: FragmentOptions) =>
-    mountMarkdownFragment(host, source, { ...options, context: { ...(options.context ?? latest.current.context), agentHtmlPreview: false } }), []);
+    mountMarkdownFragment(host, source, { ...options, context: { ...(options.context ?? latest.current.context), answerMode: undefined,
+      agentHtmlPreview: options.answerPreview === true } }), []);
   const scopedContext = useMemo<RenderContext>(() => ({ ...context,
     mountFragment,
   }), [context, mountFragment]);

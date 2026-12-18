@@ -30,7 +30,7 @@ import { VIDEO_EXT_RE, AUDIO_EXT_RE } from './media';
 import { syntaxModel, blockModel, equationsOf, documentMetadata, embeddedFormulasField, setEmbeddedFormulas, sourceOf } from './syntaxModel';
 import { compositionSelection } from './inlineHtml';
 import { sourceButton, sourceIsOpen, sourceOwns, forceRendered } from './sourceControls';
-import { blockActionButton, blockControls, knownReferenceButtons, referenceButtons } from './blockControls';
+import { answerCopyButton, blockActionButton, blockControls, knownReferenceButtons, referenceButtons } from './blockControls';
 import { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
 export { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
 import { BODY_HEADING_NODE, BODY_HEADING_LEVEL, bodyHeadingParts, changeTable, editTableCell, type SourceChange, type TableModel, type TableOperation, type MathRegion, type SourceSpan, stripQuotePrefix, sourceLinePrefix, selectionTouches, sanitizeHtmlFragment as sanitizeHtml } from '@shale/markdown-core';
@@ -416,10 +416,11 @@ function containerAt(view: EditorView, dom: HTMLElement, kind: 'code' | 'callout
 
 /** Reference buttons for an editable code block, placed on its first line. */
 class CodeReferenceWidget extends WidgetType {
-  eq() { return true; }
+  constructor(readonly answer?: SourceSpan) { super(); }
+  eq(other: CodeReferenceWidget) { return this.answer === other.answer; }
   toDOM(view: EditorView) {
     const controls = blockControls(view);
-    controls.append(...referenceButtons(view, { range: () => containerAt(view, controls, 'code'), kind: 'code' }));
+    controls.append(...referenceButtons(view, { range: () => this.answer ?? containerAt(view, controls, 'code'), kind: 'code' }));
     return controls;
   }
   ignoreEvent() { return true; }
@@ -427,16 +428,16 @@ class CodeReferenceWidget extends WidgetType {
 
 /** Formula source buttons and Callout references, hosted in the Callout's first line. */
 class CalloutMathSourcesWidget extends WidgetType {
-  constructor(readonly formulas: readonly MathRegion[], readonly reference: boolean) { super(); }
+  constructor(readonly formulas: readonly MathRegion[], readonly reference: boolean, readonly answer?: SourceSpan) { super(); }
   eq(other: CalloutMathSourcesWidget) {
-    return other.reference === this.reference && other.formulas.length === this.formulas.length && this.formulas.every((formula, i) => {
+    return other.answer === this.answer && other.reference === this.reference && other.formulas.length === this.formulas.length && this.formulas.every((formula, i) => {
       const next = other.formulas[i];
       return formula.from === next.from && formula.to === next.to && formula.bodyFrom === next.bodyFrom && formula.bodyTo === next.bodyTo;
     });
   }
   toDOM(view: EditorView) {
     const controls = document.createElement('span'); controls.className = 'cm-callout-math-sources';
-    if (this.reference) controls.append(...referenceButtons(view, { range: () => containerAt(view, controls, 'callout'), kind: 'callout' }));
+    if (this.reference) controls.append(...referenceButtons(view, { range: () => this.answer ?? containerAt(view, controls, 'callout'), kind: 'callout' }));
     this.formulas.forEach((formula, i) => controls.appendChild(sourceButton(view, formula,
       this.formulas.length > 1 ? `公式 ${i + 1}` : '公式', { selection: { from: formula.bodyFrom, to: formula.bodyTo } })));
     return controls;
@@ -517,6 +518,12 @@ class MathWidget extends WidgetType {
           widget.display && equation?.referenceable && !equation.ambiguous ? { range: () => widget.range!, kind: 'equation' } : undefined,
           view.state.readOnly ? undefined : sourceButton(view, () => widget.range!, '公式', {
             selection: formula ? { from: formula.bodyFrom, to: formula.bodyTo } : range }));
+        if (contextOf(view).answerMode && !controls.childElementCount)
+          controls.append(answerCopyButton(view, () => widget.range!, '复制公式'));
+        span.appendChild(controls);
+      } else if (widget.range && !widget.preview && contextOf(view).answerMode) {
+        const controls = blockControls(view);
+        controls.append(answerCopyButton(view, () => widget.range!, '复制公式'));
         span.appendChild(controls);
       }
     };
@@ -794,10 +801,11 @@ class NoteEmbedWidget extends WidgetType {
           else { content.querySelector(':scope > [role="alert"]')?.remove(); content.appendChild(status); }
           context.reportError?.(String(error)); view.requestMeasure();
         };
-        const options = { id: res.path, sourceFrom: fragment.from, equations,
+        const embeddedContext = res.context;
+        const options = { id: res.path, answerPreview: embeddedContext.agentHtmlPreview, sourceFrom: fragment.from, equations,
           projectEquations: (context: EquationContext) => embedEquationContext(context, instances, destination.fragment), mathSource: fragment.mathSource,
           mode: editing ? 'live' as const : 'reading' as const, edit: editing ? res.edit : undefined, autoFocus: editing,
-          context: { ...res.context, embedTrail: [...trail, key] },
+          context: { ...embeddedContext, embedTrail: [...trail, key] },
           onError: failed,
           onReady: () => {
             if (render.signal.aborted || lifetime.signal.aborted || pending !== render) return;
@@ -1816,8 +1824,8 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
               }).range(l.from, l.from),
             );
             if (explicitSource) continue;
-            if (i === first && !blockTouched && code?.closed && !contextOf(view).sourceFragment)
-              all.push(Decoration.widget({ widget: new CodeReferenceWidget(), side: 1 }).range(l.to));
+            if (i === first && !blockTouched && code?.closed && (!contextOf(view).sourceFragment || contextOf(view).answerMode))
+              all.push(Decoration.widget({ widget: new CodeReferenceWidget(contextOf(view).answerMode ? code : undefined), side: 1 }).range(l.to));
             if (readonly && fence) pushReplace(l.from, l.to, hidden);
             else {
               if (!blockTouched && prefixLength) pushReplace(l.from, l.from + prefixLength, hidden);
@@ -1984,10 +1992,11 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
           }).range(line.to));
           const formulas = !readonly && !view.state.readOnly && !folded ? (view.state.field(blockModel).calloutMath.get(header.from) ?? []).filter(formula =>
             !blockEffectOwns(view.state, formula) && !mathSourceVisible(view.state, formula)) : [];
-          const reference = !contextOf(view).sourceFragment;
+          const answer = contextOf(view).answerMode ? header : undefined;
+          const reference = !!answer || !contextOf(view).sourceFragment;
           if (formulas.length || reference) {
-            all.push(Decoration.line({ attributes: { style: `--callout-formula-controls:${formulas.length + (reference ? 2 : 0)}` } }).range(line.from));
-            all.push(Decoration.widget({ widget: new CalloutMathSourcesWidget(formulas, reference), side: 1 }).range(line.to));
+            all.push(Decoration.line({ attributes: { style: `--callout-formula-controls:${formulas.length + (answer ? 3 : reference ? 2 : 0)}` } }).range(line.from));
+            all.push(Decoration.widget({ widget: new CalloutMathSourcesWidget(formulas, reference, answer), side: 1 }).range(line.to));
           }
           if (header.title && header.titleFrom < line.to) all.push(Decoration.mark({ class: 'cm-callout-title', inclusiveEnd: true }).range(header.titleFrom, line.to));
           bodyStart = header.titleFrom - line.from;

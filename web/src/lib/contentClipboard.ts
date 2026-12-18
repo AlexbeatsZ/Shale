@@ -40,6 +40,8 @@ export class ContentClipboardPolicy {
   capture(model: MarkdownModel, selection: SourceSpan, source: string, mode: Payload['mode'], currentSource: () => MarkdownModel | undefined): ClipboardContent {
     const text = model.text.slice(selection.from, selection.to);
     const ids = contentTargets(model).targets.filter(target => {
+      // Answer blocks have no source marker to clone or remove.
+      if (!target.protectedSpans.length) return false;
       const bounds = definitionBounds(target);
       return bounds.from >= selection.from && bounds.to <= selection.to;
     }).map(target => target.id);

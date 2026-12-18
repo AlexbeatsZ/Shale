@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（图内排版）
+Cập nhật lần cuối: 2026-12-18（学习对话阅读）
+
+- [x] PRD 1.149 回答分块复制、显式嵌入和隐式引用。
 
 - [x] PRD 1.148 图内文字、TeX、宏刷新与 Mermaid 节点和连线实测布局。
 
@@ -1313,6 +1315,7 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 
 ### Nhật ký tiến độ
 
+- 2026-12-18 PRD 1.149 回答分块复制、引用与跨笔记只读嵌入通过 Mac 签名包验收，见 tests/reports/agent-reading-20261218.md。
 - 2026-12-18 PRD 1.147 页面色设置、SVG 资源加载与 Mac 实包验收完成，见 tests/reports/page-colors-20261218.md。
 - 2026-12-18 PRD 1.146 完成 Mac 0.2.39 签名包验收，见 tests/reports/agent-stream-diagrams-20261218.md。
 - 2026-12-18 PRD 1.145 完成 Mac 0.2.38 实包验收，见 tests/reports/agent-stream-20261218.md。

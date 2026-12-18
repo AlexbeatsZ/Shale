@@ -1,5 +1,6 @@
 import type { EditorView } from '@codemirror/view';
-import type { ContentTarget, SourceSpan } from '@shale/markdown-core';
+import { contentTargets, type ContentTarget, type SourceSpan } from '@shale/markdown-core';
+import { useStore } from './store';
 import { setIcon } from './icons';
 import { contextOf } from './renderContext';
 import { copyContentReference, copyKnownReference } from './contentReferenceCommands';
@@ -35,9 +36,35 @@ export function knownReferenceButtons(id: string): HTMLButtonElement[] {
   return [referenceButton(null, id, true), referenceButton(null, id, false)];
 }
 
+export function answerCopyButton(view: EditorView, range: () => SourceSpan, title: string) {
+  return blockActionButton(title, 'copy', () => {
+    const { from, to } = range();
+    void navigator.clipboard.writeText(view.state.sliceDoc(from, to)).then(
+      () => useStore.getState().notify('已复制'),
+      () => useStore.getState().notify('复制失败'));
+  });
+}
+
+const answerLabels: Partial<Record<ContentTarget['kind'], string>> = {
+  equation: '复制公式', table: '复制表格', code: '复制代码块', html: '复制 HTML', callout: '复制 Callout',
+};
+
 /** Explicit (embed) and implicit (link) copy buttons; fragments do not own the source identity. */
 export function referenceButtons(view: EditorView, target: ReferenceTarget): HTMLButtonElement[] {
-  return contextOf(view).sourceFragment ? [] : [referenceButton(view, target, true), referenceButton(view, target, false)];
+  const context = contextOf(view);
+  if (context.answerMode && view.state.readOnly) {
+    const source = context.mathSource;
+    const { from, to } = target.range();
+    const block = source && context.answerMode === 'saved' && contentTargets(source.model).targets.find(t =>
+      t.kind === target.kind && t.focus.from === source.from + from && t.focus.to === source.from + to);
+    const title = target.kind === 'code' && /^\s*(?:`{3,}|~{3,})\s*(?:mermaid|svg)\b/i.test(view.state.doc.lineAt(from).text)
+      ? '复制图表' : answerLabels[target.kind] ?? '复制内容';
+    const copy = answerCopyButton(view, () => ({ from: block && block.captionRange && source ? block.captionRange.from - source.from : from, to }), title);
+    if (!block) return [copy];
+    copy.dataset.answerTarget = block.id;
+    return [copy, ...knownReferenceButtons(block.id)];
+  }
+  return context.sourceFragment ? [] : [referenceButton(view, target, true), referenceButton(view, target, false)];
 }
 
 /** Top-right controls of a rendered block, revealed with the block's hover like `</>`. */

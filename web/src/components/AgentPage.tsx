@@ -74,7 +74,7 @@ function Message({ message, context, doc, pageId, activity }: { activity?: Agent
     } catch (error) { conversation(doc).update({ error: reason(error) }); }
     finally { setSaving(false); }
   };
-  const [copied, setCopied] = useState<'ref' | 'text' | 'figures' | ''>('');
+  const [copied, setCopied] = useState<'embed' | 'ref' | 'text' | 'figures' | ''>('');
   const timerRef = useRef<number>();
   useEffect(() => () => window.clearTimeout(timerRef.current), []);
   useEffect(() => {
@@ -84,12 +84,13 @@ function Message({ message, context, doc, pageId, activity }: { activity?: Agent
     const node = document.createElement('div');
     host.current!.append(node);
     const dispose = mountMarkdownFragment(node, message.text, { id: message.id, mode: 'reading',
-      context: { ...nonExecutingContext(context), agentHtmlPreview: message.role === 'assistant', allowBlockEffects: false, navigationId: undefined },
+      context: { ...nonExecutingContext(context), answerMode: message.role === 'assistant' ? 'saved' : undefined,
+        agentHtmlPreview: message.role === 'assistant', allowBlockEffects: false, navigationId: undefined },
       equations: equationContext(model, message.from), mathSource: { model, from: message.from }, sourceFrom: message.from });
     return () => { node.remove(); dispose(); };
   }, [message.id, message.from, message.text, context, doc]);
 
-  const copy = async (kind: 'ref' | 'text', text: string) => {
+  const copy = async (kind: 'embed' | 'ref' | 'text', text: string) => {
     await navigator.clipboard.writeText(text);
     setCopied(kind);
     window.clearTimeout(timerRef.current);
@@ -111,7 +112,11 @@ function Message({ message, context, doc, pageId, activity }: { activity?: Agent
       </>
     )}
     <div className={`agent-msg-actions${copied ? ' is-visible' : ''}`}>
-      <button type="button" className="agent-action-btn" title="复制消息引用" onClick={() => void copy('ref', '[[^' + message.id + ']]')}>
+      {!isUser && <button type="button" className="agent-action-btn" title="复制整条回答的显式引用" onClick={() => void copy('embed', '![[^' + message.id + ']]')}>
+        <Icon name={copied === 'embed' ? 'check' : 'clipboard'} size={13} />
+        <span>{copied === 'embed' ? '已复制' : '嵌入'}</span>
+      </button>}
+      <button type="button" className="agent-action-btn" title={isUser ? '复制消息引用' : '复制整条回答的隐式引用'} onClick={() => void copy('ref', '[[^' + message.id + ']]')}>
         <Icon name={copied === 'ref' ? 'check' : 'link'} size={13} />
         <span>{copied === 'ref' ? '已复制' : '引用'}</span>
       </button>
@@ -163,7 +168,7 @@ const reason = (e: unknown) => e instanceof Error ? e.message.replace(/^Error in
 
 function StreamingAnswer({ id, source, context }: { id: string; source: string; context: RenderContext }) {
   const reading = useMemo(() => ({
-    ...nonExecutingContext(context), sourceFragment: true, allowBlockEffects: false,
+    ...nonExecutingContext(context), answerMode: 'preview' as const, sourceFragment: true, allowBlockEffects: false,
     navigationId: undefined, mathSource: undefined, equations: undefined,
     renderEmbed: async () => null,
   }), [context]);
@@ -253,9 +258,13 @@ export default function AgentPage({ doc, page, context, source, active = true }:
       const index = page.messages.findIndex(m => m.from - 1 <= from && from <= m.from + m.text.length);
       const node = log.current?.querySelectorAll<HTMLElement>('.agent-message')[index];
       if (!node) { source(); return null; }
+      if (range && range.kind !== 'message' && !node.querySelector('.agent-md .cm-content')) return null;
       bottom.current = false;
-      node.scrollIntoView({ block: 'center' });
-      node.animate([{ backgroundColor: 'var(--agent-tint)' }, { backgroundColor: 'transparent' }], { duration: 1250 });
+      const block = fragment?.startsWith('^') && node.querySelector<HTMLElement>(`[data-answer-target="${CSS.escape(fragment.slice(1))}"]`);
+      const target = (block && block.closest<HTMLElement>(
+        '.cm-math-rendered,.cm-mermaid,.cm-svg-diagram,.cm-html-preview,.cm-table-wrap,.md-code,.md-callout')) || node;
+      target.scrollIntoView({ block: 'center' });
+      target.animate([{ backgroundColor: 'var(--agent-tint)' }, { backgroundColor: 'transparent' }], { duration: 1250 });
     }
     return { status: 'opened', location: { viewId: context.navigationId ?? 'main', path: doc.id, fragment, anchor: from } };
   }) : undefined, [active, doc, context, page, source]);

@@ -392,6 +392,9 @@ try {
   await expect(live.locator('.pele-math')).toHaveCount(3);
   await expect(live.frameLocator('.cm-svg-diagram iframe').locator('[data-shale-label] mjx-container')).toHaveAttribute('aria-label', 'S_1');
   await expect(live).not.toContainText('```mermaid');
+  await expect(live.getByTitle('复制图表')).toHaveCount(2);
+  await expect(live.getByTitle('复制显式引用')).toHaveCount(0);
+  await expect(live.getByTitle('复制隐式引用')).toHaveCount(0);
   for (const mode of ['dark', 'light']) {
     await page.evaluate(mode => window.dispatchEvent(new CustomEvent('settings-changed', { detail: { ui: {
       theme: 'shale-' + mode, themeColorSource: 'custom', themeSeed: '#385398', fontTextSize: 21,

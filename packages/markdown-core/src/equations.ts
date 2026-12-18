@@ -1,3 +1,4 @@
+import { answerBlockId } from './messageBodies.js';
 import type { MarkdownModel, SourceSpan } from './syntax.js';
 import type { SourceChange } from './source.js';
 import { mathRegions, type MathRegion } from './math.js';
@@ -124,9 +125,11 @@ function compute(model: MarkdownModel, embedded?: EmbeddedFormulas): Analysis {
     const number = tag ?? automatic;
     const end = model.text.indexOf('\n', region.to);
     const referenceable = !inTable && (anchor !== undefined || !model.text.slice(region.to, end < 0 ? model.text.length : end).trim());
+    const id = anchor?.id ?? (referenceable ? answerBlockId(model, region, 'eq') : undefined);
     result.push({ ...region, number, tag, referenceable, counted: eligible, heading: headings[section]?.text ?? '',
-      ...(anchor ? { id: anchor.id, anchor: { from: anchor.from, to: anchor.to }, ambiguous: ids.get(anchor.id)! > 1 } : {}) });
-    if (anchor) occurrences.push({ from: region.from, to: region.to, id: anchor.id, number, embed: false });
+      ...(id ? { id, ambiguous: (ids.get(id) ?? 0) > (anchor ? 1 : 0) } : {}),
+      ...(anchor ? { anchor: { from: anchor.from, to: anchor.to } } : {}) });
+    if (id) occurrences.push({ from: region.from, to: region.to, id, number, embed: false });
   }
   embedsBefore(Infinity);
   return { equations: result, occurrences, embedKeys };

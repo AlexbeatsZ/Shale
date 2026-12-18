@@ -18,6 +18,10 @@ PRD1.85实现阶段进度与验收见 editor-reliability.md，核心通过不代
 
 # Native equation numbers and block references
 
+## 学习对话
+
+已保存回答的可引用公式没有显式锚点时，依据消息和公式原文生成只读身份，见 content-references.md。公式解析和索引使用同一身份，显式实例仍按所在笔记编号。行内公式可在回答中复制原始定界符和内容，不参与编号。复用其他项目代码前重新审查 docs/design/ 下的编号和引用约定。
+
 ## Source contract
 
 Formula references use the `eq-` block-ID namespace and ordinary wiki links:

@@ -1,8 +1,8 @@
-import { fragmentRange, parseLinkTarget, equationContext, contentTargets, isGlobalContentTarget, type DocumentSession, type MarkdownModel } from '@shale/markdown-core';
+import { agentPage, fragmentRange, parseLinkTarget, equationContext, contentTargets, isGlobalContentTarget, type DocumentSession, type MarkdownModel } from '@shale/markdown-core';
 import { api } from './api';
 import { documents } from './documents';
 import { resolveContentLink } from './contentReferences';
-import type { RenderContext } from './renderContext';
+import { nonExecutingContext, type RenderContext } from './renderContext';
 import { nativeTagMenuItems, openNativeTagPage, searchNativeTag, showNativeTagHover, hideNativeTagHover } from './tags/actions';
 import { tagPreferences } from './nativeFeaturePreferences';
 import { menuModifiers } from './configuredMenus/transform';
@@ -53,6 +53,14 @@ export function createVaultRenderContext(path: string, services: Services): Rend
       }
       const currentRange = (model: MarkdownModel) => valid && note && !signal.aborted && note.id === sourcePath && documents.get(sourcePath) === note
         ? fragmentRange(model, destination.fragment) : null;
+      const isAnswer = () => {
+        if (!note || !valid) return false;
+        const page = agentPage(note.analysis);
+        if (!page) return false;
+        const range = currentRange(note.analysis);
+        return !!range && page.messages.some(m => m.role === 'assistant' &&
+          m.from <= range.from && range.to <= m.from + m.text.length);
+      };
       let stopNote: (() => void) | undefined, stopDocuments: (() => void) | undefined, stopSearch: (() => void) | undefined;
       const follow = () => {
         stopNote?.();
@@ -85,11 +93,15 @@ export function createVaultRenderContext(path: string, services: Services): Rend
       signal.addEventListener('abort', stop, { once: true });
       return {
         get edit() {
-          if (!note || !valid) return undefined;
+          if (!note || !valid || isAnswer()) return undefined;
           const session = note, source = sourcePath;
           return { session, resolveRange: (model: MarkdownModel) => note === session && source === sourcePath ? currentRange(model) : null };
         },
-        get path() { return sourcePath; }, get context() { return createVaultRenderContext(sourcePath || path, services); },
+        get path() { return sourcePath; },
+        get context() {
+          const context = createVaultRenderContext(sourcePath || path, services);
+          return isAnswer() ? { ...nonExecutingContext(context), allowBlockEffects: false, agentHtmlPreview: true } : context;
+        },
         subscribe: listener => {
           if (signal.aborted) return () => {};
           listeners.add(listener);
