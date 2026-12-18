@@ -1,3 +1,5 @@
+import { makeVisualPdf } from './fixtures/agentVisual';
+import { makePdfFixture } from './fixtures/pdf';
 import { test, expect } from './test';
 import type { Locator, Page } from '@playwright/test';
 import path from 'node:path';
@@ -5,7 +7,7 @@ import { readFileSync } from 'node:fs';
 
 const { PNG } = require(path.join(path.dirname(require.resolve('playwright-core/package.json')), 'lib/utilsBundle.js'));
 const pixels = '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><rect width="240" height="160" fill="white"/><rect x="120" width="120" height="160" fill="red"/></svg>';
-const files = ['figure.png', 'other.png', 'my-dark-Wiki.png'].map(name => 'image-properties/' + name);
+const files = ['figure.png', 'other.png', 'my-dark-Wiki.png'].map(name => 'image-properties/' + name).concat('paper.pdf');
 const mergedTable = readFileSync('tests/fixtures/personal-merged-table.js', 'utf8');
 let customCss: string;
 
@@ -633,4 +635,25 @@ test('fit menu exposes the same persistent fill parameter', async ({ page }) => 
   await page.getByRole('menuitemcheckbox', { name: '拉伸填满', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source.replace('#height=140', '#height=140#fit=fill'));
   await expect(slot(page).locator('.cm-image-wrap > img')).toHaveCSS('object-fit', 'fill');
+});
+
+test('image and page citations keep one visible projection while editing their source', async ({ page }) => {
+  const pdf = makeVisualPdf(makePdfFixture);
+  await page.route('**/api/files/content?**', route => route.fulfill({ contentType: 'application/pdf',
+    body: route.request().method() === 'HEAD' ? Buffer.alloc(0) : pdf }));
+  for (const ref of ['![[image-properties/figure.png]]', '![alt](image-properties/figure.png)',
+    '![alt][fig]', '![[paper.pdf#page=2]]', '![[paper.pdf#page=2&rect=0.25,0.45,0.25,0.2]]', '![[paper.pdf#page=2&object=image-1]]']) {
+    const source = ref + '\n\nend' + (ref === '![alt][fig]' ? '\n\n[fig]: image-properties/figure.png' : '');
+    await reset(page, source);
+    const selector = ref.includes('.pdf') ? '.cm-paged-embed canvas' : '.cm-image-wrap > img';
+    await expect(slot(page).locator(selector), ref).toBeVisible();
+    await page.evaluate(() => window.renderHarness.cursor(0, 3));
+    await expect(slot(page).locator('.cm-content')).toContainText(ref);
+    await expect(slot(page).locator(selector), ref).toBeVisible();
+    await expect(slot(page, 1).locator(selector)).toBeVisible();
+    await expect(slot(page, 1).locator('.cm-content')).not.toContainText(ref);
+    await page.evaluate(n => window.renderHarness.cursor(0, n), source.length);
+    await expect(slot(page).locator('.cm-content')).not.toContainText(ref);
+    await expect(slot(page).locator(selector)).toHaveCount(1);
+  }
 });

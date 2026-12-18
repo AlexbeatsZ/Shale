@@ -4,6 +4,7 @@ import { usePdfSnapshot } from '../lib/pdf/react';
 import { PDF_MAX_ZOOM, PDF_MIN_ZOOM } from '../lib/pdf/zoom';
 import type { PdfSession } from '../lib/pdf/session';
 import Icon from './Icon';
+import { choosePageReference } from './PageReference';
 
 export function usePagedToolbar(viewId: string, available: boolean, tabId?: string) {
   const visible = useStore(s => toolbarOpenFor(s, viewId, tabId));
@@ -44,6 +45,8 @@ export function PagedToolbar({ session, viewId, zoom, setZoom, visible, search }
       <button className="pdf-zoom" onClick={() => setZoom(1)} title="适合宽度">{Math.round(zoom * 100)}%</button>
       <button className="tool-btn" aria-label={`放大 ${label}`} disabled={zoom >= PDF_MAX_ZOOM} onClick={() => setZoom(zoom + 0.25)}><Icon name="plus" /></button>
       <button className="tool-btn" aria-label={`${label} 反色`} title={`${label} 反色`} aria-pressed={state.dark} onClick={session.toggleDark}><Icon name="moon" /></button>
+      <button className="tool-btn" title="引用页面" aria-label="引用页面" disabled={state.status !== 'ready'}
+        onClick={() => choosePageReference(session, state.currentPage)}><Icon name="link" /></button>
       <div className="pdf-search">
         <Icon name="search" /><input ref={search} type="search" aria-label={`搜索 ${label}`} placeholder={`搜索 ${label}`} value={state.query} onChange={event => session.setQuery(event.target.value)}
           onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); session.nextMatch(event.shiftKey ? -1 : 1); } }} />

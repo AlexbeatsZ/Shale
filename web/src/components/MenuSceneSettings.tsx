@@ -26,7 +26,7 @@ function menuEntries({ kind, selection, split }: Scene) {
   if (kind === 'tab') return [...actions.tab];
   if (kind === 'image') return [{ id: 'image:properties', label: '添加属性' }, ...actions.image];
   const excerpt = split && selected ? actions.selection : [];
-  if (kind === 'paged') return [...excerpt, { id: 'pdf:toggle-dark', label: 'PDF / PPT 反色' }];
+  if (kind === 'paged') return [...excerpt, { id: 'pdf:reference', label: '引用页面' }, { id: 'pdf:toggle-dark', label: 'PDF / PPT 反色' }];
   if (kind === 'web') return [...excerpt];
   return [
     ...kind === 'editor' ? [] : actions[kind], ...excerpt,

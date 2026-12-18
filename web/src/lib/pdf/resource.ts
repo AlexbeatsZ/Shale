@@ -141,7 +141,9 @@ export async function acquirePdfResource(path: string, signal: AbortSignal, data
   assertLive(signal);
   if (data) {
     // Host-authorized local files must never enter the shared Vault path cache.
-    const resource = new PdfResource(path, vault, '', data);
+    const Resource = isPresentation(path) ? (await import('../ppt/resource')).PptResource : PdfResource;
+    assertLive(signal);
+    const resource = new Resource(path, vault, '', data);
     return { resource, release: () => { void resource.destroy(); } };
   }
   const key = `${vault}\0${path}`;

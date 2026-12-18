@@ -194,3 +194,11 @@ it('prefers explicit identities and rejects duplicate or malformed answer header
   expect(targets(page+answer+answer)).toHaveLength(0);
   expect(targets(page+answer.replace('msg-a-', 'msg-u-')).map(t => t.id)).toEqual(['eq-original']);
 });
+
+it('preserves only scoped local citations through streaming and saving', () => {
+  const refs = ['![[讲义.pdf#page=2&object=image-1]]', '![[幻灯.pptx#page=1&rect=0,0,0.5,1]]', '![[^eq-energy]]', '![[笔记#原理]]'].join('\n\n');
+  expect(streamingAnswer(refs).trim()).toBe(refs);
+  expect(appendAgentMessage(analyzeMarkdown(newAgentPage()), 'assistant', refs).insert).toContain(refs);
+  for (const raw of ['../x.pdf#page=1', 'https://x.pdf#page=2', 'Secret.md', 'file.html#x', 'x.png', 'x.pdf#page=1&object=raw'])
+    expect(safeAnswer('![[' + raw + ']]')).toMatch(/^\x60{3}text/);
+});

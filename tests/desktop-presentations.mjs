@@ -49,8 +49,13 @@ try {
   await command('打开设置');
   await page.getByRole('button', { name: '外观', exact: true }).click();
   await page.getByRole('combobox', { name: '基础颜色', exact: true }).selectOption('shale-dark');
-  await expect(page.locator('.settings-content [role="status"]')).toHaveText('已保存');
+  await expect(page.locator('body')).toHaveClass(/theme-dark/);
+  await expect.poll(async () => {
+    const settings = await fs.readFile(path.join(profile, 'server-data', 'settings.json'), 'utf8').catch(() => '{}');
+    return JSON.parse(settings).ui?.theme;
+  }).toBe('shale-dark');
   await page.getByRole('button', { name: '关闭设置', exact: true }).click();
+  await expect(page.locator('.settings-backdrop')).toHaveCount(0);
   await open('Slides.PPTX');
   await expect(main.locator('[data-pdf-page="1"].is-ready')).toBeVisible({ timeout: 30000 });
   await expect(main.locator('.pdf-page-slot')).toHaveCount(7);
@@ -95,8 +100,8 @@ try {
   await command('切换 PDF / PPT 反色');
   await expect(main.locator('[data-pdf-page="1"]')).not.toHaveAttribute('data-pdf-dark');
   await open('Slides.PPTX');
-  await expect(main.locator('[data-pdf-page="1"].is-ready')).toBeVisible();
-  await expect(main.locator('[data-pdf-page="1"]')).toHaveAttribute('data-pdf-dark', 'true');
+  await expect(main.locator('[data-pdf-page="5"].is-ready')).toBeVisible();
+  await expect(main.locator('[data-pdf-page="5"]')).toHaveAttribute('data-pdf-dark', 'true');
   await open('Note.md');
   await expect(main.locator('.cm-content')).toContainText('original note');
   for (const [filename, bytes] of originals) assert((await fs.readFile(path.join(vault, filename))).equals(bytes));

@@ -13,7 +13,7 @@ const choiceLabels: Record<string, string> = { left: '左对齐', center: '居�
 export function imageMenuItems(view: EditorView, wrap: HTMLElement, sourcePosition?: number): RenderMenuItem[] | undefined {
   let position = sourcePosition;
   if (position === undefined) {
-    try { position = view.posAtDOM(wrap); } catch { return; }
+    try { position = view.posAtDOM(wrap) - Number(wrap.dataset.imageSourceLength ?? 0); } catch { return; }
   }
   const captured = view.state, source = sourceOf(captured), html = wrap.classList.contains('cm-html-attachment');
   const image = html ? htmlEmbeds(source.model).find(embed => embed.from === source.from + position!) : imageAt(source.model, source.from + position);
@@ -67,7 +67,7 @@ export function captureImageEdit(view: EditorView, wrap: HTMLElement, sourcePosi
   if (view.state.readOnly || !view.dom.isConnected) return;
   let position = sourcePosition;
   if (position === undefined) {
-    try { position = view.posAtDOM(wrap); } catch { return; }
+    try { position = view.posAtDOM(wrap) - Number(wrap.dataset.imageSourceLength ?? 0); } catch { return; }
   }
   const captured = view.state.doc, source = sourceOf(view.state), path = contextOf(view).sourcePath;
   const html = wrap.classList.contains('cm-html-attachment');

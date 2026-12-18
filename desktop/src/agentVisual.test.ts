@@ -71,6 +71,18 @@ it('routes Vault reads by relative path and preserves page selection and order',
     data: undefined }, ctx.signal);
 });
 
+it('passes a normalized single-page rectangle without creating an attachment', async () => {
+  const ctx = context();
+  pdf.mockResolvedValueOnce({ pages: [{ page: 2, rect: [0.1, 0.2, 0.5, 0.4] }], images: [{ mimeType: 'image/jpeg', data: '/9j/AA==' }] });
+  const result = await executeVisual('view_document', {
+    action: 'render', path: 'sample.pdf', pages: [2], rect: [0.1, 0.2, 0.5, 0.4], width: 800,
+  }, ctx);
+  expect(result.images).toEqual(['data:image/jpeg;base64,/9j/AA==']);
+  expect(pdf).toHaveBeenLastCalledWith({ name: 'shale_render_pdf_pages', input: {
+    path: 'sample.pdf', pages: [2], rect: [0.1, 0.2, 0.5, 0.4], width: 800,
+  }, data: undefined }, ctx.signal);
+});
+
 it('passes authorized machine and output PDFs as data without exposing native paths', async () => {
   const vault = context(), machine = context('machine');
   await prepareFolder(vault, 'outputs');
@@ -94,4 +106,16 @@ it('rejects invalid ranges, missing page images and stale results', async () => 
   pdf.mockImplementationOnce(async () => { controller.abort(Error('cancelled')); return {}; });
   await expect(executeVisual('view_document', { path: 'sample.pdf', action: 'info' },
     { ...context(), signal: controller.signal })).rejects.toThrow('cancelled');
+});
+
+it('enforces single-page PDF object selection and keeps external slides isolated', async () => {
+  for (const args of [{action:'objects',pages:[1,2]}, {action:'render',pages:[1],rect:[0,0,1,1],object:'image-1'},
+    {action:'render',pages:[1],rect:[.6,0,.6,1]}, {action:'read',pages:[1],object:'image-1'}])
+    await expect(executeVisual('view_document', {path:'sample.pdf', ...args}, context())).rejects.toThrow();
+  expect(pdf).not.toHaveBeenCalled();
+  await fs.copyFile('tests/fixtures/presentation.pptx', path.join(base, 'slides.pptx'));
+  pdf.mockResolvedValueOnce({ page_count: 7 });
+  await executeVisual('view_document', { path: '../slides.pptx', action:'info' }, context('machine'));
+  expect(pdf.mock.calls[0][0].input.path).toBe('document.pptx');
+  expect(pdf.mock.calls[0][0].data).toBeInstanceOf(Uint8Array);
 });

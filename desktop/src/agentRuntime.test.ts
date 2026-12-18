@@ -224,7 +224,9 @@ it('uses edited tool prompts without changing names, schemas, modes, or subseque
   sessions.push(r);
   expect(r.instructions).toContain('允许写入。');
   expect(r.instructions).not.toContain('仅完整权限可见');
-  expect(r.chatOnly).toBe('无工具');
+  expect(r.chatOnly).toBe('无工具\n' + files['Tools/Citations.md']);
+  expect(r.instructions).toContain(files['Tools/Citations.md']);
+  expect(r.instructions.match(/勿只报图号或页码/g)).toHaveLength(1);
   expect(() => toolPrompts({ 'Tools/PriorResults.md': '{{outputs}}' }).priorResults([], '原问题')).toThrow('question');
   expect(r.priorResults(['{{question}}'], '{{outputs}}')).toBe('{{outputs}} → ["{{question}}"]');
   await r.step(async (_, fn) => {

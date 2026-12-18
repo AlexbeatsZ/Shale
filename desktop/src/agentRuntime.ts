@@ -31,7 +31,7 @@ export async function openRuntime(env: Environment, native: boolean) {
   const mcp = await connectMcpPacks(env.packs, ids, signal, env.approved);
   const prompts = toolPrompts(env.toolPrompts);
   const tools = prompts.functions(mode, mcp.tools.length > 0);
-  const chatOnly = prompts.note('ChatOnly');
+  const chatOnly = prompts.note('ChatOnly') + '\n' + prompts.note('Citations');
   const instructions = native ? prompts.instructions(mode, mcp.errors.map(e => e.id)) : chatOnly;
   let enabled = native, failures = 0;
   function disable(reason: string) {

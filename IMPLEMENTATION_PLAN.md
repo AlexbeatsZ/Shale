@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（页面底色复用与标签阅读位置持久化）
+Cập nhật lần cuối: 2026-12-18（原文可视引用）
+
+- [x] PRD 1.171 原文可视引用、图片源码与渲染并显及学习回答引用。
 
 - [x] PRD 1.170 修复 PDF/PPT 与连续文档两侧背景未复用页面颜色；自动记住已打开标签页的上次阅读位置（关闭标签即清理）。
 
@@ -1364,6 +1366,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-18 PRD 1.171 已完成分页原文引用、图片并显及 Agent 工具与提示词。见 tests/reports/paged-references-20261218.md。
 
 - 2026-12-18 PRD 1.168 只读引用表格不再为隐藏锚点和增行留白，格式化默认去除标题加粗，暂缓部署。
 

@@ -10,7 +10,7 @@ import { newFileFolder, newFilePath } from './filePlacement';
 import { findNode, filePaths, patchFileStat, type FileStat } from './tree';
 import { documents } from './documents';
 import { publishVirtualDocuments } from './virtualDocuments';
-import { isGlobalContentTarget, parseLinkTarget } from '@shale/markdown-core';
+import { isGlobalContentTarget, parseLinkTarget, parsePagedReference } from '@shale/markdown-core';
 import { resolveContentLink } from './contentReferences';
 import { navigateTo, captureLocation, cancelNavigation, type NavigationLocation, type NavigationRequest, type LinkIntent } from './fragmentNavigation';
 import { sidebarTab, restoreSidebarTabs, sidebarFileType, type SidebarTab } from './sidebarTabs';
@@ -940,7 +940,7 @@ export const useStore = create<AppState>()(
           if (!canOpenWorkspaceContent(path)) return;
           const { fragment, line } = request;
           const tab: Tab = { path, title: tabTitle(path), id: 'tab:' + crypto.randomUUID() };
-          if (/\.(md|markdown)$/i.test(path) && (fragment || line !== undefined)) tab.initialTarget = { fragment, line };
+          if ((/\.(md|markdown)$/i.test(path) && (fragment || line !== undefined)) || parsePagedReference(path, fragment ?? '')) tab.initialTarget = { fragment, line };
           set(state => ({ tabs: [...state.tabs, tab] }));
           return;
         }
@@ -960,7 +960,7 @@ export const useStore = create<AppState>()(
           activateNavigation(viewId);
         }
         if (request.location?.mode) get().setViewMode(request.location.mode, viewId);
-        if (!/\.(md|markdown)$/i.test(path)) {
+        if (!/\.(md|markdown)$/i.test(path) && !parsePagedReference(path, request.fragment ?? request.location?.fragment ?? '')) {
           if (request.history !== false) get().recordNavigation(before, { path, viewId });
           return;
         }

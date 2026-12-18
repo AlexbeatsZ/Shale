@@ -3,9 +3,10 @@ export interface PdfFixtureOptions {
   outline?: boolean;
   pageSizes?: readonly (readonly [number, number])[];
   documentScript?: string;
+  imagePage?: number;
 }
 
-export function makePdfFixture({ pages = 6, outline = true, pageSizes = [], documentScript }: PdfFixtureOptions = {}): Buffer {
+export function makePdfFixture({ pages = 6, outline = true, pageSizes = [], documentScript, imagePage }: PdfFixtureOptions = {}): Buffer {
   const texts = typeof pages === 'number'
     ? Array.from({ length: Math.max(1, Math.min(1000, Math.floor(pages))) }, (_, index) =>
       `Page ${index + 1}\nneedle ${index % 2 ? 'beta' : 'alpha'} on page ${index + 1}\nShared document text`)
@@ -15,11 +16,14 @@ export function makePdfFixture({ pages = 6, outline = true, pageSizes = [], docu
   const pageIds: number[] = [];
   const escape = (text: string) => text.replace(/[^\x20-\x7e]/g, '?').replace(/[\\()]/g, '\\$&');
   for (const [index, text] of texts.entries()) {
+    const image = imagePage === index + 1;
+    if (image) objects.push('<< /Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 13 >>\nstream\nFF00000000FF>\nendstream');
+    const imageResource = image ? ' /XObject << /Figure ' + objects.length + ' 0 R >>' : '';
     const pageId = objects.length + 1, contentId = pageId + 1;
     pageIds.push(pageId);
     const [width, height] = pageSizes[index] ?? [612, 792];
-    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R >>`);
-    const stream = `BT /F1 20 Tf 54 ${height - 72} Td ${text.split('\n').map((line, index) => `${index ? '0 -32 Td ' : ''}(${escape(line)}) Tj`).join('\n')} ET\n`;
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /F1 3 0 R >>${imageResource} >> /Contents ${contentId} 0 R >>`);
+    const stream = image ? 'q 300 0 0 150 100 200 cm /Figure Do Q\n' : `BT /F1 20 Tf 54 ${height - 72} Td ${text.split('\n').map((line, index) => `${index ? '0 -32 Td ' : ''}(${escape(line)}) Tj`).join('\n')} ET\n`;
     objects.push(`<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}endstream`);
   }
   const target = pageIds[Math.min(1, pageIds.length - 1)];

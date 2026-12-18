@@ -12,6 +12,7 @@ test.beforeEach(async ({ page }) => {
     if (url.pathname === '/api/vault-identity' || url.pathname === '/api/writing') return route.fallback();
     if (url.pathname.replace(/\/$/, '') === '/api/uistate')
       return route.fulfill({ json: request.method() === 'PUT' ? { ok: true } : {} });
+    if (url.pathname === '/api/resolve') return route.fulfill({ json: { status: 'resolved', path: 'slides.PPTX' } });
     if (url.pathname === '/api/files/content') {
       const path = url.searchParams.get('path') ?? '';
       if (/\.(pptx?|pdf)$/i.test(path)) return route.fulfill({ contentType: 'application/octet-stream',
@@ -124,7 +125,8 @@ test('one persisted dark command applies to PPT and PDF while panes retain indep
   await expect(page.locator('.main-pane [data-pdf-page="1"]')).not.toHaveAttribute('data-pdf-dark');
   await page.evaluate(() => (window as any).presentationFixture.useStore.getState().openFile('slides.PPTX'));
   await expect(page.locator('.main-pane .pdf-page-surface.is-ready').first()).toBeVisible();
-  await expect(page.locator('.main-pane [data-pdf-page="1"]')).toHaveAttribute('data-pdf-dark', 'true');
+  // Returning to this open tab restores slide 5. The first slide may be virtualized.
+  await expect(page.locator('.main-pane [data-pdf-page="5"]')).toHaveAttribute('data-pdf-dark', 'true');
   expect(await page.evaluate(() => (window as any).presentationFixture.useStore.getState().pdfDarkOverrides)).toEqual({ 'slides.PPTX': true, 'paper.pdf': false });
 });
 
@@ -140,4 +142,37 @@ test('damaged and replaced presentations release their sessions without affectin
   await expect(page.locator('.main-pane .cm-content')).toContainText('original note');
   await expect(page.locator('.main-pane .pdf-viewer')).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).presentationFixture.pdf.getMainPdfSession('slides.PPTX'))).toBeNull();
+});
+
+test('page picker copies a slide region, renders it in a note and navigates to its source', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate(() => (window as any).presentationFixture.useStore.getState().openFile('slides.PPTX'));
+  await expect(page.locator('.main-pane .pdf-page-surface.is-ready').first()).toBeVisible();
+  await page.getByRole('button', { name: '显示/隐藏 PPT 工具栏' }).click();
+  await page.getByRole('button', { name: '引用页面' }).click();
+  const picker = page.locator('dialog.page-reference');
+  await picker.getByLabel('下一页').click();
+  const canvas = picker.locator('canvas');
+  await expect(canvas).toBeVisible();
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width * .7, box.y + box.height * .6);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * .2, box.y + box.height * .1);
+  await page.mouse.up();
+  await picker.getByText('复制区域引用').click();
+  await expect(picker).toHaveCount(0);
+  const ref = await page.evaluate(() => navigator.clipboard.readText());
+  expect(ref).toMatch(/^!\[\[slides.PPTX#page=2&rect=/);
+  expect(ref.split('rect=')[1].split(']]')[0].split(',').map(n => Math.round(Number(n)*10))).toEqual([2,1,5,5]);
+  await page.evaluate(async ref => {
+    const f = (window as any).presentationFixture;
+    await f.useStore.getState().openFile('note.md');
+    const doc = f.documents.get('note.md');
+    doc.edit(doc.snapshot.version, [{ from: 0, to: 0, insert: ref + '\n\n' }]);
+  }, ref);
+  const embed = page.locator('.main-pane .cm-paged-embed canvas');
+  await expect(embed).toBeVisible();
+  await embed.click();
+  await expect(page.locator('.main-pane [data-pdf-page="2"].is-ready')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).presentationFixture.pdf.getMainPdfSession('slides.PPTX')?.getSnapshot().currentPage)).toBe(2);
 });

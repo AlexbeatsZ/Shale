@@ -1,5 +1,5 @@
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view';
-import { equationContext, extractMetadata, footnotes, footnoteFragment, fragmentRange, isGlobalContentTarget, parseLinkTarget, resolveTarget } from '@shale/markdown-core';
+import { equationContext, extractMetadata, footnotes, footnoteFragment, fragmentRange, isGlobalContentTarget, parseLinkTarget, parsePagedReference, resolveTarget } from '@shale/markdown-core';
 import { contextOf, nonExecutingContext, renderContext, type RenderContext } from './renderContext';
 import { followRenderedLink } from './fragmentNavigation';
 import { bindLinkActions } from './linkHotkeys';
@@ -88,7 +88,10 @@ export function mountLinkPreview(host: HTMLElement, context: RenderContext, targ
       lifetime.register(useStore.subscribe(state => {
         if (state.pdfDarkOverrides !== preferences) { preferences = state.pdfDarkOverrides; bind(); }
       }));
-      await acquired.resource.render(1, canvas, 420, lifetime.signal);
+      const { drawReference } = await import('./pdf/projection');
+      const ref = parsePagedReference(resolved.path, destination.fragment) ?? { page: 1 };
+      await drawReference(acquired.resource, ref, canvas, 420, lifetime.signal);
+      canvas.style.height = 'auto';
     }).catch(error => { if (!lifetime.signal.aborted) body.textContent = '预览失败：' + String(error); });
   } else if (resolved.status === 'resolved' && TEXT_EXT_RE.test(resolved.path) && !/\.(md|markdown)$/i.test(resolved.path)) {
     // A source preview is literal and non-executing, just like a fenced-code preview.

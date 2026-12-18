@@ -14,3 +14,4 @@ export function loadPdf(options: DocumentInitParameters) {
     disableStream: true, disableAutoFetch: true, useSystemFonts: true });
 }
 export { TextLayer };
+export { OPS, ImageKind } from 'pdfjs-dist/legacy/build/pdf.mjs';

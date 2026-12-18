@@ -226,8 +226,7 @@ function StreamingAnswer({ id, source, context, prefix }: {
     return {
       ...nonExecutingContext(context), answerMode: 'preview' as const, sourceFragment: true, allowBlockEffects: false,
       navigationId: undefined, mathSource: undefined, equations: undefined,
-      // Only read an implicit link's label. Live HTML, embeds and edits stay disabled.
-      renderEmbed: async () => null,
+      // Validated citations use the same non-executing, read-only fragments as saved answers.
       previewTarget: (target: string) => {
         if (!targets.has(target)) targets.set(target, lookup(target));
         return targets.get(target)!;

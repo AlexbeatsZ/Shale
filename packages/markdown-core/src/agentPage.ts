@@ -1,3 +1,5 @@
+import { parsePagedReference } from './pagedReferences.js';
+import { parseLinkTarget } from './links.js';
 import { fromHtml } from 'hast-util-from-html';
 import { blockContainers } from './blocks.js';
 import { contentTargets } from './contentTargets.js';
@@ -140,6 +142,21 @@ export function streamingAnswer(input: string) {
   return safeAnswer(preview);
 }
 
+// Only explicit local citations may pass the answer embed guard. Never
+// exempt a whole note, executable attachment, remote URL or malformed region.
+function unsafeAnswerText(text: string) {
+  return unsafeProse.test(text.replace(/!\[\[([^\[\]\n<>!]+)\]\]/g, (source, raw: string) => {
+    const { path, fragment } = parseLinkTarget(raw);
+    if (/^\^[\p{L}\p{N}_]+-[\p{L}\p{N}_-]+$/u.test(raw.split('|')[0])) return '';
+    let decoded: string;
+    try { decoded = decodeURIComponent(path); } catch { return source; }
+    if (!decoded || /[:\\\0?#\r\n]/.test(decoded) || decoded.split('/').some(part => !part || part.startsWith('.'))) return source;
+    if (parsePagedReference(path, fragment)) return '';
+    if (fragment.trim() && (!/\.[^/]+$/.test(path) || /\.md$/i.test(path) || /\.markdown$/i.test(path))) return '';
+    return source;
+  }));
+}
+
 // Parse as a message body, not a standalone file with possible frontmatter.
 // Only complete grammar-recognized fences can exempt markup from prose checks.
 export function safeAnswer(body: string) {
@@ -151,11 +168,11 @@ export function safeAnswer(body: string) {
   let from = 0;
   for (const block of blockContainers(model)) {
     if (block.kind !== 'code' || !fenced.has(block.to)) continue;
-    if (!block.closed || unsafeProse.test(text.slice(from, block.from))) return literalAnswer(body);
+    if (!block.closed || unsafeAnswerText(text.slice(from, block.from))) return literalAnswer(body);
     if (!allowedCode(block.language.toLowerCase(), block.body)) return literalAnswer(body);
     from = block.to;
   }
-  return unsafeProse.test(text.slice(from)) ? literalAnswer(body) : body;
+  return unsafeAnswerText(text.slice(from)) ? literalAnswer(body) : body;
 }
 function literalAnswer(body: string, language = 'text') {
   let width = 3;

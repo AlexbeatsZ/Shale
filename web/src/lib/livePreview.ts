@@ -2,7 +2,7 @@ import { cells, cellView } from './tableNavigation';
 import { formulaTargets } from './pointerActions';
 import { mountHtmlAttachment } from './htmlAttachment';
 import { convertCodeToHtml } from './codeHtmlAttachment';
-import { answerTargetBefore, academicBlocks, contentReferenceLabel, contentCaption, htmlContents, htmlCaption, isHtmlTarget, type HtmlContent } from '@shale/markdown-core';
+import { answerTargetBefore, academicBlocks, contentReferenceLabel, contentCaption, htmlContents, htmlCaption, isHtmlTarget, parsePagedReference, type HtmlContent } from '@shale/markdown-core';
 import { calloutConfigurationSnapshot, subscribeCalloutConfiguration } from './calloutConfiguration';
 import { createPropertyEditor, disposePropertyEditor } from './propertyEditor';
 import {
@@ -51,6 +51,7 @@ import { vimSettings } from './vimSettings';
 import { enterVimNormal } from './nativeVim';
 import { createLoadingElement } from './loadingElement';
 import { equationLabel, equationReferenceText, equationReferenceName, equationTarget, equationAt, equationOccurrenceBefore, embeddedFormulas, embedEquationContext, wikiDestination, parseLinkTarget, isGlobalContentTarget, contentTargets, type Equation, type EquationContext, type EquationOccurrence, type MarkdownModel } from '@shale/markdown-core';
+import { PagedEmbedWidget } from './pagedEmbed';
 
 /**
  * Live Preview for CodeMirror 6 — an Shale-style WYSIWYG editing mode.
@@ -292,16 +293,17 @@ const imageMounts = new WeakMap<HTMLElement, RenderLifetime>();
 class ImageWidget extends WidgetType {
   destroy(dom: HTMLElement) { const lifetime = imageMounts.get(dom); imageMounts.delete(dom); lifetime?.unload(); }
   /** `width`/`height` from the image attributes `![[img|#width=300#height=200]]`. */
-  constructor(readonly src: string, readonly alt: string, readonly width?: number, readonly height?: number, readonly ro = false, readonly target = src, readonly image?: ImageEmbed) {
+  constructor(readonly src: string, readonly alt: string, readonly width?: number, readonly height?: number, readonly ro = false, readonly target = src, readonly image?: ImageEmbed, readonly sourceLength = 0) {
     super();
   }
   eq(o: ImageWidget) {
-    return o.src === this.src && o.alt === this.alt && o.width === this.width && o.height === this.height && o.ro === this.ro && o.target === this.target && o.image?.number === this.image?.number && o.image?.rawAlias === this.image?.rawAlias;
+    return o.sourceLength === this.sourceLength && o.src === this.src && o.alt === this.alt && o.width === this.width && o.height === this.height && o.ro === this.ro && o.target === this.target && o.image?.number === this.image?.number && o.image?.rawAlias === this.image?.rawAlias;
   }
   toDOM(view: EditorView) {
     const doc = view.dom.ownerDocument;
     const wrap = doc.createElement('span');
     const lifetime = new RenderLifetime(); imageMounts.set(wrap, lifetime);
+    if (this.sourceLength) wrap.dataset.imageSourceLength = String(this.sourceLength);
     applyImagePresentation(wrap, this.target, this.alt, this.image);
     lifetime.register(bindDarkMedia(wrap, () => wrap.hasAttribute('data-image-dark')));
     const img = doc.createElement('img');
@@ -335,7 +337,7 @@ class ImageWidget extends WidgetType {
 
     if (this.image && !contextOf(view).sourceFragment) wrap.append(blockControls(view, {
       range: () => {
-        const from = view.posAtDOM(wrap), model = view.state.field(syntaxModel);
+        const from = view.posAtDOM(wrap) - this.sourceLength, model = view.state.field(syntaxModel);
         const image = imageEmbeds(model).find(image => image.from === from);
         if (!image) throw new Error('原图片已变化，请重试');
         return image;
@@ -1758,6 +1760,10 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
     if (readonly || forceRendered(view.state, { from, to })) return false;
     return selectionTouches({ from, to }, sel.ranges);
   };
+  const visualReplace = (from: number, to: number, widget: WidgetType) => {
+    if (touches(from, to)) all.push(Decoration.widget({ widget, side: 1 }).range(to));
+    else pushReplace(from, to, Decoration.replace({ widget }));
+  };
   const lineActive = (pos: number) => {
     if (readonly) return false;
     const line = doc.lineAt(pos);
@@ -2205,13 +2211,6 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
         const isEmbed = m[1] === '!';
         const source = sourceOf(view.state), tableCell = isTableCellRange(source.model, source.from + s, source.from + e);
         const parts = wikiLinkParts(inner, tableCell), pi = parts.dividerFrom;
-        if (touches(s, e)) {
-          // Brackets and an aliased target are not shown once rendered.
-          const open = s + m[1].length + 2;
-          all.push(sourceSyntax('link').range(s, pi > 0 ? open + parts.dividerTo : open));
-          all.push(sourceSyntax('link').range(e - 2, e));
-          continue;
-        }
         const href = (tableCell ? wikiDestination(inner, true) : semantic.target)
           .replace(/\\$/, '')
           .replace(/ /g, ' ')
@@ -2219,12 +2218,26 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
           .normalize('NFC');
         const alias = parseLinkTarget(inner, tableCell).alias?.trim() ?? null;
         const defaultDisplay = href.split('#').filter(Boolean).join(' > ');
-        if (isEmbed && /\.(bmp|png|jpe?g|gif|svg|webp|avif)$/i.test(href.split(/[?#]/)[0])) {
+        const destination = parseLinkTarget(href);
+        const paged = isEmbed ? parsePagedReference(destination.path, destination.fragment) : undefined;
+        const bitmap = isEmbed && /\.(bmp|png|jpe?g|gif|svg|webp|avif)$/i.test(href.split(/[?#]/)[0]);
+        if (!paged && !bitmap && touches(s, e)) {
+          const open = s + m[1].length + 2;
+          all.push(sourceSyntax('link').range(s, pi > 0 ? open + parts.dividerTo : open));
+          all.push(sourceSyntax('link').range(e - 2, e));
+          continue;
+        }
+        if (paged) {
+          hasRenderedImage = true;
+          visualReplace(s, e, new PagedEmbedWidget(href, alias ?? '', paged, contextOf(view).files, contextOf(view).sourcePath));
+          continue;
+        }
+        if (bitmap) {
           const image = imageAt(source.model, source.from + s);
           const parameters = image?.parameters ?? parseImageParameters(href, alias);
           hasRenderedImage = true;
-          pushReplace(s, e, Decoration.replace({ widget: new ImageWidget(attachmentUrl(parameters.target, view), alias ?? '',
-            parameters.width, parameters.height, readonly, href, image) }));
+          visualReplace(s, e, new ImageWidget(attachmentUrl(parameters.target, view), alias ?? '',
+            parameters.width, parameters.height, readonly, href, image, touches(s, e) ? e - s : 0));
         } else if (isEmbed && (VIDEO_EXT_RE.test(href) || AUDIO_EXT_RE.test(href))) {
           // `![[clip.mp4]]` / `![[song.mp3]]` → native HTML5 player like Shale.
           const kind = VIDEO_EXT_RE.test(href) ? 'video' : 'audio';
@@ -2247,7 +2260,7 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
         } else {
           // LP shows the raw target text (`Note#Head`); the `Note > Head` display
           // form is reading-view behaviour and goes into aria-label like Shale.
-          const destination = parseLinkTarget(href), referenceName = equationReferenceName(destination.fragment);
+          const referenceName = equationReferenceName(destination.fragment);
           const formulas = referenceName !== undefined ? equationsOf(view.state) : undefined;
           const local = formulas && equationOccurrenceBefore(formulas, 'eq-' + referenceName, formulas.from + s);
           const label = alias || (alias === '' && referenceName !== undefined ? referenceName : href);
@@ -2277,16 +2290,11 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
         imgRe.lastIndex = e - line.from;
         imageSpans.push({ from: m.index, to: e - line.from });
         if (inCode(s, e)) continue;
-        if (touches(s, e)) {
-          const altEnd = s + 2 + m[1].length;
-          all.push(sourceSyntax('image').range(s, s + 2));
-          if (doc.sliceString(altEnd, altEnd + 2) === '](' && altEnd < e) all.push(sourceSyntax('image').range(altEnd, e));
-          continue;
-        }
         const source = sourceOf(view.state), image = imageAt(source.model, source.from + s);
         const alt = parsed?.alt ?? m[1];
         const url = parsed?.target ?? m[2].replace(/\s+"[^"]*"$/, '').trim();
         if (isHtmlTarget(url)) {
+          if (touches(s, e)) continue;
           const widget = htmlWidget(url, s, e);
           if (widget) { hasRenderedImage = true; pushReplace(s, e, Decoration.replace({ widget })); }
           continue;
@@ -2295,7 +2303,7 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
         const webLoadable = /^(https?|data|blob|file):/i.test(parameters.target);
         const src = webLoadable ? parameters.target : attachmentUrl(parameters.target, view);
         hasRenderedImage = true;
-        pushReplace(s, e, Decoration.replace({ widget: new ImageWidget(src, alt, parameters.width, parameters.height, readonly, url, image) }));
+        visualReplace(s, e, new ImageWidget(src, alt, parameters.width, parameters.height, readonly, url, image, touches(s, e) ? e - s : 0));
       }
 
       // Reference-style images share the same per-instance alt properties; their
@@ -2304,8 +2312,9 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
       while (nextReferenceImage < referenceImages.length && referenceImages[nextReferenceImage].from < referenceOffset + line.from) nextReferenceImage++;
       for (let ri = nextReferenceImage; ri < referenceImages.length && referenceImages[ri].from < referenceOffset + line.to; ri++) {
         const image = referenceImages[ri], from = image.from - referenceOffset, to = image.to - referenceOffset;
-        if (to > line.to || touches(from, to) || inCode(from, to)) continue;
+        if (to > line.to || inCode(from, to)) continue;
         if (isHtmlTarget(image.target)) {
+          if (touches(from, to)) continue;
           const widget = htmlWidget(image.target, from, to);
           if (widget) {
             hasRenderedImage = true; imageSpans.push({ from: from - line.from, to: to - line.from });
@@ -2316,8 +2325,8 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
         const parameters = image.parameters;
         const src = /^(https?|data|blob|file):/i.test(parameters.target) ? parameters.target : attachmentUrl(parameters.target, view);
         hasRenderedImage = true; imageSpans.push({ from: from - line.from, to: to - line.from });
-        pushReplace(from, to, Decoration.replace({ widget: new ImageWidget(src, image.rawAlias ?? '', parameters.width,
-          parameters.height, readonly, image.target, image) }));
+        visualReplace(from, to, new ImageWidget(src, image.rawAlias ?? '', parameters.width,
+          parameters.height, readonly, image.target, image, touches(from, to) ? to - from : 0));
       }
       imageSpans.sort((a, b) => a.from - b.from);
 

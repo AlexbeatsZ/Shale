@@ -40,3 +40,4 @@ export * from './tableCaptionSyntax.js';
 export * from './referenceEdits.js';
 export * from './agentPage.js';
 export * from './answerReferences.js';
+export * from './pagedReferences.js';

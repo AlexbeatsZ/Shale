@@ -5,16 +5,20 @@ import { read, resolve, type Context } from './agentTools';
 
 const filePath = z.string().min(1).max(4096).regex(/^[^\0]+$/);
 const image = z.strictObject({ path: filePath });
+const rect = z.tuple([z.number(), z.number(), z.number(), z.number()]).refine(([x, y, width, height]) =>
+  x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= 1 && y + height <= 1, '矩形必须是 0 到 1 之间的归一化区域');
 const document = z.strictObject({
-  path: filePath, action: z.enum(['info', 'search', 'read', 'render']),
+  path: filePath, action: z.enum(['info', 'search', 'read', 'render', 'objects']),
   query: z.string().trim().min(1).max(500).optional(), case_sensitive: z.boolean().optional(),
   start_page: z.int().positive().optional(), page_count: z.int().min(1).max(100).optional(),
   pages: z.array(z.int().positive()).min(1).max(20).optional(),
   width: z.int().min(320).max(1600).optional(), max_chars_per_page: z.int().min(100).max(10000).optional(),
+  rect: rect.describe('单页 render，左上角 x、y 和宽、高，均按页归一化').optional(),
+  object: z.string().regex(/^image-[1-9]\d*$/).describe('单页 render 使用 objects 返回的 PDF 图片 ID').optional(),
 });
 const actions = {
   info: 'shale_get_pdf_metadata', search: 'shale_search_pdf_text',
-  read: 'shale_read_pdf_pages', render: 'shale_render_pdf_pages',
+  objects: 'shale_list_pdf_images', read: 'shale_read_pdf_pages', render: 'shale_render_pdf_pages',
 };
 function tool(name: string, description: string, schema: z.ZodType) {
   const { $schema, ...parameters } = z.toJSONSchema(schema);
@@ -22,7 +26,7 @@ function tool(name: string, description: string, schema: z.ZodType) {
 }
 export const visualTools = [
   tool('view_image', '直接查看本机 PNG、JPEG 或 WebP 图片，单张最多 20 MiB。', image),
-  tool('view_document', '读取 PDF，页码从 1 开始。info 查看元数据与大纲，search 指定 query 搜索文字层，两者可用 start_page 和 page_count 分页。read 指定 pages 提取最多 20 页文字。扫描页、图表或公式请用 render，指定 pages 查看最多 3 页真实图片，width 默认 1200。', document),
+  tool('view_document', '读取 PDF/PPT/PPTX。页码从 1 开始。info 大纲、search 按 query 搜索（可用 start_page 和 page_count）。read 按 pages 读文字（最多 20 页），render 看图（最多 3 页）。单页可用 rect=[左,上,宽,高]（0–1），或用 objects 列举单页 PDF 位图再用 object 指定图片渲染。', document),
 ];
 
 type Request = { name: string; input: Omit<z.infer<typeof document>, 'action'>; data?: Uint8Array };
@@ -39,13 +43,13 @@ export function pdfClient(contents: Electron.WebContents): PdfClient {
     let timer: ReturnType<typeof setTimeout>;
     return new Promise<object>((resolve, reject) => {
       abort = () => reject(signal.reason);
-      timer = setTimeout(() => reject(Error('PDF 阅读超时，请缩小范围重试。')), 25000);
+      timer = setTimeout(() => reject(Error('文档阅读超时，请缩小范围重试。')), 25000);
       signal.addEventListener('abort', abort, { once: true });
       port1.once('message', ({ data }) => {
         if (data?.result && typeof data.result === 'object') resolve(data.result);
-        else reject(Error(data?.error || 'PDF 阅读失败。'));
+        else reject(Error(data?.error || '文档阅读失败。'));
       });
-      port1.once('close', () => reject(Error('PDF 阅读器已关闭。')));
+      port1.once('close', () => reject(Error('文档阅读器已关闭。')));
       port1.start();
       contents.postMessage('agent:pdf', request, [port2]);
     }).finally(() => {
@@ -87,27 +91,34 @@ export async function executeVisual(name: string, args: unknown, ctx: Context & 
     return { text: JSON.stringify({ path: inputPath, mime_type: 'image/' + mime, bytes: bytes.length }),
       images: ['data:image/' + mime + ';base64,' + bytes.toString('base64')] };
   }
-  if (name !== 'view_document' || !ctx.pdf) throw Error('PDF 阅读器不可用。');
+  if (name !== 'view_document' || !ctx.pdf) throw Error('分页文档阅读器不可用。');
   const { action, path: inputPath, ...params } = document.parse(args);
-  if (action === 'search' && !params.query) throw Error('搜索 PDF 时请提供 query。');
+  if (action === 'search' && !params.query) throw Error('搜索文档 时请提供 query。');
   if ((action === 'render' || action === 'read') && !params.pages) throw Error('请指定 pages 页码数组。');
   if (action === 'render' && params.pages!.length > 3) throw Error('一次最多渲染 3 页。');
+  if (params.rect && params.object) throw Error('不能同时指定区域和图片对象。');
+  if ((params.rect || params.object) && (action !== 'render' || params.pages?.length !== 1)) throw Error('区域与图片对象仅供单页渲染。');
+  if (action === 'objects' && params.pages?.length !== 1) throw Error('请指定单页 pages。');
   const file = resolve(ctx, inputPath);
-  if (!/\.pdf$/i.test(file)) throw Error('请使用 PDF 文件。');
+  if (!/\.(?:pdf|pptx?)$/i.test(file)) throw Error('请使用 PDF、PPT 或 PPTX 文件。');
+  if ((action === 'objects' || params.object) && !/\.pdf$/i.test(file)) throw Error('仅 PDF 支持图片对象。');
   const relative = path.relative(ctx.root, file);
   const inVault = !path.isAbsolute(relative) && relative.split(path.sep).every(p => !p.startsWith('.') && p !== 'node_modules');
   // Preserve PDF.js range loading for Vault documents. Outside that scope
   // pass only the authorized file's bytes, never an arbitrary file URL.
   const bytes = inVault ? (await read(ctx, file, 0, 1024)).bytes : await readBytes(ctx, file, 64 * 1024 * 1024);
-  if (!bytes.subarray(0, 1024).includes('%PDF-')) throw Error('不是有效的 PDF 文件。');
+  const header = bytes.subarray(0, 1024);
+  const valid = /\.pdf$/i.test(file) ? header.includes('%PDF-')
+    : header.subarray(0, 2).equals(Buffer.from('504b', 'hex')) || header.subarray(0, 8).equals(Buffer.from('d0cf11e0a1b11ae1', 'hex'));
+  if (!valid) throw Error('不是有效的分页文档文件。');
   ctx.signal.throwIfAborted();
   const result = await ctx.pdf({
-    name: actions[action], input: { path: inVault ? relative.split(path.sep).join('/') : 'document.pdf', ...params },
+    name: actions[action], input: { path: inVault ? relative.split(path.sep).join('/') : 'document' + path.extname(file).toLowerCase(), ...params },
     data: inVault ? undefined : new Uint8Array(bytes),
   }, ctx.signal);
   ctx.signal.throwIfAborted();
   if (action !== 'render') return { text: JSON.stringify({ ...result, path: inputPath }) };
   const { images, ...metadata } = rendered.parse(result);
-  if (images.length !== params.pages!.length) throw Error('PDF 页面图片不完整，请重试。');
+  if (images.length !== params.pages!.length) throw Error('页面图片不完整，请重试。');
   return { text: JSON.stringify({ ...metadata, path: inputPath }), images: images.map(i => 'data:image/jpeg;base64,' + i.data) };
 }

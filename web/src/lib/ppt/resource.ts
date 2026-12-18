@@ -18,13 +18,13 @@ export class PptResource implements PagedDocumentResource {
   private worker?: Worker;
   get pageRatio() { return this.presentation ? this.presentation.height / this.presentation.width : 9 / 16; }
 
-  constructor(readonly path: string, readonly vault: string, readonly url: string) {
-    this.ready = this.load();
+  constructor(readonly path: string, readonly vault: string, readonly url: string, data?: Uint8Array) {
+    this.ready = this.load(data);
   }
 
-  private async load() {
+  private async load(data?: Uint8Array) {
     const signal = this.lifetime.signal;
-    const bytes = await requestBinary(this.url, { vault: this.vault, signal });
+    const bytes = data ? new Uint8Array(data).buffer : await requestBinary(this.url, { vault: this.vault, signal });
     assertLive(signal);
     const header = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
     const presentation = header[0] === 0x50 && header[1] === 0x4b
@@ -95,7 +95,7 @@ export class PptResource implements PagedDocumentResource {
     container.replaceChildren(svg);
   }
 
-  async render(number: number, canvas: HTMLCanvasElement, width: number, requestSignal: AbortSignal) {
+  async render(number: number, canvas: HTMLCanvasElement, width: number, requestSignal: AbortSignal, pixelRatio = window.devicePixelRatio || 1) {
     const signal = AbortSignal.any([requestSignal, this.lifetime.signal]);
     const operation = pdfRenderQueue.run(async () => {
       const page = await this.page(number);
@@ -119,7 +119,7 @@ export class PptResource implements PagedDocumentResource {
       const image = new Image();
       const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml' }));
       const height = width * this.pageRatio;
-      const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(8_000_000 / (width * height)));
+      const ratio = Math.min(pixelRatio, 2, Math.sqrt(8_000_000 / (width * height)));
       try {
         await new Promise<void>((resolve, reject) => {
           const cancel = () => { image.src = ''; finish(aborted()); };

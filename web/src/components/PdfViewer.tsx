@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PdfSession } from '../lib/pdf/session';
 import { activatePdfSession, usePagedSession, usePdfSnapshot } from '../lib/pdf/react';
+import { bindPageNavigation } from '../lib/fragmentNavigation';
+import { parsePagedReference } from '@shale/markdown-core';
 import PdfPage, { usePdfVisible } from './PdfPage';
 import { PagedToolbar, usePagedToolbar } from './PagedToolbar';
 import { scrollToPdfPage, usePagedNavigation } from '../lib/pdf/navigation';
@@ -50,6 +52,14 @@ function Reader({ session, viewId, tabId, initiallyWaiting }: { session: PdfSess
   const setZoom = usePdfZoom(viewport, { zoom, setZoom: session.setZoom });
   const width = Math.max(180, Math.min(available - 40, 900) * zoom);
   usePagedNavigation(session, viewport, viewport);
+  useLayoutEffect(() => bindPageNavigation(viewId, session.path, request => {
+    const fragment = request.fragment ?? request.location?.fragment ?? '';
+    const ref = parsePagedReference(session.path, fragment);
+    if (state.status === 'loading') return null;
+    if (!ref || ref.page > state.pageCount) return { status: 'missing' };
+    session.goToPage(ref.page);
+    return { status: 'opened', location: { path: session.path, viewId, fragment } };
+  }), [viewId, session, state.status, state.pageCount]);
   useEffect(() => {
     if (!positionKey) return;
     const saved = useStore.getState().tabPositions[positionKey];

@@ -18,6 +18,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-18 PRD 1.171 / Mac arm64 0.2.58 已原位更新，包含 1.170。PDF/PPT 阅读工具栏和页上右键「引用页面」可复制整页、选区或 PDF 位图，图片和分页嵌入编辑时保留预览。学习回答规则为 Prompts/Tools/Citations.md。参见 docs/design/content-references.md 与 tests/reports/paged-references-20261218.md。原有 9 标签及配置保持，服务 HTTP 200。
 - 2026-12-18 PRD 1.170（源码已提交，尚未打包更新设备）。修复 PDF/PPT（`.pdf-pages`）与连续文档（`.virtual-document-scroll`）两侧留白未复用页面色的问题，现随默认与自定义浅/深色页面基色变化，深色反色同步映射到实际底色；新增已打开标签页阅读位置自动持久化（`uistate.json` 的 `tabPositions`，覆盖中央与左右侧栏的普通笔记、纯文本、学习对话、独立 PDF/PPT 与连续文档，关闭标签即清理，不写入文档源码）。三端类型、1181 项单元、生产构建、`tab-positions.spec.ts` / `virtual-documents.spec.ts` 浏览器回归与深色/自定义页面色全宽截图目视验收通过。
 - 2026-12-18 PRD 1.169 / Mac arm64 0.2.57 已原位更新（含 0.2.57 累计改动：H7/引用、大纲、链接悬停、SVG/Mermaid、单表引用与标题去粗）。行内高亮（`==…==` 与 `<mark>`）改为无底色纯实线框（LaTeX `\boxed` 风格，`--document-pure` 深白浅黑自适应，粗体/斜体/代码/链接/行内公式连续成框）；选中文字输入 `=` 包裹 `==…==`、输入 `$` 包裹 `$…$`（避开代码块、公式体内部及 Vim 非插入态）。三端类型、1175 单元、21 项括号/高亮浏览器回归、Mac 固定签名实包 `desktop-document-colors` 与 `desktop-footnote-brackets` 及浅深色截图目视验收通过；Mac 原位启动 `healthz` HTTP 200，未更新 Windows/Android。
 - 2026-12-18 用户已要求暂缓部署，Mac 日用保持 0.2.56。PRD 1.168 的单表引用间距与标题去粗已并入 0.2.57 候选，含 H7、引用、大纲、链接悬停、SVG 与 Mermaid。后续安装需按最新 main 合并重新构建。
