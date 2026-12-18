@@ -7,6 +7,7 @@ import AgentTabNav from './AgentTabNav';
 import { AgentInquiryForm, AgentPlan } from './AgentInteraction';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import MarkdownView from './MarkdownView';
+import { useAgentVim } from '../lib/agentVim';
 import { nativeVimDisabled } from '../lib/nativeVim';
 import { resolveContentLink } from '../lib/contentReferences';
 import { agentPage, answerNumbering, contentTargets, type ContentTarget, type MarkdownModel, streamingAnswer, analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
@@ -280,6 +281,7 @@ export default function AgentPage({ doc, page, context, source, active = true }:
   const effort = currentModel && storedEffort && !currentModel.efforts.includes(storedEffort) ? '' : storedEffort;
   const name = currentModel ? modelName(currentModel) : model;
   const log = useRef<HTMLDivElement>(null), bottom = useRef(true);
+  const reader = useAgentVim(log, active, context.navigationId ?? 'main', context.reportError);
   const followedTop = useRef(0);
   const followedHeight = useRef(0);
   const input = useRef<AgentDraftHandle>(null);
@@ -355,6 +357,7 @@ export default function AgentPage({ doc, page, context, source, active = true }:
     if (!root) return;
     bottom.current = true;
     setScrolledUp(false);
+    reader.focus();
     root.scrollTo({ top: root.scrollHeight, behavior: 'smooth' });
   };
 
@@ -369,6 +372,7 @@ export default function AgentPage({ doc, page, context, source, active = true }:
     openSkills(false);
     bottom.current = true;
     setScrolledUp(false);
+    reader.focus();
     void chat.send(name, effort, currentModel?.verbosity ? state.verbosity : undefined, action, question);
   };
   const send = () => { if (canSend) submit(); };
@@ -381,7 +385,9 @@ export default function AgentPage({ doc, page, context, source, active = true }:
 
   return <section className="agent-page" data-agent-page={page.id} data-agent-path={doc.id} data-agent-view={context.navigationId}>
     <AgentPath path={doc.id} />
-    <div className="agent-log" ref={log} onScroll={e => {
+    <div className="agent-log" ref={log} tabIndex={reader.enabled ? -1 : undefined}
+      style={{ '--reader-light': reader.vimCursorLight || undefined, '--reader-dark': reader.vimCursorDark || undefined } as React.CSSProperties}
+      onScroll={e => {
       const el = e.currentTarget;
       if (!active || !el.clientHeight) return;
       // Markdown and math can grow between a follow and its queued scroll
@@ -439,7 +445,7 @@ export default function AgentPage({ doc, page, context, source, active = true }:
       </article>}
     </div></div>
 
-    <AgentTurnNav bookmarks={state.bookmarks} toggleBookmark={chat.bookmark} page={page} log={log} onNavigate={() => { bottom.current = false; }} />
+    <AgentTurnNav bookmarks={state.bookmarks} toggleBookmark={chat.bookmark} page={page} log={log} onNavigate={() => { bottom.current = false; reader.focus(); }} />
     {active && <AgentTabNav path={doc.id} viewId={context.navigationId ?? 'main'} />}
     <div className="agent-dock">
       {scrolledUp && (page.messages.length > 0 || !!partial) && (

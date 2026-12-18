@@ -62,6 +62,8 @@ export function focusWorkspaceGuest(viewId: string, pane: HTMLElement, web: HTML
 export function focusWorkspaceView(viewId: string, host?: HTMLElement) {
   const pane = host ?? visibleWorkspacePane(viewId);
   activateNavigation(viewId);
+  const history = pane?.querySelector<HTMLElement>('.agent-log[tabindex]:has(.agent-md)');
+  if (history) { history.focus({ preventScroll: true }); return; }
   const editor = getActiveEditor();
   if (editor && pane?.contains(editor.dom)) { editor.focus(); return; }
   if (!pane) return;

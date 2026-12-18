@@ -40,7 +40,10 @@ async function switchTab(navigate: () => unknown) {
     if (!pane) return;
     const web = pane.querySelector<HTMLElement>('webview');
     if (web) focusWorkspaceGuest(id, pane, web);
-    else if (pane.querySelector('[data-mode="reading"]')) pane.focus({ preventScroll: true });
+    else if (pane.querySelector('[data-mode="reading"]')) {
+      const history = pane.querySelector<HTMLElement>('.agent-log[tabindex]:has(.agent-md)');
+      (history ?? pane).focus({ preventScroll: true });
+    }
   } finally { cancel(); }
 }
 

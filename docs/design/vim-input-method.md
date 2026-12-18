@@ -12,6 +12,10 @@ This supersedes the earlier exclusion of Vim/automatic input-method switching in
 native-writing.md. Vim defaults off; input-method automation defaults on when
 Vim is enabled. Settings > Editor owns both options and an optional English source.
 
+## Mac 左 Option
+
+仅本机 Karabiner 配置引用 shale_vim_command 时，桌面主窗口向已安装的官方 CLI 传入 0 或 1。普通、可视模式和学习对话记录持有焦点时为 1，插入、替换、输入框、网页和窗口失焦时为 0。独立于自动切英文设置，不传递输入内容。映射还须以 Shale 前台标识为条件，隔离测试不修改真实变量。复用其他项目代码前须重新审查 docs/design/ 的焦点和宿主权限。
+
 ## Ownership
 
 PRD 1.126 选英文前核对发起请求的编辑器实例。主窗口在前台且焦点仍在发起者的正文或 Vim 命令行才能继续。不同分屏的编辑器、阅读界面、其他控件和网页均不能承接旧请求。同一编辑器的快速 Esc+i 仍保留原本的切换语义，新的组字或手动切源优先。诊断按运行期网页编号区分网页，并记录栏位、模式和组字中断，不记录输入内容或页面地址。

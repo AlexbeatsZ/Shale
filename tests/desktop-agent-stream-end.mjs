@@ -51,7 +51,7 @@ try {
     version: 1, port: server.address().port, secret,
   }), { mode: 0o600 });
   await fs.writeFile(path.join(profile, 'desktop-config.json'), JSON.stringify({ vaultPath: vault }));
-  await fs.writeFile(path.join(data, 'settings.json'), JSON.stringify({ vault: { path: vault } }));
+  await fs.writeFile(path.join(data, 'settings.json'), JSON.stringify({ vault: { path: vault }, ui: { vimEnabled: true, vimInputMethod: false } }));
   await fs.writeFile(path.join(data, 'uistate.json'), JSON.stringify({ tabs: [{ path: file }], activePath: file }));
   await fs.writeFile(path.join(vault, file), '---\nshale-page: agent\nagent-format: 2\nagent-id: ' + randomUUID() + '\n---\n');
   app = await electron.launch({ executablePath: path.resolve(process.argv[2]), cwd: root,
@@ -63,12 +63,14 @@ try {
   await draft.fill('第一讲'); await draft.press('Enter');
   await expect.poll(async () => (await read()).split(lesson).length, { timeout: 20000 }).toBe(2);
   await expect(page.locator('.agent-message.assistant')).toHaveCount(1);
+  await expect(page.locator('.agent-log')).toBeFocused();
   await draft.fill('第二讲'); await draft.press('Enter');
   await expect(page.getByText(/未收到完整结束事件/)).toBeVisible({ timeout: 15000 });
   await expect.poll(async () => (await fs.readdir(path.join(profile, 'agent', 'recovery'))).length).toBe(1);
   await page.reload();
   await expect(page.getByText(/已找回未完成的回答/)).toBeVisible({ timeout: 15000 });
   await expect(page.locator('.agent-turn-live')).toContainText(partial);
+  await expect(page.locator('.agent-log')).toBeFocused();
   const doc = await read();
   assert.equal(doc.split(lesson).length, 2);
   assert.equal(doc.includes(partial), false);

@@ -1,3 +1,4 @@
+import { karabinerVim } from './karabinerVim';
 import { execFileSync } from 'node:child_process';
 import { ImeHistory, type MacContext } from './imeMonitor';
 import { InputMethodService, inputMethodBackend } from './inputMethod';
@@ -303,6 +304,24 @@ function createWindow(starting = false): void {
   });
   mainWindow.webContents.setUserAgent(`${mainWindow.webContents.getUserAgent()} ShaleDesktop`);
   bindIme(mainWindow.webContents, 'editor');
+  if (process.platform === 'darwin' && !customProfile && app.isPackaged) {
+    const window = mainWindow;
+    const layer = karabinerVim(app.getPath('home'));
+    let command = false;
+    const sync = () => layer.set(command && window.isFocused());
+    window.webContents.ipc.on('ime:vim-command', (event, value: unknown) => {
+      if (!desktopWindow(event)) return;
+      command = value === true;
+      sync();
+    });
+    window.on('focus', sync);
+    window.on('blur', () => layer.set(false));
+    window.webContents.on('did-start-navigation', (_event, _url, inPlace, main) => {
+      if (main && !inPlace) { command = false; layer.set(false); }
+    });
+    window.webContents.on('render-process-gone', () => { command = false; layer.set(false); });
+    window.once('closed', () => layer.close());
+  }
   configureWebViewer(mainWindow.webContents, () => serverPort, guest => {
     bindIme(guest, 'web');
     userscripts?.attach(guest);

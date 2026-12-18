@@ -762,3 +762,21 @@
 .agent-activity .is-running, .agent-activity .is-done .agent-activity-status { color: var(--md-sys-color-primary); }
 .agent-activity .is-failed { color: var(--md-sys-color-error); }
 .agent-activity-status { display: grid; place-items: center; width: 14px; }
+
+.agent-log[tabindex] { position: relative; outline: none; }
+.agent-log[data-reader-cursor]:focus::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  left: var(--reader-x);
+  top: var(--reader-y);
+  width: var(--reader-w);
+  height: var(--reader-h);
+  --reader-color: var(--reader-light, var(--text-normal));
+  background: color-mix(in srgb, var(--reader-color) 30%, transparent);
+  outline: 1px solid var(--reader-color);
+  outline-offset: -1px;
+}
+.theme-dark .agent-log[data-reader-cursor]:focus::after {
+  --reader-color: var(--reader-dark, var(--text-normal));
+}

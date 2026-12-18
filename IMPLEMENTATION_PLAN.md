@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（场景操作与分屏摘抄）
+Cập nhật lần cuối: 2026-12-18（学习对话 Vim）
+
+- [x] PRD 1.159 问答记录只读移动、翻页、选择和共享复制，输入框保持普通编辑。
 
 - [x] PRD 1.158 快捷键与右键菜单共用场景操作，分屏摘抄保留前台位置。
 
@@ -1334,6 +1336,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-18 PRD 1.159 学习对话 Vim 和 Mac 左 Option 已交付，见 tests/reports/agent-vim-20261218.md。
 
 - 2026-12-18 PRD 1.158 场景菜单与分屏摘抄通过签名实包验收，Mac 0.2.47 已原位更新。见 tests/reports/scene-actions-20261218.md。
 - 2026-12-18 PRD 1.157 链接快捷操作和后台追加通过 Mac 0.2.46 签名包验收，见 tests/reports/link-hotkeys-20261218.md。
