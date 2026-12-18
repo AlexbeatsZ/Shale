@@ -85,13 +85,13 @@ export default function WritingSettings({ formatting = false }: { formatting?: b
             const ruleEnabled = Boolean(saver.draft[`rule/${rule.alias}/enabled`] ?? fmt.ruleConfigs[rule.alias]?.enabled);
             return <div className="formatting-rule" key={rule.alias}>
             {checkbox(formatterHelp(rule.getName()).text, `rule/${rule.alias}/enabled`, Boolean(fmt.ruleConfigs[rule.alias]?.enabled), formatterHelp(rule.getDescription()).content)}
-            {rule.options.slice(1).filter(option => !option.hidden).map(option => {
+            {ruleEnabled && rule.options.slice(1).filter(option => !option.hidden).map(option => {
               const current = fmt.ruleConfigs[rule.alias]?.[option.configKey] ?? option.defaultValue;
               const field = `rule/${rule.alias}/${option.configKey}` as const;
               const draft = saver.draft[field] ?? current;
               const advanced = typeof current === 'object' || option instanceof TextAreaOption;
               const help = formatterHelp(option.getDescription()).content;
-              return <SettingRow key={option.configKey} className={ruleEnabled ? 'formatting-suboption' : 'formatting-suboption is-inactive'} name={formatterHelp(option.getName()).text} error={saver.errors[field]} desc={advanced
+              return <SettingRow key={option.configKey} className="formatting-suboption" name={formatterHelp(option.getName()).text} error={saver.errors[field]} desc={advanced
                 ? <>{help} 请在上方配置文件中编辑。</>
                 : help}>
                 {advanced ? <span className="setting-config-status">配置文件</span>

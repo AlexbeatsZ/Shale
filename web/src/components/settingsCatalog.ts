@@ -25,7 +25,7 @@ export const SECTION_SUMMARIES: Record<SettingsSection, string> = {
   vault: '仓库、文件位置与删除方式', search: '拼音、标签与搜索结果', tags: '标签操作与文件夹规则', writing: '数学公式、宏包与输入片段',
   formatting: '保存、粘贴与排版规则', automation: '命令、模板与自动化', menus: '自定义右键菜单配置', userscripts: '脚本导入、权限与更新',
   plugins: '已安装插件与运行状态', mcp: 'AI 说明笔记与配置', sync: '设备连接与文件同步', git: '远程仓库、自动备份与日志',
-  debug: '调试记录与日志导出', about: '项目与来源',
+  debug: '调试记录与日志导出', about: '版本、项目与来源',
 };
 
 export const SECTION_ICONS: Record<SettingsSection, string> = {
@@ -73,7 +73,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   ...rows('appearance', [
     { name: '基础颜色', desc: '应用界面与文档使用浅色、深色，或跟随系统切换。', keywords: '主题 暗色 夜间 深色模式 浅色模式 系统' },
     { name: '颜色来源', desc: '自动生成配套的浅色与深色界面色板。', keywords: '主题色 动态配色 强调色 壁纸 默认 自定义 跟随系统' },
-    { name: '自定义主题色', desc: '选择颜色、预设，或从本地图片取色（不保存原图）。', keywords: '主题色 取色 图片 预设 从图片取色' },
+    { name: '自定义主题色', desc: '选择颜色或下方预设主题色。', keywords: '主题色 预设' },
     { name: '系统配色', desc: '读取系统强调色或动态配色', keywords: '刷新系统配色 壁纸 主题色' },
     { name: '备用主题色', desc: '系统配色不可用时使用。', keywords: '主题色 系统配色' },
     { name: 'Ctrl＋滚轮调整正文字号', desc: '在 Markdown 编辑和阅读区域按住 Ctrl 滚动滚轮可缩放正文字号。', keywords: '缩放 字体' },
@@ -182,6 +182,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
     { name: '清空调试日志', desc: '删除本地已保存的调试记录。' },
   ]),
   ...rows('about', [
+    { name: '当前版本', keywords: '版本号 version' },
     { name: '项目仓库', desc: '个人维护与定制版本', keywords: '版本 github' }, 'GitHub',
     { name: 'Fork 来源', desc: '基于上游开源项目继续开发' },
   ]),
@@ -192,7 +193,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
  * script, rows that only exist in a transient state, and helper/filter rows.
  */
 export const UNINDEXED_ROWS: ReadonlySet<string> = new Set([
-  '选择已有文件夹', '搜索片段', '附件子文件夹路径',
+  '搜索片段', '附件子文件夹路径',
   '创建配置', '创建数学配置', '创建菜单配置', '创建配置文件', '新建片段文件', '片段源码', '片段变量', '导言区文件', '模板文件夹',
   '当前地址', '上次完成', '保留的冲突文件', '冲突分支', '记录状态',
   '启用脚本', '允许自动更新', '脚本源码', '检查更新', '安装可用更新', '已检查当前源码、匹配范围与权限', '卸载脚本',

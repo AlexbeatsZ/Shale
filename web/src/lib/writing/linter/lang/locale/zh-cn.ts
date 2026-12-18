@@ -45,14 +45,14 @@ export default {
     'plugin-load': '正在加载插件',
     'plugin-unload': '正在卸载插件',
     'folder-lint': '正在格式化文件夹',
-    'linter-run': '正在运行 Linter',
+    'linter-run': '正在格式化文档',
     'file-change-yaml-lint-run': '文件内容变更， 正在格式化 YAML',
     'file-change-yaml-lint-skipped': '没有检测到文件内容变更, 跳过 YAML 格式化',
     'file-change-yaml-lint-warning': '没有检测到文件内容变更, 但是 YAML 格式化被触发，请检查错误',
     'paste-link-warning': '中止粘贴格式化 ，因为剪贴板内容是一个链接，这样做将避免与其他修改粘贴行为的插件发生冲突',
     'see-console': '请查看控制台以获取更多信息',
     'unknown-error': '格式化过程发生未知错误',
-    'moment-locale-not-found': '尝试将 Moment.js 的默认地区语言切换到 {MOMENT_LOCALE}, 实际切换到 {CURRENT_LOCALE}',
+    'moment-locale-not-found': '无法切换到区域语言 {MOMENT_LOCALE}，已回退为 {CURRENT_LOCALE}',
     'file-change-lint-message-start': '格式化已完成',
     'custom-command-callback-warning': 'Please only set the custom command callback for integration tests.', // not translated
 
@@ -101,7 +101,7 @@ export default {
   'all-rules-option': '全部',
 
   // settings.ts
-  'linter-title': 'Linter',
+  'linter-title': '文档格式化',
   'empty-search-results-text': '没有匹配的设置项',
 
   // lint-confirmation-modal.ts
@@ -220,15 +220,15 @@ export default {
         'description': '允许输出的日志级别，默认是 ERROR',
       },
       'linter-config': {
-        'name': 'Linter 配置',
-        'description': '打开设置页面后，Linter 加载的 data.json 中的内容',
+        'name': '格式化配置',
+        'description': '当前加载的格式化配置内容',
       },
       'log-collection': {
         'name': '格式化当前文件时收集日志',
-        'description': '在格式化当前文件时收集日志。这些日志有助于调试和创建错误报告',
+        'description': '在格式化当前文件时收集日志，以便排查问题',
       },
       'linter-logs': {
-        'name': 'Linter 日志',
+        'name': '格式化日志',
         'description': '如果开启，则显示最后一次格式化当前文件时生成的日志',
       },
     },
@@ -238,7 +238,7 @@ export default {
     'custom-command': {
       // custom-command-option.ts
       'name': '自定义命令',
-      'description': '自定义命令是在 Linter 完成格式化后运行的 Shale 命令。这意味着 Shale 命令会在 YAML 时间戳修改之后运行，因此它们可能会导致在下次运行 Linter 时触发 YAML 时间戳修改。一个 Shale 命令只能选择一次。',
+      'description': '自定义命令是在文档格式化完成后运行的命令。由于这些命令在 YAML 时间戳更新之后运行，下次格式化时可能会再次触发 YAML 时间戳更新。每个命令只能选择一次。',
       'warning': '选择命令时，请确保使用鼠标或按回车键选择该选项，其他选择方法可能不起作用。只有 Shale 命令或空字符串会被保存',
 
       'add-input-button-text': '添加新命令',
@@ -277,7 +277,7 @@ export default {
     // auto-correct-common-misspellings.ts
     'auto-correct-common-misspellings': {
       'name': '自动更正常见的拼写错误',
-      'description': '通过常见拼写错误字典自动将错误拼写更正为正确拼写。有关自动更正单词的完整列表，请参阅 <a href="https://github.com/platers/obsidian-linter/tree/master/src/utils/default-misspellings.md">auto-correct map</a>',
+      'description': '通过常见拼写错误字典自动将常见英文拼写错误更正为正确拼写。',
       'ignore-words': {
         'name': '忽略单词',
         'description': '以逗号分隔的小写单词列表，在自动更正时会忽略',
@@ -389,7 +389,7 @@ export default {
       'description': '为没有指定语言的代码块添加默认语言。',
       'default-language': {
         'name': '编程语言',
-        'description': '留空不进行任何操作。可以在<a href="https://prismjs.com/#supported-languages">这里</a>找到语言标签。',
+        'description': '留空不进行任何操作，填写常见代码语言名称（如 python、ts、bash 等）。',
       },
     },
     // emphasis-style.ts
@@ -705,12 +705,12 @@ export default {
       'name': '移除字符周围的空格',
       'description': '确保某些字符周围没有空格（包括单个空格或制表符）。<b>注意，这可能会在某些情况下影响 markdown 格式</b>',
       'include-fullwidth-forms': {
-        'name': '包括全角形式',
-        'description': '包括<a href="https://en.wikipedia.org/wiki/Halfwidth_and_Fullwidth_Forms_(Unicode_block)">全角形式Unicode块</a>',
+        'name': '包括全角字符',
+        'description': '包括 Unicode 全角形式字符块',
       },
       'include-cjk-symbols-and-punctuation': {
-        'name': '包括CJK符号和标点',
-        'description': '包括<a href="https://en.wikipedia.org/wiki/CJK_Symbols_and_Punctuation">CJK符号和标点Unicode块</a>',
+        'name': '包括 CJK 符号和标点',
+        'description': '包括 Unicode CJK 符号和标点字符块',
       },
       'include-dashes': {
         'name': '包括破折号',
@@ -737,7 +737,7 @@ export default {
     // remove-trailing-punctuation-in-heading.ts
     'remove-trailing-punctuation-in-heading': {
       'name': '移除标题中的结尾标点符号',
-      'description': '从标题的末尾删除指定的标点符号，不会删除 <a href="https://en.wikipedia.org/wiki/List_of_XML_and_HTML_character_entity_references">HTML 字符实体</a>末尾的分号',
+      'description': '从标题的末尾删除指定的标点符号，但不会删除 HTML 字符实体末尾的分号。',
       'punctuation-to-remove': {
         'name': '要删除的结尾标点符号',
         'description': '要从文件标题结尾中删除的标点符号',
@@ -785,14 +785,14 @@ export default {
     // space-between-chinese-japanese-or-korean-and-english-or-numbers.ts
     'space-between-chinese-japanese-or-korean-and-english-or-numbers': {
       'name': '中日韩语与英语或数字之间的空格',
-      'description': '确保中日韩文与英文数字之间有一个空格 <a href="https://github.com/sparanoid/chinese-copywriting-guidelines">参考链接</a>',
+      'description': '确保中日韩文与英文、数字之间保留一个空格。',
       'english-symbols-punctuation-before': {
-        'name': 'English Punctuations and Symbols Before CJK',
-        'description': '被认为是英文的在中日韩文字符之"前"找到的非字母标点符号 <b>注意: "*" 会被认为是英文</b>',
+        'name': '中日韩文前的英文标点与符号',
+        'description': '在中日韩文字符之前、按英文处理的非字母标点符号（注意：<code>*</code> 会按英文处理）。',
       },
       'english-symbols-punctuation-after': {
-        'name': 'English Punctuations and Symbols After CJK',
-        'description': '被认为是英文的在中日韩文字符之"后"找到的非字母标点符号 <b>注意: "*" 会被认为是英文</b>',
+        'name': '中日韩文后的英文标点与符号',
+        'description': '在中日韩文字符之后、按英文处理的非字母标点符号（注意：<code>*</code> 会按英文处理）。',
       },
     },
     // strong-style.ts
@@ -878,7 +878,7 @@ export default {
       },
       'format': {
         'name': '格式',
-        'description': 'Moment.js 语法格式 <a href="https://momentjscom.readthedocs.io/en/latest/moment/04-displaying/01-format/">说明</a>）',
+        'description': '日期时间格式（例如 YYYY-MM-DD HH:mm:ss）',
       },
       'convert-to-utc': {
         'name': '本地时间转为 UTC 时间',
@@ -968,7 +968,7 @@ export default {
     'first-h1-or-filename-if-h1-missing': '第一个 H1 标题或文件名（第一个 H1 标题不存在时）',
     'filename': '文件名',
     // settings-data.ts
-    'never': 'Never',
+    'never': '从不',
     'after 5 seconds': '5 秒后',
     'after 10 seconds': '10 秒后',
     'after 15 seconds': '15 秒后',

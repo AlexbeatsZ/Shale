@@ -350,13 +350,13 @@ try {
   };
   await openSideFile('左侧', left, 'Note');
   await expect(left.getByRole('tab', { name: 'Note', exact: true })).toBeVisible();
-  await expect(left.getByRole('tab', { name: 'Homepage', exact: true })).toHaveCount(0);
+  await expect(left.getByRole('tab', { name: '主页', exact: true })).toHaveCount(0);
   await expect(left.locator('.cm-content')).toContainText('WebViewer fixture');
   // Side notes show only the editor; the vertical rail owns title and close.
   await expect(left.locator('.sidebar-tab-header')).toHaveCount(0);
   await openSideFile('右侧', right, 'Plain');
   await expect(tabs.getByRole('tab', { name: 'Plain.txt', exact: true })).toBeVisible();
-  await expect(tabs.getByRole('tab', { name: 'Homepage', exact: true })).toHaveCount(0);
+  await expect(tabs.getByRole('tab', { name: '主页', exact: true })).toHaveCount(0);
   await expect(right.locator('.cm-content')).toContainText('A plain text fixture');
   await tabs.getByRole('tab', { name: 'Plain.txt', exact: true }).press('Delete');
   await page.getByRole('button', { name: '新建右侧标签页' }).click();
@@ -369,12 +369,12 @@ try {
   await expect(left.locator('webview#shale-active-webviewer')).toHaveCount(1);
   await expect(capturedGuest).toHaveCount(1);
   await expect(left.getByRole('tab', { name: 'Fixture /left', exact: true })).toBeVisible();
-  await expect(left.getByRole('tab', { name: 'Homepage', exact: true })).toHaveCount(0);
+  await expect(left.getByRole('tab', { name: '主页', exact: true })).toHaveCount(0);
   await left.getByRole('tab', { name: 'Fixture /left', exact: true }).press('Delete');
   await page.getByRole('button', { name: '新建右侧标签页' }).click();
   await browserButton(right).click();
   await expect(address).toBeFocused();
-  await expect(tabs.getByRole('tab', { name: 'Homepage', exact: true })).toHaveCount(0);
+  await expect(tabs.getByRole('tab', { name: '主页', exact: true })).toHaveCount(0);
   const rightToggle = page.getByRole('button', { name: '折叠/展开右侧边栏' });
   const checkSidebarExpansion = async () => {
     await rightToggle.click();
@@ -479,6 +479,7 @@ try {
   const fileId = (await request('list')).scripts.find(script => script.metadata.name === 'File fixture').id;
   await request('set-values', { id: fileId, values: { fixture: 'erase on uninstall' } });
   await script('File fixture').getByRole('button', { name: '卸载', exact: true }).click();
+  await page.locator('.plugin-modal').getByRole('button', { name: '卸载', exact: true }).click();
   await expect(script('File fixture')).toHaveCount(0);
   const storeFile = (await request('paths')).store;
   const removed = JSON.parse(await fs.readFile(storeFile, 'utf8'));

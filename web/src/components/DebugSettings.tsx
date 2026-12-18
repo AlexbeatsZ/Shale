@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from 'react';
 import { api } from '../lib/api';
 import { debugStatus, subscribeDebug, updateDebug, captureDebug, flushDebug, exportDebug } from '../lib/debug';
 import { formatUserError } from '../lib/userError';
+import { confirmAction } from '../lib/shale/ui';
 import { SettingError, SettingGroup, SettingRow } from './SettingRow';
 
 export default function DebugSettings() {
@@ -28,7 +29,7 @@ export default function DebugSettings() {
         <button type="button" className="btn secondary" disabled={busy} onClick={() => void run(exportDebug)}>导出日志</button>
       </SettingRow>
       <SettingRow name="清空调试日志" desc={status.enabled ? '删除本地已保存的调试记录（需先关闭调试记录）。' : '删除本地已保存的调试记录。'}>
-        <button type="button" className="btn danger" disabled={busy || status.enabled} onClick={() => void run(() => api.clearDebug())}>清空日志</button>
+        <button type="button" className="btn danger" disabled={busy || status.enabled} onClick={() => void confirmAction('确定要清空本地已保存的全部调试日志吗？此操作无法撤销。', { title: '清空调试日志', confirmText: '清空日志', warning: true }).then(ok => { if (ok) void run(() => api.clearDebug()); })}>清空日志</button>
       </SettingRow>
       <SettingError>{error || status.error}</SettingError>
     </SettingGroup>

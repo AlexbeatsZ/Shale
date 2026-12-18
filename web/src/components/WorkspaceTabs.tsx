@@ -333,7 +333,7 @@ export default function WorkspaceTabs() {
 
   // Browser-style split group: the two visible pages read as one unit of equal tabs.
   const tabFor = (path: string): Tab => tabs.find(tab => tabKey(tab) === path)
-    ?? { path, title: isHomepagePath(path) ? 'Homepage' : path.split('/').pop() ?? path };
+    ?? { path, title: isHomepagePath(path) ? '主页' : path.split('/').pop() ?? path };
   const groups = [
     ...(activePath && splitPath ? [{ main: activePath, side: splitPath, direction: splitDirection, parked: false }] : []),
     ...parkedSplits.map(group => ({ main: group.mainId, side: group.sideId, direction: group.direction, parked: true })),

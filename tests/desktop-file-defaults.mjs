@@ -23,7 +23,8 @@ try {
  await page.getByRole('button',{name:'设置',exact:true}).click();
  await page.getByRole('button',{name:'文件与链接',exact:true}).click();
  await page.getByRole('combobox',{name:'新建文件的默认位置',exact:true}).selectOption('folder');
- await page.getByRole('combobox',{name:'选择已有文件夹',exact:true}).selectOption('Inbox/Nested');
+ await page.getByRole('button',{name:'选择新建文件夹路径',exact:true}).click();
+ await page.locator('.plugin-modal .suggestion-item',{hasText:'Inbox/Nested'}).first().click();
  await expect(page.getByRole('combobox',{name:'新建文件夹路径',exact:true})).toHaveValue('Inbox/Nested');
  await expect.poll(()=>page.evaluate(async()=>(await(await fetch('/api/settings')).json()).vault.newFileFolder)).toBe('Inbox/Nested');
  if(root)await page.screenshot({path:path.join(root,'default-new-file-folder.png')});

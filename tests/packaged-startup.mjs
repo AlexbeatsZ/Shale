@@ -219,7 +219,7 @@ try {
   await fs.access(path.join(vault, 'unused.png')); // Preview alone must not delete anything.
   checkpoint('reading/source modes, pinyin search, configured menu and attachment protection');
   await page.getByRole('button', { name: '新建右侧标签页' }).click();
-  await page.getByRole('tab', { name: 'Homepage', exact: true }).waitFor();
+  await page.getByRole('tab', { name: '主页', exact: true }).waitFor();
   assert.deepEqual(await page.locator('.ribbon-right .ribbon-fixed button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))), ['属性', '反向链接', '出链', '标签', '大纲', '缩略图', 'MCP']);
   assert.equal(await page.getByRole('button', { name: /Daily note/i }).count(), 0);
   assert.deepEqual(errors, [], 'No renderer errors during production load/edit/save');

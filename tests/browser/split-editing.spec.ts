@@ -818,7 +818,7 @@ test('a new tab during split shows a Homepage alone and keeps the split group', 
   await expect(page.locator('.tab-bar .tab-split-group.is-parked .tab')).toHaveText([/main/, /side/]);
   await groupTab(page, 'main.md').click();
   await expect(host(page, 'split')).toHaveAttribute('data-document-id', 'side.md');
-  await expect(page.locator('.tab-bar .tab-scroll > .tab')).toHaveText([/Homepage/]);
+  await expect(page.locator('.tab-bar .tab-scroll > .tab')).toHaveText([/主页/]);
 });
 
 test('split group tab pairs both panes, focuses each pane and closes either pane', async ({ page, backend }, info) => {
@@ -855,7 +855,7 @@ test('splitting a tab keeps it and opens a Homepage that a picked file replaces'
   await page.getByRole('menuitem', { name: '向右分屏' }).click();
   await expect(pane(page, 'split').locator('.workspace-launcher')).toBeVisible();
   await expect(host(page, 'main')).toHaveAttribute('data-document-id', 'main.md');
-  await expect(page.locator('.tab-split-group .tab')).toHaveText([/main/, /Homepage/]);
+  await expect(page.locator('.tab-split-group .tab')).toHaveText([/main/, /主页/]);
   await expect.poll(() => focusedPane(page)).toBe('split');
   await runPageCommand(page, 'files');
   await page.locator('.palette-input').fill('replacement'); await page.keyboard.press('Enter');

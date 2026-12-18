@@ -82,7 +82,8 @@ test('settings persist and default creation respects explicit folder choices', a
   // The first page is 外观; default locations live under 文件与链接 and apply as they change.
   await page.getByRole('button', { name: '文件与链接', exact: true }).click();
   await page.getByRole('combobox', { name: '新建文件的默认位置', exact: true }).selectOption('folder');
-  await page.getByRole('combobox', { name: '选择已有文件夹', exact: true }).selectOption('Notes');
+  await page.getByRole('button', { name: '选择新建文件夹路径', exact: true }).click();
+  await page.locator('.plugin-modal .suggestion-item', { hasText: 'Notes' }).first().click();
   await expect(page.getByRole('combobox', { name: '新建文件夹路径', exact: true })).toHaveValue('Notes');
   await page.getByRole('combobox', { name: '新建文件夹路径', exact: true }).fill('Inbox/Nested');
   const agentFolder = page.getByRole('combobox', { name: '学习对话文件夹', exact: true });

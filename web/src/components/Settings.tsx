@@ -1,4 +1,6 @@
-import { useSystemTheme, refreshSystemTheme, themeSeedFromImage } from '../lib/materialTheme';
+import { useSystemTheme, refreshSystemTheme } from '../lib/materialTheme';
+import { appVersion } from '../lib/platform';
+import { chooseInput } from '../lib/shale/ui';
 import LoadingIndicator from './LoadingIndicator';
 import { useSearch, updateSearch, matchName } from '../lib/search';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -450,27 +452,37 @@ function FileLocationSettings({ vault, onSaved }: { vault: unknown; onSaved: () 
     setValue(current => ({ ...current, [key]: next }));
     saver.change(key, next, debounce);
   };
+  const pickFolder = (key: 'newFileFolder' | 'agentFolder' | 'attachmentDir', title: string) => {
+    void chooseInput(undefined, title, folders.map(folder => folder.path)).then(chosen => patch(key, chosen)).catch(() => {});
+  };
   const { errors } = saver;
   return <SettingGroup title="默认位置">
     <SettingsDraftActions saver={saver} onDiscard={() => setValue(FilePlacementSchema.parse(vault))} />
     <Row name="新建文件的默认位置" error={errors.newFileLocation}><select className="text-input" aria-label="新建文件的默认位置" value={value.newFileLocation} onChange={event => patch('newFileLocation', event.target.value as FilePlacement['newFileLocation'])}>
       <option value="root">仓库根目录</option><option value="current">当前文件所在文件夹</option><option value="folder">指定文件夹</option>
     </select></Row>
-    {value.newFileLocation === 'folder' && <>
-      <Row name="选择已有文件夹"><select className="text-input" aria-label="选择已有文件夹" value="" onChange={event => patch('newFileFolder', event.target.value)}>
-        <option value="" disabled>选择仓库中的文件夹…</option>
-        {folders.map(folder => <option key={folder.path} value={folder.path}>{folder.path}</option>)}
-      </select></Row>
-      <Row name="新建文件夹路径" desc="仓库相对路径；目录不存在时在新建时自动创建。" error={errors.newFileFolder}><input className="text-input" aria-label="新建文件夹路径" placeholder="如 Notes/Inbox" list={folderList} value={value.newFileFolder} onChange={event => patch('newFileFolder', event.target.value, true)} /></Row>
-    </>}
+    {value.newFileLocation === 'folder' && (
+      <Row name="新建文件夹路径" desc="仓库相对路径；目录不存在时在新建时自动创建。" error={errors.newFileFolder}>
+        <div className="setting-inline-field">
+          <input className="text-input" aria-label="新建文件夹路径" placeholder="如 Notes/Inbox" list={folderList} value={value.newFileFolder} onChange={event => patch('newFileFolder', event.target.value, true)} />
+          <button type="button" className="btn secondary" aria-label="选择新建文件夹路径" disabled={!folders.length} title={folders.length ? '选择仓库中的已有文件夹' : '仓库中暂无文件夹'} onClick={() => pickFolder('newFileFolder', '选择新建文件夹')}>选择</button>
+        </div>
+      </Row>
+    )}
     <Row name="学习对话文件夹" desc="留空沿用普通文件位置。桌面端从此目录的 Prompts 文件夹读取 System.md 和 Compaction.md，保存后下次发送生效。" error={errors.agentFolder}>
-      <input className="text-input" aria-label="学习对话文件夹" placeholder="如 Agents" list={folderList} value={value.agentFolder ?? ''} onChange={event => patch('agentFolder', event.target.value, true)} />
+      <div className="setting-inline-field">
+        <input className="text-input" aria-label="学习对话文件夹" placeholder="如 Agents" list={folderList} value={value.agentFolder ?? ''} onChange={event => patch('agentFolder', event.target.value, true)} />
+        <button type="button" className="btn secondary" aria-label="选择学习对话文件夹" disabled={!folders.length} title={folders.length ? '选择仓库中的已有文件夹' : '仓库中暂无文件夹'} onClick={() => pickFolder('agentFolder', '选择学习对话文件夹')}>选择</button>
+      </div>
     </Row>
     <Row name="附件的默认位置" error={errors.attachmentLocation}><select className="text-input" aria-label="附件的默认位置" value={value.attachmentLocation} onChange={event => patch('attachmentLocation', event.target.value as FilePlacement['attachmentLocation'])}>
       <option value="root">仓库根目录</option><option value="current">当前文件所在文件夹</option><option value="folder">指定文件夹</option><option value="subfolder">当前文件夹下的子文件夹</option>
     </select></Row>
     {(value.attachmentLocation === 'folder' || value.attachmentLocation === 'subfolder') && <Row name={value.attachmentLocation === 'subfolder' ? '附件子文件夹路径' : '附件文件夹路径'} error={errors.attachmentDir}>
-      <input className="text-input" aria-label="附件文件夹路径" placeholder="如 attachments" list={folderList} value={value.attachmentDir} onChange={event => patch('attachmentDir', event.target.value, true)} />
+      {value.attachmentLocation === 'folder' ? <div className="setting-inline-field">
+        <input className="text-input" aria-label="附件文件夹路径" placeholder="如 attachments" list={folderList} value={value.attachmentDir} onChange={event => patch('attachmentDir', event.target.value, true)} />
+        <button type="button" className="btn secondary" aria-label="选择附件文件夹路径" disabled={!folders.length} title={folders.length ? '选择仓库中的已有文件夹' : '仓库中暂无文件夹'} onClick={() => pickFolder('attachmentDir', '选择附件文件夹')}>选择</button>
+      </div> : <input className="text-input" aria-label="附件文件夹路径" placeholder="如 attachments" list={folderList} value={value.attachmentDir} onChange={event => patch('attachmentDir', event.target.value, true)} />}
     </Row>}
     <datalist id={folderList}>{folders.map(folder => <option key={folder.path} value={folder.path} />)}</datalist>
   </SettingGroup>;
@@ -680,8 +692,6 @@ const THEME_PRESETS = ['#456b55', '#4758b8', '#7855a4', '#a23e55', '#916322', '#
 
 function Appearance({ s }: { s: any }) {
   const systemTheme = useSystemTheme();
-  const [colorError, setColorError] = useState(''), [extracting, setExtracting] = useState(false);
-  const imageInput = useRef<HTMLInputElement>(null);
   const [fontTextSize, setFontTextSize] = useState(String(s.ui.fontTextSize ?? documentAppearance.fontTextSize.default));
   const [fileLineWidth, setFileLineWidth] = useState(String(s.ui.fileLineWidth ?? documentAppearance.fileLineWidth.default));
   const [ctrlWheelFontSize, setCtrlWheelFontSize] = useState(s.ui.ctrlWheelFontSize ?? false);
@@ -748,7 +758,7 @@ function Appearance({ s }: { s: any }) {
           </select>
         </Row>
         {source === 'custom' && <>
-          <Row name="自定义主题色" desc="选择颜色、预设，或从本地图片取色（不保存原图）。" error={errors.themeSeed}>
+          <Row name="自定义主题色" desc="选择颜色或下方预设主题色。" error={errors.themeSeed}>
             <input type="color" aria-label="自定义主题色" value={seed} onChange={event => void save({ themeSeed: event.target.value, themeColorSource: 'custom' })} />
           </Row>
           <div className="theme-color-presets" role="group" aria-label="预设主题色">
@@ -756,17 +766,6 @@ function Appearance({ s }: { s: any }) {
               aria-pressed={seed.toLowerCase() === color} style={{ '--seed-color': color } as import('react').CSSProperties}
               onClick={() => void save({ themeSeed: color, themeColorSource: 'custom' })} />)}
           </div>
-          <div className="setting-actions theme-color-actions">
-            <button type="button" className="btn secondary" disabled={extracting} onClick={() => imageInput.current?.click()}>从图片取色</button>
-            {extracting && <LoadingIndicator label="正在从图片提取主题色" compact />}
-            <input ref={imageInput} hidden type="file" accept="image/*" aria-label="选择取色图片" onChange={event => {
-              const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
-              setExtracting(true); setColorError('');
-              void themeSeedFromImage(file).then(themeSeed => save({ themeSeed, themeColorSource: 'custom' }))
-                .catch(error => setColorError(formatUserError(error))).finally(() => setExtracting(false));
-            }} />
-          </div>
-          <SettingError>{colorError}</SettingError>
         </>}
         {source === 'system' && <>
           <Row name="系统配色" desc={systemTheme.checking ? <LoadingIndicator label="正在检查系统配色" compact />
@@ -940,7 +939,8 @@ function About() {
   return <div>
     <h2>关于 Shale</h2>
     <p className="setting-description">本地优先的个人知识库与 Markdown 写作应用。</p>
-    <SettingGroup title="项目">
+    <SettingGroup title="版本与项目">
+      <Row name="当前版本"><span>{appVersion()}</span></Row>
       <Row name="项目仓库" desc="个人维护与定制版本"><a href="https://github.com/AlexbeatsZ/shale" target="_blank" rel="noreferrer">AlexbeatsZ/shale</a></Row>
       <Row name="GitHub"><a href="https://github.com/AlexbeatsZ" target="_blank" rel="noreferrer">AlexbeatsZ</a></Row>
       <Row name="Fork 来源" desc="基于上游开源项目继续开发"><a href="https://github.com/xnohat/webobsidian" target="_blank" rel="noreferrer">上游项目</a></Row>

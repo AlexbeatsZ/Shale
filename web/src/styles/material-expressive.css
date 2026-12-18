@@ -171,6 +171,7 @@ body { font: var(--ui-type-body); }
 .empty-state:has(.workspace-launcher) { display: flex; flex-direction: column; overflow-y: auto; min-height: 0; text-align: left; }
 .workspace-launcher { width: min(100%, 600px); margin: auto; padding: 28px 32px; gap: 20px; flex-shrink: 0; text-align: left; }
 .launch-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.workspace-launcher:not(.is-compact) .launch-actions > .launch-action:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .launch-action { min-height: 44px; min-width: 0; border: 0; border-radius: 12px; padding: 8px 14px; gap: 10px;
   background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container);
   font: var(--ui-type-label); transition: background var(--transition); }
@@ -385,7 +386,6 @@ body { font: var(--ui-type-body); }
 .setting-row.has-error { border-bottom: 0; }
 .setting-folder-recursive { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font: var(--ui-type-support); color: var(--md-sys-color-on-surface-variant); }
 .formatting-suboption { padding-inline-start: 14px; }
-.formatting-suboption.is-inactive { opacity: .6; }
 .mcp-instruction-notes { list-style: none; margin: 0; padding: 0; }
 .mcp-instruction-note-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding-block: 10px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
 .mcp-instruction-note-path { min-width: 0; overflow-wrap: anywhere; }

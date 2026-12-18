@@ -20,7 +20,7 @@ export function sidebarTab(type: string, state: Record<string, any> = {}, id: st
   if (type === 'file') return { id, type, state, title: path.split('/').pop() || '文件', icon: 'file' };
   return { id, type, state,
     title: type === 'markdown' ? path.split('/').pop()?.replace(/\.(md|markdown)$/i, '') || '笔记'
-      : type === 'bookmarks' ? '书签与最近文件' : type === 'empty' ? 'Homepage' : type,
+      : type === 'bookmarks' ? '书签与最近文件' : type === 'empty' ? '主页' : type,
     icon: type === 'bookmarks' ? 'bookmark' : type === 'empty' ? 'home' : 'file-text' };
 }
 

@@ -59,7 +59,7 @@ test('floating right dock adds tabs without resizing the document or changing th
   const before = (await page.locator('.workspace').boundingBox())!.width;
   await expect(page.locator('.ribbon-fixed button')).toHaveCount(8);
   await page.getByRole('button', { name: '新建右侧标签页' }).click();
-  await expect(page.getByRole('tab', { name: 'Homepage' })).toHaveCount(1);
+  await expect(page.getByRole('tab', { name: '主页' })).toHaveCount(1);
   await expect(page.getByRole('button', { name: '新建 Agent Page' })).toBeVisible();
   await page.evaluate(() => (window as any).sidebarFixture.store.getState().toggleRight());
   expect((await page.locator('.workspace').boundingBox())!.width).toBe(before);

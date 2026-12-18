@@ -65,7 +65,7 @@ describe('workspace Markdown host identity', () => {
 
   it('keeps a non-Markdown sidebar active while a palette owns DOM focus', () => {
     host.navigationId = 'sidebar:guest';
-    host.state.rightTabs = [{ id: 'guest', type: 'empty', state: {}, title: 'Homepage', icon: 'home' }];
+    host.state.rightTabs = [{ id: 'guest', type: 'empty', state: {}, title: '主页', icon: 'home' }];
     expect(workspace().activeLeaf.id).toBe('guest');
   });
 

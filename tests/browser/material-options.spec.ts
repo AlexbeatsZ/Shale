@@ -558,10 +558,7 @@ test('custom, image-derived and system colours generate full themes and persist 
   await expect(settings.getByRole('combobox', { name: '颜色来源', exact: true })).toHaveValue('custom');
   const purpleSurface = await surface();
   await page.screenshot({ animations: 'disabled', path: info.outputPath('custom-purple-desktop.png') });
-  const picture = await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 32;
-    const ctx = canvas.getContext('2d')!; ctx.fillStyle = '#e44a20'; ctx.fillRect(0, 0, 32, 32); return canvas.toDataURL('image/png').split(',')[1]; });
-  await settings.getByLabel('选择取色图片').setInputFiles({ name: 'palette.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') });
-  await expect.poll(surface).not.toBe(purpleSurface);
+  await expect(settings.getByRole('button', { name: '从图片取色' })).toHaveCount(0);
   await settings.getByRole('combobox', { name: '颜色来源', exact: true }).selectOption('system');
   await expect(settings).toContainText('系统强调色');
   await expect(settings.getByRole('group', { name: '预设主题色' })).toHaveCount(0);
@@ -727,7 +724,10 @@ test('formatter inputs debounce together by rule and keep focus after persistenc
   await settings.getByRole('button', { name: '文档格式化', exact: true }).click();
   const created = settings.getByRole('textbox', { name: '创建日期键名', exact: true });
   const modified = settings.getByRole('textbox', { name: '修改日期键名', exact: true });
+  await expect(created).toHaveCount(0);
+  await settings.getByRole('checkbox', { name: 'YAML 时间戳', exact: true }).click();
   await expect(created).toBeVisible();
+  await expect.poll(async () => (await (await fetch(backend.url + '/api/writing')).json()).linter?.ruleConfigs?.['yaml-timestamp']?.enabled).toBe(true);
   await page.clock.install();
   await page.clock.pauseAt(new Date(Date.now() + 1000));
   const updates: { linter?: { ruleConfigs?: Record<string, Record<string, unknown>> } }[] = [];
@@ -756,7 +756,9 @@ test('empty writing numbers block the native close barrier until discarded', asy
   await state(page, 'setSettings', true);
   const settings = page.locator('.settings-modal');
   await settings.getByRole('button', { name: '文档格式化', exact: true }).click();
+  await settings.getByRole('checkbox', { name: '空格转为制表符', exact: true }).click();
   const width = settings.getByRole('spinbutton', { name: '制表符宽度', exact: true });
+  await expect(width).toBeVisible();
   const saveBeforeExit = () => page.evaluate(async () => {
     const modulePath = '/src/lib/store.ts';
     try { await (await import(modulePath)).saveWorkspaceBeforeExit(); return ''; }
@@ -791,8 +793,11 @@ test('formatter help presents emphasis and references without exposing locale ma
   await latex.evaluate(row => row.scrollIntoView({ block: 'center' }));
   await settings.locator('.settings-content').screenshot({ path: info.outputPath('formatter-help.png') });
 
+  await settings.getByRole('checkbox', { name: '代码块默认语言', exact: true }).click();
   const languages = settings.getByRole('group', { name: '编程语言', exact: true });
-  await expect(languages.getByRole('link', { name: '这里' })).toHaveAttribute('href', 'https://prismjs.com/#supported-languages');
+  await expect(languages).toBeVisible();
+  await expect(languages.getByRole('link')).toHaveCount(0);
+  await settings.getByRole('checkbox', { name: 'YAML 时间戳', exact: true }).click();
   await expect(settings.locator('.setting-row .desc code').first()).toBeAttached();
 
   await settings.getByRole('searchbox', { name: '搜索设置' }).fill('嵌套引用块');

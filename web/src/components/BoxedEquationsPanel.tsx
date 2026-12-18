@@ -139,7 +139,7 @@ function EquationEntry({ session, equation, model, viewId, reader }: {
       <button type="button" aria-label="跳转" title="跳转到原公式" onClick={navigate}><Icon name="external-link" /></button>
       <button type="button" aria-label="显式引用" title="复制显式引用" disabled={busy || !!issue} onClick={() => void copy(true)}><Icon name="clipboard" /></button>
       <button type="button" aria-label="隐式引用" title="复制隐式引用" disabled={busy || !!issue} onClick={() => void copy(false)}><Icon name="link" /></button>
-      <button type="button" aria-label="解除 boxed" title="解除此公式的全部 boxed" disabled={busy || !!session.snapshot.conflict || !!session.snapshot.locked} onClick={() => void unbox()}><Icon name="trash" /></button>
+      <button type="button" aria-label="解除 boxed" title="解除此公式的全部 boxed" disabled={busy || !!session.snapshot.conflict || !!session.snapshot.locked} onClick={() => void unbox()}><Icon name="eraser" /></button>
     </div>
     {(issue || message) && <p className="boxed-equation-status" role="status">{issue || message}</p>}
   </article>;

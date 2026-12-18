@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { DynamicScheme, Hct, SchemeTonalSpot, TonalPalette, argbFromHex, hexFromArgb, sourceColorFromImage } from '@material/material-color-utilities';
+import { DynamicScheme, Hct, SchemeTonalSpot, TonalPalette, argbFromHex, hexFromArgb } from '@material/material-color-utilities';
 import type { UiSettings } from '../../../server/src/contracts/uiSettings';
 import { host } from './host';
 
@@ -71,13 +71,6 @@ export function useMaterialTheme(ui: Partial<UiSettings>) {
     style.textContent = materialThemeCss(seed, active); document.head.append(style);
     return () => style.remove();
   }, [ui.themeColorSource, ui.themeSeed, colors]);
-}
-/** The selected image stays local and is discarded after extracting one seed. */
-export async function themeSeedFromImage(file: File): Promise<string> {
-  if (!file.type.startsWith('image/') || file.size > 20 * 1024 * 1024) throw new Error('请选择不超过 20 MiB 的图片');
-  const url = URL.createObjectURL(file), image = new Image();
-  try { image.src = url; await image.decode(); return hexFromArgb(await sourceColorFromImage(image)); }
-  finally { image.src = ''; URL.revokeObjectURL(url); }
 }
 
 const darkQuery = () => typeof window !== 'undefined' ? window.matchMedia?.('(prefers-color-scheme: dark)') : undefined;

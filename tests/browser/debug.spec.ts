@@ -117,5 +117,6 @@ test('debug retains failed writes for export and supports clearing after stoppin
   await expect(page.getByRole('checkbox', { name: '开启调试记录' })).not.toBeChecked();
   expect(events.length).toBeGreaterThan(0);
   await page.getByRole('button', { name: '清空日志', exact: true }).click();
+  await page.locator('.plugin-modal').getByRole('button', { name: '清空日志', exact: true }).click();
   await expect.poll(() => events.length).toBe(0);
 });

@@ -45,7 +45,7 @@ export default function ViewModeMenu() {
   const menuId = useId();
   const isMarkdown = reading ? !reading.configuration && !!reader?.document.streams.find(stream => stream.title === reading.stream)?.files.some(file => file.kind === 'markdown')
     : !!activePath && /\.(md|markdown)$/i.test(activePath);
-  const choices = chat ? modes.map(item => item.mode === 'live' ? { ...item, label: '对话视图', icon: 'quote' } : item) : modes;
+  const choices = chat ? modes.map(item => item.mode === 'live' ? { ...item, label: '对话视图', icon: 'sparkles' } : item) : modes;
   const current = choices.find((item) => item.mode === viewMode)!;
 
   useEffect(() => { setOpen(false); }, [activePath]);

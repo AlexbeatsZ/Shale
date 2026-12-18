@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { bootstrapUserscripts, refreshUserscripts, useUserscripts, userscriptRequest } from '../lib/userscripts/client';
 import type { ScriptRecord, ScriptMenu } from '../lib/userscripts/types';
 import { formatUserError } from '../lib/userError';
+import { confirmAction } from '../lib/shale/ui';
 import { SettingEmpty, SettingError, SettingGroup, SettingRow } from './SettingRow';
 import ConfigurationFile from './ConfigurationFile';
 
@@ -63,7 +64,7 @@ function ScriptSettings({ script, run }: { script: ScriptRecord; run: (work: () 
         <button type="button" className="btn" onClick={() => run(() => action('approve', { pending: true, candidateId: script.update.candidateId }))}>批准并安装以上更新</button>
       </div>
     </details>}
-    <SettingRow name="卸载脚本" desc="同时删除此脚本的全部数据，卸载后请刷新已打开的匹配页面。"><button type="button" className="btn danger" onClick={() => run(() => action('remove'))}>卸载</button></SettingRow>
+    <SettingRow name="卸载脚本" desc="同时删除此脚本的全部数据，卸载后请刷新已打开的匹配页面。"><button type="button" className="btn danger" onClick={() => void confirmAction(`确定要卸载「${script.metadata.name}」吗？此操作将同时删除该脚本的全部数据，卸载后请刷新已打开的匹配页面。`, { title: '卸载脚本', confirmText: '卸载', warning: true }).then(ok => { if (ok) run(() => action('remove')); })}>卸载</button></SettingRow>
   </SettingGroup>;
 }
 

@@ -51,7 +51,7 @@ export type TreeSort =
   | 'ctime-desc' | 'ctime-asc';
 const TREE_SORTS: TreeSort[] = ['name-asc', 'name-desc', 'mtime-desc', 'mtime-asc', 'ctime-desc', 'ctime-asc'];
 
-const tabTitle = (path: string) => isHomepagePath(path) ? 'Homepage' : path === GRAPH_PATH ? '关系图谱'
+const tabTitle = (path: string) => isHomepagePath(path) ? '主页' : path === GRAPH_PATH ? '关系图谱'
   : isWebViewerPath(path) ? '浏览器' : path.split('/').pop() ?? path;
 
 export interface Tab extends TabProperties {

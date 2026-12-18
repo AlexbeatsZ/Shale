@@ -32,7 +32,7 @@
 
 2026-12-07 用户确认操作提示使用 `inverse-surface` / `inverse-on-surface`。暗色主题下提示浅底深字，浅色主题下深底浅字。应用 Snackbar、插图提示和插件 Notice 使用同一配对，当前实现用 `inverse-primary` 表示其动作及忙碌状态。该决定替代 2026-12-04 要求深底浅字的记录。
 
-支持默认、自定义及可用的系统配色。自定义可从本地图片提取色种，设置只保存色种，不保存或上传原图。Android 12+ 从受原点限制的 MessagePort 获取公开系统色，保留已知色阶，缺失部分由 Material Color Utilities 补全。Mac/Windows 通过限于主应用 frame 的 IPC 获取系统强调色，以它作为色种。读取失败保留已保存的备用色并说明来源，不阻止启动。
+支持默认、自定义及可用的系统配色。自定义支持取色器与预设色种。Android 12+ 从受原点限制的 MessagePort 获取公开系统色，保留已知色阶，缺失部分由 Material Color Utilities 补全。Mac/Windows 通过限于主应用 frame 的 IPC 获取系统强调色，以它作为色种。读取失败保留已保存的备用色并说明来源，不阻止启动。
 
 ## 加载与运动
 
