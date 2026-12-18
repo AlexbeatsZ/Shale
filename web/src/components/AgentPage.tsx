@@ -7,6 +7,7 @@ import AgentTabNav from './AgentTabNav';
 import { AgentInquiryForm, AgentPlan } from './AgentInteraction';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import MarkdownView from './MarkdownView';
+import { preserveAgentScroll } from '../lib/agentScroll';
 import { useAgentVim } from '../lib/agentVim';
 import { nativeVimDisabled } from '../lib/nativeVim';
 import { resolveContentLink } from '../lib/contentReferences';
@@ -305,6 +306,7 @@ export default function AgentPage({ doc, page, context, source, active = true }:
   const name = currentModel ? modelName(currentModel) : model;
   const log = useRef<HTMLDivElement>(null), bottom = useRef(true);
   const reader = useAgentVim(log, active, context.navigationId ?? 'main', context.reportError);
+  useLayoutEffect(() => active ? preserveAgentScroll(log.current!, () => bottom.current) : undefined, [active, doc]);
   const followedTop = useRef(0);
   const followedHeight = useRef(0);
   const input = useRef<AgentDraftHandle>(null);

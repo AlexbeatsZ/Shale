@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（只读 Vim 与文件定位）
+Cập nhật lần cuối: 2026-12-18（学习对话滚动）
+
+- [x] 修复长回答中图表和公式重排引起的阅读位置跳动。
 
 - [x] PRD 1.165 阅读与学习对话只读 Vim、剪切转复制、重复定位聚焦文件。
 
@@ -1350,6 +1352,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-18 Mac 0.2.56 修复长回答滚动时的图表重排位移。两份对话副本、混合图表回归和日用原位更新通过。
 
 - 2026-12-18 PRD 1.165 统一阅读与问答的只读 Vim，修复光标误清除和表格行首移动。文件定位改为按焦点单次执行。用户暂停安装。
 

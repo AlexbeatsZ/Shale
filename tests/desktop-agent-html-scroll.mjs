@@ -12,6 +12,9 @@ const id = () => crypto.randomUUID().replaceAll('-', '');
 const preview = height => '~~~html\n<div style="height:' + height + 'px">交互图</div>\n~~~';
 const original = ['---\nshale-page: agent\nagent-format: 2\nagent-id: ' + crypto.randomUUID() + '\n---',
   '**我** ^msg-u-' + id(), '画两幅图', '**助手** ^msg-a-' + id(), '示意图如下',
+  '~~~mermaid\nflowchart TD\nA-->B\n~~~', '流程图后',
+  '~~~svg\n<svg xmlns="http://www.w3.org/2000/svg" width="360" height="120"><text x="10" y="20">S</text></svg>\n~~~',
+  '| 列 |\n| --- |\n| $x$ |', '图表后正文',
   preview(1600), '下一幅图', preview(1280),
   ...Array.from({ length: 30 }, (_, i) => '图后说明 ' + i)].join('\n\n') + '\n';
 let app;
@@ -40,8 +43,9 @@ try {
         }
         previous.set(frame, rect);
       }
-      requestAnimationFrame(sample);
     }
+    el.addEventListener('scroll', sample);
+    new ResizeObserver(sample).observe(el.firstElementChild);
     sample();
   });
   const box = await log.boundingBox();
@@ -57,6 +61,37 @@ try {
     console.log('Preview expansions', changes);
     assert.deepEqual(changes.map(x => x.height), [1280, 1600], 'Both previews expand once, even after remount');
     for (const {drift} of changes) assert.ok(Math.abs(drift) <= 100, 'Content moved farther than one wheel step');
+  }
+  // Reproduce a late layout change after the wheel gesture has finished.
+  // Change the actual block boxes together, then shrink them in two steps.
+  const marker = log.getByText('图表后正文', { exact: true });
+  await expect(log.locator('.cm-mermaid > div > svg')).toBeAttached();
+  await expect(log.locator('.cm-svg-diagram iframe')).toBeAttached();
+  await marker.evaluate(el => {
+    const root = el.closest('.agent-log');
+    root.scrollTop += el.getBoundingClientRect().top - root.getBoundingClientRect().top - 150;
+  });
+  await expect(marker).toBeInViewport();
+  await page.waitForTimeout(200);
+  const beforeWheel = await log.evaluate(el => el.scrollTop);
+  await page.mouse.move(box.x + box.width * 0.1, box.y + box.height / 2);
+  await page.mouse.wheel(0, -60);
+  await expect.poll(() => log.evaluate(el => el.scrollTop)).toBeLessThan(beforeWheel);
+  await page.waitForTimeout(250);
+  const position = () => marker.evaluate(el => el.getBoundingClientRect().top);
+  const start = await position();
+  for (const padding of [230, 90, 0]) {
+    const delta = await log.evaluate((root, px) => {
+      const old = root.scrollHeight;
+      for (const selector of ['.cm-svg-diagram', '.cm-mermaid', '.cm-table-wrap']) {
+        root.querySelector(selector).style.paddingBottom = px ? px + 'px' : '';
+      }
+      return root.scrollHeight - old;
+    }, padding);
+    assert.ok(Math.abs(delta) > 200, 'The blocks must actually reflow');
+    await expect.poll(position).toBeCloseTo(start, 0);
+    await page.waitForTimeout(120);
+    assert.ok(Math.abs(await position() - start) <= 1, 'A second correction moved the text');
   }
   assert.equal(await fs.readFile(path.join(vault, file), 'utf8'), original);
   console.log('PASS agent HTML scroll');

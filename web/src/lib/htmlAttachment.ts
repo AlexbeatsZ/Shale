@@ -19,7 +19,7 @@ function wrapAnswer(doc: Document, html: string, enforcement: HTMLMetaElement, r
 
 /** Private-note HTML attachments use an opaque frame, just like HTML previews. */
 export function mountHtmlAttachment(host: HTMLElement, url: string, title: string, measure: () => void, source?: string,
-  answer?: { height?: number; resize: (frame: HTMLIFrameElement, height: number) => void }) {
+  answer?: { height?: number; measured: (height: number) => void }) {
   const agent = !!answer;
   const controller = new AbortController(), doc = host.ownerDocument, win = doc.defaultView!;
   const frame = doc.createElement('iframe'); frame.className = 'html-attachment-frame'; frame.title = title;
@@ -36,10 +36,7 @@ export function mountHtmlAttachment(host: HTMLElement, url: string, title: strin
     if (event.source !== frame.contentWindow || event.data?.type !== 'shale-html-height' || event.data?.token !== token || !Number.isFinite(event.data.height)) return;
     const height = Math.max(1, Math.min(30000, event.data.height));
     naturalHeight = height + 'px';
-    if (answer && frame.style.height !== naturalHeight) {
-      answer.resize(frame, height);
-      return;
-    }
+    answer?.measured(height);
     syncHeight();
   };
   win.addEventListener('message', listener);

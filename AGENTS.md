@@ -18,7 +18,8 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
-- 2026-12-18 PRD 1.165 / 桌面 0.2.55。阅读和问答共用只读 Vim，剪切转复制，文件定位改为单次按钮。用户已暂停安装，另一个对话仍在修复，等用户后续指示再合并部署，勿单独重启。见 tests/reports/reader-vim-20261218.md。
+- 2026-12-18 Mac arm64 0.2.56 已原位更新，含 0.2.54 和 0.2.55。学习对话统一保持图表和公式重排时的阅读位置。升级 CodeMirror 须复查 scripts/patch-codemirror-view.mjs 并运行 tests/desktop-agent-html-scroll.mjs。见 tests/reports/agent-scroll-20261218.md。
+- 2026-12-18 PRD 1.165 / 桌面 0.2.55。阅读和问答共用只读 Vim，剪切转复制，文件定位改为单次按钮。当时暂停安装，Mac 后续随 0.2.56 一起更新。见 tests/reports/reader-vim-20261218.md。
 - 2026-12-18 PRD 1.164 / Mac arm64 0.2.54。上轮提示词与记忆按原路径跳转，显示短别名。见 tests/reports/agent-source-links-20261218.md。
 - 2026-12-18 Mac arm64 0.2.53 已原位更新。学习对话向上滚过 HTML 预览时，按编辑器测量后的底边残差保持阅读位置，屏外重挂复用实测高度。见 tests/reports/agent-html-scroll-20261218.md。
 - 2026-12-18 PRD 1.163 / 桌面 0.2.52 已按用户后续要求合并交付 Mac、OMEN 和 ROG。学习对话大纲按轮次折叠，标题按消息内位置跳转。Mac 恢复 8 个标签，两台 Windows 保持关闭。见 tests/reports/agent-outline-20261218.md、tests/reports/table-navigation-20261218.md。
