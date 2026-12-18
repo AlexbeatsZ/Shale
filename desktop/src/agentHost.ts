@@ -176,7 +176,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     } else await fs.rm(target, { force: true });
     return '';
   });
-  handle('skills', async (_win, vault: string) => listAgentSkills(dataDir, vault));
+  handle('skills', async (_win, vault: string, pagePath?: string) => listAgentSkills(dataDir, vault, pagePath));
   handle('accounts', async () => {
     await fs.mkdir(root, { recursive: true, mode: 0o700 });
     const accounts: AgentAccount[] = [];
@@ -302,7 +302,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     active.set(turn.id, { controller, owner: win.id, vault });
     win.once('closed', stop);
     // Completion via invoke can overtake the last webContents.send. Return the full committed text.
-    let answer = '', total = 0;
+    let answer = '', total = turn.continuation?.length ?? 0;
     const activity: AgentActivity[] = [];
     const transition = (row?: AgentActivity) => {
       deadline.progress();
@@ -390,7 +390,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           return result;
         },
       }, turn.pagePath, policy.memory !== 'off');
-      const native = connection ? connection.functionTools : p.kind !== 'codex';
+      const native = !turn.continuation && (connection ? connection.functionTools : p.kind !== 'codex');
       const location = await agentVault(dataDir, vault);
       const check = async () => {
         signal.throwIfAborted();
@@ -400,7 +400,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       };
       const packs = native && policy.enabled.length ? await packsDirectory(dataDir, vault) : undefined;
       runtime = await openRuntime({
-        toolPrompts: await runtimeTemplates(location, turn.messages.at(-1)!, question),
+        toolPrompts: await runtimeTemplates(location, turn.messages.at(-1)!, question, turn),
         ...policy, pageId: page.split('.')[1], packs: packs ?? '', enabled: packs ? policy.enabled : [], root: location.root, signal, check,
         pdf: pdfClient(win.webContents), canSee: !connection || connection.imageInput,
         pinnedBytes: turn.messages.at(-1)?.images?.reduce((sum, file) => sum + (images?.info.get(file)?.size ?? 0), 0),
@@ -495,7 +495,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           const usage = meter.result(windows.get(modelKey) ?? contextWindow, estimate + tokens(answer));
           usage.sources = prompts.sources;
           if (p.kind !== 'codex' && policy.memory === 'auto' && (policy.mode === 'ask' || policy.mode === 'full') && !signal.aborted)
-            memory.offer(win.id, turn, page, location.folder, answer);
+            memory.offer(win.id, turn, page, location.folder, (turn.continuation ?? '') + answer);
           return { answer, activity, usage, compressed, usedSkills: prompts.usedSkills ?? [], skillWarning: prompts.skillWarning };
         } catch (e) {
           // Only an explicit window rejection before the first answer delta is safe to retry.

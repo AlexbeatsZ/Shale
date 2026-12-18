@@ -34,7 +34,12 @@ export interface SourceSpan { from: number; to: number }
 export interface SyntaxRange extends SourceSpan { name: string; parent: number | null }
 export interface HtmlToken extends SourceSpan { raw: string; tag: string; closing: boolean }
 export const simpleHtmlTags = new Set(['br', 'b', 'strong', 'i', 'em', 'kbd', 'mark', 'u', 's', 'del', 'sub', 'sup', 'small']);
+export interface NumberingStart {
+  chapter: number; count: number; html: number; academic: ReadonlyMap<string, number>;
+}
 export interface MarkdownModel {
+  /** Only for a read-only continuation of an existing page. */
+  numberingStart?: NumberingStart;
   id: string; version: number; text: string; tree: Tree;
   nodes: SyntaxRange[]; literal: SourceSpan[]; html: HtmlToken[]; htmlBlocks: SourceSpan[];
   entities: SourceSpan[]; frontmatter: SourceSpan | null;

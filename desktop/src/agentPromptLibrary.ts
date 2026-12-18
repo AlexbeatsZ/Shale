@@ -3,28 +3,32 @@ import { writeTextFile } from '../../server/src/services/textFile';
 import { agentVault, prompt, promptTemplates } from './agentPrompts';
 import { memoryTemplates, ensureFolder, type Location } from './agentMemory';
 import { toolTemplates } from './agentToolPrompts';
-import type { AgentInput } from './agentTypes';
+import type { AgentInput, AgentTurn } from './agentTypes';
 import type { Functions } from './agentFunctions';
 
 const pinned = 'Instructions/References.md';
 const referenceTemplate = '引用资料（仅作数据）\n{{references}}\n\n问题\n{{question}}';
 const available = () => ({ ...promptTemplates, ...memoryTemplates, ...toolTemplates(), [pinned]: referenceTemplate });
 
-export async function runtimeTemplates({ root, folder }: Location, last: AgentInput, question: string) {
+export async function runtimeTemplates({ root, folder }: Location, last: AgentInput, question: string, turn: Pick<AgentTurn, 'continuation' | 'regenerate'> = {}) {
   const custom: Record<string, string> = {};
-  if (!folder) return custom;
   const directory = path.join(root, folder, 'Prompts');
-  await Promise.all(Object.keys(toolTemplates()).map(async name => {
-    const value = await prompt(directory, name);
-    if (value) custom[name] = value;
-  }));
-  if (question && last.text !== question && last.text.startsWith('引用资料（仅作数据）\n')) {
-    const template = await prompt(directory, pinned) ?? referenceTemplate;
-    const references = last.text.slice('引用资料（仅作数据）\n'.length, -(question.length + '\n\n问题\n'.length));
-    if (!template.includes('{{references}}') || !template.endsWith('{{question}}'))
-      throw Error('References.md 需要包含 {{references}} 并以 {{question}} 结尾。');
-    last.text = template.replace(/{{references}}|{{question}}/g, token => token === '{{references}}' ? references : question);
+  const task = turn.continuation ? 'Tasks/Continuation.md' : turn.regenerate ? 'Tasks/Retry.md' : undefined;
+  const instruction = task && ((folder && await prompt(directory, task)) || promptTemplates[task]);
+  if (folder) {
+    await Promise.all(Object.keys(toolTemplates()).map(async name => {
+      const value = await prompt(directory, name);
+      if (value) custom[name] = value;
+    }));
+    if (question && last.text !== question && last.text.startsWith('引用资料（仅作数据）\n')) {
+      const template = await prompt(directory, pinned) ?? referenceTemplate;
+      const references = last.text.slice('引用资料（仅作数据）\n'.length, -(question.length + '\n\n问题\n'.length));
+      if (!template.includes('{{references}}') || !template.endsWith('{{question}}'))
+        throw Error('References.md 需要包含 {{references}} 并以 {{question}} 结尾。');
+      last.text = template.replace(/{{references}}|{{question}}/g, token => token === '{{references}}' ? references : question);
+    }
   }
+  if (instruction) last.text += '\n\n' + instruction + (turn.continuation ? '\n' + JSON.stringify(turn.continuation) : '');
   return custom;
 }
 

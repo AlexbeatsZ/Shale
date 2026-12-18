@@ -42,7 +42,8 @@ export interface EquationContext {
   from: number;
   revision: string;
 }
-interface Analysis { equations: Equation[]; occurrences: EquationOccurrence[]; embedKeys: string[] }
+interface Counter { chapter: number; count: number }
+interface Analysis { end: Counter; equations: Equation[]; occurrences: EquationOccurrence[]; embedKeys: string[] }
 const cache = new WeakMap<MarkdownModel, Analysis>();
 const resolvedCache = new WeakMap<MarkdownModel, { embedded: EmbeddedFormulas; value: Analysis }>();
 const embeddedSerials = new WeakMap<EmbeddedFormulas, number>();
@@ -68,7 +69,7 @@ function analyze(model: MarkdownModel, embedded?: EmbeddedFormulas): Analysis {
   const cached = cache.get(model); if (cached) return cached;
   const value = compute(model); cache.set(model, value); return value;
 }
-function compute(model: MarkdownModel, embedded?: EmbeddedFormulas): Analysis {
+function compute(model: MarkdownModel, embedded?: EmbeddedFormulas, start = model.numberingStart): Analysis {
   const meta = extractMetadata(model), tables = tableModels(model);
   const headings = meta.headings.filter(h => h.level === 1);
   const ids = new Map<string, number>();
@@ -83,7 +84,7 @@ function compute(model: MarkdownModel, embedded?: EmbeddedFormulas): Analysis {
     const items = embedded?.get(link.target) ?? (name !== undefined ? [{ id: 'eq-' + name, counted: true }] : []);
     if (items.length) embeds.push({ from: link.from, to: link.to, items });
   }
-  let section = -1, activeSection = 0, counter = 0, table = 0, block = 0, embed = 0;
+  let section = -1, counter = start?.count ?? 0, table = 0, block = 0, embed = 0;
   const result: Equation[] = [], occurrences: EquationOccurrence[] = [];
   const enter = (from: number, to: number) => {
     while (section + 1 < headings.length && headings[section + 1].from < from) {
@@ -92,11 +93,8 @@ function compute(model: MarkdownModel, embedded?: EmbeddedFormulas): Analysis {
     while (table < tables.length && tables[table].to <= from) table++;
     return table < tables.length && tables[table].from <= from && to <= tables[table].to;
   };
-  const next = () => {
-    activeSection = section + 1;
-    counter++;
-    return `${activeSection}-${counter}`;
-  };
+  const chapter = () => (start?.chapter ?? 0) + section + 1;
+  const next = () => `${chapter()}-${++counter}`;
   const embedsBefore = (position: number) => {
     for (; embed < embeds.length && embeds[embed].from < position; embed++) {
       const { from, to, items } = embeds[embed];
@@ -132,7 +130,9 @@ function compute(model: MarkdownModel, embedded?: EmbeddedFormulas): Analysis {
     if (id) occurrences.push({ from: region.from, to: region.to, id, number, embed: false });
   }
   embedsBefore(Infinity);
-  return { equations: result, occurrences, embedKeys };
+  // A trailing H1 with no formula still resets the next message's counter.
+  enter(Infinity, Infinity);
+  return { equations: result, occurrences, embedKeys, end: { chapter: chapter(), count: counter } };
 }
 
 /** Small balanced TeX argument reader, scoped to one known formula. */
@@ -162,6 +162,10 @@ export function equationContext(model: MarkdownModel, from = 0, embedded?: Embed
   }
   return { equations, occurrences, from, revision };
 }
+export function equationCounter(model: MarkdownModel): Readonly<Counter> {
+  return analyze(model).end;
+}
+
 /** What an embed of `[from, to)` in this source context shows, reported back to the embedding note. */
 export function embeddedFormulas(context: EquationContext, from: number, to: number): EmbeddedFormula[] {
   const items: EmbeddedFormula[] = [];

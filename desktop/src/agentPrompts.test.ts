@@ -298,3 +298,36 @@ it('loads edited compression wrappers without sending them to the answer or sele
     expect(result.instructions).not.toContain('{{records}}');
     expect(result.summaryInstructions).toBe('GLOBAL');
   }));
+
+it('applies a project automatic map in both directions to the menu, chooser and loaded global skill', () =>
+  withProjects(async ({ root, id, write }) => {
+    const page = '学习/Agents/物理化学/热力学/讨论.md';
+    const file = '物理化学/Prompts/Skills.md';
+    await write('Prompts/Skills/chem/SKILL.md', '---\ndescription: chemistry\ndisable-model-invocation: true\n---\nCHEM-BODY');
+    await write('Prompts/Skills/math/SKILL.md', '---\ndescription: mathematics\n---\nMATH-BODY');
+    await write('Prompts/Skills/empty/SKILL.md', 'NO-DESCRIPTION');
+    await write(file, '---\nautomatic:\n  chem: true\n  math: false\n  empty: true\n  missing: true\n---\nPRIVATE-COMMENT');
+    const autoIds = async (target: string) => (await listAgentSkills(root, id, target)).filter(s => s.automatic).map(s => s.id);
+    expect(await autoIds(page)).toEqual(['chem']);
+    expect(await autoIds('学习/Agents/数学/讨论.md')).toEqual(['math']);
+    expect(await autoIds('学习/Agents/讨论.md')).toEqual(['math']);
+    const calls: string[][] = [];
+    const ask = (question: string, auto = true) => readAgentPrompts(root, id, {
+      question, auto, contextWindow: 8192, choose: async (_, input) => {
+        calls.push(JSON.parse(input).skills.map((s: { id: string }) => s.id));
+        return 'chem';
+      },
+    }, page);
+    const result = await ask('热力学');
+    expect(result.instructions).toContain('CHEM-BODY');
+    expect(result.instructions).not.toMatch(/PRIVATE-COMMENT|MATH-BODY/);
+    expect(result.sources).toContain('学习/Agents/' + file);
+    expect(result.catalog).toBeUndefined();
+    expect((await ask('@math 整理')).instructions).toContain('MATH-BODY');
+    expect((await ask('热力学', false)).usedSkills).toBeUndefined();
+    expect(calls).toEqual([['chem']]);
+    await write(file, '---\nautomatic:\n  chem: "false"\n---');
+    await expect(ask('热力学')).rejects.toThrow('Skills.md');
+    await write(file, '---\nautomatic:\n  chem: false\n---');
+    expect(await autoIds(page)).toEqual(['math']);
+  }));

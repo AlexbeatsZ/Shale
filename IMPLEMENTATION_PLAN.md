@@ -4,7 +4,11 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（学习对话阅读）
+Cập nhật lần cuối: 2026-12-18（学习对话引用、局域技能和重试）
+
+- [x] PRD 1.151 提示词分工、项目技能策略、中断续写和历史重试。
+
+- [x] PRD 1.150 流式编号与局部引用、保存去重和提示词。
 
 - [x] PRD 1.149 回答分块复制、显式嵌入和隐式引用。
 
@@ -1314,6 +1318,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-18 PRD 1.150–1.151 回答引用与去重、项目自动技能策略、重试与续写完成。Mac 0.2.43 实包验收见 tests/reports/agent-references-20261218.md。
 
 - 2026-12-18 PRD 1.149 回答分块复制、引用与跨笔记只读嵌入通过 Mac 签名包验收，见 tests/reports/agent-reading-20261218.md。
 - 2026-12-18 PRD 1.147 页面色设置、SVG 资源加载与 Mac 实包验收完成，见 tests/reports/page-colors-20261218.md。

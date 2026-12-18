@@ -135,7 +135,7 @@ it('keeps per-answer model settings outside message text and later changes to th
 
 it('preserves earlier Markdown while quoting incomplete and active fences during generation', () => {
   const prefix = '# 讲解安排\n\n|讲次|主题|\n|---|---|\n|第一讲|**光化学**|\n\n';
-  for (const tail of ['```python\nprint(1)', '```html\n<button>go</button>\n```', '```mermaid\ngraph TD\nA-->B']) {
+  for (const tail of ['```python\nprint(1)', '```html\n<iframe></iframe>\n```', '```mermaid\ngraph TD\nA-->B']) {
     const live = streamingAnswer(prefix + tail);
     expect(live).toContain(prefix);
     expect(live.trimStart().startsWith('#')).toBe(true);

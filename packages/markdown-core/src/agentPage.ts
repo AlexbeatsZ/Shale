@@ -129,7 +129,7 @@ export function streamingAnswer(input: string) {
   for (const block of blockContainers(model)) {
     if (block.kind !== 'code' || block.from < from) continue;
     const language = block.language.toLowerCase();
-    if (block.closed && language !== 'html' && allowedCode(language, block.body)) continue;
+    if (block.closed && allowedCode(language, block.body)) continue;
     // An unfinished fence has no closing line. Include its last delta verbatim.
     const fenced = /^\s*(?:`{3,}|~{3,})/.test(text.slice(block.markerFrom, block.bodyFrom));
     const source = block.closed ? block.body : text.slice(fenced ? block.bodyFrom : block.from, block.to);

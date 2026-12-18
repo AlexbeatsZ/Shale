@@ -22,10 +22,10 @@ export function htmlContents(model: MarkdownModel): HtmlContent[] {
       .map(block => ({ from: model.text.lastIndexOf('\n', block.from - 1) + 1, to: block.to, representation: 'block' as const })),
   ].sort((a, b) => a.from - b.from);
   const headings = extractMetadata(model).headings.filter(heading => heading.level === 1);
-  let section = -1, counter = 0;
+  let section = -1, counter = model.numberingStart?.html ?? 0;
   const result = entries.map(entry => {
     while (section + 1 < headings.length && headings[section + 1].from < entry.from) { section++; counter = 0; }
-    const number = `${section + 1}-${++counter}`;
+    const number = `${(model.numberingStart?.chapter ?? 0) + section + 1}-${++counter}`;
     return { ...entry, number, ...('attachment' in entry ? { attachment: { ...entry.attachment, number } } : {}) };
   });
   cache.set(model, result); return result;

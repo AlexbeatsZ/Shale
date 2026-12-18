@@ -1,6 +1,6 @@
 import { clipboardImage } from './attachmentImages';
 import { api, vaultRequestIdentity } from './api';
-import { agentPage, analyzeMarkdown, imageEmbeds, appendAgentMessage, setAgentEffort, type DocumentSession } from '@shale/markdown-core';
+import { answerReferencePlan, contentTargets, agentPage, analyzeMarkdown, imageEmbeds, appendAgentMessage, setAgentEffort, type DocumentSession } from '@shale/markdown-core';
 import type { AgentActivity, AgentChecklist, AgentInquiry, AgentInput, AgentTurn, AgentUsage } from '../../../desktop/src/agentTypes';
 import { addUsage } from '../../../desktop/src/agentUsage';
 import { needsAgentTitle, titledPath, titleInput } from './agentTitle';
@@ -9,6 +9,30 @@ import { documents } from './documents';
 import { useStore } from './store';
 import { captureMcpContextTarget } from './review/client';
 
+// Keep simultaneous completions on different pages from claiming the same
+// name between the catalog lookup and the document edit.
+let lastAppend = Promise.resolve();
+async function appendAnswer(answer: string, append: (body: string) => void) {
+  const plan = answerReferencePlan(answer);
+  if (!plan) return append(answer);
+  const run = lastAppend.then(async () => {
+    const indexed = await api.occupiedContentIds(plan.names);
+    const dirty = new Set(documents.snapshots().filter(s => s.dirty || s.saving).map(s => s.id));
+    const used = new Set(indexed.filter(entry => entry.paths.some(path => !dirty.has(path))).map(entry => entry.id));
+    for (const path of dirty) {
+      const session = documents.get(path);
+      if (!session) continue;
+      const { targets, issues } = contentTargets(session.analysis);
+      for (const item of targets) used.add(item.id);
+      for (const issue of issues) used.add(issue.id);
+    }
+    append(plan.resolve(used));
+  });
+  lastAppend = run.catch(() => {});
+  return run;
+}
+
+export type AnswerAction = 'continue' | 'retry' | 'regenerate' | 'extend';
 export interface Pin { label: string; path: string; text: string; selection: boolean; version: number }
 export function capturePin(pageOnly = false): Pin | undefined {
   const target = captureMcpContextTarget();
@@ -145,7 +169,10 @@ class Conversation {
     const page = agentPage(this.doc.analysis);
     if (!page || page.error || page.effort === effort) return;
     try {
-      this.doc.edit(this.doc.snapshot.version, setAgentEffort(this.doc.analysis, effort), 'agent-settings');
+      const { version } = this.doc.snapshot;
+      this.doc.edit(version, setAgentEffort(this.doc.analysis, effort), 'agent-settings');
+      if (this.state.retry?.version === version)
+        this.update({ retry: { ...this.state.retry, version: this.doc.snapshot.version } });
 
       void this.doc.save().catch(() => this.update({ error: '无法保存对话推理强度。' }));
     } catch (e) { this.update({ error: e instanceof Error ? e.message : String(e) }); }
@@ -166,9 +193,10 @@ class Conversation {
     const key = await this.key();
     if (!key) return;
     const partial = await host.recovery(key);
-    if (!partial || this.state.pending || this.state.draft || this.doc.snapshot.version !== version) return;
+    if (this.state.pending || this.state.draft || this.doc.snapshot.version !== version) return;
     const draft = agentPage(this.doc.analysis)?.messages.at(-1)?.text;
-    if (draft) this.update({ partial, draft, retry: { version, draft }, error: '已找回未完成的回答，可复制或重新发送。' });
+    if (draft) this.update({ retry: { version, draft },
+      ...(partial && { partial, draft, error: '已找回未完成的回答，可继续写或重新回答。' }) });
   }
   async paste(files: File[], from: number, to: number) {
     const { draft, pending, uploading } = this.state;
@@ -216,30 +244,38 @@ class Conversation {
     const next = titledPath(from, result.answer, (folder?.children ?? []).map(node => node.name));
     if (next) await state.renamePath(from, next, revision);
   }
-  async send(name: string, effort: string, verbosity?: string) {
-    const { draft, pending, pins, account, model, retry } = this.state;
+  async send(name: string, effort: string, verbosity?: string, action?: AnswerAction, question?: string) {
+    const { pending, pins, account, model, retry } = this.state;
     const host = window.shaleDesktop?.agent;
     const doc = this.doc, page = agentPage(doc.analysis);
+    const draft = question ?? this.state.draft;
+    if (question && this.state.draft && this.state.draft !== question) return;
     if (!host || !page || page.error || this.state.uploading || pending || !draft.trim() || !account || !model) return;
+    // Saving can trim trailing newlines or quote a fence. Match the submitted draft.
+    const reuse = retry?.version === doc.snapshot.version && retry.draft === draft && page.messages.at(-1)?.role === 'user';
+    if ((action === 'continue' || action === 'retry') && !reuse) return;
+    const prefix = action === 'continue' ? this.state.partial : '';
+    if (action === 'continue' && !prefix) return;
     const id = crypto.randomUUID();
     const originalPath = doc.id;
     let nameAfterSave: (() => Promise<void>) | undefined;
     this.stopped = false;
-    let partial = '', timer: number | undefined, release: (() => void) | undefined;
+    const fallback = reuse ? this.state.partial : '';
+    let partial = prefix, timer: number | undefined, release: (() => void) | undefined;
     let recovery = '', checkpoint = Promise.resolve(), last = 0;
     const persist = (text: string) => {
       checkpoint = checkpoint.then(async () => { await host.recovery(recovery, text); })
         .catch(() => { this.update({ error: '恢复草稿写入失败，请保留此窗口。' }); });
     };
     let version = doc.snapshot.version, submitted = false, appended = false;
-    this.update({ pending: id, final: false, activity: [], draft: '', error: '', partial: '', compacting: false, plan: undefined, inquiry: undefined });
+    this.update({ pending: id, final: false, activity: [], draft: '', error: '', partial, compacting: false, plan: undefined, inquiry: undefined });
     const offInteraction = host.onInteraction((key, event) => {
       if (key !== id || this.stopped) return;
       if (event.type === 'activity') {
         window.clearTimeout(timer);
         timer = undefined;
-        if (partial && last) persist('');
-        partial = '';
+        if (partial && last) persist(prefix);
+        partial = prefix;
         last = 0;
         this.update({ partial, compacting: false, activity: event.data, final: event.final });
       } else if (event.type === 'plan') this.update({ plan: event.data });
@@ -248,10 +284,9 @@ class Conversation {
     const off = host.onCompacting(key => { if (key === id && !this.stopped && !partial) this.update({ compacting: true }); });
     try {
       this.check(version);
-      // The saved Markdown can omit trailing newlines or quote an unclosed fence.
-      const reuse = retry?.version === version && retry.draft === draft && page.messages.at(-1)?.role === 'user';
       const prior = reuse ? page.messages.slice(0, -1) : page.messages;
-      const turn: AgentTurn = { id, pagePath: originalPath, skillQuestion: draft, model, effort, verbosity, account, messages: [
+      const turn: AgentTurn = { id, pagePath: originalPath, skillQuestion: draft, model, effort, verbosity, account,
+        continuation: prefix || undefined, regenerate: action === 'regenerate', messages: [
         ...prior.map(({ role, text }) => agentInput(role, text)), agentInput('user', draft, pins),
       ] };
       if (!reuse) {
@@ -276,12 +311,16 @@ class Conversation {
       offInteraction();
       release(); release = undefined;
       window.clearTimeout(timer);
-      partial = answer;
+      partial = prefix + answer;
       if (this.stopped) throw Error('已停止');
       this.check(version);
       persist(partial);
-      doc.edit(version, [appendAgentMessage(doc.analysis, 'assistant', partial, name, { modelId: model, effort, verbosity })], 'agent-answer');
-      appended = true;
+      await appendAnswer(partial, body => {
+        if (this.stopped) throw Error('已停止');
+        this.check(version);
+        doc.edit(version, [appendAgentMessage(doc.analysis, 'assistant', body, name, { modelId: model, effort, verbosity })], 'agent-answer');
+        appended = true;
+      });
       const reply = agentPage(doc.analysis)?.messages.at(-1);
       const records = activity?.length && reply?.role === 'assistant'
         ? { ...this.state.records, [reply.id]: activity } : this.state.records;
@@ -296,8 +335,9 @@ class Conversation {
         void host.memorySaved(id, recovery.slice(recovery.lastIndexOf('.') + 1)).catch(() => {});
       persist('');
       this.update({ partial: '' });
-      nameAfterSave = () => this.namePage(originalPath, pageKey, turn, answer);
+      nameAfterSave = () => this.namePage(originalPath, pageKey, turn, partial);
     } catch (error) {
+      if (!partial && !appended) partial = fallback;
       if (recovery && partial) persist(partial);
       const reason = error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '请求失败';
       const activity: AgentActivity[] = this.state.activity.map(row =>

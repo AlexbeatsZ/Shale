@@ -1,6 +1,6 @@
 import { mountHtmlAttachment } from './htmlAttachment';
 import { convertCodeToHtml } from './codeHtmlAttachment';
-import { academicBlocks, contentReferenceLabel, contentCaption, htmlContents, htmlCaption, isHtmlTarget, type HtmlContent } from '@shale/markdown-core';
+import { answerTargetBefore, academicBlocks, contentReferenceLabel, contentCaption, htmlContents, htmlCaption, isHtmlTarget, type HtmlContent } from '@shale/markdown-core';
 import { calloutConfigurationSnapshot, subscribeCalloutConfiguration } from './calloutConfiguration';
 import { createPropertyEditor, disposePropertyEditor } from './propertyEditor';
 import {
@@ -101,23 +101,42 @@ class WikilinkWidget extends WidgetType {
   }
   /** `aria` = default display text, set when an alias overrides it (like Shale).
    * `local` = nearest preceding explicit formula instance in this note; it decides the shown number. */
-  constructor(readonly target: string, readonly label: string, readonly embed: boolean, readonly aria: string | undefined, readonly alias: string | null, readonly sourceLength: number, readonly sourcePath?: string, readonly local?: EquationOccurrence) {
+  constructor(readonly target: string, readonly label: string, readonly embed: boolean, readonly aria: string | undefined, readonly alias: string | null, readonly sourceLength: number, readonly sourcePath?: string, readonly local?: EquationOccurrence, readonly previewFrom?: number) {
     super();
   }
   eq(o: WikilinkWidget) {
     return o.target === this.target && o.label === this.label && o.embed === this.embed && o.aria === this.aria && o.alias === this.alias && o.sourceLength === this.sourceLength && o.sourcePath === this.sourcePath
-      && !o.local === !this.local && o.local?.number === this.local?.number;
+      && o.previewFrom === this.previewFrom && !o.local === !this.local && o.local?.number === this.local?.number;
   }
   toDOM(view: EditorView) {
     const a = document.createElement('a');
     a.className = 'cm-hmd-internal-link cm-wikilink internal-link' + (this.embed ? ' embed' : '');
+    if (this.previewFrom !== undefined) {
+      const from = this.previewFrom;
+      a.textContent = this.label;
+      a.href = '#';
+      a.onmousedown = event => event.preventDefault();
+      a.onclick = event => {
+        event.preventDefault();
+        event.stopPropagation();
+        view.dispatch({ effects: EditorView.scrollIntoView(from, { y: 'center' }) });
+      };
+      return a;
+    }
     a.dataset.menuLink = this.target;
     a.textContent = this.label;
     const destination = parseLinkTarget(this.target);
     if (isGlobalContentTarget(this.target)) {
       const context = contextOf(view), controller = new AbortController();
       const mount: EquationLinkMount = { controller, read: () => undefined }; equationLinkMounts.set(a, mount);
-      void context.renderEmbed(this.target, controller.signal).then(note => {
+      if (context.answerMode === 'preview' && context.previewTarget) {
+        void context.previewTarget(destination.fragment).then(target => {
+          if (controller.signal.aborted) return;
+          if (target) a.textContent = contentReferenceLabel(target, this.alias, calloutConfigurationSnapshot().configuration);
+          a.classList.toggle('is-unresolved', !target);
+          view.requestMeasure();
+        }).catch(() => { if (!controller.signal.aborted) a.classList.add('is-unresolved'); });
+      } else void context.renderEmbed(this.target, controller.signal).then(note => {
         if (controller.signal.aborted) return;
         const paint = () => {
           if (controller.signal.aborted) return;
@@ -2182,7 +2201,12 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
           const formulas = referenceName !== undefined ? equationsOf(view.state) : undefined;
           const local = formulas && equationOccurrenceBefore(formulas, 'eq-' + referenceName, formulas.from + s);
           const label = alias || (alias === '' && referenceName !== undefined ? referenceName : href);
-          const widget = !isEmbed && isImageTarget(href)
+          const live = !isEmbed && contextOf(view).answerMode === 'preview' && isGlobalContentTarget(href)
+            ? answerTargetBefore(model, destination.fragment.slice(1), s) : undefined;
+          const widget = live
+            ? new WikilinkWidget(href, contentReferenceLabel(live, alias, calloutConfigurationSnapshot().configuration),
+                false, undefined, alias, e - s, undefined, undefined, live.focus.from)
+            : !isEmbed && isImageTarget(href)
             ? new ImageReferenceWidget(href, alias, e - s, source.model, source.from + s)
             : new WikilinkWidget(href, label, isEmbed, defaultDisplay !== label ? defaultDisplay : undefined, alias, e - s, referenceName !== undefined ? contextOf(view).sourcePath : undefined, local);
           pushReplace(s, e, Decoration.replace({ widget }));

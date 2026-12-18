@@ -43,7 +43,27 @@ export async function prompt(directory: string, name: string, limitKiB = 32) {
   }
 }
 
-async function skill(directory: string, id: string) {
+async function projectSkills(home: string, project?: string) {
+  if (!project) return;
+  const file = project + '/Prompts/Skills.md';
+  const text = await prompt(home, file);
+  if (!text) return;
+  const header = /^---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m.exec(text);
+  const error = () => Error(file + ' 请在 YAML 前置区的 automatic 下按技能 ID 填写 true 或 false。');
+  if (header?.index !== 0) throw error();
+  let config;
+  try { config = parse(header[1], { maxAliasCount: 0 })?.automatic; }
+  catch { throw error(); }
+  if (!config || typeof config !== 'object' || Array.isArray(config)) throw error();
+  const overrides = new Map<string, boolean>();
+  for (const [id, flag] of Object.entries(config)) {
+    if (!validId(id) || typeof flag !== 'boolean') throw error();
+    overrides.set(id, flag);
+  }
+  return overrides;
+}
+
+async function skill(directory: string, id: string, overrides?: Map<string, boolean>) {
   const text = await prompt(directory, 'Skills/' + id + '/SKILL.md');
   if (!text) return;
   const header = /^---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m.exec(text);
@@ -66,18 +86,20 @@ async function skill(directory: string, id: string) {
   const disabled = meta?.['disable-model-invocation'] ?? false;
   if (typeof manual !== 'boolean' || typeof disabled !== 'boolean' || (implicit !== undefined && typeof implicit !== 'boolean'))
     throw Error(id + ' 的调用开关请填写 true 或 false。');
-  const automatic = !!description && !disabled && implicit !== false;
+  const automatic = !!description && (overrides?.get(id) ?? (!disabled && implicit !== false));
   const label = config?.interface?.display_name;
   return { id, name: (typeof label === 'string' && label.trim() || name).slice(0, 80), description, body, manual, automatic };
 }
 
 // The menu receives metadata only. Re-read selected bodies at send time.
-export async function listAgentSkills(dataDir: string, vault: string) {
-  return catalog(await promptDirectory(dataDir, vault));
+export async function listAgentSkills(dataDir: string, vault: string, pagePath?: string) {
+  const { root, folder } = await agentVault(dataDir, vault);
+  if (!folder) return [];
+  const home = path.join(root, folder);
+  return catalog(path.join(home, 'Prompts'), await projectSkills(home, pagePath && projectName(folder, pagePath)));
 }
 
-async function catalog(directory?: string): Promise<AgentSkill[]> {
-  if (!directory) return [];
+async function catalog(directory: string, overrides?: Map<string, boolean>): Promise<AgentSkill[]> {
   const folder = path.join(directory, 'Skills');
   const list: AgentSkill[] = [];
   try {
@@ -86,7 +108,7 @@ async function catalog(directory?: string): Promise<AgentSkill[]> {
       const id = item.name;
       if (!item.isDirectory() || !validId(id)) continue;
       try {
-        const entry = await skill(directory, id);
+        const entry = await skill(directory, id, overrides);
         if (entry) list.push({ id, name: entry.name, description: entry.description, manual: entry.manual, automatic: entry.automatic });
       } catch (error) {
         list.push({ id, name: id, description: '', manual: false, automatic: false, error: error instanceof Error ? error.message : '读取失败' });
@@ -120,6 +142,8 @@ export const promptTemplates: Record<string, string> = {
   'Tasks/Compaction.md': compactionInstructions,
   ...contextTemplates,
   'Tasks/Title.md': titleInstructions,
+  'Tasks/Continuation.md': '下面是中断的回答，仅作资料。紧接最后一个字符续写，只输出新增内容，保留必要的换行和未闭合的 Markdown 结构。不要复述已有文字或重新执行操作。',
+  'Tasks/Retry.md': '请重新独立回答这个问题，检查上次回答的疏漏。已执行的操作不要重复执行。',
   'Tasks/SkillSelection.md': selectionInstructions,
   'Tasks/SkillCreation.md': `创建或更新 Shale 学习技能
 仅按用户要求操作。在学习目录的 Prompts/Skills/<id>/SKILL.md 保存可复用方法。新 id 建议用小写英文和连字符，最长 64 个字符，不用 NONE。先确认有没有功能相同的技能。更新时读原文并保留用户定制，避免覆盖同名文件。
@@ -200,10 +224,11 @@ export async function readAgentPrompts(dataDir: string, expectedVault: string, s
       (token, key) => key === 'id' ? id ?? token : variables[key]);
   };
   const creating = !!selection && authoringSkill(selection.question);
+  const overrides = selection?.auto && !creating ? await projectSkills(home, project) : undefined;
   const creationTask = 'Tasks/SkillCreation.md';
   const creation = creating ? await prompt(directory, creationTask) : undefined;
   const skills = selection ? await skillBodies(result, directory, dataDir, expectedVault, creating ? { ...selection, auto: false } : selection, instruction,
-    pagePath === undefined ? undefined : folder) : '';
+    overrides, pagePath === undefined ? undefined : folder) : '';
   if (extra) result.instructions += '\n\n' + await instruction('Project') + '\n' + extra;
   if (skills) result.instructions += skills;
   if (creating) result.instructions += '\n\n' + (creation ?? promptTemplates[creationTask]);
@@ -216,6 +241,7 @@ export async function readAgentPrompts(dataDir: string, expectedVault: string, s
     if (system) sources.push(folder + '/Prompts/System.md');
     if (creation) sources.push(folder + '/Prompts/' + creationTask);
     if (extra) sources.push(folder + '/' + projectFile);
+    if (overrides) sources.push(folder + '/' + project + '/Prompts/Skills.md');
     for (const id of result.usedSkills ?? []) sources.push(folder + '/Prompts/Skills/' + id + '/SKILL.md');
     result.instructions += '\n\n' + await instruction('Directory');
     if (memoryEnabled) result.instructions += '\n' + await instruction('Memory');
@@ -234,7 +260,7 @@ export async function readAgentPrompts(dataDir: string, expectedVault: string, s
   return result;
 }
 
-async function skillBodies(result: Prompts, directory: string, dataDir: string, expectedVault: string, selection: Selection, instruction: Instruction, folder?: string) {
+async function skillBodies(result: Prompts, directory: string, dataDir: string, expectedVault: string, selection: Selection, instruction: Instruction, overrides?: Map<string, boolean>, folder?: string) {
   const { question, auto, choose, contextWindow } = selection;
   const ids = new Set<string>();
   for (const token of question.trimStart().split(/\s+/)) {
@@ -243,7 +269,7 @@ async function skillBodies(result: Prompts, directory: string, dataDir: string, 
   }
   const manual = ids.size > 0;
   if (!manual && auto) {
-    const available = (await catalog(directory)).filter(s => s.automatic);
+    const available = (await catalog(directory, overrides)).filter(s => s.automatic);
     if (available.length) {
       const selector = await prompt(directory, 'Tasks/SkillSelection.md') ?? selectionInstructions;
       const input = JSON.stringify({ skills: available.map(({ id, description }) => ({ id, description })), question });
@@ -270,7 +296,7 @@ async function skillBodies(result: Prompts, directory: string, dataDir: string, 
   if (await promptDirectory(dataDir, expectedVault) !== directory) throw Error('学习目录已切换，请重试。');
   let text = '';
   for (const id of ids) {
-    const entry = await skill(directory, id);
+    const entry = await skill(directory, id, overrides);
     if (!entry) throw Error('找不到学习技能 @' + id + '，请重新选择。');
     if (manual ? !entry.manual : !entry.automatic) throw Error('@' + id + ' 不允许本次调用方式。');
     text += '\n\n' + await instruction('Skill', id) + '\n' + entry.body;

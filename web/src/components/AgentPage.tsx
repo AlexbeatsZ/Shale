@@ -8,9 +8,10 @@ import { AgentInquiryForm, AgentPlan } from './AgentInteraction';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import MarkdownView from './MarkdownView';
 import { nativeVimDisabled } from '../lib/nativeVim';
-import { streamingAnswer, analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
+import { resolveContentLink } from '../lib/contentReferences';
+import { answerNumbering, contentTargets, type ContentTarget, type MarkdownModel, streamingAnswer, analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
 import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
-import { capturePin, conversation, type Pin } from '../lib/agentConversation';
+import { type AnswerAction, capturePin, conversation, type Pin } from '../lib/agentConversation';
 import { bindPageNavigation } from '../lib/fragmentNavigation';
 import { documents } from '../lib/documents';
 import { subscribeActiveNavigation } from '../lib/activeEditor';
@@ -53,7 +54,7 @@ function Activity({ rows, live = false }: { rows?: AgentActivity[]; live?: boole
   </div>;
 }
 
-function Message({ message, context, doc, pageId, activity }: { activity?: AgentActivity[]; pageId: string; message: AgentMessage; context: RenderContext; doc: DocumentSession }) {
+function Message({ message, context, doc, pageId, activity, regenerate, extend }: { regenerate?: () => void; extend?: () => void; activity?: AgentActivity[]; pageId: string; message: AgentMessage; context: RenderContext; doc: DocumentSession }) {
   const host = useRef<HTMLDivElement>(null);
   const bridge = window.shaleDesktop?.agent;
   const figures = useMemo(() => {
@@ -129,6 +130,12 @@ function Message({ message, context, doc, pageId, activity }: { activity?: Agent
         <Icon name={copied === 'text' ? 'check' : 'copy'} size={13} />
         <span>{copied === 'text' ? '已复制' : '复制'}</span>
       </button>}
+      {regenerate && <button type="button" className="agent-action-btn" title="用当前模型重新回答，保留原回答" onClick={regenerate}>
+        <Icon name="refresh-cw" size={13} /><span>重新回答</span>
+      </button>}
+      {extend && <button type="button" className="agent-action-btn" title="在新一轮继续写" onClick={extend}>
+        <Icon name="arrow-right" size={13} /><span>继续写</span>
+      </button>}
     </div>
   </article>;
 }
@@ -166,19 +173,39 @@ function useCandidate(doc: DocumentSession) {
 const same = (a: Pin, b: Pin) => a.path === b.path && a.text === b.text && a.selection === b.selection && a.label === b.label;
 const reason = (e: unknown) => e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '操作失败';
 
-function StreamingAnswer({ id, source, context }: { id: string; source: string; context: RenderContext }) {
-  const reading = useMemo(() => ({
-    ...nonExecutingContext(context), answerMode: 'preview' as const, sourceFragment: true, allowBlockEffects: false,
-    navigationId: undefined, mathSource: undefined, equations: undefined,
-    renderEmbed: async () => null,
-  }), [context]);
+function StreamingAnswer({ id, source, context, prefix }: {
+  id: string; source: string; context: RenderContext; prefix: MarkdownModel;
+}) {
+  const numberingStart = useMemo(() => answerNumbering(prefix), [prefix]);
+  const reading = useMemo(() => {
+    const targets = new Map<string, Promise<ContentTarget | undefined>>();
+    async function lookup(target: string) {
+      const resolved = await resolveContentLink(target, context.sourcePath);
+      if (!resolved.path || resolved.status !== 'resolved') return;
+      const session = await documents.open(resolved.path);
+      return contentTargets(session.analysis).targets.find(t => '^' + t.id === target);
+    }
+    return {
+      ...nonExecutingContext(context), answerMode: 'preview' as const, sourceFragment: true, allowBlockEffects: false,
+      navigationId: undefined, mathSource: undefined, equations: undefined,
+      // Only read an implicit link's label. Live HTML, embeds and edits stay disabled.
+      renderEmbed: async () => null,
+      previewTarget: (target: string) => {
+        if (!targets.has(target)) targets.set(target, lookup(target));
+        return targets.get(target)!;
+      },
+    };
+  }, [context, id]);
   // Deltas only append within a generation. Keep one read-only view mounted
   // and let MarkdownView dispatch the diff, preserving selection and scroll.
-  const snapshot = useMemo(() => {
+  const { snapshot, analysis } = useMemo(() => {
     const text = streamingAnswer(source);
-    return { id, version: source.length, text, raw: text, dirty: false, saving: false, conflict: false, revision: undefined };
-  }, [id, source]);
-  return <div className="agent-md"><MarkdownView snapshot={snapshot} context={reading} mode="reading"
+    const snapshot = { id, version: source.length, text, raw: text, dirty: false, saving: false, conflict: false, revision: undefined };
+    const analysis = analyzeMarkdown(text, id, source.length);
+    analysis.numberingStart = numberingStart;
+    return { snapshot, analysis };
+  }, [id, source, numberingStart]);
+  return <div className="agent-md"><MarkdownView snapshot={snapshot} analysis={analysis} context={reading} mode="reading"
     layout="embedded" showTitle={false} extensions={nativeVimDisabled.of(true)} /></div>;
 }
 
@@ -321,8 +348,22 @@ export default function AgentPage({ doc, page, context, source, active = true }:
   };
 
   const available = groups.some(g => g.models.length);
-  const canSend = host && currentModel && draft.trim() && !page.error && !loading && !pending && !state.uploading;
-  const send = () => { if (canSend) { openSkills(false); bottom.current = true; setScrolledUp(false); void chat.send(name, effort, currentModel?.verbosity ? state.verbosity : undefined); } };
+  const ready = host && currentModel && !page.error && !loading && !pending && !state.uploading;
+  const canSend = ready && draft.trim();
+  const last = page.messages.at(-1);
+  const retry = ready && last?.role === 'user' && state.retry?.version === doc.snapshot.version &&
+    (!draft || draft === state.retry.draft) ? state.retry.draft : undefined;
+  const canRepeat = ready && !draft && !partial && last?.role === 'assistant';
+  const submit = (action?: AnswerAction, question?: string) => {
+    openSkills(false);
+    bottom.current = true;
+    setScrolledUp(false);
+    void chat.send(name, effort, currentModel?.verbosity ? state.verbosity : undefined, action, question);
+  };
+  const send = () => { if (canSend) submit(); };
+  const retryButton = retry && <button type="button" className="agent-action-btn" title="从头重试这个问题" onClick={() => submit('retry', retry)}>
+    <Icon name="refresh-cw" size={13} /><span>重试</span>
+  </button>;
   const hasPinsBar = pins.length > 0 || !!candidate;
   const previewIsCandidate = !!preview && !!candidate && same(preview, candidate) && !pins.some(p => same(p, candidate));
   const hasFootMeta = Boolean(state.uploading || compacting || compressed > 0 || state.usedSkills.length > 0 || state.skillWarning || pins.length > 0);
@@ -347,7 +388,14 @@ export default function AgentPage({ doc, page, context, source, active = true }:
         <h2>从一个问题开始</h2>
         <p>直接提问即可查找库中笔记，输入 @ 选择技能。</p>
       </div>}
-      {page.messages.map(message => <Message key={message.id} activity={state.records[message.id]} message={message} pageId={page.id} doc={doc} context={context} />)}
+      {page.messages.map((message, index) => {
+        const previous = page.messages[index - 1];
+        return <Message key={message.id} activity={state.records[message.id]} message={message} pageId={page.id} doc={doc} context={context}
+          regenerate={canRepeat && message.role === 'assistant' && previous?.role === 'user'
+            ? () => submit('regenerate', previous.text) : undefined}
+          extend={canRepeat && message === last ? () => submit('extend', '请从上一条回答的末尾继续写，不要重复已有内容。') : undefined} />;
+      })}
+      {!partial && retryButton && <div className="agent-msg-actions is-visible">{retryButton}</div>}
       {state.plan && <AgentPlan data={state.plan} />}
       {(pending || partial || state.activity.length > 0) && <article className={`agent-turn-live ${pending ? 'is-streaming' : 'is-partial'}`}>
         <div className="agent-byline">
@@ -357,12 +405,16 @@ export default function AgentPage({ doc, page, context, source, active = true }:
           <span>{pending ? name : '未完成的回答'}</span>
         </div>
         {!!state.activity.length && <Activity key={state.final ? 'final' : 'progress'} rows={state.activity} live={!state.final} />}
-        {partial && <StreamingAnswer id={pending || page.id + '-partial'} source={partial} context={context} />}
+        {partial && <StreamingAnswer prefix={doc.analysis} id={pending || page.id + '-partial'} source={partial} context={context} />}
         {pending ? !state.inquiry && state.activity.at(-1)?.status !== 'running' &&
           <div className={partial ? 'agent-stream-tail' : 'agent-thinking'}>
             <LoadingIndicator size={partial ? 'inline' : undefined} compact={!partial} label={compacting ? '正在压缩早期对话' : '正在生成回答'} />
           </div> : partial && (
           <div className="agent-msg-actions is-visible">
+            {retry && <button type="button" className="agent-action-btn" title="从中断处继续写" onClick={() => submit('continue', retry)}>
+              <Icon name="arrow-right" size={13} /><span>继续写</span>
+            </button>}
+            {retryButton}
             <button type="button" className="agent-action-btn" title="复制未完成的回答" onClick={async () => {
               await navigator.clipboard.writeText(partial);
               setCopiedPartial(true);
@@ -414,7 +466,7 @@ export default function AgentPage({ doc, page, context, source, active = true }:
             </div>
             <div className="agent-raw">{preview.text}</div>
           </div>}
-          {skillsOpen && !pending && <AgentSkills ref={skillsRef} host={host} draft={draft} close={() => openSkills(false)}
+          {skillsOpen && !pending && <AgentSkills ref={skillsRef} host={host} pagePath={doc.id} draft={draft} close={() => openSkills(false)}
             onInsert={next => { input.current?.insertSkill(next); openSkills(false); }} />}
           <div className="agent-box">
             {hasPinsBar && <div className="agent-pins">

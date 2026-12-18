@@ -38,6 +38,15 @@ export class VaultCatalog {
     const metadata = this.notes.get(path)?.contentTargets;
     return [...new Set([...(metadata?.targets ?? []).map(target => target.id), ...(metadata?.issues ?? []).map(issue => issue.id)])];
   }
+  // Include invalid/ambiguous anchors too. Use the catalog once per answer,
+  // without opening notes or limiting the search to completion suggestions.
+  occupiedContentIds(names: ReadonlySet<string>) {
+    const matches: { id: string; paths: string[] }[] = [];
+    for (const [id, paths] of this.contentPaths) {
+      if (names.has(id) || names.has(id.replace(/-\d+$/, ''))) matches.push({ id, paths: [...paths] });
+    }
+    return matches;
+  }
   dependencyKeysFor(path: string): string[] {
     return [...this.targets.keysFor(path), ...this.contentIdsFor(path).map(id => `content:${id}`)];
   }

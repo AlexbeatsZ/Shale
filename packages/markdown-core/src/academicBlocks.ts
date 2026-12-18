@@ -22,8 +22,9 @@ export function academicBlocks(model: MarkdownModel): AcademicBlock[] {
   }
   const counters = new Map<string, number>(), headings = extractMetadata(model).headings;
   const result = candidates.sort((a,b) => a.from-b.from).map(block => {
-    const chapter = chapterAt(headings, block.from), key = chapter + ':' + block.kind + ':' + block.type;
-    const count = (counters.get(key) ?? 0) + 1; counters.set(key, count);
+    const section = chapterAt(headings, block.from), chapter = (model.numberingStart?.chapter ?? 0) + section;
+    const group = block.kind + ':' + block.type, key = chapter + ':' + group;
+    const count = (counters.get(key) ?? (section === 0 ? model.numberingStart?.academic.get(group) : undefined) ?? 0) + 1; counters.set(key, count);
     return { ...block, number: `${chapter}-${count}` };
   });
   cache.set(model, result); return result;

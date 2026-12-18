@@ -36,6 +36,13 @@ export interface ContentTargets {
   issues: { id: string; message: string }[];
 }
 const cache = new WeakMap<MarkdownModel, ContentTargets>();
+// Before global uniqueness filtering, a repeated name still has a structural
+// owner. Only the answer preview and finalizer may use these candidates.
+const definitions = new WeakMap<MarkdownModel, ContentTarget[]>();
+export function answerDefinitions(model: MarkdownModel): readonly ContentTarget[] {
+  contentTargets(model);
+  return definitions.get(model)!;
+}
 export const validContentTargetId = (id: string) => contentTargetPrefix.test(id) && /^[\p{L}\p{N}_]+-[\p{L}\p{N}-]+$/u.test(id);
 
 interface SeparatedBlock extends SourceSpan { kind: 'table' | 'html'; label: string }
@@ -93,7 +100,10 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
   }
   for (const equation of equations(model)) {
     if (!equation.id?.startsWith('eq-') || !validContentTargetId(equation.id)) continue;
-    if (!equation.referenceable || equation.ambiguous) { issue(equation.id, 'Equation is not a unique referenceable target'); continue; }
+    if (!equation.referenceable || equation.ambiguous) {
+      issue(equation.id, 'Equation is not a unique referenceable target');
+      if (!equation.referenceable || !equation.anchor) continue;
+    }
     const start = lineStart(equation.from);
     add({ id: equation.id, kind: 'equation', from: /^(?:[\t ]*> ?)*[\t ]*$/.test(text.slice(start, equation.from)) ? start : equation.from, to: equation.anchor?.to ?? equation.to,
       focus: { from: equation.from, to: equation.to }, label: equation.number ? `Eq. (${equation.number})` : equation.tex.trim(), number: equation.number,
@@ -182,6 +192,8 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
     if (!used.has(anchor.from)) issue(anchor.id, 'Typed anchor does not match a structural target');
   }
   for (const [id, count] of counts) if (count > 1 && contentTargetPrefix.test(id)) issue(id, 'Duplicate content target ID');
+  definitions.set(model, targets.filter(t => t.anchor && ['equation', 'code', 'table', 'html', 'callout'].includes(t.kind))
+    .sort((a, b) => a.anchor!.to - b.anchor!.to));
   const result = { targets: targets.filter(target => (counts.get(target.id) ?? 0) <= 1 && !issues.some(item => item.id === target.id)).sort((a, b) => a.from - b.from), issues };
   cache.set(model, result); return result;
 }

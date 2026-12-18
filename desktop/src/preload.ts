@@ -62,7 +62,7 @@ const desktopApi: DesktopBridge = {
       ipcRenderer.on('agent:access-change', run);
       return () => ipcRenderer.removeListener('agent:access-change', run);
     },
-    skills: vault => ipcRenderer.invoke('agent:skills', vault),
+    skills: (vault, pagePath) => ipcRenderer.invoke('agent:skills', vault, pagePath),
     accounts: () => ipcRenderer.invoke('agent:accounts'),
     login: id => ipcRenderer.invoke('agent:login', id),
     importFile: () => ipcRenderer.invoke('agent:import'),

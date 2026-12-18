@@ -18,6 +18,9 @@ export function validateTurn(request: AgentTurn) {
       !request.model.trim() || request.model.length > 250 || typeof request.effort !== 'string' ||
       (request.verbosity !== undefined && !['low', 'medium', 'high'].includes(request.verbosity)) ||
       !/^[\w-]{0,32}$/.test(request.effort) || !Array.isArray(request.messages) || !request.messages.length ||
+      (request.continuation !== undefined && (typeof request.continuation !== 'string' || !request.continuation ||
+        request.continuation.length > 250000 || request.regenerate || request.purpose)) ||
+      (request.regenerate !== undefined && typeof request.regenerate !== 'boolean') ||
       request.messages.at(-1)?.role !== 'user' ||
       request.messages.some(x => !['user', 'assistant'].includes(x.role) || typeof x.text !== 'string' ||
         (x.images !== undefined && (x.role !== 'user' || !Array.isArray(x.images) ||

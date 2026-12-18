@@ -196,3 +196,11 @@ it('reserves the first results in both budgets for matches in the preferred note
   expect(catalog.suggestContentTargets('eq-other', 1, undefined, undefined, undefined, 'local.md')[0].path).toBe('0.md');
   expect(catalog.suggestUnidentifiedEquations('eq', 2, '5.md', 'local.md').map(x => x.path)).toEqual(['5.md']);
 });
+
+it('checks answer names and occupied suffixes across notes, including invalid identities', () => {
+  put('a.md', '$$x$$ ^eq-x\n\n$$y$$ ^eq-x-3\n\n$$z$$ ^eq-xy');
+  put('b.md', 'unbound ^eq-x-2\n\n~~~python\nx\n~~~\n^code-x');
+  const found = catalog.occupiedContentIds(new Set(['eq-x', 'code-x']));
+  expect(found.map(item => item.id).sort()).toEqual(['code-x', 'eq-x', 'eq-x-2', 'eq-x-3']);
+  expect(found.find(item => item.id === 'eq-x-2')?.paths).toEqual(['b.md']);
+});

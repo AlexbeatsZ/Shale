@@ -14,9 +14,9 @@ export interface AgentSkillsHandle {
 }
 
 export const AgentSkills = forwardRef<AgentSkillsHandle, {
-  host: AgentBridge; draft: string;
+  host: AgentBridge; pagePath: string; draft: string;
   onInsert(value: string): void; close(): void;
-}>(function AgentSkills({ host, draft, onInsert, close }, ref) {
+}>(function AgentSkills({ host, pagePath, draft, onInsert, close }, ref) {
   const [skills, set] = useState<AgentSkill[]>();
   const [error, fail] = useState('');
   const [active, setActive] = useState(0);
@@ -25,11 +25,11 @@ export const AgentSkills = forwardRef<AgentSkillsHandle, {
 
   useEffect(() => {
     let activeLoad = true;
-    void vaultRequestIdentity().then(id => host.skills(id)).then(list => {
+    void vaultRequestIdentity().then(id => host.skills(id, pagePath)).then(list => {
       if (activeLoad) set(list);
     }).catch(e => { if (activeLoad) fail(e instanceof Error ? e.message : String(e)); });
     return () => { activeLoad = false; };
-  }, [host]);
+  }, [host, pagePath]);
 
   const visible = useMemo(() => skills?.filter(s => s.error || (s.manual || query === undefined) &&
     [s.id, s.name, s.description].some(value => value.toLowerCase().includes(query?.toLowerCase() ?? ''))), [skills, query]);

@@ -15,6 +15,13 @@ import { getSettings } from '../services/settings.js';
 
 export const searchRouter = Router();
 
+searchRouter.post('/occupied-content-ids', asyncHandler(async (req, res) => {
+  const names = req.body?.names;
+  if (!Array.isArray(names) || names.some(id => typeof id !== 'string' || !id))
+    throw Object.assign(new Error('Invalid identity list'), { status: 400 });
+  res.json(catalog.occupiedContentIds(new Set<string>(names)));
+}));
+
 searchRouter.get('/content-reference-files', asyncHandler(async (req,res) => {
   let raw: unknown;
   try { raw = JSON.parse(String(req.query.ids ?? '[]')); }
