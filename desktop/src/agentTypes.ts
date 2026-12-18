@@ -30,7 +30,10 @@ export interface AgentQuestion {
   id: string; header?: string; question: string; options?: { label: string; description?: string }[];
 }
 export interface AgentInquiry { token: string; questions: AgentQuestion[] }
-export type AgentEvent = { type: 'plan'; data: AgentChecklist } | { type: 'questions'; data?: AgentInquiry };
+export type AgentActivity =
+  | { status: 'comment' | 'notice'; text: string }
+  | { status: 'running' | 'done' | 'failed'; tool: string; file?: string };
+export type AgentEvent = { type: 'activity'; data: AgentActivity[]; final: boolean } | { type: 'plan'; data: AgentChecklist } | { type: 'questions'; data?: AgentInquiry };
 export interface AgentBridge {
   onPdf?(handle: (request: { name: string; input: {path: string}; data?: Uint8Array }) => Promise<object>): void;
   onInteraction(listener: (id: string, event: AgentEvent) => void): () => void;
@@ -40,7 +43,6 @@ export interface AgentBridge {
   quotas(): Promise<AgentQuota[]>;
   access(vault: string, change?: AccessChange): Promise<AgentAccess>;
   onAccessChange(listener: () => void): () => void;
-  onTool(listener: (id: string, name: string) => void): () => void;
   skills(vault: string): Promise<AgentSkill[]>;
   accounts(): Promise<AgentAccount[]>;
   login(id?: string): Promise<void>;
@@ -48,7 +50,7 @@ export interface AgentBridge {
   remove(id: string): Promise<void>;
   models(id: string): Promise<AgentModel[]>;
   recovery(key: string, text?: string): Promise<string>;
-  start(turn: AgentTurn, page: string): Promise<{ usage?: AgentUsage; answer: string; compressed: number; usedSkills: string[]; skillWarning?: string }>;
+  start(turn: AgentTurn, page: string): Promise<{ activity?: AgentActivity[]; usage?: AgentUsage; answer: string; compressed: number; usedSkills: string[]; skillWarning?: string }>;
   onCompacting(listener: (id: string) => void): () => void;
   stop(id: string): Promise<void>;
   subscribe(listener: (id: string, text: string) => void): () => void;

@@ -17,6 +17,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-17 PRD 1.144 仅本地提交，等统一发布，日用 Mac 仍为 0.2.36。学习对话只接受原生工具，模型可纠正调用，失败时停用工具继续回答。公开进度与工具记录按回答折叠。Mac codex-plus 重启后实测 functionTools=true。见 tests/reports/agent-activity-20261217.md。
 - 2026-12-17 PRD 1.143 / Mac arm64 0.2.36 已原位更新。学习对话右侧圆点交换已打开页面，独立顺序随工作区保存。1091 单元、实包切页与后台回答、网页和生命周期通过。日用标签数量发生变化，隔离复测原布局两次恢复 9 标签，未回写日用布局。见 tests/reports/agent-switch-20261217.md。
 - 2026-12-17 PRD 1.142 / Mac arm64 0.2.35 已原位更新。学习对话的 view_document 与 view_image 传真实图片，web_search 仅询问和完全访问可用。完全访问初始 10 个工具，有扩展时多 tool_search，按需披露 stdio MCP。终端使用标准流，整轮结束回收。运行中的 codex-plus 仍使用文字工具协议。1088 单元、签名包真实搜索与模拟模型图像输入通过。网页生命周期第 124 行切页超时仍开放。见 tests/reports/agent-visual-20261217.md。
 - 2026-12-17 PRD 1.141 / Mac arm64 0.2.34 已更新。发送立即清空，失败或停止恢复，原样重试只留一个问题。修正公式重排时滚动跟随及跨服务缓存统计。网页生命周期切换超时在旧版也复现。见 tests/reports/agent-send-20261217.md。

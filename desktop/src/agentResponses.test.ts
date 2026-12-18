@@ -57,3 +57,22 @@ it('collects fragmented chat arguments and delayed usage, and rebuilds the tool 
   expect(body.messages.at(-1)).toEqual({ role: 'tool', tool_call_id: 'call_1', content: '[]' });
   expect(meter.result(4096, 0)).toMatchObject({ input: 80, cached: 42, output: 12, used: 92 });
 });
+
+it('distinguishes public commentary from the final response without exposing reasoning', async () => {
+  const parts = [''];
+  const stream = sse(
+    { type: 'response.output_text.delta', delta: '我先查一下。' },
+    { type: 'response.reasoning_text.delta', delta: 'private' },
+    { type: 'response.output_item.added', item: { type: 'message', phase: 'final_answer' } },
+    { type: 'response.output_text.delta', delta: '结论' },
+    { type: 'response.completed', response: { status: 'completed' } });
+  await streamAnswer(stream, true, s => { parts[parts.length - 1] += s; }, true, undefined, () => parts.push(''));
+  expect(parts).toEqual(['我先查一下。', '结论']);
+});
+
+it('distinguishes unsupported tools from unrelated API failures', async () => {
+  const { ToolsUnavailable } = await import('./agentFunctions');
+  const fail = (message: string) => streamAnswer(Response.json({ error: { message } }, { status: 400 }), false, () => {}, true);
+  await expect(fail('tools are unsupported')).rejects.toBeInstanceOf(ToolsUnavailable);
+  await expect(fail('model missing')).rejects.toThrow('400');
+});

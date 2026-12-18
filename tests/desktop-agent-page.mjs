@@ -48,7 +48,7 @@ const calls = (prefix, list) => ({ tool_calls: list.map(([name, args], index) =>
 })) });
 const outside = path.join(root, 'outside.txt');
 const requests = [], summaries = [], selections = [], titles = [];
-let finishTitle, failRequest, finishVisual;
+let finishTitle, failRequest, finishVisual, finishLookup;
 const server = createServer(async (req, res) => {
   let data = '';
   for await (const chunk of req) data += chunk;
@@ -118,12 +118,26 @@ const server = createServer(async (req, res) => {
     res.end('data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\ndata: [DONE]\n\n');
     return;
   }
+  if (question.endsWith('只用现有内容回答')) {
+    if (input.tools) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'Model does not support tools' } }));
+    } else {
+      assert.doesNotMatch(JSON.stringify(input), /我先在笔记里搜索谱线|call_1|SHALE_[0-9a-f]{12}/);
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.end('data: {"choices":[{"delta":{"content":"仅据现有内容回答。"}}]}\n\ndata: [DONE]\n\n');
+    }
+    return;
+  }
   if (question.endsWith('查找我的谱线编号')) {
     lookups.push(input);
     const call = lookups.length === 1 ? ['search_files', { query: '谱线' }]
-      : lookups.length === 2 ? ['read_file', { path: '未打开/讲义.md' }] : null;
-    const delta = call ? { tool_calls: [{ index: 0, id: 'call_' + lookups.length, type: 'function',
-      function: { name: call[0], arguments: JSON.stringify(call[1]) } }] } : { content: '讲义中的编号为 Q73。' };
+      : lookups.length <= 3 ? ['read_file', { path: '未打开/讲义.md' }] : null;
+    const delta = call ? { ...(lookups.length === 1 && { content: '我先在笔记里搜索谱线。' }),
+      tool_calls: [{ index: 0, id: 'call_' + lookups.length, type: 'function',
+        function: { name: call[0], arguments: lookups.length === 2 ? '{' : JSON.stringify(call[1]) } }] }
+      : { content: '讲义中的编号为 Q73。' };
+    if (!call) await new Promise(resolve => { finishLookup = resolve; });
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     res.end('data: ' + JSON.stringify({ choices: [{ delta, finish_reason: call ? 'tool_calls' : 'stop' }] }) + '\n\ndata: [DONE]\n\n');
     return;
@@ -475,15 +489,44 @@ try {
   await expect(newPage.input).toBeVisible();
   await newPage.fill('查找我的谱线编号');
   await newPage.press('Enter');
-  await expect(follow.locator('.agent-message.assistant').last()).toContainText('Q73');
-  assert.equal(lookups.length, 3);
+  await expect.poll(() => typeof finishLookup).toBe('function');
+  const activity = follow.locator('.agent-turn-live .agent-activity');
+  await expect(activity.locator('button')).toHaveAttribute('aria-expanded', 'true');
+  await expect(activity).toContainText('我先在笔记里搜索谱线。');
+  await expect(activity.locator('.is-failed')).toContainText('read_file');
+  await expect(activity.locator('.is-done').last()).toContainText('讲义.md');
+  await expect(activity).not.toContainText('Q73');
+  if (process.env.SHALE_AGENT_ACTIVITY) await page.screenshot({ path: process.env.SHALE_AGENT_ACTIVITY, scale: 'css' });
+  finishLookup();
+  const lookup = follow.locator('.agent-message.assistant').last();
+  await expect(lookup.locator('.agent-md')).toContainText('Q73');
+  const toggle = lookup.locator('.agent-activity button');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toContainText('3 次工具调用');
+  await expect(follow.locator('.agent-message [data-render-pending]')).toHaveCount(0);
+  await expect.poll(() => follow.locator('.agent-log').evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(3);
+  await expect(lookup.locator('.agent-md')).toBeInViewport();
+  if (process.env.SHALE_AGENT_FOLDED) await page.screenshot({ path: process.env.SHALE_AGENT_FOLDED, scale: 'css' });
+  await toggle.click();
+  await expect(lookup).toContainText('我先在笔记里搜索谱线。');
+  await expect(lookup.locator('.agent-md')).not.toContainText('我先在笔记里搜索谱线。');
+  await toggle.click();
+  assert.equal(lookups.length, 4);
   for (const request of lookups) {
     assert.match(request.messages[0].content, /^第二版学习提示词[\s\S]*本项目采用波数[\s\S]*偏好逐步演算/);
   }
   assert.ok(!JSON.stringify(lookups[0]).includes('Q73'));
   assert.ok(lookups[1].messages.at(-1).content.includes('未打开/讲义.md'));
-  assert.ok(lookups[2].messages.at(-1).content.includes('谱线的编号是 Q73'));
+  assert.ok(lookups[2].messages.at(-1).content.includes('JSON'));
+  assert.ok(lookups[3].messages.at(-1).content.includes('谱线的编号是 Q73'));
   assert.ok(!(await fs.readFile(path.join(vault, folder, '光谱/我的标题.md'), 'utf8')).includes('call_1'));
+  assert.doesNotMatch(await fs.readFile(path.join(vault, folder, '光谱/我的标题.md'), 'utf8'), /我先在笔记里搜索谱线|read_file/);
+  await newPage.fill('只用现有内容回答');
+  await newPage.press('Enter');
+  await expect(follow.locator('.agent-message.assistant').last()).toContainText('仅据现有内容回答。');
+  await follow.locator('.agent-message.assistant').last().locator('.agent-activity button').click();
+  await expect(follow.locator('.agent-message.assistant').last()).toContainText('本轮改为直接回答');
+  console.log('PASS live commentary, tool error, correction, folding, unsupported tools and clean transcript');
   console.log('PASS search and read unopened note, Markdown typography, model attribution and unified settings');
   await newPage.fill('查看原图与扫描页');
   await newPage.press('Enter');

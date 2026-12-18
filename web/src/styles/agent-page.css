@@ -39,6 +39,7 @@
 
 /* ---- Message stream ------------------------------------------------------- */
 .agent-log {
+  overflow-anchor: none;
   overflow-y: auto;
   overflow-x: hidden;
   flex: 1 1 auto;
@@ -778,3 +779,46 @@
   .agent-page .agent-icon-btn { width: 38px; height: 38px; min-width: 38px; }
   .agent-page .agent-send { width: 40px; height: 40px; min-width: 40px; }
 }
+
+.agent-activity {
+  color: var(--md-sys-color-on-surface-variant);
+  font: var(--ui-type-support);
+  margin: 0 0 8px 4px;
+  overflow-wrap: anywhere;
+}
+.agent-activity button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.agent-activity button:hover { color: var(--md-sys-color-primary); }
+.agent-activity ol {
+  list-style: none;
+  margin: 4px 0 4px 6px;
+  border-left: 1px solid var(--md-sys-color-outline-variant);
+  padding: 0 0 0 16px;
+}
+.agent-activity li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: center;
+  padding: 4px 0;
+  line-height: 1.55;
+}
+.agent-activity .is-comment {
+  display: block;
+  white-space: pre-wrap;
+  font: var(--ui-type-body);
+  line-height: 1.6;
+}
+.agent-activity code { color: var(--md-sys-color-outline); font-size: .95em; }
+.agent-activity .is-running, .agent-activity .is-done .agent-activity-status { color: var(--md-sys-color-primary); }
+.agent-activity .is-failed { color: var(--md-sys-color-error); }
+.agent-activity-status { display: grid; place-items: center; width: 14px; }

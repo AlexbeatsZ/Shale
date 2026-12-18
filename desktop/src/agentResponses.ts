@@ -1,5 +1,5 @@
 import type { TurnMeter } from './agentUsage';
-import { FunctionStream, chatItems, type Functions, type Item } from './agentFunctions';
+import { ToolsUnavailable, FunctionStream, chatItems, type Functions, type Item } from './agentFunctions';
 import { studyInstructions, type AgentTurn } from './agentTypes';
 export const openAI = 'https://api.openai.com/v1';
 export const permission = 'chatgpt.tokens.use.direct';
@@ -28,13 +28,20 @@ export function validateTurn(request: AgentTurn) {
 export class ContextExceeded extends Error {
   constructor() { super('模型上下文窗口不足，请缩小固定资料或换用更大窗口。'); }
 }
-export async function streamAnswer(response: Response, plan: boolean, delta: (s: string) => void, enabled = false, meter?: TurnMeter): Promise<Item[]> {
+function toolError(error?: { param?: string; code?: string; message?: string }) {
+  return /^(tools|tool_choice|functions)\b/.test(error?.param ?? '') ||
+    /\b(tools?|tool_calls?|function calling)\b/i.test(error?.message ?? '') ||
+    ['unsupported_tools', 'invalid_tool_call', 'tools_not_supported'].includes(error?.code ?? '');
+}
+export async function streamAnswer(response: Response, plan: boolean, delta: (s: string) => void, enabled = false, meter?: TurnMeter, final?: () => void): Promise<Item[]> {
   const calls = new FunctionStream();
   if (!response.ok || !response.body) {
-    if (response.status === 400 || response.status === 413) {
+    if ([400, 413, 422].includes(response.status)) {
       const data = await response.json().catch(() => null);
       if (data?.error?.code === 'context_length_exceeded' || data?.error?.type === 'context_length_exceeded')
         throw new ContextExceeded();
+      if (enabled && response.status !== 413 && toolError(data?.error ?? data))
+        throw new ToolsUnavailable();
     }
     if (response.status === 429) throw Error('当前账号达到限额，请稍后再试。');
     if (response.status === 403) throw Error('当前账号或工作区未获此模型的使用权限。');
@@ -64,10 +71,15 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
         let event;
         try { event = JSON.parse(data); } catch { throw Error('无法解析模型事件。'); }
         if ((event.error ?? event.response?.error)?.code === 'context_length_exceeded') throw new ContextExceeded();
+        if (enabled && toolError(event.error ?? event.response?.error)) throw new ToolsUnavailable();
         if (event.error || ['error', 'response.failed', 'response.incomplete'].includes(event.type)) throw Error('模型未完成回答。');
         if (plan && event.type === 'response.completed') meter?.record(event.response?.usage);
         if (!plan) meter?.record(event.usage);
         if (enabled) calls.event(event, plan);
+        if (enabled && event.choices?.[0]?.finish_reason === 'tool_calls' && !calls.hasChatCalls)
+          throw new ToolsUnavailable();
+        if (plan && event.type === 'response.output_item.added' && event.item?.type === 'message' &&
+            event.item.phase === 'final_answer') final?.();
         if (plan && event.type === 'response.completed' && event.response?.status === 'completed') {
           const items = calls.finish();
           if (emitted || items.length) return items;

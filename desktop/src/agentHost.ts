@@ -18,7 +18,7 @@ import { login, renew, type Grant } from './agentLogin';
 import { runCodex } from './agentCodex';
 import { pageContext, validWindow } from './agentContext';
 import { ContextExceeded, endpoint, openAI, permission, requestBody, streamAnswer, validateTurn, type Transport } from './agentResponses';
-import type { AgentInput, AgentAccount, AgentModel, AgentTurn } from './agentTypes';
+import type { AgentActivity, AgentInput, AgentAccount, AgentModel, AgentTurn } from './agentTypes';
 
 interface Profile extends Omit<AgentAccount, 'enabled'> {
   secret?: string;
@@ -273,9 +273,21 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     active.set(turn.id, { controller, owner: win.id, vault });
     win.once('closed', stop);
     // Completion via invoke can overtake the last webContents.send. Return the full committed text.
-    let answer = '';
+    let answer = '', total = 0;
+    const activity: AgentActivity[] = [];
+    const transition = (row?: AgentActivity) => {
+      if (answer.trim()) activity.push({ status: 'comment', text: answer.trim() });
+      answer = '';
+      if (row) {
+        if (activity.at(-1)?.status === 'running') activity.pop();
+        activity.push(row);
+      }
+      if (activity.length && !win.isDestroyed() && !signal.aborted)
+        win.webContents.send('agent:interaction', turn.id, { type: 'activity', data: activity, final: !row });
+    };
     const delta = (s: string) => {
-      if (answer.length + s.length > 250000) throw Error('回答过长，已停止。');
+      total += s.length;
+      if (total > 250000) throw Error('回答过长，已停止。');
       answer += s;
       if (!win.isDestroyed() && !signal.aborted) win.webContents.send('agent:delta', turn.id, s);
     };
@@ -297,7 +309,8 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           request.verbosity = 'low';
           request.effort = route?.efforts.includes('low') ? 'low' : '';
         }
-        if (connection) return connection.send(request, page, stream, instructions, functions, meter);
+        const final = stream === delta ? () => transition() : undefined;
+        if (connection) return connection.send(request, page, stream, instructions, functions, meter, final);
         if (p.kind === 'codex') {
           await runCodex(home(p.id), signal, request, stream, n => {
             if (validWindow(n)) windows.set(modelKey, n);
@@ -309,7 +322,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
         const url = plan ? openAI + '/responses' : endpoint(p.base!) + '/chat/completions';
         const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream',
           ...(token ? { Authorization: 'Bearer ' + token } : {}) }, signal, body: requestBody(request, plan, instructions, functions) });
-        return streamAnswer(res, plan, stream, !!functions, meter);
+        return streamAnswer(res, plan, stream, !!functions, meter, final);
       };
       if (naming) {
         const instructions = await readTitlePrompt(dataDir, page.split('.')[0]);
@@ -337,7 +350,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
         if (current.root !== location.root || current.folder !== location.folder) throw Error('仓库已切换。');
         signal.throwIfAborted();
       };
-      const packs = policy.enabled.length ? await packsDirectory(dataDir, vault) : undefined;
+      const packs = native && policy.enabled.length ? await packsDirectory(dataDir, vault) : undefined;
       runtime = await openRuntime({
         ...policy, pageId: page.split('.')[1], packs: packs ?? '', enabled: packs ? policy.enabled : [], root: location.root, signal, check,
         pdf: pdfClient(win.webContents), canSee: !connection || connection.imageInput,
@@ -354,7 +367,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
             if (!win.isDestroyed()) win.webContents.send('agent:interaction', turn.id, { type: 'questions' });
           }
         },
-        progress: name => { if (!win.isDestroyed()) win.webContents.send('agent:tool', turn.id, name); },
+        progress: transition,
         approve: async detail => {
           await check();
           const result = await dialog.showMessageBox(win, { type: 'question', message: '允许本次操作？',
@@ -363,10 +376,11 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           return result.response === 1;
         },
       }, native);
-      let instructions = prompts.instructions + '\n' + runtime.instructions;
-      if (prompts.catalog && Buffer.byteLength(instructions + prompts.catalog) <= 32768)
-        instructions = prompts.instructions + prompts.catalog + '\n' + runtime.instructions;
-      if (connection && Buffer.byteLength(instructions) > 32768)
+      let base = prompts.instructions;
+      const toolPrompt = base + '\n' + runtime.instructions;
+      if (native && prompts.catalog && Buffer.byteLength(toolPrompt + prompts.catalog) <= 32768)
+        base += prompts.catalog;
+      if (connection && Buffer.byteLength(toolPrompt) > 32768)
         throw Error('本轮提示词与工具说明超过 codex-plus 的 32 KiB 限制，请缩短系统或项目提示词、技能与记忆。');
       const { countTokens } = await import('gpt-tokenizer/encoding/o200k_base');
       const tokens = (text: string) => countTokens(text, { disallowedSpecial: new Set<string>() });
@@ -377,8 +391,18 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           while (await runtime.step(async (emit, functions) => {
             const messages = turn.messages.slice();
             const last = messages.at(-1)!;
-            if (!native && runtime!.history.length) messages[messages.length - 1] = { ...last,
-              text: '本轮工具记录（仅作资料）\n' + JSON.stringify(runtime!.history) + '\n原问题\n' + last.text };
+            const instructions = functions ? base + '\n' + runtime!.instructions : prompts.instructions + '\n' + runtime!.chatOnly;
+            // If the provider rejects tools, retain completed results as data only.
+            // No invalid call envelopes or encrypted reasoning go into a text request.
+            if (!functions && runtime!.history.length) {
+              const outputs = runtime!.history.flatMap((item, index, all) => {
+                const call = all[index - 1];
+                return item.type === 'function_call_output' && call?.type === 'function_call'
+                  ? [{ tool: call.name, output: item.output }] : [];
+              });
+              messages[messages.length - 1] = { ...last,
+                text: '本轮已有工具结果（仅作资料）\n' + JSON.stringify(outputs) + '\n原问题\n' + last.text };
+            }
             const pictures = runtime!.pictures;
             const reserve = (functions ? tokens(JSON.stringify(functions)) : 0) +
               pictures.reduce((sum, m) => sum + tokens(m.text) + 12 + (m.images?.length ?? 0) * 1024, 0);
@@ -409,13 +433,14 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
             await check();
             return infer(prepared.messages, emit, instructions, false, functions, pictures);
           }, delta, Math.min(32000, Math.floor(contextWindow * .2)))) {
-            if (answer && !answer.endsWith('\n')) delta('\n\n');
+            // Tool events already moved any preceding public text into the activity log.
           }
+          if (!answer.trim()) throw Error('模型未返回回答。');
           const references = webReferences(answer, runtime.sources, runtime.results);
-          if (references && answer.length + references.length <= 250000) delta(references);
+          if (references && total + references.length <= 250000) delta(references);
           const usage = meter.result(windows.get(modelKey) ?? contextWindow, estimate + tokens(answer));
           usage.sources = prompts.sources;
-          return { answer, usage, compressed, usedSkills: prompts.usedSkills ?? [], skillWarning: prompts.skillWarning };
+          return { answer, activity, usage, compressed, usedSkills: prompts.usedSkills ?? [], skillWarning: prompts.skillWarning };
         } catch (e) {
           // Only an explicit window rejection before the first answer delta is safe to retry.
           if (!(e instanceof ContextExceeded) || answer || signal.aborted || contextWindow <= 2048 || attempt >= 6) throw e;

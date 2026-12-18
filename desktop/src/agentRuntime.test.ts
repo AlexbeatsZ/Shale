@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Call } from './agentFunctions';
+import { ToolsUnavailable, type Call } from './agentFunctions';
 import { openRuntime } from './agentRuntime';
 
 const note = '练习题.md';
@@ -49,7 +49,8 @@ it('passes permitted native tools, reasoning and actual file results into the ne
   expect(r.history).toEqual([reasoning, read, {
     type: 'function_call_output', call_id: read.call_id, output: expect.stringContaining('样本均值是 5'),
   }]);
-  expect(r.progress.mock.calls).toEqual([['read_file'], ['']]);
+  expect(r.progress.mock.calls).toEqual([[{ tool: 'read_file', file: note, status: 'running' }],
+    [{ tool: 'read_file', file: note, status: 'done' }]]);
   expect(r.delta).not.toHaveBeenCalled();
   expect(await r.step(async (emit, functions) => {
     expect(functions?.toolItems).toEqual(r.history);
@@ -59,51 +60,60 @@ it('passes permitted native tools, reasoning and actual file results into the ne
   expect(r.delta).toHaveBeenCalledWith('答案是 5');
 });
 
-it('recognizes only the current text marker across arbitrary chunk boundaries and hides calls from the answer', async () => {
-  const r = await start(false);
-  const marker = r.instructions.match(/SHALE_[a-f0-9]{12} /)![0];
-  const request = marker + JSON.stringify({ name: read.name, arguments: JSON.parse(read.arguments) });
+it('never interprets model text as commands or requests MCP access without native functions', async () => {
+  const env = environment();
+  const r = await openRuntime({ ...env, mode: 'ask', enabled: ['demo'] }, false);
+  sessions.push(r);
+  expect(env.approve).not.toHaveBeenCalled();
+  expect(r.instructions).not.toMatch(/SHALE_|read_file|exec_command/);
+  const text = 'SHALE_123456789abc ' + JSON.stringify(write);
   expect(await r.step(async (emit, functions) => {
     expect(functions).toBeUndefined();
-    for (const ch of ' \n' + request + '\n') emit(ch);
-    return [];
-  }, r.delta, 1024)).toBe(true);
-  expect(r.delta).not.toHaveBeenCalled();
-  expect(r.history).toMatchObject([{ name: read.name }, { output: expect.stringContaining('样本均值是 5') }]);
-  const next = await start(false);
-  expect(next.instructions).not.toContain(marker);
-  expect(await next.step(async emit => {
-    emit(request.slice(0, 8));
-    emit(request.slice(8));
-    emit('，仅作引用。');
-    return [];
-  }, next.delta, 1024)).toBe(false);
-  expect(next.delta.mock.calls.flat().join('')).toEqual(request + '，仅作引用。');
-  expect(next.progress).not.toHaveBeenCalled();
-  expect(next.history).toEqual([]);
-});
-
-it('rejects malformed text requests and disallowed tools without invoking them', async () => {
-  const r = await start(false);
-  const marker = r.instructions.match(/SHALE_[a-f0-9]{12} /)![0];
-  for (const text of ['{', JSON.stringify({ name: write.name, arguments: JSON.parse(write.arguments) })]) {
-    await expect(r.step(async emit => { emit(marker); emit(text); return []; }, r.delta, 1024)).rejects.toThrow();
-  }
-  expect(r.delta).not.toHaveBeenCalled();
-  expect(r.progress).not.toHaveBeenCalled();
+    emit(text);
+    return [write];
+  }, env.delta, 1024)).toBe(false);
+  expect(env.delta).toHaveBeenCalledWith(text);
+  expect(env.progress).not.toHaveBeenCalled();
   expect(await fs.readFile(path.join(root, note), 'utf8')).toBe('样本均值是 5');
 });
 
-it('rejects unauthorized native tools and replayed call ids before dispatch', async () => {
+it('reports a malformed native argument to the model and accepts a correction', async () => {
   const r = await start(true);
-  const run = (call: Call) => r.step(async () => [call], r.delta, 1024);
-  await expect(run(write)).rejects.toThrow('未授权');
-  await expect(run({ ...read, name: 'mcp__unknown__read' })).rejects.toThrow('未授权');
-  await expect(run(read)).resolves.toBe(true);
-  await expect(run({ ...read, name: 'list_dir', arguments: '{}' })).rejects.toThrow('重复');
-  expect(r.progress.mock.calls).toEqual([['read_file'], ['']]);
-  expect(r.history).toHaveLength(2);
-  expect(r.approve).not.toHaveBeenCalled();
+  const broken = { ...read, call_id: 'bad', arguments: '{' };
+  expect(await r.step(async () => [broken], r.delta, 1024)).toBe(true);
+  expect(r.progress).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'failed' }));
+  expect(await r.step(async (_, fn) => {
+    expect(fn?.toolItems[1]).toMatchObject({ call_id: 'bad', output: expect.stringContaining('JSON') });
+    return [read];
+  }, r.delta, 1024)).toBe(true);
+  expect(r.history.at(-1)).toMatchObject({ output: expect.stringContaining('样本均值是 5') });
+});
+
+it('disables tools for the rest of this turn after repeated failures or unsupported schemas', async () => {
+  for (const unsupported of [true, false]) {
+    const r = await start(true);
+    if (unsupported) await r.step(async () => { throw new ToolsUnavailable(); }, r.delta, 1024);
+    else for (let i = 0; i < 3; i++)
+      await r.step(async () => [{ ...read, arguments: 'null', call_id: String(i) }], r.delta, 1024);
+    expect(await r.step(async (emit, fn) => {
+      expect(fn).toBeUndefined();
+      emit('直接回答');
+      return [];
+    }, r.delta, 1024)).toBe(false);
+    expect(r.delta).toHaveBeenCalledWith('直接回答');
+    expect(r.progress).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'notice' }));
+  }
+});
+
+it('blocks unauthorized batches and never replays a completed call', async () => {
+  for (const call of [write, { ...read, name: 'mcp__unknown__read', call_id: 'missing' }, read]) {
+    const r = await start(true);
+    await r.step(async () => [read], r.delta, 1024);
+    expect(await r.step(async () => [{ ...read, call_id: 'new' }, call], r.delta, 1024)).toBe(true);
+    expect(r.history).toHaveLength(2);
+    expect(r.progress).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'notice' }));
+    expect(r.approve).not.toHaveBeenCalled();
+  }
 });
 
 it('rechecks access before dispatch and blocks a write if the vault changed during inference', async () => {
@@ -145,21 +155,18 @@ it('publishes a compact full tool set and requires approval before a web request
   expect(env.approve).toHaveBeenCalledWith(expect.stringContaining('public question'));
   expect(ask.history[1]).toMatchObject({ output: expect.stringContaining('用户拒绝联网') });
   const locked = await start(true);
-  await expect(locked.step(async () => [search], locked.delta, 1024)).rejects.toThrow('未授权');
+  await locked.step(async () => [search], locked.delta, 1024);
+  expect(locked.history).toEqual([]);
 });
 
-it('keeps pictures out of the legacy text tool transcript and respects photo limits', async () => {
+it('keeps pictures out of the native tool transcript and respects photo limits', async () => {
   const data = Buffer.from('89504e470d0a1a0a', 'hex');
   await fs.writeFile(path.join(root, 'test.png'), data);
   for (const pinnedBytes of [0, 20 * 1024 * 1024]) {
     const env = environment();
-    const r = await openRuntime({ ...env, pinnedBytes }, false);
+    const r = await openRuntime({ ...env, pinnedBytes }, true);
     sessions.push(r);
-    const marker = r.instructions.match(/SHALE_[a-f0-9]{12} /)![0];
-    await r.step(async emit => {
-      emit(marker + JSON.stringify({ name: 'view_image', arguments: { path: 'test.png' } }));
-      return [];
-    }, env.delta, 1024);
+    await r.step(async () => [{ ...read, name: 'view_image', arguments: JSON.stringify({ path: 'test.png' }) }], env.delta, 1024);
     expect(JSON.stringify(r.history)).not.toContain(data.toString('base64'));
     if (pinnedBytes) {
       expect(r.pictures).toHaveLength(0);

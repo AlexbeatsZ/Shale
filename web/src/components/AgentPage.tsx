@@ -1,4 +1,4 @@
-import { agentModes, type AgentMode } from '../../../desktop/src/agentTypes';
+import { agentModes, type AgentActivity, type AgentMode } from '../../../desktop/src/agentTypes';
 import { vaultRequestIdentity } from '../lib/api';
 import { ContextUsage, AccountQuotas } from './AgentUsage';
 import AgentTurnNav from './AgentTurnNav';
@@ -20,7 +20,37 @@ import LoadingIndicator from './LoadingIndicator';
 import { AgentSkills, type AgentSkillsHandle } from './AgentSkills';
 import '../styles/agent-page.css';
 
-function Message({ message, context, doc, pageId }: { pageId: string; message: AgentMessage; context: RenderContext; doc: DocumentSession }) {
+const toolLabels: Record<string, string> = {
+  list_dir: '列出目录', read_file: '读取文件', search_files: '搜索文件', view_document: '查看文档',
+  view_image: '查看图片', exec_command: '运行命令', write_stdin: '与终端交互', apply_patch: '编辑文件',
+  web_search: '查阅网页', update_plan: '更新计划', request_user_input: '向你提问',
+  save_artifact: '保存文件', tool_search: '查找工具',
+};
+
+function Activity({ rows, live = false }: { rows?: AgentActivity[]; live?: boolean }) {
+  const [expanded, toggle] = useState(live);
+  if (!rows?.length) return null;
+  const count = rows.filter(row => 'tool' in row).length;
+  return <div className="agent-activity">
+    <button type="button" aria-expanded={expanded} onClick={() => toggle(!expanded)}>
+      <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={14} />
+      处理过程{count > 0 && <span>· {count} 次工具调用</span>}
+    </button>
+    {expanded && <ol>{rows.map((row, i) => <li key={i} className={'is-' + row.status}>
+      {'text' in row ? row.text : <>
+        <span className="agent-activity-status" title={row.status === 'running' ? '执行中' : row.status === 'failed' ? '失败' : '完成'}>
+          {row.status === 'running' ? <LoadingIndicator size="inline" label="执行中" />
+            : <Icon name={row.status === 'failed' ? 'triangle-alert' : 'check'} size={13} />}
+        </span>
+        <span>{toolLabels[row.tool] ?? '调用工具'}{row.file && ' ' + row.file}</span>
+        <code>{row.tool}</code>
+        {row.status === 'failed' && <span>失败</span>}
+      </>}
+    </li>)}</ol>}
+  </div>;
+}
+
+function Message({ message, context, doc, pageId, activity }: { activity?: AgentActivity[]; pageId: string; message: AgentMessage; context: RenderContext; doc: DocumentSession }) {
   const host = useRef<HTMLDivElement>(null);
   const bridge = window.shaleDesktop?.agent;
   const figures = useMemo(() => {
@@ -73,6 +103,7 @@ function Message({ message, context, doc, pageId }: { pageId: string; message: A
           <span className="agent-avatar" aria-hidden="true"><Icon name="sparkles" size={13} /></span>
           <span>{message.model}</span>
         </div>
+        <Activity rows={activity} />
         <div ref={host} className="agent-md" />
       </>
     )}
@@ -162,6 +193,7 @@ export default function AgentPage({ doc, page, context, source, active = true }:
   const name = currentModel ? modelName(currentModel) : model;
   const log = useRef<HTMLDivElement>(null), bottom = useRef(true);
   const followedTop = useRef(0);
+  const followedHeight = useRef(0);
   const input = useRef<AgentDraftHandle>(null);
   const skillsRef = useRef<AgentSkillsHandle>(null);
   const update = chat.update;
@@ -211,13 +243,14 @@ export default function AgentPage({ doc, page, context, source, active = true }:
       if (!bottom.current) return;
       root.scrollTop = root.scrollHeight;
       followedTop.current = root.scrollTop;
+      followedHeight.current = root.scrollHeight;
     };
     follow();
     const observer = new ResizeObserver(follow);
     observer.observe(root);
     observer.observe(root.firstElementChild!);
     return () => observer.disconnect();
-  }, [active, partial, pending, page.messages.length]);
+  }, [active, partial, pending, state.activity, page.messages.length]);
 
   const pin = (p: Pin) => {
     if (!p.text.trim() || p.text.length > 60000) { update({ error: '请选择非空且不超过 60000 字符的内容。' }); return; }
@@ -246,7 +279,10 @@ export default function AgentPage({ doc, page, context, source, active = true }:
       if (!active || !el.clientHeight) return;
       // Markdown and math can grow between a follow and its queued scroll
       // event. A larger gap at the same offset isn't a user scrolling up.
-      if (bottom.current && el.scrollTop === followedTop.current) return;
+      // During an append, remounting the Markdown fragments can clamp the
+      // viewport to zero and queue a scroll event before ResizeObserver fires.
+      if (bottom.current && (el.scrollTop === followedTop.current ||
+          (el.scrollHeight !== followedHeight.current && el.querySelector('.agent-md [data-render-pending]')))) return;
       const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
       bottom.current = gap < 64;
       setScrolledUp(gap > 160);
@@ -256,24 +292,21 @@ export default function AgentPage({ doc, page, context, source, active = true }:
         <h2>从一个问题开始</h2>
         <p>直接提问即可查找库中笔记，输入 @ 选择技能。</p>
       </div>}
-      {page.messages.map(message => <Message key={message.id} message={message} pageId={page.id} doc={doc} context={context} />)}
+      {page.messages.map(message => <Message key={message.id} activity={state.records[message.id]} message={message} pageId={page.id} doc={doc} context={context} />)}
       {state.plan && <AgentPlan data={state.plan} />}
-      {pending && !partial && !state.inquiry && <article className="agent-turn-live is-streaming">
-        <div className="agent-byline">
-          <span className="agent-avatar" aria-hidden="true"><Icon name="sparkles" size={13} /></span>
-          <span>{name}</span>
-        </div>
-        <div className="agent-thinking"><LoadingIndicator compact label={compacting ? '正在压缩早期对话' : '正在生成回答'} /></div>
-      </article>}
-      {partial && <article className={`agent-turn-live ${pending ? 'is-streaming' : 'is-partial'}`}>
+      {(pending || partial || state.activity.length > 0) && <article className={`agent-turn-live ${pending ? 'is-streaming' : 'is-partial'}`}>
         <div className="agent-byline">
           <span className={`agent-avatar${pending ? '' : ' is-warn'}`} aria-hidden="true">
             <Icon name={pending ? 'sparkles' : 'triangle-alert'} size={13} />
           </span>
           <span>{pending ? name : '未完成的回答'}</span>
         </div>
-        <div className="agent-raw">{partial}</div>
-        {pending ? !state.inquiry && <div className="agent-stream-tail"><LoadingIndicator size="inline" label="正在生成回答" /></div> : (
+        {!!state.activity.length && <Activity key={state.final ? 'final' : 'progress'} rows={state.activity} live={!state.final} />}
+        {partial && <div className="agent-raw">{partial}</div>}
+        {pending ? !state.inquiry && state.activity.at(-1)?.status !== 'running' &&
+          <div className={partial ? 'agent-stream-tail' : 'agent-thinking'}>
+            <LoadingIndicator size={partial ? 'inline' : undefined} compact={!partial} label={compacting ? '正在压缩早期对话' : '正在生成回答'} />
+          </div> : partial && (
           <div className="agent-msg-actions is-visible">
             <button type="button" className="agent-action-btn" title="复制未完成的回答" onClick={async () => {
               await navigator.clipboard.writeText(partial);
@@ -376,7 +409,6 @@ export default function AgentPage({ doc, page, context, source, active = true }:
           {host && page.id && <button type="button" className="agent-source-btn" title="打开本对话的生成文件夹"
             onClick={() => void vaultRequestIdentity().then(key => host.outputs(key + '.' + page.id))
               .catch(error => update({ error: reason(error) }))}><Icon name="folder" size={14} /><span>生成文件</span></button>}
-          {state.tool && !['request_user_input', 'update_plan'].includes(state.tool) && <span className="agent-meta-pill">{state.tool}</span>}
           <button type="button" className="agent-source-btn" onClick={source}><Icon name="code" size={14} /><span>源码模式</span></button>
           {hasFootMeta && <div className="agent-foot-meta">
             {state.uploading && <span className="agent-meta-pill" role="status"><LoadingIndicator size="inline" label="正在保存图片" /><span>正在保存图片…</span></span>}

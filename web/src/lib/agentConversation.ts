@@ -1,7 +1,7 @@
 import { clipboardImage } from './attachmentImages';
 import { api, vaultRequestIdentity } from './api';
 import { agentPage, analyzeMarkdown, imageEmbeds, appendAgentMessage, type DocumentSession } from '@shale/markdown-core';
-import type { AgentChecklist, AgentInquiry, AgentInput, AgentTurn, AgentUsage } from '../../../desktop/src/agentTypes';
+import type { AgentActivity, AgentChecklist, AgentInquiry, AgentInput, AgentTurn, AgentUsage } from '../../../desktop/src/agentTypes';
 import { addUsage } from '../../../desktop/src/agentUsage';
 import { needsAgentTitle, titledPath, titleInput } from './agentTitle';
 import { findNode } from './tree';
@@ -57,7 +57,9 @@ export interface Inquiry extends AgentInquiry {
 interface State {
   plan?: AgentChecklist;
   inquiry?: Inquiry;
-  bookmarks: string[]; uploading?: boolean; usage?: AgentUsage; tool?: string;
+  bookmarks: string[]; uploading?: boolean; usage?: AgentUsage;
+  activity: AgentActivity[]; final: boolean;
+  records: Record<string, AgentActivity[]>;
   usedSkills: string[]; skillWarning?: string;
   draft: string; partial: string; error: string; pending: string; pins: Pin[];
   account: string; model: string; effort: string; verbosity: string; compacting: boolean; compressed: number;
@@ -72,7 +74,7 @@ export function conversation(session: DocumentSession) {
 class Conversation {
   constructor(private doc: DocumentSession) {}
   private listeners = new Set<() => void>();
-  private state: State = { bookmarks: [], usedSkills: [], draft: '', partial: '', error: '', pending: '', pins: [], account: '', model: '', effort: '', verbosity: 'high', compacting: false, compressed: 0 };
+  private state: State = { activity: [], final: false, records: {}, bookmarks: [], usedSkills: [], draft: '', partial: '', error: '', pending: '', pins: [], account: '', model: '', effort: '', verbosity: 'high', compacting: false, compressed: 0 };
   private stopped = false;
   snapshot = () => this.state;
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
@@ -82,7 +84,7 @@ class Conversation {
   };
   stop = () => {
     this.stopped = true;
-    this.update({ plan: undefined, inquiry: undefined, tool: '' });
+    this.update({ plan: undefined, inquiry: undefined });
     void window.shaleDesktop?.agent?.stop(this.state.pending).catch(() => {});
   };
   answer = (token: string, index: number, reply: Inquiry['replies'][number]) => {
@@ -220,13 +222,19 @@ class Conversation {
         .catch(() => { this.update({ error: '恢复草稿写入失败，请保留此窗口。' }); });
     };
     let version = doc.snapshot.version, submitted = false, appended = false;
-    this.update({ pending: id, draft: '', error: '', partial: '', compacting: false, plan: undefined, inquiry: undefined });
+    this.update({ pending: id, final: false, activity: [], draft: '', error: '', partial: '', compacting: false, plan: undefined, inquiry: undefined });
     const offInteraction = host.onInteraction((key, event) => {
       if (key !== id || this.stopped) return;
-      if (event.type === 'plan') this.update({ plan: event.data });
+      if (event.type === 'activity') {
+        window.clearTimeout(timer);
+        timer = undefined;
+        if (partial && last) persist('');
+        partial = '';
+        last = 0;
+        this.update({ partial, compacting: false, activity: event.data, final: event.final });
+      } else if (event.type === 'plan') this.update({ plan: event.data });
       else this.update({ inquiry: event.data && { ...event.data, replies: event.data.questions.map(() => ({ text: '' })) } });
     });
-    const offTool = host.onTool((key, tool) => { if (key === id && !this.stopped) this.update({ tool, compacting: false }); });
     const off = host.onCompacting(key => { if (key === id && !this.stopped && !partial) this.update({ compacting: true }); });
     try {
       this.check(version);
@@ -254,7 +262,8 @@ class Conversation {
         timer ??= window.setTimeout(() => { timer = undefined; this.update({ partial }); }, 65);
       });
       const pageKey = recovery.slice(0, recovery.lastIndexOf('.'));
-      const { answer, usage, compressed, usedSkills, skillWarning } = await host.start(turn, pageKey);
+      const { answer, activity, usage, compressed, usedSkills, skillWarning } = await host.start(turn, pageKey);
+      offInteraction();
       release(); release = undefined;
       window.clearTimeout(timer);
       partial = answer;
@@ -263,6 +272,10 @@ class Conversation {
       persist(partial);
       doc.edit(version, [appendAgentMessage(doc.analysis, 'assistant', partial, name)], 'agent-answer');
       appended = true;
+      const reply = agentPage(doc.analysis)?.messages.at(-1);
+      const records = activity?.length && reply?.role === 'assistant'
+        ? { ...this.state.records, [reply.id]: activity } : this.state.records;
+      this.update({ records, activity: [], partial: '' });
       if (usage) {
         this.update({ usage: { ...usage, ...addUsage(this.state.usage, usage) } });
         this.persistInfo();
@@ -275,12 +288,14 @@ class Conversation {
     } catch (error) {
       if (recovery && partial) persist(partial);
       const reason = error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '请求失败';
-      this.update({ partial: appended ? '' : partial, error: this.stopped ? '已停止，可重新发送。' : reason,
+      const activity: AgentActivity[] = this.state.activity.map(row =>
+        row.status === 'running' ? { status: 'notice', text: row.tool + ' · 已中断' } : row);
+      this.update({ activity, partial: appended ? '' : partial, error: this.stopped ? '已停止，可重新发送。' : reason,
         ...(!appended && !this.state.draft && { draft }),
         retry: submitted && !appended ? { version, draft } : undefined });
     } finally {
-      offInteraction(); offTool(); off(); window.clearTimeout(timer); release?.();
-      this.update({ plan: undefined, inquiry: undefined, compacting: false, tool: '' });
+      offInteraction(); off(); window.clearTimeout(timer); release?.();
+      this.update({ plan: undefined, inquiry: undefined, compacting: false });
       await checkpoint;
       this.update({ pending: '' });
     }

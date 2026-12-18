@@ -1,3 +1,5 @@
+export class ToolsUnavailable extends Error {}
+
 export interface FunctionTool {
   type: 'function'; name: string; description: string; parameters: Record<string, unknown>; strict: false;
 }
@@ -10,6 +12,7 @@ export interface Functions { tools: FunctionTool[]; toolItems: Item[] }
 export class FunctionStream {
   private items: Item[] = [];
   private chat = new Map<number, Call>();
+  get hasChatCalls() { return this.chat.size > 0; }
   private seen = new Set<string>();
   private add(item: Item | undefined) {
     if (!item) return;
@@ -17,6 +20,10 @@ export class FunctionStream {
         typeof item.arguments === 'string' && !this.seen.has(item.call_id)) {
       this.seen.add(item.call_id);
       this.items.push({ type: 'function_call', name: item.name, arguments: item.arguments, call_id: item.call_id });
+    } else if (item.type === 'function_call') {
+      // Some providers repeat the same completed item in the last event.
+      if (!this.items.some(i => i.type === 'function_call' && i.call_id === item.call_id &&
+          i.name === item.name && i.arguments === item.arguments)) throw new ToolsUnavailable();
     } else if (item.type === 'reasoning' && typeof item.encrypted_content === 'string' && !this.seen.has(item.encrypted_content)) {
       this.seen.add(item.encrypted_content);
       this.items.push({ type: 'reasoning', encrypted_content: item.encrypted_content, summary: [] });

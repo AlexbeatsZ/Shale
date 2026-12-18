@@ -59,11 +59,6 @@ const desktopApi: DesktopBridge = {
       ipcRenderer.on('agent:access-change', run);
       return () => ipcRenderer.removeListener('agent:access-change', run);
     },
-    onTool: listener => {
-      const run = (_: Electron.IpcRendererEvent, id: string, name: string) => listener(id, name);
-      ipcRenderer.on('agent:tool', run);
-      return () => ipcRenderer.removeListener('agent:tool', run);
-    },
     skills: vault => ipcRenderer.invoke('agent:skills', vault),
     accounts: () => ipcRenderer.invoke('agent:accounts'),
     login: id => ipcRenderer.invoke('agent:login', id),
