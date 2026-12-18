@@ -17,8 +17,8 @@ import { getIndentUnit, foldedRanges } from '@codemirror/language';
 import { markdownListLine } from './listLayout';
 import { calloutStyle } from './calloutStyles';
 import { iconPaths, setIcon } from './icons';
-import { diagramRenderer } from './diagrams';
-import { SvgDiagramWidget } from './svgDiagram';
+import { diagramRenderer, watchDiagram } from './diagrams';
+import { SvgDiagramWidget, bindSvgAttachment } from './svgDiagram';
 import { openLightbox } from './imageLightbox';
 import { imageMenuItems } from './imageMenu';
 import { bindImageResize, bindFragmentImageResize } from './imageResize';
@@ -301,6 +301,7 @@ class ImageWidget extends WidgetType {
       openLightbox(this.src, this.alt, this.image?.parameters ?? parseImageParameters(this.target, this.alt));
     }, { signal: lifetime.signal });
     wrap.prepend(img);
+    if (wrap.hasAttribute('data-image-svg')) lifetime.register(bindSvgAttachment(wrap, img));
 
     if (this.image && !contextOf(view).sourceFragment) wrap.append(blockControls(view, {
       range: () => {
@@ -889,11 +890,12 @@ class MermaidWidget extends WidgetType {
       if (widget.range) div.appendChild(blockControls(view, { range: () => widget.range!, kind: 'code' },
         view.state.readOnly ? undefined : sourceButton(view, widget.range, '图表')));
     };
+    const stop = watchDiagram(div, render);
     mermaidMounts.set(div, {
       update: next => { const changed = widget.code !== next.code; widget = next; present(); if (changed) render(); },
-      destroy: () => { current?.unload(); delete div.dataset.renderPending; div.removeAttribute('aria-busy'); },
+      destroy: () => { stop(); current?.unload(); delete div.dataset.renderPending; div.removeAttribute('aria-busy'); },
     });
-    present(); render();
+    div.dataset.renderPending = 'true'; present();
     return div;
   }
   destroy(dom: HTMLElement) {

@@ -75,3 +75,47 @@ export function mountHtmlAttachment(host: HTMLElement, url: string, title: strin
   const release = bindFramePresentation(frame, host, token);
   return () => { controller.abort(); dimensions.disconnect(); release(); win.removeEventListener('message', listener); frame.remove(); };
 }
+
+/** Text-bearing, already filtered SVG. XML is data for the fixed runtime,
+ * never HTML, and this frame has neither eval nor an author script path. */
+export function mountSvgFrame(host: HTMLElement, xml: string, measure: () => void, image?: HTMLImageElement) {
+  const doc = host.ownerDocument, win = doc.defaultView!, token = crypto.randomUUID();
+  const frame = doc.createElement('iframe');
+  frame.title = 'SVG'; frame.setAttribute('sandbox', 'allow-scripts');
+  frame.referrerPolicy = 'no-referrer';
+  frame.style.cssText = 'display:block;width:100%;height:1px;border:0;pointer-events:none';
+  const runtime = new URL(scriptPath, doc.location.href).href;
+  const policy = doc.createElement('meta');
+  policy.httpEquiv = 'Content-Security-Policy';
+  policy.content = `default-src 'none'; script-src ${runtime}; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'`;
+  const script = doc.createElement('script'); script.src = runtime;
+  const payload = doc.createElement('script'); payload.type = 'application/json'; payload.id = 'shale-svg-frame-bootstrap';
+  payload.textContent = JSON.stringify({ token, xml, fit: !!image }).replace(/</g, '\\u003c');
+  frame.srcdoc = '<!doctype html>' + policy.outerHTML + '<body>' + payload.outerHTML + script.outerHTML;
+  const resize = (event: MessageEvent) => {
+    const value = event.data;
+    if (event.source !== frame.contentWindow || value?.token !== token || value.type !== 'shale-html-height' || !Number.isFinite(value.height)) return;
+    if (image) { image.style.opacity = '0'; return; }
+    const height = Math.min(30000, Math.max(1, value.height)) + 'px';
+    if (frame.style.height !== height) { frame.style.height = height; measure(); }
+  };
+  win.addEventListener('message', resize);
+  const sync = () => {
+    if (!image) return;
+    Object.assign(frame.style, {
+      position: 'absolute', top: image.offsetTop + 'px', left: image.offsetLeft + 'px',
+      width: image.offsetWidth + 'px', height: image.offsetHeight + 'px',
+      transformOrigin: '0 0', transform: image.style.transform,
+    });
+  };
+  const dimensions = new ResizeObserver(sync), movement = new MutationObserver(sync);
+  if (image) {
+    dimensions.observe(image); movement.observe(image, { attributes: true, attributeFilter: ['style'] }); sync();
+  }
+  host.prepend(frame);
+  const release = bindFramePresentation(frame, host, token);
+  return () => {
+    dimensions.disconnect(); movement.disconnect(); if (image) image.style.removeProperty('opacity');
+    win.removeEventListener('message', resize); release(); frame.remove();
+  };
+}

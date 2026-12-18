@@ -128,6 +128,7 @@ function connect(event: MessageEvent) {
       .catch(error => port.postMessage({ type: 'error', error: String(error instanceof Error ? error.stack ?? error.message : error) }));
   } catch (error) { port.postMessage({ type: 'error', error: String(error) }); }
 }
+const svgBootstrap = document.getElementById('shale-svg-frame-bootstrap');
 const htmlBootstrap = document.getElementById('shale-html-frame-bootstrap');
 const relay = document.currentScript?.getAttribute('data-shale-relay');
 if (relay) {
@@ -141,6 +142,18 @@ if (relay) {
     if (event.source === parent && ['shale-frame-presentation', 'shale-frame-font-result', 'shale-frame-math-result'].includes(type))
       child.postMessage(event.data, '*');
   });
+} else if (svgBootstrap) {
+  const { xml, token, fit } = JSON.parse(svgBootstrap.textContent || '{}');
+  const root = new DOMParser().parseFromString(xml, 'image/svg+xml').documentElement;
+  const svg = document.importNode(root, true) as unknown as SVGSVGElement;
+  if (!svg.hasAttribute('fill') && !svg.style.fill) svg.style.fill = 'currentColor';
+  if (!svg.hasAttribute('viewBox') && svg.width.baseVal.value && svg.height.baseVal.value)
+    svg.setAttribute('viewBox', '0 0 ' + svg.width.baseVal.value + ' ' + svg.height.baseVal.value);
+  svg.style.display = 'block'; svg.style.margin = 'auto'; svg.style.maxWidth = '100%';
+  if (svg.hasAttribute('viewBox')) svg.style.height = 'auto';
+  if (fit) { svg.style.width = '100vw'; svg.style.height = '100vh'; }
+  document.body.append(svg);
+  installFramePresentation(token);
 } else if (htmlBootstrap) {
   try {
     const { token, agent, scripts, handlers } = JSON.parse(htmlBootstrap.textContent || '{}');

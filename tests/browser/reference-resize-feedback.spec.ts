@@ -27,7 +27,7 @@ test('HTML resize changes the visible card boundary during drag, commits, and un
   const html = `<!doctype html><html><head><style>.card{border:1px solid #aaa;border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:12px}.card svg{width:100%;height:auto;flex-shrink:0}</style></head><body><main id="interactive-root"><div class="card"><svg viewBox="0 0 340 250"><circle cx="170" cy="125" r="90" fill="#789"/></svg><label>Angle <input type="range" min="0" max="180" value="55"></label><p>${'Visible content '.repeat(30)}</p><button onclick="this.textContent='Changed'">Change</button></div></main></body></html>`;
   await page.route('**/card.html?*', route => {
     const token = new URL(route.request().url()).searchParams.get('resizeToken');
-    return route.fulfill({ contentType: 'text/html', body: html.replace('</body>', `<script>(${installFramePresentation.toString()})(${JSON.stringify(token)});</script></body>`) });
+    return route.fulfill({ contentType: 'text/html', body: html.replace('</body>', () => `<script>(${installFramePresentation.toString()})(${JSON.stringify(token)});</script></body>`) });
   });
   await page.goto('/__render-test'); await page.waitForFunction(() => !!window.renderHarness);
   const source = '![[/card.html|#width=360#height=300]]\n\nend';

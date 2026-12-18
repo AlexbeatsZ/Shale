@@ -13,6 +13,79 @@ export function installFramePresentation(token: string) {
   let fitted: Element | undefined;
   let saved: { tex: string; mathml: string }[] = [];
   const measure = () => send('shale-html-height', { height: Math.ceil(doc.body.getBoundingClientRect().height) });
+  // Shared by HTML attachments, answers and filtered standalone drawings.
+  // Only scan visible prose, never program text, controls or MathJax output.
+  const dollars = /(?<![\\$])(\$\$?)(?![\s$])((?:\\.|[^$\\\n])+?)(?<!\s)\1(?![\d$])/g;
+  const labels = new Map<SVGTextElement, { box: SVGForeignObjectElement; line: HTMLElement; marker: HTMLElement; key: string }>();
+  const split = (text: string) => {
+    const result = doc.createDocumentFragment();
+    let start = 0;
+    for (const match of text.matchAll(dollars)) {
+      result.append(text.slice(start, match.index));
+      const source = doc.createElement('span');
+      source.dataset.shaleMath = match[2]; source.textContent = match[0];
+      if (match[1] === '$$') source.setAttribute('display', 'block');
+      result.append(source); start = match.index! + match[0].length;
+    }
+    if (start) { result.append(text.slice(start)); return result; }
+  };
+  const proseMath = () => {
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    const changes: [Node, DocumentFragment][] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const raw = node.nodeValue;
+      if (!raw?.includes('$') || node.parentElement?.closest('script,style,pre,code,kbd,samp,textarea,select,template,svg,math,mjx-container,[contenteditable],[data-shale-math],[data-shale-math-output]')) continue;
+      const parts = split(raw);
+      if (parts) changes.push([node, parts]);
+    }
+    for (const [node, parts] of changes) node.parentNode?.replaceChild(parts, node);
+  };
+  const svgLabels = () => {
+    for (const [text, label] of labels) if (!text.isConnected || !label.box.isConnected) {
+      label.box.remove(); labels.delete(text);
+    }
+    const base = parseFloat(getComputedStyle(doc.body).fontSize) || 18;
+    for (const text of doc.querySelectorAll<SVGTextElement>('svg text')) {
+      if (text.closest('mjx-container,defs,clipPath,mask,[data-shale-math-output]')) continue;
+      // Numeric SVG sizes are drawing units. Scale their hierarchy from the
+      // document default, without compounding when settings change again.
+      const declared = text.closest('[font-size]')?.getAttribute('font-size');
+      if (declared && /^\d+(?:\.\d+)?(?:px)?$/.test(declared))
+        text.style.fontSize = (parseFloat(declared) * base / 18) + 'px';
+      const explicit = text.getAttribute('data-shale-math'), raw = text.textContent ?? '';
+      let label = labels.get(text);
+      const key = JSON.stringify([raw, explicit]);
+      if (label?.key !== key) {
+        if (label) { label.box.remove(); labels.delete(text); text.style.removeProperty('visibility'); }
+        const parts = explicit ? doc.createDocumentFragment() : split(raw);
+        if (!parts) continue;
+        if (explicit) {
+          const source = doc.createElement('span'); source.dataset.shaleMath = explicit;
+          source.textContent = raw || explicit; parts.append(source);
+        }
+        const box = doc.createElementNS('http://www.w3.org/2000/svg', 'foreignObject');
+        const line = doc.createElement('div'), marker = doc.createElement('span');
+        marker.style.display = 'inline-block'; line.dataset.shaleLabel = '';
+        line.append(parts, marker); box.append(line);
+        box.style.cssText = 'overflow:visible;pointer-events:none';
+        text.after(box); text.style.visibility = 'hidden';
+        label = { box, line, marker, key }; labels.set(text, label);
+      }
+      const { box, line, marker } = label;
+      const css = getComputedStyle(text);
+      line.style.fontSize = css.fontSize; line.style.fontWeight = css.fontWeight; line.style.fontStyle = css.fontStyle;
+      line.style.color = css.fill.startsWith('rgb') ? css.fill : css.color;
+      const x = (text.x.baseVal[0]?.value || 0) + (text.dx.baseVal[0]?.value || 0);
+      const y = (text.y.baseVal[0]?.value || 0) + (text.dy.baseVal[0]?.value || 0);
+      const width = line.offsetWidth, height = line.offsetHeight;
+      const anchor = css.textAnchor === 'middle' ? 0.5 : css.textAnchor === 'end' ? 1 : 0;
+      const baseline = /^(middle|central)$/.test(css.dominantBaseline) ? height / 2 :
+        /^(hanging|text-before-edge)$/.test(css.dominantBaseline) ? 0 : marker.offsetTop;
+      box.setAttribute('transform', text.getAttribute('transform') || '');
+      box.setAttribute('width', String(width + 1)); box.setAttribute('height', String(height + 1));
+      box.setAttribute('x', String(x - width * anchor)); box.setAttribute('y', String(y - baseline));
+    }
+  };
   const scan = () => {
     scheduled = false;
     // A sized attachment owns the visible card, including its border. Its
@@ -60,10 +133,11 @@ export function installFramePresentation(token: string) {
         svgImages.set(image, { src: image.src, svg });
       } catch { /* Invalid SVG remains the original image/error. */ }
     }
+    if (presentation) { proseMath(); svgLabels(); }
     const payload = doc.querySelector('#cgpt-interactive-payload');
     if (payload && !saved.length) try { saved = JSON.parse(payload.textContent || '{}').math || []; } catch { /* Plain HTML. */ }
     for (const node of doc.querySelectorAll('math, [data-shale-math]')) {
-      if (node.closest('[data-shale-math-output]')) continue;
+      if (node.closest('[data-shale-math-output]') || node.namespaceURI === 'http://www.w3.org/2000/svg') continue;
       if (node.parentElement?.closest('[data-shale-math]')) continue;
       let tex = node.getAttribute('data-shale-math') || node.querySelector('annotation[encoding="application/x-tex"]')?.textContent;
       if (!tex) tex = saved.find(value => {
@@ -74,13 +148,15 @@ export function installFramePresentation(token: string) {
       const key = `${tex}:${node.getAttribute('display') === 'block'}:${presentation}`;
       const prior = maths.get(node);
       if (prior?.key === key && prior.output.isConnected) continue;
-      if (prior) pending.delete(prior.id);
+      // Old requests still occupy a slot in the host until their replies arrive.
+      if (pending.size >= 24) break;
       const output = doc.createElement('span'), id = ++sequence;
       output.dataset.shaleMathOutput = 'true'; node.after(output);
       maths.set(node, { key, id, output });
       const cached = mathCache.get(key);
       if (cached) {
-        output.innerHTML = cached; (node as HTMLElement).style.setProperty('display', 'none', 'important');
+        const prefix = 'copy-' + id + '-';
+        output.innerHTML = cached.replace(/wo-math-\d+-/g, match => prefix + match); (node as HTMLElement).style.setProperty('display', 'none', 'important');
         prior?.output.remove(); continue;
       }
       // Portable controls recreate MathML nodes on every state update. Reuse a
@@ -93,7 +169,11 @@ export function installFramePresentation(token: string) {
   };
   const schedule = () => { if (!scheduled) { scheduled = true; requestAnimationFrame(scan); } };
   const observer = new MutationObserver(schedule);
-  observer.observe(doc.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['src', 'data-shale-math', 'display'] });
+  observer.observe(doc.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['src', 'data-shale-math', 'display', 'font-size', 'text-anchor'] });
+  const positions = new MutationObserver(records => {
+    if (records.some(change => (change.target as Element).localName === 'text')) schedule();
+  });
+  positions.observe(doc.body, { subtree: true, attributes: true, attributeFilter: ['x','y','dx','dy','transform','fill','dominant-baseline'] });
   const resize = new ResizeObserver(schedule); resize.observe(doc.body);
   win.addEventListener('message', event => {
     if (event.source !== parent || event.data?.token !== token) return;
@@ -120,12 +200,19 @@ export function installFramePresentation(token: string) {
       const face = new FontFace(value.family, value.bytes, { weight: value.weight, style: value.style });
       void face.load().then(font => { doc.fonts.add(font); schedule(); }, () => {});
     } else if (value.type === 'shale-frame-math-result' && typeof value.html === 'string') {
-      const item = pending.get(value.id); pending.delete(value.id);
+      const item = pending.get(value.id); pending.delete(value.id); schedule();
+      if (!value.html) {
+        if (item && maths.get(item.node)?.id === value.id) {
+          item.prior?.remove(); (item.node as HTMLElement).style.removeProperty('display');
+        }
+        return;
+      }
       if (item) {
         if (mathCache.size >= 256) mathCache.delete(mathCache.keys().next().value!);
         mathCache.set(item.key, value.html);
       }
       if (!item?.node.isConnected || !item.output.isConnected) return;
+      if (maths.get(item.node)?.id !== value.id) { item.output.remove(); return; }
       item.output.innerHTML = value.html;
       item.prior?.remove();
       (item.node as HTMLElement).style.setProperty('display', 'none', 'important');

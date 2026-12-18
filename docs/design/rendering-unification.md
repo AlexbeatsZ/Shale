@@ -2,9 +2,22 @@
 
 ## Diagrams in learning conversations
 
-The diagram field owns both Mermaid and closed SVG fences. Decode a filtered
-SVG as an image, retaining local paint references. Invalid SVG displays its
-source. Never insert a model's SVG nodes in the host document.
+The diagram field owns both Mermaid and closed SVG fences. Keep local paint
+references in the static SVG allowlist. Decode geometry as an image. For
+drawings with text, send filtered XML as escaped JSON into an opaque sandbox
+with only the fixed presentation runtime, no author scripts or eval. Never
+insert model SVG nodes in the host document. Invalid SVG displays its source.
+Local raw SVG attachments with TeX or data-shale-diagram opt into the same
+projection over the sizing image. Other image files keep their own typography.
+
+The serialized frame runtime splits dollar pairs in prose outside code, scripts,
+controls, editable regions and math output. It projects a simple SVG text label
+into a measured foreignObject and aligns an inline baseline marker with the
+drawing coordinates. Keep the source node for dynamic updates. One label per
+text element preserves anchors and transforms. Separate lines need separate
+text elements. Math fragments go through the same token-bound renderMath
+channel as explicit data-shale-math. Use callback replacement when injecting
+the serialized script so literal dollar signs survive.
 
 Only the read-only answer fragment sets agentHtmlPreview. An outer opaque
 frame limits navigation of the inner HTML document. The relay accepts only

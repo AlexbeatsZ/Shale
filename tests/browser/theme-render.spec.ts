@@ -227,7 +227,7 @@ test('Mermaid uses document typography and native surface colors inside callouts
     await expect(diagrams.nth(0).locator('.pele-node > rect').first()).toHaveCSS('fill', outer);
     await expect(diagrams.nth(1).locator('.pele-node > rect').first()).toHaveCSS('fill', inner);
     await expect(diagrams.nth(0).locator('.pele-label').first()).toHaveCSS('fill', text);
-    await expect(diagrams.nth(1).locator('.pele-label').first()).toHaveCSS('font-size', '16px');
+    await expect(diagrams.nth(1).locator('.pele-label').first()).toHaveCSS('font-size', await host.locator('.cm-content').first().evaluate(el => getComputedStyle(el).fontSize));
   }
   await page.screenshot({ path: test.info().outputPath('mermaid-surfaces.png') });
 });

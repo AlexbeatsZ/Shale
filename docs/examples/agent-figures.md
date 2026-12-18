@@ -2,19 +2,19 @@
 
 ~~~mermaid
 flowchart LR
- A[增大劲度系数] --> B[同一位移需要更大的力] --> C[储能增加]
+ A["增大劲度系数 $k$"] --> B[同一位移需要更大的力] --> C[储能增加]
 ~~~
 
 在弹性限度内，力与伸长量成正比。下图阴影的面积就是缓慢拉伸时外力做的功。
 
 ~~~svg
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 155" fill="currentColor" font-size="14">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 155" fill="currentColor" font-size="14" data-shale-diagram="true">
   <path d="M70 125H458M70 125V13" stroke="currentColor" fill="none"/>
   <path d="M70 125L370 25V125Z" fill="#17a995" fill-opacity=".19"/>
   <path d="M70 125L370 25" stroke="#17a995" stroke-width="3"/>
   <path d="M70 25H370V125" stroke="currentColor" opacity=".6" fill="none" stroke-dasharray="4 4"/>
-  <text x="7" y="18">F (N)</text><text x="386" y="30">F = kx</text>
-  <text x="232" y="102">U = ½ kx²</text><text x="425" y="145">x (m)</text>
+  <text x="7" y="18">$F$ (N)</text><text x="386" y="30">$F=kx$</text>
+  <text x="232" y="102">$U=\frac{1}{2}kx^2$</text><text x="425" y="145">$x$ (m)</text>
   <text x="62" y="143">0</text>
 </svg>
 ~~~
@@ -23,9 +23,9 @@ flowchart LR
 
 ~~~html
 <style>
-body { margin: 0; font: 15px system-ui; color: inherit }
+body { margin: 0; color: inherit }
 figure { margin: 0 auto; max-width: 640px; padding: 12px 16px }
-svg { display: block; width: 100%; font-size: 14px; fill: currentColor }
+svg { display: block; width: 100%; fill: currentColor }
 label { display: flex; gap: 12px; align-items: center }
 input { flex: 1; min-width: 64px; accent-color: #0c9485 }
 output { min-width: 54px; font-variant-numeric: tabular-nums }
@@ -38,13 +38,13 @@ output { min-width: 54px; font-variant-numeric: tabular-nums }
     <text x="54" y="202">−1</text><text x="254" y="202">0</text><text x="454" y="202">1</text>
   </g>
   <text x="20" y="26">2.5</text><text x="20" y="106">1.25</text>
-  <text x="265" y="18">U (J)</text><text x="462" y="173">x (m)</text>
+  <text x="265" y="18">$U$ (J)</text><text x="462" y="173">$x$ (m)</text>
   <path d="M54 118Q254 246 454 118" fill="none" stroke="currentColor" stroke-dasharray="5 5" stroke-width="2" opacity=".5"/>
   <path id="curve" stroke="#0c9485" stroke-width="3" fill="none"/>
   <circle id="point" cx="454" r="5" fill="#0c9485"/>
   <text id="energy" x="440" text-anchor="end"></text>
 </svg>
-<label>k <input type="range" min="1" max="5" step="1" value="2"><output></output></label>
+<label>$k$ <input type="range" min="1" max="5" step="1" value="2"><output></output></label>
 </figure>
 <script>
 const slider = document.querySelector('input');

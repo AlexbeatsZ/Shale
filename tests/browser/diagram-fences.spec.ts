@@ -106,3 +106,84 @@ test.describe('answer navigation policy', () => {
     expect(requests).toEqual([]);
   });
 });
+
+test('photochemistry labels use actual MathJax boxes in the four diagram surfaces', async ({ page }) => {
+  const formula = String.raw`$\dfrac{\dfrac{k_{\mathrm{IC}}}{k_{\mathrm F}}}{1+\dfrac{1}{x}}$`;
+  const drawing = '<svg viewBox="0 0 600 90" width="100%" font-family="sans-serif"><text x="30" y="55">能量</text><text x="300" y="55" text-anchor="middle">激发态 $S_1$</text></svg>';
+  await mount(page, [
+    fence('mermaid', 'flowchart LR\nA["基态 $S_0$"] -->|"荧光 ' + formula + '"| B["' + formula + '"]'),
+    fence('svg', drawing),
+    fence('html', '<div>光子 $h\\nu$ <code>$not$</code></div>' + drawing),
+    fence('python', 'print("$S_0$")'),
+  ].join('\n\n'));
+  const diagram = page.locator('#diagram-fixture .cm-mermaid');
+  await expect(diagram.locator('.pele-math')).toHaveCount(3, {timeout: 15000});
+  for (const selector of ['.pele-edge-label', '.pele-node:last-child']) {
+    const item = diagram.locator(selector);
+    const box = (await item.locator(':scope > rect').boundingBox())!;
+    const math = (await item.locator('.pele-math > svg').boundingBox())!;
+    expect(math.height).toBeGreaterThan(30);
+    expect(math.y).toBeGreaterThanOrEqual(box.y - 0.5);
+    expect(math.y + math.height).toBeLessThanOrEqual(box.y + box.height + 0.5);
+    expect(math.width).toBeLessThan(box.width);
+  }
+  const standalone = page.frameLocator('#diagram-fixture .cm-svg-diagram iframe');
+  const html = content(page);
+  for (const frame of [standalone, html]) {
+    await expect(frame.locator('[data-shale-label] mjx-container')).toBeVisible();
+    await expect(frame.locator('text').first()).toHaveCSS('font-family', /MathJax_Main/i);
+    await expect(frame.locator('[data-shale-label]')).toHaveCSS('font-family', /MathJax_Main/i);
+  }
+  await expect(html.locator('mjx-container')).toHaveCount(2);
+  await expect(html.locator('code')).toHaveText('$not$');
+  await expect(page.locator('#diagram-fixture')).toContainText('print("$S_0$")');
+  await page.locator('#diagram-fixture').screenshot({ path: test.info().outputPath('photochemistry.png') });
+  await page.locator('#diagram-fixture').evaluate(el => el.style.setProperty('--font-text-size','22px'));
+  await expect(standalone.locator('text').first()).toHaveCSS('font-size','22px');
+  await expect(diagram.locator('svg.pele')).toHaveCSS('font-size','22px');
+});
+
+test('formula labels track vault macros and dynamic SVG text without running SVG scripts', async ({ page }) => {
+  const svg = String.raw`<svg viewBox="0 0 480 100"><text x="60" y="52">$\diagramTest$</text><script>document.body.id='bad'</script></svg>`;
+  await mount(page, [
+    fence('mermaid', String.raw`flowchart LR
+A["$\diagramTest$"] -->|"吸收 $h\nu$"| B["$\diagramTest$"]`),
+    fence('svg', svg),
+    fence('html', String.raw`<p>$\diagramTest$</p>` + svg.replace(/<script>.*<\/script>/, '')),
+  ].join('\n\n'));
+  const html = content(page), standalone = page.frameLocator('#diagram-fixture .cm-svg-diagram iframe');
+  const chart = page.locator('#diagram-fixture .pele-node .pele-math');
+  await expect(chart).toHaveCount(2, { timeout: 15000 });
+  await page.evaluate(async () => {
+    const { prepareMathProfile } = await import('/src/lib/mathPreamble.ts');
+    const { activateMathProfile } = await import('/src/lib/mathjax.ts');
+    await activateMathProfile(await prepareMathProfile({ preamble: String.raw`\newcommand{\diagramTest}{\frac{a}{b}}` }));
+  });
+  await expect(chart.locator('[data-mml-node="mfrac"]')).toHaveCount(2);
+  await expect(standalone.locator('body')).not.toHaveAttribute('id','bad');
+  await expect(standalone.locator('[data-mml-node="mfrac"]')).toHaveCount(1);
+  await expect(html.locator('[data-mml-node="mfrac"]')).toHaveCount(2);
+  await html.locator('svg > text').first().evaluate(node => { node.textContent = '基态 $S_0$'; });
+  await expect(html.locator('[data-shale-label] mjx-container')).toHaveAttribute('aria-label', 'S_0');
+  await expect(html.locator('[data-shale-label]')).toHaveCount(1);
+});
+
+test('local SVG attachments keep image sizing while projecting TeX in isolation', async ({ page }) => {
+  await page.route('**/api/files/content?*', r => r.fulfill({ contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 70"><text x="20" y="40">振动 $v=1$</text></svg>' }));
+  await page.goto('/__render-test');
+  await page.waitForFunction(() => !!window.renderHarness);
+  await page.evaluate(async () => {
+    const { bindSvgAttachment } = await import('/src/lib/svgDiagram.ts');
+    const host = document.createElement('div'), image = document.createElement('img');
+    host.id = 'saved-chart'; host.style.position = 'relative';
+    image.src = '/api/files/content?path=diagram.svg&raw=1'; image.width = 300;
+    host.append(image); document.body.prepend(host);
+    bindSvgAttachment(host, image);
+  });
+  const frame = page.locator('#saved-chart iframe');
+  await expect(frame.contentFrame().locator('mjx-container')).toHaveAttribute('aria-label', 'v=1');
+  await expect(frame).toHaveCSS('width', '300px');
+  await page.locator('#saved-chart img').evaluate((img: HTMLImageElement) => img.width = 240);
+  await expect(frame).toHaveCSS('width', '240px');
+});

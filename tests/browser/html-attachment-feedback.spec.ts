@@ -9,7 +9,7 @@ test('HTML content shrinks, adopts page typography and native math, and survives
     <div id="extra" style="height:240px"></div><button onclick="document.querySelector('#extra').remove();this.remove()">收起</button></main></body></html>`;
   await page.route('**/preview.html?*', route => {
     const token = new URL(route.request().url()).searchParams.get('resizeToken');
-    return route.fulfill({ contentType: 'text/html', body: html.replace('</body>', `<script>(${installFramePresentation.toString()})(${JSON.stringify(token)});</script></body>`) });
+    return route.fulfill({ contentType: 'text/html', body: html.replace('</body>', () => `<script>(${installFramePresentation.toString()})(${JSON.stringify(token)});</script></body>`) });
   });
   await page.goto('/__render-test'); await page.waitForFunction(() => !!window.renderHarness);
   await page.evaluate(async () => {

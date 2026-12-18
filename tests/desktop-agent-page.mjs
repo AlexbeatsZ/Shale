@@ -176,9 +176,9 @@ const server = createServer(async (req, res) => {
   if (question.endsWith('停止测试\n')) {
     const send = content => res.write('data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\n');
     send('# 讲解安排总览\n\n|讲次|主题|\n|---|---|\n|第 1 讲|光化学|\n\n这是**学习优先级**。\n\n');
-    send('```mermaid\nflowchart TD\n A["基态分子 A"] -->|"吸收光子 hν"| B["激发态分子 A*"]\n B --> C["光物理过程"]');
+    send('```mermaid\nflowchart TD\n A["基态 $S_0$"] -->|"吸收光子 $h\\nu$"| B["激发态 $S_1$"]\n B --> C["光物理过程"]');
     await new Promise(resolve => { continueStream = resolve; });
-    send('\n```\n\n```svg\n<svg xmlns="http://www.w3.org/2000/svg" width="80" height="16"><circle cx="40" cy="8" r="7" fill="#57a"/></svg>\n```\n\n');
+    send('\n```\n\n```svg\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 64"><path d="M20 48H450" stroke="currentColor"/><text x="240" y="34" text-anchor="middle">第一激发单重态 $S_1$</text></svg>\n```\n\n');
   }
   for (const content of response) {
     res.write('data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\n');
@@ -389,7 +389,8 @@ try {
   assert.ok(!(await read()).includes('讲解安排总览'));
   const diagram = '.cm-mermaid:not([data-render-pending]) > div > svg';
   await expect(live.locator(diagram)).toContainText('光物理过程', { timeout: 15000 });
-  await expect(live.locator('.cm-svg-diagram > img')).toBeAttached();
+  await expect(live.locator('.pele-math')).toHaveCount(3);
+  await expect(live.frameLocator('.cm-svg-diagram iframe').locator('[data-shale-label] mjx-container')).toHaveAttribute('aria-label', 'S_1');
   await expect(live).not.toContainText('```mermaid');
   for (const mode of ['dark', 'light']) {
     await page.evaluate(mode => window.dispatchEvent(new CustomEvent('settings-changed', { detail: { ui: {
@@ -656,10 +657,13 @@ try {
   await newPage.press('Enter');
   const figure = follow.locator('.agent-message.assistant').last();
   await expect(figure).toContainText('改变力常数');
-  await expect(figure.locator('.cm-svg-diagram > img')).toBeAttached();
-  await expect.poll(() => figure.locator('.cm-svg-diagram > img').evaluate(el => el.naturalWidth)).toBeGreaterThan(0);
-  await expect(figure.locator('.cm-mermaid svg').first()).toBeAttached();
+  const drawing = figure.frameLocator('.cm-svg-diagram iframe');
+  await expect(drawing.locator('[data-shale-label] mjx-container')).toHaveCount(4);
+  await expect(drawing.locator('[data-mml-node="mfrac"]')).toBeVisible();
+  await expect(figure.locator('.cm-mermaid .pele-math')).toBeVisible();
   const frame = figure.frameLocator('iframe.html-attachment-frame').frameLocator('iframe.agent-html-content');
+  await expect(frame.locator('[data-shale-label] mjx-container')).toHaveCount(2);
+  await expect(frame.locator('label mjx-container')).toHaveAttribute('aria-label', 'k');
   const range = frame.locator('input[type=range]');
   await expect(range).toBeVisible();
   await expect(frame.locator('#point')).toHaveAttribute('cy', '118');

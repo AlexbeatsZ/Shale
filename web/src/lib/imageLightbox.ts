@@ -1,3 +1,4 @@
+import { bindSvgAttachment } from './svgDiagram';
 import { registerBackHandler } from './host';
 import type { ImageParameters } from '@shale/markdown-core';
 import { bindDarkMedia } from './mediaFilter';
@@ -190,9 +191,12 @@ export function openLightbox(src: string, alt = '', properties?: ImageParameters
   window.addEventListener('keydown', keyHandler);
 
   document.body.appendChild(root);
+  const releaseSvg = bindSvgAttachment(root, img);
+  stopFilter = releaseSvg;
   if (properties) {
     for (const [name, value] of Object.entries(properties.attributes))
       if (/^[a-z][a-z0-9-]*$/.test(name) && value === true) root.classList.add('embed-property-' + name);
-    stopFilter = bindDarkMedia(root, () => properties.dark, () => root);
+    const releaseFilter = bindDarkMedia(root, () => properties.dark, () => root);
+    stopFilter = () => { releaseSvg(); releaseFilter(); };
   }
 }

@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（页面颜色）
+Cập nhật lần cuối: 2026-12-18（图内排版）
+
+- [x] PRD 1.148 图内文字、TeX、宏刷新与 Mermaid 节点和连线实测布局。
 
 - [x] PRD 1.147 浅色和深色页面基色设置、分层预览与动态应用。
 

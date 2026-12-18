@@ -1,6 +1,7 @@
 import { WidgetType, type EditorView } from '@codemirror/view';
 import type { SourceSpan } from '@shale/markdown-core';
 import { blockControls } from './blockControls';
+import { mountSvgFrame } from './htmlAttachment';
 import { bindDarkMedia } from './mediaFilter';
 import { sourceButton } from './sourceControls';
 
@@ -15,8 +16,8 @@ const localReference = /^#[\w:.-]+$/u;
 const unsafeStyle = (value: string) =>
   /@|\\|\/\*|animation|transition|url\s*\(|image-set\s*\(/i.test(value.replace(/url\(\s*(['"]?)#[\w:.-]+\1\s*\)/gi, ''));
 
-/** Keep vector geometry and internal paint servers only. The browser always
- * decodes the result as a standalone image, never as a live subtree. */
+/** Keep vector geometry and internal paint servers only. Never mount author
+ * elements in the editor document. */
 function staticSvg(code: string) {
   if (/<!(?:doctype|entity)\b|<\?(?!xml\s)/i.test(code)) return;
   const doc = new DOMParser().parseFromString(code, 'image/svg+xml');
@@ -31,11 +32,29 @@ function staticSvg(code: string) {
     for (const attribute of [...element.attributes]) {
       const name = attribute.localName.toLowerCase();
       if (/^on|^(?:src|base)$/i.test(name) || (name === 'href' && !localReference.test(attribute.value)) ||
-          unsafeStyle(attribute.value)) element.removeAttributeNode(attribute);
+          (name !== 'data-shale-math' && unsafeStyle(attribute.value))) element.removeAttributeNode(attribute);
     }
   }
   const xml = new XMLSerializer().serializeToString(root);
-  return root.namespaceURI ? xml : xml.replace(/^<svg\b/, '<svg xmlns="' + namespace + '"');
+  return { labels: !!root.querySelector('text'), xml: root.namespaceURI ? xml : xml.replace(/^<svg\b/, '<svg xmlns="' + namespace + '"') };
+}
+
+/** Only opt in local drawings with TeX or an explicit Shale marker. The
+ * original image retains sizing, drag/resize and lightbox hit testing. */
+export function bindSvgAttachment(host: HTMLElement, image: HTMLImageElement) {
+  const url = new URL(image.src, host.ownerDocument.baseURI);
+  if (url.origin !== host.ownerDocument.location.origin || url.pathname !== '/api/files/content' ||
+      !/\.svg$/i.test(url.searchParams.get('path') ?? '') || url.searchParams.get('raw') !== '1') return () => {};
+  const abort = new AbortController();
+  let release: (() => void) | undefined;
+  void fetch(url, { signal: abort.signal }).then(async response => {
+    if (!response.ok) return;
+    const code = await response.text();
+    if (abort.signal.aborted || !/data-shale-(?:diagram|math)|\$[^$\n]+\$/.test(code)) return;
+    const drawing = staticSvg(code);
+    if (drawing?.labels) release = mountSvgFrame(host, drawing.xml, () => {}, image);
+  }).catch(() => { /* The image owns missing-file feedback. */ });
+  return () => { abort.abort(); release?.(); };
 }
 
 const cleanup = new WeakMap<HTMLElement, () => void>();
@@ -52,13 +71,15 @@ export class SvgDiagramWidget extends WidgetType {
       const pre = doc.createElement('pre'); pre.textContent = this.code;
       host.prepend(pre);
     };
-    const xml = staticSvg(this.code);
-    if (xml) {
+    const projection = staticSvg(this.code);
+    if (projection?.labels) {
+      cleanup.set(host, mountSvgFrame(host, projection.xml, () => view.requestMeasure()));
+    } else if (projection) {
       const image = doc.createElement('img');
       image.alt = 'SVG';
       image.onload = () => view.requestMeasure();
       image.onerror = () => { image.remove(); fallback(); view.requestMeasure(); };
-      image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
+      image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(projection.xml);
       host.append(image);
       const release = bindDarkMedia(host, () => true);
       cleanup.set(host, () => { image.onload = image.onerror = null; release(); });

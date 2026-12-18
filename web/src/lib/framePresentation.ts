@@ -45,7 +45,9 @@ export function bindFramePresentation(frame: HTMLIFrameElement, host: HTMLElemen
     const css = `html,body{height:auto!important;min-height:0!important;background:transparent!important;color:${color}!important}body{display:flow-root;margin:0!important;padding:0!important;font-family:${family}!important;font-size:${size}!important;line-height:${variable('--line-height-normal', page.lineHeight)}!important}
       body :where(*):not(:where(svg,svg *,math,math *,mjx-container,mjx-container *)){font-family:inherit!important;font-size:inherit!important} ${headings}
       :root,.dil-root{--font-text:${family}!important;--font-sans:${family}!important;--font-mono:${variable('--font-mono', 'monospace')}!important;--color-text:${color}!important;--dil-text:${color}!important;--dil-text-secondary:${muted}!important;--dil-text-tertiary:${muted}!important;--dil-bg:transparent!important;--dil-surface:transparent!important;--dil-surface-2:${surface}!important;--dil-sunken:${surface}!important;--dil-border:${border}!important;--dil-border-strong:${border}!important;--shale-page-background:${background}}
-      .dil-root{font-family:${family}!important;color:${color}!important;background:transparent!important}#interactive-root{max-width:none!important;margin:0!important}.dil-root svg text,.dil-root svg tspan{font-family:${family}!important}.dil-root svg{color:${color}}`;
+      .dil-root{font-family:${family}!important;color:${color}!important;background:transparent!important}#interactive-root{max-width:none!important;margin:0!important}svg text:not(mjx-container *),svg tspan:not(mjx-container *){font-family:${family}!important}
+      [data-shale-label]{white-space:pre;width:max-content;line-height:normal;font-family:${family}!important}
+      [data-shale-label] mjx-container svg{max-width:none}.dil-root svg{color:${color}}`;
     const key = JSON.stringify([css, dark, fixedHeight, mathConfigurationRevision()]);
     if (force || key !== last) { last = key; send({ type: 'shale-frame-presentation', css,
       fonts: fonts.filter(font => family.toLowerCase().includes(font.family.toLowerCase())).map(({ id }) => ({ id })),
@@ -65,10 +67,10 @@ export function bindFramePresentation(frame: HTMLIFrameElement, host: HTMLElemen
     }
     else if (value.type === 'shale-frame-math' && Number.isSafeInteger(value.id) && typeof value.tex === 'string' && value.tex.length <= 20000 && active.size < 32 && !active.has(value.id)) {
       const abort = new AbortController(), output = doc.createElement('span');
-      active.set(value.id, abort); output.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none'; host.append(output);
+      active.set(value.id, abort); output.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;font-family:var(--font-text);font-size:var(--font-text-size)'; host.append(output);
       void renderMath(output, value.tex, value.display === true, abort.signal, { container: host })
         .then(() => { if (!abort.signal.aborted) send({ type: 'shale-frame-math-result', id: value.id, html: output.innerHTML }); })
-        .catch(() => { /* The frame retains its original MathML if typesetting fails. */ })
+        .catch(() => { if (!abort.signal.aborted) send({ type: 'shale-frame-math-result', id: value.id, html: '' }); })
         .finally(() => { output.remove(); active.delete(value.id); });
     }
   }, { signal: controller.signal });
