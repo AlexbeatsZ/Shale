@@ -84,8 +84,10 @@ const percentage = (n: number) => Math.max(0, Math.min(100, n));
 export function ContextUsage({ usage }: { usage?: AgentUsage }) {
   const context = usage && numeric(usage.used) && numeric(usage.window) && usage.window > 0 ? usage : undefined;
   const percent = context ? percentage(Math.round(context.used / context.window * 100)) : 0;
-  const hit = numeric(usage?.cached) && numeric(usage?.input) && usage.input > 0 && usage.cached <= usage.input
-    ? Math.round(usage.cached / usage.input * 1000) / 10 + '%' : '—';
+  const covered = usage?.cacheReportedInput ?? usage?.input;
+  const ratio = numeric(usage?.cached) && numeric(covered) && covered > 0 && usage.cached <= covered
+    ? usage.cached / covered : undefined;
+  const hit = ratio === undefined ? '—' : ratio > 0 && ratio < 0.001 ? '<0.1%' : Math.round(ratio * 1000) / 10 + '%';
   return <UsagePopover label="上下文用量" trigger={
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
       <circle cx="8" cy="8" r="6" opacity=".25" />
@@ -103,10 +105,15 @@ export function ContextUsage({ usage }: { usage?: AgentUsage }) {
       <strong>会话累计</strong>
       <dl>
         <dt>输入</dt><dd>{count(usage?.input)}</dd>
-        <dt>缓存输入</dt><dd>{count(usage?.cached)}</dd>
+        <dt>其中缓存复用</dt><dd>{count(usage?.cached)}</dd>
         <dt>缓存命中率</dt><dd>{hit}</dd>
         <dt>输出</dt><dd>{count(usage?.output)}</dd>
       </dl>
+      {numeric(usage?.input) && usage.input > 0 && <div className="agent-usage-source">
+        {ratio === undefined ? '模型服务未报告缓存用量。'
+          : usage.cacheReportedInput !== undefined ? '仅统计有缓存数据的 ' + count(covered) + ' 个输入标记。'
+          : ratio === 0 ? '模型服务尚未复用之前的输入。' : '命中率为缓存复用的输入占比。'}
+      </div>}
     </section>
     {!!usage?.sources?.length && <section>
       <strong>上轮提示词与记忆</strong>

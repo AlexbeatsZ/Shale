@@ -14,7 +14,12 @@ export interface AgentAccess {
   mode: AgentMode; autoSkill: boolean; packs: { id: string; label: string; error?: string; enabled: boolean }[];
 }
 export type AccessChange = 'folder' | 'choose' | { autoSkill: boolean } | { pack: string; enabled: boolean };
-export interface AgentUsage { sources?: string[]; used: number; window: number; estimated: boolean; input?: number; cached?: number; output?: number }
+export interface AgentUsage {
+  sources?: string[]; used: number; window: number; estimated: boolean;
+  input?: number; cached?: number; output?: number;
+  /** Input tokens covered by cache reports, when only some requests report them. */
+  cacheReportedInput?: number;
+}
 export interface AgentQuota { label: string; updatedAt?: number; windows: { name: string; remaining: number; resetsAt?: number }[] }
 export interface AgentPageInfo { bookmarks: string[]; last?: string; usage?: AgentUsage }
 export interface AgentBridge {

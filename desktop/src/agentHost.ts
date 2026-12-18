@@ -89,7 +89,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     bookmarks: z.array(z.string().regex(/^msg-u-[a-f0-9]{32}$/)).max(100000),
     last: z.string().regex(/^msg-a-[a-f0-9]{32}$/).optional(),
     usage: z.strictObject({ sources: z.array(z.string().max(4400)).optional(), used: count, window: count, estimated: z.boolean(),
-      input: count.optional(), output: count.optional(), cached: count.optional() }).optional(),
+      input: count.optional(), output: count.optional(), cached: count.optional(), cacheReportedInput: count.optional() }).optional(),
   });
   handle('page-info', async (_win, key: string, value?: unknown) => {
     if (typeof key !== 'string' || !/^[\w-]{43}\.[\da-f-]{36}$/.test(key)) throw Error('无效的对话标识。');

@@ -2,6 +2,7 @@ import { clipboardImage } from './attachmentImages';
 import { api, vaultRequestIdentity } from './api';
 import { agentPage, analyzeMarkdown, imageEmbeds, appendAgentMessage, type DocumentSession } from '@shale/markdown-core';
 import type { AgentInput, AgentTurn, AgentUsage } from '../../../desktop/src/agentTypes';
+import { addUsage } from '../../../desktop/src/agentUsage';
 import { needsAgentTitle, titledPath, titleInput } from './agentTitle';
 import { findNode } from './tree';
 import { documents } from './documents';
@@ -51,7 +52,8 @@ interface State {
   bookmarks: string[]; uploading?: boolean; usage?: AgentUsage; tool?: string;
   usedSkills: string[]; skillWarning?: string;
   draft: string; partial: string; error: string; pending: string; pins: Pin[];
-  account: string; model: string; effort: string; verbosity: string; compacting: boolean; compressed: number; retryVersion?: number;
+  account: string; model: string; effort: string; verbosity: string; compacting: boolean; compressed: number;
+  retry?: { version: number; draft: string };
 }
 const sessions = new WeakMap<DocumentSession, Conversation>();
 export function conversation(session: DocumentSession) {
@@ -122,7 +124,7 @@ class Conversation {
     const partial = await host.recovery(key);
     if (!partial || this.state.pending || this.state.draft || this.doc.snapshot.version !== version) return;
     const draft = agentPage(this.doc.analysis)?.messages.at(-1)?.text;
-    this.update({ partial, draft, retryVersion: version, error: '已找回未完成的回答，可复制或重新发送。' });
+    if (draft) this.update({ partial, draft, retry: { version, draft }, error: '已找回未完成的回答，可复制或重新发送。' });
   }
   async paste(files: File[], from: number, to: number) {
     const { draft, pending, uploading } = this.state;
@@ -171,7 +173,7 @@ class Conversation {
     if (next) await state.renamePath(from, next, revision);
   }
   async send(name: string) {
-    const { draft, pending, pins, account, model, effort, verbosity, retryVersion } = this.state;
+    const { draft, pending, pins, account, model, effort, verbosity, retry } = this.state;
     const host = window.shaleDesktop?.agent;
     const doc = this.doc, page = agentPage(doc.analysis);
     if (!host || !page || page.error || this.state.uploading || pending || !draft.trim() || !account || !model) return;
@@ -186,17 +188,18 @@ class Conversation {
         .catch(() => { this.update({ error: '恢复草稿写入失败，请保留此窗口。' }); });
     };
     let version = doc.snapshot.version, submitted = false, appended = false;
-    this.update({ pending: id, error: '', partial: '', compacting: false });
+    this.update({ pending: id, draft: '', error: '', partial: '', compacting: false });
     const offTool = host.onTool((key, tool) => { if (key === id) this.update({ tool, compacting: false }); });
     const off = host.onCompacting(key => { if (key === id && !this.stopped && !partial) this.update({ compacting: true }); });
     try {
       this.check(version);
-      const retry = retryVersion === version && page.messages.at(-1)?.role === 'user' && page.messages.at(-1)?.text === draft;
-      const prior = retry ? page.messages.slice(0, -1) : page.messages;
+      // The saved Markdown can omit trailing newlines or quote an unclosed fence.
+      const reuse = retry?.version === version && retry.draft === draft && page.messages.at(-1)?.role === 'user';
+      const prior = reuse ? page.messages.slice(0, -1) : page.messages;
       const turn: AgentTurn = { id, pagePath: originalPath, skillQuestion: draft, model, effort, verbosity, account, messages: [
         ...prior.map(({ role, text }) => agentInput(role, text)), agentInput('user', draft, pins),
       ] };
-      if (!retry) {
+      if (!reuse) {
         doc.edit(version, [appendAgentMessage(doc.analysis, 'user', draft)], 'agent-question');
       }
       submitted = true;
@@ -224,14 +227,10 @@ class Conversation {
       doc.edit(version, [appendAgentMessage(doc.analysis, 'assistant', partial, name)], 'agent-answer');
       appended = true;
       if (usage) {
-        const previous = this.state.usage;
-        const total = { ...usage };
-        for (const field of ['input', 'cached', 'output'] as const)
-          if (previous?.[field] !== undefined) total[field] = (total[field] ?? 0) + previous[field];
-        this.update({ usage: total });
+        this.update({ usage: { ...usage, ...addUsage(this.state.usage, usage) } });
         this.persistInfo();
       }
-      this.update({ draft: '', compressed, usedSkills, skillWarning, retryVersion: undefined });
+      this.update({ compressed, usedSkills, skillWarning, retry: undefined });
       await doc.save();
       persist('');
       this.update({ partial: '' });
@@ -240,7 +239,8 @@ class Conversation {
       if (recovery && partial) persist(partial);
       const reason = error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '请求失败';
       this.update({ partial: appended ? '' : partial, error: this.stopped ? '已停止，可重新发送。' : reason,
-        retryVersion: submitted && !appended ? version : undefined });
+        ...(!appended && !this.state.draft && { draft }),
+        retry: submitted && !appended ? { version, draft } : undefined });
     } finally { offTool(); off(); window.clearTimeout(timer); release?.(); await checkpoint; this.update({ pending: '', compacting: false, tool: '' }); }
     // A failed or preempted title must never mark a saved answer as failed.
     void nameAfterSave?.().catch(() => {});

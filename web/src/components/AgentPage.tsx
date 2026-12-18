@@ -157,6 +157,7 @@ export default function AgentPage({ doc, page, context, source }: {
   const currentModel = selected?.models.find(m => m.id === model);
   const name = currentModel ? modelName(currentModel) : model;
   const log = useRef<HTMLDivElement>(null), bottom = useRef(true);
+  const followedTop = useRef(0);
   const input = useRef<AgentDraftHandle>(null);
   const skillsRef = useRef<AgentSkillsHandle>(null);
   const update = chat.update;
@@ -189,8 +190,14 @@ export default function AgentPage({ doc, page, context, source }: {
 
   useLayoutEffect(() => {
     const root = log.current!;
-    if (bottom.current) root.scrollTop = root.scrollHeight;
-    const observer = new ResizeObserver(() => { if (bottom.current) root.scrollTop = root.scrollHeight; });
+    const follow = () => {
+      if (!bottom.current) return;
+      root.scrollTop = root.scrollHeight;
+      followedTop.current = root.scrollTop;
+    };
+    follow();
+    const observer = new ResizeObserver(follow);
+    observer.observe(root);
     observer.observe(root.firstElementChild!);
     return () => observer.disconnect();
   }, [partial, pending, page.messages.length]);
@@ -219,6 +226,9 @@ export default function AgentPage({ doc, page, context, source }: {
   return <section className="agent-page" data-agent-page={page.id}>
     <div className="agent-log" ref={log} onScroll={e => {
       const el = e.currentTarget;
+      // Markdown and math can grow between a follow and its queued scroll
+      // event. A larger gap at the same offset isn't a user scrolling up.
+      if (bottom.current && el.scrollTop === followedTop.current) return;
       const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
       bottom.current = gap < 64;
       setScrolledUp(gap > 160);

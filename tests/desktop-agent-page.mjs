@@ -41,7 +41,7 @@ await fs.writeFile(path.join(vault, '未打开/讲义.md'), '谱线的编号是 
 const lookups = [], actions = [];
 const outside = path.join(root, 'outside.txt');
 const requests = [], summaries = [], selections = [], titles = [];
-let finishTitle;
+let finishTitle, failRequest;
 const server = createServer(async (req, res) => {
   let data = '';
   for await (const chunk of req) data += chunk;
@@ -95,6 +95,10 @@ const server = createServer(async (req, res) => {
     res.end('data: ' + JSON.stringify({ choices: [{ delta, finish_reason: call ? 'tool_calls' : 'stop' }] }) + '\n\ndata: [DONE]\n\n');
     return;
   }
+  if (input.messages.at(-1).content.endsWith('停止测试\n') && !failRequest) {
+    failRequest = () => { res.writeHead(500); res.end(); };
+    return;
+  }
   requests.push(input);
   res.writeHead(200, { 'Content-Type': 'text/event-stream' });
   const response = requests.length === 1
@@ -103,8 +107,10 @@ const server = createServer(async (req, res) => {
   for (const content of response) {
     res.write('data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\n');
   }
-  if (input.messages.at(-1).content.endsWith('停止测试')) return;
-  res.end('data: {"usage":{"prompt_tokens":120,"prompt_tokens_details":{"cached_tokens":60},"completion_tokens":30},"choices":[]}\n\ndata: [DONE]\n\n');
+  if (input.messages.at(-1).content.endsWith('停止测试\n')) return;
+  const usage = { prompt_tokens: 120, prompt_tokens_details: { cached_tokens: requests.length === 1 ? 0 : 120 }, completion_tokens: 30 };
+  if (requests.length === 4) delete usage.prompt_tokens_details;
+  res.end('data: ' + JSON.stringify({ usage, choices: [] }) + '\n\ndata: [DONE]\n\n');
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const config = path.join(root, 'service.json');
@@ -193,6 +199,12 @@ try {
   await question.press('Enter');
   await expect(page.locator('.agent-message.assistant')).toHaveCount(1, { timeout: 10000 });
   await expect.poll(() => titles.length).toBe(1);
+  await expect.poll(question.value).toBe('');
+  await page.locator('.agent-context-button').click();
+  await expect(page.locator('.agent-context dd')).toHaveText(['120', '0', '0%', '30']);
+  await expect(page.locator('.agent-context')).toContainText('尚未复用');
+  if (process.env.SHALE_AGENT_CACHE) await page.screenshot({ path: process.env.SHALE_AGENT_CACHE, scale: 'css' });
+  await page.keyboard.press('Escape');
   await question.fill('下一问的草稿');
   await question.select(1, 3);
   finishTitle();
@@ -262,21 +274,44 @@ try {
   const before = await page.locator('.agent-picker section:has([aria-checked=true])').getAttribute('data-service');
   const after = await page.locator('.agent-picker section:not(:has([aria-checked=true]))').getAttribute('data-service');
   await page.keyboard.press('Escape');
-  await question.fill('停止测试');
+  const pendingText = '停止测试\n';
+  await question.fill(pendingText);
   await pick(page, 'study-b', after);
-  await expect.poll(question.value).toBe('停止测试');
+  await expect.poll(question.value).toBe(pendingText);
   await expect(page.locator('.agent-chip.fixed')).toHaveCount(1);
   await expect(page.locator('.agent-model')).toContainText('study-b');
+  await page.getByTitle('发送').click();
+  await expect.poll(() => typeof failRequest).toBe('function');
+  await expect.poll(question.value).toBe('');
+  await expect(page.getByTitle('停止生成')).toBeVisible();
+  if (process.env.SHALE_AGENT_PENDING) {
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: process.env.SHALE_AGENT_PENDING, scale: 'css' });
+  }
+  await expect(page.locator('.agent-turn-live')).toBeInViewport();
+  // Reflow the history after the send. Follow the question until a reader scrolls away.
+  await page.locator('.agent-log').evaluate(el => { el.scrollTop = 0; });
+  await expect(page.getByTitle('滚动到底部')).toBeVisible();
+  await page.setViewportSize({ width: 1250, height: 840 });
+  await expect(page.locator('.agent-turn-live')).not.toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 850 });
+  failRequest();
+  await expect(page.locator('.agent-bottom [role=alert]')).toContainText('HTTP 500');
+  await expect.poll(question.value).toBe(pendingText);
   await question.press('Enter');
   await expect(page.locator('.agent-raw')).toBeVisible();
+  await expect.poll(question.value).toBe('');
   assert.equal(await page.locator('.agent-raw').evaluate(fontSize), size);
   assert.equal(requests[2].messages.length, 6);
   assert.equal(requests[2].messages[1].content, '为什么整体相位不改变概率？');
   assert.ok(requests[2].messages.at(-1).content.includes('二能级体系'));
-  assert.ok(requests[2].messages.at(-1).content.endsWith('停止测试'));
+  assert.ok(requests[2].messages.at(-1).content.endsWith(pendingText));
+  assert.equal((await read()).split('停止测试').length, 2);
   await page.getByTitle('停止生成').click();
   await expect(page.locator('.agent-bottom [role=alert]')).toContainText('已停止');
   await expect(page.getByTitle('发送')).toBeVisible();
+  await expect.poll(question.value).toBe(pendingText);
+  console.log('PASS pending draft, failure recovery, single-question retry, stop and cache usage');
   await app.close();
   await launch();
   await expect(page.locator('.agent-bottom [role=alert]')).toContainText('已找回', { timeout: 15000 });
@@ -316,6 +351,10 @@ try {
       '\ndisable-model-invocation: ' + manual + '\n---\n技能正文-' + id);
   }
   await ask('继续讨论', 54);
+  await long.locator('.agent-context-button').click();
+  await expect(page.locator('.agent-context dd')).toHaveText(['120', '—', '—', '30']);
+  await expect(page.locator('.agent-context')).toContainText('未报告缓存用量');
+  await page.keyboard.press('Escape');
   assert.equal(selections.length, 1);
   assert.deepEqual(JSON.parse(selections[0].messages.at(-1).content), {
     skills: [{ id: 'derive', description: '推导' }], question: '继续讨论',
@@ -337,6 +376,10 @@ try {
   await long.locator('.agent-skill-item').filter({ hasText: '@tutor' }).click();
   await expect.poll(draftEditor(long).value).toBe('@tutor ');
   await ask('@tutor 接着推导', 56);
+  await long.locator('.agent-context-button').click();
+  await expect(page.locator('.agent-context dd')).toHaveText(['240', '120', '100%', '60']);
+  await expect(page.locator('.agent-context')).toContainText('仅统计有缓存数据的 120 个输入标记');
+  await page.keyboard.press('Escape');
   assert.equal(selections.length, 1);
   assert.ok(requests[4].messages[0].content.includes('技能正文-tutor'));
   assert.ok(!requests[4].messages[0].content.includes('技能正文-derive'));
