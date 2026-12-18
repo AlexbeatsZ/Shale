@@ -11,6 +11,8 @@ import { codeBlocks, pluginPostProcessing } from '../lib/shale/markdown';
 import { mountMarkdownFragment } from './MarkdownFragment';
 import { Annotation, Compartment, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap, type KeyBinding } from '@codemirror/view';
+import { installReader } from '../lib/agentVim';
+import { useVimSettings } from '../lib/vimSettings';
 import { nativeVimExtensions } from '../lib/nativeVim';
 import { vimEditOrigin, vimAllowsInsert } from '../lib/vimState';
 import { isMacOS } from '../lib/platform';
@@ -240,7 +242,10 @@ export default function MarkdownView(props: MarkdownViewProps) {
       activePath: context.sourcePath, messageViewId,
       documentVersion: messageViewId ? documents.get(context.sourcePath)?.snapshot.version
         : documents.get(context.sourcePath) ? latest.current.snapshot.version : undefined,
-      selection: captured?.readOnly ? { text: sel } : selection && { from: selection.from, to: selection.to, text: sel },
+      selection: captured?.readOnly ? { text: sel } : selection && { from: selection.from, to: selection.to,
+        // Validate the literal captured selection. The excerpt may also include
+        // Markdown markers outside the range (for example a heading prefix).
+        text: captured!.selection.ranges.filter(r => !r.empty).map(r => captured!.sliceDoc(r.from, r.to)).join('\n') },
       link,
       modifiers: menuModifiers(e.nativeEvent) };
     const protect = (items: RenderMenuItem[]): RenderMenuItem[] => items.map(item => ({ ...item,
@@ -464,6 +469,13 @@ export default function MarkdownView(props: MarkdownViewProps) {
       ...(props.analysis && view.current?.state.field(syntaxModel).id !== props.analysis.id ? [adoptSyntaxModel.of(props.analysis)] : []),
     ] });
   }, [mode, context, showTitle, props.title, snapshot.id, snapshot.locked]);
+
+  const { vimEnabled } = useVimSettings();
+  useEffect(() => {
+    const v = view.current;
+    if (!v || layout !== 'page' || mode === 'source' || (mode === 'reading' && !vimEnabled)) return;
+    return installReader(v.scrollDOM, message => latest.current.context.reportError?.(message), v, mode === 'live');
+  }, [mode, layout, vimEnabled, props.documentSession, snapshot.id, context.embedTrail?.length, context.equations?.from, context.navigationId, context.sourceFragment]);
 
   const cls = ['cm-host markdown-source-view cm-s-shale mod-cm6',
     layout === 'page' ? 'is-readable-line-width' : 'markdown-embedded-view',

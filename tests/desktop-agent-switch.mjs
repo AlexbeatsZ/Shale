@@ -143,7 +143,7 @@ try {
     assert.match(content, /^agent-default-effort: high$/m);
     assert.doesNotMatch(content,/msg-u-|保留原来的草稿/);
     const sidebar = page.getByLabel('折叠/展开左侧边栏');
-    if (await sidebar.getAttribute('aria-expanded') === 'true') await sidebar.click();
+    await expect(sidebar).toHaveAttribute('aria-expanded','false');
   };
   await checkNew(folders[2],project + '/学习对话');
   await expect(dots).toHaveCount(4);
@@ -163,6 +163,8 @@ try {
   await expect(chat(2)).toBeVisible();
   const ask = async (content, phrase, pane, source, destination) => {
     const order = await tabs();
+    await page.mouse.move(10,10);
+    await content.click();
     const point = await content.evaluate((el, phrase) => {
       const view = el.cmTile.root.view;
       const start = view.state.doc.toString().indexOf(phrase);
@@ -172,6 +174,8 @@ try {
       const pos = view.coordsAtPos(start+1);
       return [pos.left, (pos.top+pos.bottom)/2];
     },phrase);
+    // Leave the expanded conversation list before right-clicking the text beneath it.
+    await expect.poll(() => content.evaluate((el,[x,y])=>el.contains(document.elementFromPoint(x,y)),point)).toBe(true);
     await page.mouse.click(...point,{button:'right'});
     const menu = page.getByRole('menuitem',{name:'问 Agent',exact:true});
     await expect(menu).toBeVisible();

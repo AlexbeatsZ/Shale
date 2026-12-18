@@ -29,12 +29,17 @@ async function position(page: Page) {
 }
 
 for (const [name, block, rendered] of blocks) {
-  for (const up of [false, true]) test(`${name}: ${up ? 'up' : 'down'} enters the adjacent source line`, async ({ page }) => {
+  for (const up of [false, true]) test(`${name}: ${up ? 'up' : 'down'} follows block navigation policy`, async ({ page }) => {
     const source = `Above abc\n${block}\n\nBelow xyz`;
     await open(page, source);
     const live = page.locator('[data-slot="0"]');
     if (up) await page.evaluate(source => window.renderHarness.cursor(0, source.indexOf('\n\nBelow') + 1), source);
     await page.keyboard.press(up ? 'ArrowUp' : 'ArrowDown');
+    if (name === 'Mermaid' || name === 'HTML') {
+      expect((await position(page)).line).toBe(up ? 1 : block.split('\n').length + 2);
+      await expect(live.locator(rendered)).toHaveCount(1);
+      return;
+    }
     expect((await position(page)).line).toBe(up ? block.split('\n').length + 1 : 2);
     await expect(live.locator(rendered)).toHaveCount(0);
     expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
@@ -198,7 +203,7 @@ test('Vim Visual selection keeps touched source visible; disabling Vim restores 
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('settings-changed', { detail: { ui: { vimEnabled: false } } })));
   await expect(page.locator('[data-slot="0"] .cm-editor')).not.toHaveAttribute('data-vim-mode');
   await page.evaluate(() => { window.renderHarness.cursor(0, 3); window.renderHarness.focus(0); });
-  await page.keyboard.press('ArrowDown'); expect((await position(page)).line).toBe(2);
+  await page.keyboard.press('ArrowDown'); expect((await position(page)).line).toBe(6);
 });
 
 test('Vim counted and upward motions traverse source without getting stuck', async ({ page }) => {
@@ -346,4 +351,114 @@ test('a folded heading is one Vim line and its nested folds never count twice', 
   await pane.getByRole('button', { name: '展开标题章节' }).first().click();
   await expect.poll(numbers).toHaveLength(11);
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(text);
+});
+
+const grid = 'Top\n\n| A | B | C |\n| --- | :---: | ---: |\n| X | Y | Z |\n| M | N | O |\n\nEnd';
+const cell = (page: Page, slot: number, r: number, c: number) => page.locator('[data-slot="' + slot + '"] .cm-table tr')
+  .nth(r).locator('.cm-cell-edit').nth(c);
+async function openGrid(page: Page, vim: boolean, text = grid) {
+  await open(page, 'first\nsecond', vim);
+  await page.evaluate(text => window.renderHarness.reset(text), text);
+  await expect(cell(page, 0, 2, 2).locator('.cm-content')).toHaveText('O');
+  await page.evaluate(() => { window.renderHarness.cursor(0, 4); window.renderHarness.focus(0); });
+}
+const typing = (page: Page, r: number, c: number) => expect(cell(page, 0, r, c).locator('.cm-content[contenteditable=true]')).toBeFocused();
+async function readerAt(page: Page, slot: number, r: number, c: number) {
+  await expect.poll(() => cell(page, slot, r, c).evaluate(el => {
+    const root = el.closest('.cm-scroller')!, rect = root.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    const x = parseFloat((root as HTMLElement).style.getPropertyValue('--reader-x')) + rect.left - root.scrollLeft;
+    const y = parseFloat((root as HTMLElement).style.getPropertyValue('--reader-y')) + rect.top - root.scrollTop;
+    return root.hasAttribute('data-reader-cursor') && x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+  })).toBe(true);
+}
+for (const vim of [false, true]) test('table arrows preserve draft and exit in Insert, Vim=' + vim, async ({page}) => {
+  await openGrid(page, vim);
+  if (vim) await page.keyboard.press('i');
+  await page.keyboard.press('ArrowDown'); await typing(page, 0, 0);
+  await page.keyboard.type('jk');
+  await page.keyboard.press('ArrowDown'); await typing(page, 1, 0);
+  await expect(cell(page, 0, 0, 0).locator('.cm-content')).toHaveText('jkA');
+  await page.keyboard.press('ArrowRight'); await typing(page, 1, 0);
+  await page.keyboard.press('ArrowRight'); await typing(page, 1, 1);
+  await page.keyboard.press('ArrowLeft'); await typing(page, 1, 0);
+  await page.keyboard.press('ArrowDown'); await typing(page, 2, 0);
+  await page.keyboard.type('abc');
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(async () => (await position(page)).line).toBe(7);
+  await page.keyboard.press('ArrowUp'); await typing(page, 2, 0);
+  await page.keyboard.press('ArrowUp'); await typing(page, 1, 0);
+  await page.keyboard.press('ArrowUp'); await typing(page, 0, 0);
+  await page.keyboard.press('ArrowUp'); await expect.poll(async () => (await position(page)).line).toBe(2);
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toContain('abcM');
+});
+for (const slot of [0, 1]) test('Vim cell and wrapped screen rows in slot ' + slot, async ({page}) => {
+  await openGrid(page, true, grid.replace(' X ', ' ' + '测试'.repeat(65) + ' '));
+  await page.evaluate(slot => { window.renderHarness.cursor(slot, 4); window.renderHarness.focus(slot); }, slot);
+  await page.keyboard.press('j'); await readerAt(page, slot, 0, 0);
+  await page.keyboard.press('l'); await readerAt(page, slot, 0, 1);
+  await page.keyboard.press('j'); await readerAt(page, slot, 1, 1);
+  await page.keyboard.press('h'); await readerAt(page, slot, 1, 0);
+  await page.keyboard.press('0');
+  const y = () => page.locator('[data-slot="' + slot + '"] .cm-scroller').first().evaluate(el => parseFloat(el.style.getPropertyValue('--reader-y')));
+  const start = await y();
+  await page.keyboard.press('j'); await readerAt(page, slot, 1, 0);
+  expect(await y()).toBeGreaterThan(start);
+  await page.keyboard.press('k'); await readerAt(page, slot, 1, 0);
+  expect(await y()).toBeCloseTo(start, 0);
+  if (slot === 0) {
+    await page.keyboard.press('i'); await typing(page, 1, 0);
+    await page.keyboard.press('ArrowDown'); await typing(page, 1, 0);
+    await page.keyboard.press('Escape'); await readerAt(page, slot, 1, 0);
+  } else {
+    await page.keyboard.type('idpx');
+    await expect(page.locator('[data-slot="1"] [contenteditable=true]')).toHaveCount(0);
+  }
+});
+for (const [key, r, c, rr, cc, expected] of [
+  ['Backspace',1,0,1,2,grid.replace('| X | Y | Z |','|  |  |  |')],
+  ['Delete',1,2,1,0,grid.replace('| X | Y | Z |\n','')],
+  ['Delete',0,1,2,2,'Top\n\n| A |\n| --- |\n| X |\n| M |\n\nEnd'],
+  ['Delete',0,0,0,2,grid.replace('| A | B | C |','| X | Y | Z |').replace('| X | Y | Z |\n| M','| M')],
+  ['Delete',0,0,2,2,'Top\n\n\n\nEnd'],
+  ['Delete',1,1,2,2,grid.replace(' Y | Z ', '  |  ').replace(' N | O ', '  |  ')],
+] as const) test('table ' + key + ' selection ' + [r,c,rr,cc], async ({page}) => {
+  await openGrid(page, false);
+  const box = await cell(page,0,r,c).boundingBox(), end = await cell(page,0,rr,cc).boundingBox();
+  await page.mouse.move(box!.x + box!.width/2, box!.y + box!.height/2); await page.mouse.down();
+  await page.mouse.move(end!.x + end!.width/2, end!.y + end!.height/2,{steps:5}); await page.mouse.up();
+  await expect(page.locator('.cm-cell-selected')).toHaveCount((Math.abs(rr-r)+1)*(Math.abs(cc-c)+1));
+  await page.keyboard.press(key);
+  const source = () => page.evaluate(() => window.renderHarness.source(0));
+  await expect.poll(source).toBe(expected);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(source).toBe(grid);
+});
+
+test('source mode keeps pipe and delimiter lines for Vim and Insert', async ({page}) => {
+  await openGrid(page, true);
+  await page.evaluate(() => window.renderHarness.mode(0, 'source'));
+  await expect(page.locator('[data-slot="0"] .cm-table')).toHaveCount(0);
+  await page.keyboard.press('j'); expect((await position(page)).line).toBe(3);
+  await page.keyboard.press('i'); await page.keyboard.press('ArrowDown'); expect((await position(page)).line).toBe(4);
+});
+
+test('ordinary text editing in a cell keeps directional deletion', async ({page}) => {
+  await openGrid(page, true, grid.replace(' X ', ' abc '));
+  await page.keyboard.press('i'); await page.keyboard.press('ArrowDown'); await typing(page,0,0);
+  await page.keyboard.press('ArrowDown'); await typing(page,1,0);
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('Backspace');
+  await expect(cell(page,0,1,0).locator('.cm-content')).toHaveText('bc');
+  await page.keyboard.press('Delete');
+  await expect(cell(page,0,1,0).locator('.cm-content')).toHaveText('c');
+});
+
+test('rendered line break inside a cell precedes the next row', async ({page}) => {
+  await openGrid(page, true, grid.replace(' X ', ' one<br>two '));
+  for (const key of ['j','j','j']) await page.keyboard.press(key);
+  await readerAt(page,0,1,0);
+  await page.keyboard.press('j'); await readerAt(page,0,2,0);
+  await page.keyboard.press('k'); await readerAt(page,0,1,0);
+  await page.keyboard.press('k'); await readerAt(page,0,1,0);
+  await page.keyboard.press('k'); await readerAt(page,0,0,0);
 });

@@ -339,5 +339,9 @@ test('table cells edit without their own Vim and Escape keeps the draft in Norma
   await page.keyboard.press('Escape');
   await expect.poll(() => source(page)).toBe('| Head |\n| --- |\n| valued |\n\nTail');
   await expect(view).toHaveAttribute('data-vim-mode', 'normal');
+  // The parent owns the command cursor over the rendered cell.
+  await expect(view.locator('.cm-scroller').first()).toBeFocused();
+  await expect(view.locator('.cm-scroller').first()).toHaveAttribute('data-reader-cursor');
+  await page.keyboard.press('j');
   await expect(view.locator('.cm-content').first()).toBeFocused();
 });

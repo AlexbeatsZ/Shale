@@ -14,13 +14,14 @@ const message = (role, text) => '**' + (role === 'u' ? '我' : '助手') + '** ^
   crypto.randomUUID().replaceAll('-','') + '\n\n' + text;
 const original = ['---\nshale-page: agent\nagent-format: 2\nagent-id: ' + crypto.randomUUID() + '\n---',
   message('u','第一问'),message('a','第一答 $x$\n第二行'),
-  message('u','下一问'),message('a',Array.from({length:85},(_,i)=>'回答第' + (i+1) + '行').join('\n'))].join('\n\n') + '\n';
+  message('u','下一问'), message('a','表前\n\n| A | B |\n| --- | --- |\n| X | Y |\n\n```svg\n<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="2"/></svg>\n```\n\n表后'), message('u','再问'),message('a',Array.from({length:85},(_,i)=>'回答第' + (i+1) + '行').join('\n'))].join('\n\n') + '\n';
 let app, page;
 try {
   await fs.mkdir(vault);
+  await fs.mkdir(path.join(vault,'Inbox'));
   await fs.mkdir(data,{recursive:true});
   await fs.writeFile(path.join(profile,'desktop-config.json'), JSON.stringify({vaultPath:vault}));
-  await fs.writeFile(path.join(data,'settings.json'), JSON.stringify({vault:{path:vault},ui:{vimEnabled:true,vimInputMethod:false}}));
+  await fs.writeFile(path.join(data,'settings.json'), JSON.stringify({vault:{path:vault,newFileLocation:'folder',newFileFolder:'Inbox'},ui:{vimEnabled:true,vimInputMethod:false}}));
   await fs.writeFile(path.join(data,'uistate.json'), JSON.stringify({tabs:[chat,note].map(path=>({path})),activePath:chat,leftOpen:false,rightOpen:false}));
   await fs.writeFile(path.join(vault,chat),original);
   await fs.writeFile(path.join(vault,note),'笔记原文');
@@ -35,14 +36,25 @@ try {
   const press = async (...keys)=>{for (const key of keys) await page.keyboard.press(key);};
   const clipboard = text => expect.poll(()=>readClipboardText(app)).toBe(text);
   const top = ()=>log.evaluate(el=>el.scrollTop);
-  await expect(log.locator('.agent-md .cm-editor')).toHaveCount(4,{timeout:60000});
+  await expect(log.locator('.agent-md')).toHaveCount(6,{timeout:60000});
   await expect(log).toBeFocused();
-  if (process.platform === 'darwin') await app.evaluate(({BrowserWindow}) => {
+  if (['darwin','win32'].includes(process.platform)) await app.evaluate(({BrowserWindow}) => {
     BrowserWindow.getAllWindows()[0].webContents.ipc.on('ime:vim-command', (_event, value) => { globalThis.vimCommand = value; });
   });
   const mode = async value => {
-    if (process.platform === 'darwin') await expect.poll(()=>app.evaluate(()=>globalThis.vimCommand)).toBe(value);
+    if (['darwin','win32'].includes(process.platform)) await expect.poll(()=>app.evaluate(()=>globalThis.vimCommand)).toBe(value);
   };
+  const left = page.getByLabel('折叠/展开左侧边栏'), right = page.getByLabel('折叠/展开右侧边栏');
+  const geometry = () => page.locator('.agent-page,.agent-log,.agent-draft').evaluateAll(nodes => nodes.map(node => {
+    const {x,y,width,height} = node.getBoundingClientRect(); return [x,y,width,height];
+  }));
+  const initial = await geometry();
+  for (const button of [left,right,left,right]) {
+    await button.click();
+    await page.waitForTimeout(380);
+    assert.deepEqual(await geometry(), initial);
+  }
+  await log.focus();
   await draft.click();
   await mode(false);
   await log.focus();
@@ -56,6 +68,13 @@ try {
   await expect(log).toHaveAttribute('data-vim-mode','visual');
   if (process.env.SHALE_VIM_IMAGE) await page.screenshot({path:process.env.SHALE_VIM_IMAGE,scale:'css'});
   await press('y'); await clipboard('第一问\n\n第一答 $x$\n');
+  await expect(log.locator('.cm-table .cm-content')).toHaveCount(4);
+  await press('g','g','6','j','y','y'); await clipboard('A\n');
+  await press('l','j','y','y'); await clipboard('Y\n');
+  await press('k','h','j','y','y'); await clipboard('X\n');
+  await press('j','j','j','y','y'); await clipboard('表后\n');
+  await press('k','k','k','y','y'); await clipboard('X\n');
+  await press('g','g');
   await press('Control+d');
   const half = await top(), height = await log.evaluate(el=>el.clientHeight);
   assert.ok(Math.abs(half - height / 2) < 2, JSON.stringify({half,height}));
@@ -88,6 +107,10 @@ try {
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('settings-changed',{detail:{ui:{vimEnabled:false}}})));
   await expect(log).not.toHaveAttribute('data-vim-mode');
   assert.equal(await fs.readFile(path.join(vault,chat),'utf8'),original);
+  await page.keyboard.press('ControlOrMeta+n');
+  await expect(page.locator('[data-document-id="Inbox/Untitled.md"]')).toBeVisible();
+  await expect(left).toHaveAttribute('aria-expanded','false');
+  await expect(right).toHaveAttribute('aria-expanded','false');
   assert.deepEqual(errors,[]);
   console.log('PASS agent history movement, paging, visual selection, shared yanks, plain draft, focus and read-only source');
 } catch (error) {

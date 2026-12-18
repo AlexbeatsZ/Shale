@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -31,4 +32,21 @@ export function karabinerVim(home: string) {
       child?.stdin?.end('{"shale_vim_command":0}\n');
     },
   };
+}
+
+// The hotkey script verifies both the foreground executable and its PID.
+// Keep writes ordered even when Escape and i arrive in the same event loop turn.
+export function windowsVim(directory: string) {
+  const file = path.join(directory, 'vim-command');
+  let last: boolean | undefined;
+  function set(command: boolean) {
+    if (last === command) return;
+    try {
+      if (command) writeFileSync(file, String(process.pid));
+      else rmSync(file, { force: true });
+      last = command;
+    } catch { last = undefined; }
+  }
+  set(false);
+  return { set, close: () => set(false) };
 }

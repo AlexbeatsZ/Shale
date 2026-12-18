@@ -119,3 +119,25 @@ export function changeTable(table: TableModel, op: TableOperation): SourceChange
     return { from: next ? cell.slotFrom : cell.slotFrom - 1, to: next ? next.slotFrom : cell.slotTo, insert: '' };
   });
 }
+
+/** Remove full axes in one transaction, retaining untouched cell spelling and alignment.
+ * A partial rectangle has no axis to remove. The caller can clear just those cells. */
+export function deleteTableSelection(table: TableModel, first: { row: number; col: number },
+  last: { row: number; col: number }): SourceChange[] | undefined {
+  const { rows, align, delimiter } = table;
+  if (!table.editable || first.row < 0 || first.col < 0 || last.row >= rows.length || last.col >= align.length ||
+      first.row > last.row || first.col > last.col) return;
+  const fullRows = first.col === 0 && last.col === align.length - 1;
+  const fullColumns = first.row === 0 && last.row === rows.length - 1;
+  if (fullRows && fullColumns) return [{ from: table.from, to: table.to, insert: '' }];
+  if (fullRows) {
+    if (first.row > 0) return [{ from: rows[first.row].from - 1, to: rows[last.row].to, insert: '' }];
+    // Markdown requires the delimiter immediately below its new header.
+    return [{ from: table.from, to: rows[last.row + 1].to, insert: rows[last.row + 1].text + '\n' + delimiter.text }];
+  }
+  if (fullColumns) return [rows[0], delimiter, ...rows.slice(1)].map(row => {
+    const next = row.cells[last.col + 1];
+    return { from: row.cells[first.col].slotFrom - (next ? 0 : 1),
+      to: next ? next.slotFrom : row.cells[last.col].slotTo, insert: '' };
+  });
+}

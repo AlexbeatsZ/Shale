@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（分屏摘抄源码）
+Cập nhật lần cuối: 2026-12-18（表格导航与浮动侧栏）
+
+- [x] PRD 1.161 新建保持侧栏、对话浮层，表格删除、显示行、单元格和渲染图导航，Windows 按键归属。
 
 - [x] PRD 1.160 分屏摘抄原始 Markdown，网页保留结构，PDF 和 PPT 摘取文字层。
 
@@ -1338,6 +1340,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-18 PRD 1.161 表格逐格导航、按整行整列删除、新建页面与浮动侧栏已验证。用户明确要求本次不安装。
 
 - 2026-12-18 PRD 1.160 分屏摘抄源码已在 Mac 0.2.49 实包验证并原位更新，见 tests/reports/excerpt-source-20261218.md。
 

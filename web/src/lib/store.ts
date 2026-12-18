@@ -1358,7 +1358,9 @@ export const useStore = create<AppState>()(
           return;
         }
         await get().createNote(path, body, !pageKind, viewId);
-        if (base && !viewId.startsWith('sidebar:')) get().revealInTree(path);
+        const state = get();
+        if (base && !viewId.startsWith('sidebar:') && state.leftOpen && !state.leftActiveId && state.leftPanel === 'files')
+          state.revealInTree(path);
       },
 
       renamingPath: null,

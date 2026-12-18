@@ -1,11 +1,11 @@
 import { markdownFragment } from '../../web/src/lib/mathClipboard';
 import { installGuestUserscripts } from './userscripts/guest';
-import { installMacIme } from './imePreload';
+import { installDesktopIme } from './imePreload';
 import { ipcRenderer } from 'electron';
 import { eventHotkey, hotkeySignature } from '../../packages/search-core/src/hotkeys';
 
 installGuestUserscripts();
-installMacIme(false);
+installDesktopIme(false);
 
 // Only a real shortcut or native menu action can export selected text. No
 // exposed bridge, and synthetic events and editable controls stay local.

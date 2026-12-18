@@ -1,4 +1,4 @@
-import { karabinerVim } from './karabinerVim';
+import { karabinerVim, windowsVim } from './vimShortcuts';
 import { execFileSync } from 'node:child_process';
 import { ImeHistory, type MacContext } from './imeMonitor';
 import { InputMethodService, inputMethodBackend } from './inputMethod';
@@ -304,9 +304,9 @@ function createWindow(starting = false): void {
   });
   mainWindow.webContents.setUserAgent(`${mainWindow.webContents.getUserAgent()} ShaleDesktop`);
   bindIme(mainWindow.webContents, 'editor');
-  if (process.platform === 'darwin' && !customProfile && app.isPackaged) {
+  if (['darwin', 'win32'].includes(process.platform) && !customProfile && app.isPackaged) {
     const window = mainWindow;
-    const layer = karabinerVim(app.getPath('home'));
+    const layer = process.platform === 'win32' ? windowsVim(app.getPath('userData')) : karabinerVim(app.getPath('home'));
     let command = false;
     const sync = () => layer.set(command && window.isFocused());
     window.webContents.ipc.on('ime:vim-command', (event, value: unknown) => {

@@ -223,3 +223,7 @@ Insert/Replace 恢复 contenteditable 时即使未换 DOM 焦点也检查原生�
 ## PRD 1.129 计数移动
 
 codemirror-vim 6.4 的普通多行 j/k 在 findPosV 中一次传入计数，gj/gk 每次只请求一个屏幕行。按屏幕行迭代再和源码行号比较会漏算长行后面的折叠。多行计数和相对行号共用从 CodeMirror 折叠、Callout、交互表格及属性装饰推导的行范围。重叠的隐藏行只排除一次。保留单步可视行、可展开公式源码、页面移动与引擎原有 Ex 命令。升级 Vim 引擎时复核调用约定和 tests/browser/source-navigation.spec.ts。跨项目复用前重新审查 docs/design。
+
+## PRD 1.161 Windows 按键映射
+
+正式包默认配置下只有已聚焦的主窗口普通与可视模式在用户数据目录 vim-command 写入主进程 PID。失焦、导航、退出和插入态清除。AutoHotkey 必须同时核对前台程序名和 PID。Mac 使用独立 Karabiner 变量。单元格输入、提问框和网页访客不继承外层命令模式。跨项目复用时重新审查 docs/design/ 的宿主和焦点约束。

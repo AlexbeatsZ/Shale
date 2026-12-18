@@ -15,21 +15,6 @@
   --agent-bubble-bg: color-mix(in srgb, var(--md-sys-color-secondary-container) 78%, var(--md-sys-color-surface-container-low));
 }
 
-/* Floating desktop docks cover the workspace. Keep the composer and turn
-   rail in the exposed part of each central pane, including horizontal splits. */
-:where(.app:not(.mobile,.left-closed)) .editor-area > .pane > .agent-page {
-  --agent-left: calc(var(--sidebar-width) + var(--ribbon-width) + 5px);
-}
-:where(.app:not(.mobile,.right-closed)) .editor-area > .pane > .agent-page {
-  --agent-right: calc(var(--right-width) + var(--ribbon-width) + 5px);
-}
-.editor-area.is-split:not(.split-down) > [data-view-id="split"] > .agent-page { --agent-left: 0px; }
-.editor-area.is-split:not(.split-down) > [data-view-id="main"] > .agent-page { --agent-right: 0px; }
-.editor-area > .pane > .agent-page {
-  margin-left: min(var(--agent-left, 0px), max(0px, 100% - var(--agent-right, 0px) - 230px));
-  margin-right: min(var(--agent-right, 0px), max(0px, 100% - 230px));
-}
-
 .agent-page-path {
   display: flex;
   align-items: center;
@@ -764,7 +749,7 @@
 .agent-activity-status { display: grid; place-items: center; width: 14px; }
 
 .agent-log[tabindex] { position: relative; outline: none; }
-.agent-log[data-reader-cursor]:focus::after {
+:is(.agent-log:focus, .cm-scroller:focus-within)[data-reader-cursor]::after {
   content: "";
   position: absolute;
   pointer-events: none;
@@ -777,6 +762,6 @@
   outline: 1px solid var(--reader-color);
   outline-offset: -1px;
 }
-.theme-dark .agent-log[data-reader-cursor]:focus::after {
+.theme-dark :is(.agent-log:focus, .cm-scroller:focus-within)[data-reader-cursor]::after {
   --reader-color: var(--reader-dark, var(--text-normal));
 }

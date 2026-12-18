@@ -11,10 +11,10 @@ import { blockEffectOwns } from './blocks/model';
 
 /** All whole-line replacements preserve the same source prefix as native lines. */
 export function sourceBlockReplacement(state: EditorState, range: SourceSpan, widget: WidgetType,
-  options: { sourceNavigation?: boolean } = {}) {
+  options: { sourceNavigation?: boolean; tableFrom?: number; graphic?: boolean } = {}) {
   const presentation = sourceBlockPresentation(state, range, widget);
   return Decoration.replace({ widget: presentation.widget, block: true,
-    sourceNavigation: options.sourceNavigation !== false }).range(presentation.from, range.to);
+    ...options, sourceNavigation: options.sourceNavigation !== false }).range(presentation.from, range.to);
 }
 
 export function sourceBlockPresentation(state: EditorState, range: SourceSpan, widget: WidgetType) {

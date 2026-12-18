@@ -1,6 +1,6 @@
 import { installPdfClient } from './agentVisualPreload';
 import type { AgentEvent } from './agentTypes';
-import { installMacIme } from './imePreload';
+import { installDesktopIme } from './imePreload';
 // Preload supplies native chrome; React shares the compact workspace tab row.
 import { contextBridge, ipcRenderer } from 'electron';
 import { installTitleBar } from './titlebar';
@@ -141,4 +141,4 @@ if (process.isMainFrame) {
   window.addEventListener('DOMContentLoaded', () => void installTitleBar(), { once: true });
 }
 
-installMacIme(true);
+installDesktopIme(true);

@@ -1,3 +1,4 @@
+import { cells, cellView } from './tableNavigation';
 import { formulaTargets } from './pointerActions';
 import { mountHtmlAttachment } from './htmlAttachment';
 import { convertCodeToHtml } from './codeHtmlAttachment';
@@ -34,7 +35,7 @@ import { sourceButton, sourceIsOpen, sourceOwns, forceRendered } from './sourceC
 import { answerCopyButton, blockActionButton, blockControls, knownReferenceButtons, referenceButtons } from './blockControls';
 import { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
 export { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
-import { BODY_HEADING_NODE, BODY_HEADING_LEVEL, bodyHeadingParts, changeTable, editTableCell, type SourceChange, type TableModel, type TableOperation, type MathRegion, type SourceSpan, stripQuotePrefix, sourceLinePrefix, selectionTouches, sanitizeHtmlFragment as sanitizeHtml } from '@shale/markdown-core';
+import { BODY_HEADING_NODE, BODY_HEADING_LEVEL, bodyHeadingParts, changeTable, deleteTableSelection, editTableCell, type SourceChange, type TableModel, type TableOperation, type MathRegion, type SourceSpan, stripQuotePrefix, sourceLinePrefix, selectionTouches, sanitizeHtmlFragment as sanitizeHtml } from '@shale/markdown-core';
 import { contextOf, renderContext, type RenderMenuItem as LpMenuItem } from './renderContext';
 import { followRenderedLink, revealNavigation } from './fragmentNavigation';
 import { bindLinkActions } from './linkHotkeys';
@@ -943,7 +944,7 @@ function buildDiagrams(state: EditorState): DecorationSet {
     if (sourceIsOpen(state, block) || blockEffectOwns(state, block)) continue;
     if (!forceRendered(state, block) && selectionTouches(block, state.field(compositionSelection).selection.ranges, ro)) continue;
     const widget = language === 'svg' ? new SvgDiagramWidget(block.body, block) : new MermaidWidget(block.body, block);
-    ranges.push(sourceBlockReplacement(state, block, widget));
+    ranges.push(sourceBlockReplacement(state, block, widget, { graphic: true }));
   }
   return Decoration.set(ranges, true);
 }
@@ -1338,7 +1339,9 @@ class TableWidget extends WidgetType {
         const raw = token?.text ?? '';
         let fragment: RenderLifetime | undefined;
         let editing = false;
-        const mount = (mode: 'live' | 'reading') => {
+        const info = { parent: view, from: b.from, to: b.to, offset: token?.from ?? row.to };
+        cells.set(cell, info);
+        const mount = (mode: 'live' | 'reading', pos?: number) => {
           fragment?.unload();
           if (lifetime.signal.aborted) return;
           const rendering = fragment = new RenderLifetime();
@@ -1350,7 +1353,12 @@ class TableWidget extends WidgetType {
             equations: { ...equationsOf(view.state), from: equationsOf(view.state).from + (token?.from ?? row.to) },
             mathSource: { model: source.model, from: source.from + (token?.from ?? row.to) },
             mode, autoFocus: mode === 'live',
-            onReady: () => { if (mode === 'reading' && !this.ro && token && !rendering.signal.aborted)
+            onReady: () => {
+              if (mode === 'live' && pos !== undefined && !rendering.signal.aborted) {
+                const inner = cellView(cell);
+                if (inner) inner.dispatch({ selection: { anchor: Math.min(pos, inner.state.doc.length) }, scrollIntoView: true });
+              }
+              if (mode === 'reading' && !this.ro && token && !rendering.signal.aborted)
               rendering.register(bindFragmentImageResize(host, view, token.from, raw)); },
             onCommit: mode === 'live' ? (value) => {
               if (lifetime.signal.aborted || rendering.signal.aborted) return;
@@ -1375,10 +1383,11 @@ class TableWidget extends WidgetType {
             handle.setAttribute('aria-pressed', 'false');
             cell.appendChild(handle);
           }
-          const edit = () => {
+          const edit = (pos?: number) => {
             if (editing) return;
-            editing = true; mount('live');
+            editing = true; mount('live', pos);
           };
+          cells.set(cell, { ...info, edit });
           cell.addEventListener('click', (e) => {
             if ((e.target as HTMLElement).closest('a,button,input,.cm-image-resize') || e.shiftKey || dragSelected) return;
             edit();
@@ -1485,7 +1494,12 @@ class TableWidget extends WidgetType {
       frame.addEventListener('keydown', event => {
         if (event.target !== frame || !selected.length) return;
         if (event.key === 'Escape') select();
-        else if (event.key === 'Delete' || event.key === 'Backspace') clearCells(b, tableCells());
+        else if ((event.key === 'Delete' || event.key === 'Backspace') && !event.isComposing) {
+          const selection = tableCells();
+          const changes = event.key === 'Delete' && deleteTableSelection(b, selection[0], selection.at(-1)!);
+          if (changes) apply(changes); else clearCells(b, selection);
+          view.focus();
+        }
         else return;
         event.preventDefault(); event.stopPropagation();
       });
@@ -2448,7 +2462,7 @@ function buildTables(state: EditorState): DecorationSet {
     const range = academic?.captionRange ? { from: academic.captionRange.from - source.from, to: t.to } : t;
     return sourceBlockReplacement(state, range, new TableWidget(t, ro, JSON.stringify([
       t.key.includes('[[') ? referenceKey : '', mathDefinitionContext(model, t.to + source.from), academic?.number, academic?.caption, target?.id,
-    ])), { sourceNavigation: false });
+    ])), { sourceNavigation: false, tableFrom: t.from });
   });
   return Decoration.set(ranges, true);
 }
@@ -2480,7 +2494,7 @@ function buildHtmlBlocks(state: EditorState): DecorationSet {
     const depth = sourceLinePrefix(state.doc.lineAt(b.from).text).split('>').length - 1;
     const html = state.doc.sliceString(b.from, b.to).split('\n').map(line => stripQuotePrefix(line, depth)).join('\n');
     const source = sourceOf(state), content = htmlContents(source.model).find(entry => entry.from === source.from + b.from);
-    ranges.push(sourceBlockReplacement(state, b, new HtmlBlockWidget(html, b, true, content ? htmlCaption(content) : '')));
+    ranges.push(sourceBlockReplacement(state, b, new HtmlBlockWidget(html, b, true, content ? htmlCaption(content) : ''), { graphic: true }));
   }
   return Decoration.set(ranges, true);
 }
