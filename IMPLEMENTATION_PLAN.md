@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（学习对话大纲）
+Cập nhật lần cuối: 2026-12-18（学习对话 HTML 滚动）
+
+- [x] 修复学习对话向上滚过 HTML 预览时的跳动。
 
 - [x] PRD 1.163 学习对话按轮次组织大纲，定位消息内的具体标题。
 
@@ -1344,6 +1346,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-18 Mac 0.2.53 修复学习对话 HTML 预览测高时的上滑跳动。原对话副本与双预览往返滚动通过。
 
 - 2026-12-18 PRD 1.163 复现并修复长回答大纲定位错误。签名包验证轮次、折叠、同名标题和模式切换。
 

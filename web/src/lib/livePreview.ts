@@ -1010,6 +1010,28 @@ export const htmlRenderedState = StateField.define<readonly number[]>({
 /** Notes opt in manually. Answers only preview inside an additional navigation sandbox. */
 const htmlPreviewMounts = new WeakMap<HTMLElement, { stop: () => void; range: SourceSpan }>();
 class HtmlPreviewWidget extends WidgetType {
+  // CodeMirror may discard offscreen DOM while retaining this decoration.
+  private answerHeight?: number;
+
+  private resizeAnswer(view: EditorView, frame: HTMLIFrameElement, height: number) {
+    const log = frame.closest<HTMLElement>('.agent-log');
+    const before = log && frame.getBoundingClientRect();
+    const viewport = log?.getBoundingClientRect();
+    // A placeholder arriving from above can already be just inside the viewport
+    // when the sandbox first reports its size. Keep the following text in place.
+    const anchor = viewport && before && before.bottom <= viewport.bottom &&
+      (before.top < viewport.top || (this.answerHeight === undefined && before.bottom < viewport.top + viewport.height / 2));
+    this.answerHeight = height;
+    frame.style.height = height + 'px';
+    view.requestMeasure();
+    if (anchor && log && before) {
+      // Flush CodeMirror's own wheel anchoring before correcting only the
+      // residual drift. Counting the full delta twice skips the next block.
+      view.lineBlockAtHeight(0);
+      if (frame.isConnected) log.scrollTop += frame.getBoundingClientRect().bottom - before.bottom;
+    }
+  }
+
   constructor(readonly code: string, readonly range: { from: number; to: number }, readonly rendered: boolean, readonly caption = '', readonly agent = false) {
     super();
   }
@@ -1050,7 +1072,9 @@ class HtmlPreviewWidget extends WidgetType {
       const source = sourceOf(view.state), html = htmlContents(source.model).find(entry => entry.from === source.from + this.range.from);
       if (html) caption.textContent = htmlCaption(html);
       wrap.append(controls, content, caption);
-      mount.stop = mountHtmlAttachment(content, '/', 'HTML', () => view.requestMeasure(), this.code, this.agent);
+      mount.stop = mountHtmlAttachment(content, '/', 'HTML', () => view.requestMeasure(), this.code, this.agent ? {
+        height: this.answerHeight, resize: (frame, height) => this.resizeAnswer(view, frame, height),
+      } : undefined);
       htmlPreviewMounts.set(wrap, mount);
     } else {
       const button = document.createElement('button');

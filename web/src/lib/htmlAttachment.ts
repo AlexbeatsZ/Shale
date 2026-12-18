@@ -18,21 +18,28 @@ function wrapAnswer(doc: Document, html: string, enforcement: HTMLMetaElement, r
 }
 
 /** Private-note HTML attachments use an opaque frame, just like HTML previews. */
-export function mountHtmlAttachment(host: HTMLElement, url: string, title: string, measure: () => void, source?: string, agent = false) {
+export function mountHtmlAttachment(host: HTMLElement, url: string, title: string, measure: () => void, source?: string,
+  answer?: { height?: number; resize: (frame: HTMLIFrameElement, height: number) => void }) {
+  const agent = !!answer;
   const controller = new AbortController(), doc = host.ownerDocument, win = doc.defaultView!;
   const frame = doc.createElement('iframe'); frame.className = 'html-attachment-frame'; frame.title = title;
   frame.setAttribute('sandbox', 'allow-scripts'); frame.referrerPolicy = 'same-origin';
   frame.setAttribute('allow', "camera 'none'; microphone 'none'; geolocation 'none'");
   frame.style.cssText = 'display:block;width:100%;height:100px;border:0;background:transparent';
   const token = crypto.randomUUID();
-  let naturalHeight = '100px';
+  let naturalHeight = (answer?.height ?? 100) + 'px';
   const syncHeight = () => {
     const height = host.style.height ? '100%' : naturalHeight;
     if (frame.style.height !== height) { frame.style.height = height; measure(); }
   };
   const listener = (event: MessageEvent) => {
     if (event.source !== frame.contentWindow || event.data?.type !== 'shale-html-height' || event.data?.token !== token || !Number.isFinite(event.data.height)) return;
-    naturalHeight = Math.max(1, Math.min(30000, event.data.height)) + 'px';
+    const height = Math.max(1, Math.min(30000, event.data.height));
+    naturalHeight = height + 'px';
+    if (answer && frame.style.height !== naturalHeight) {
+      answer.resize(frame, height);
+      return;
+    }
     syncHeight();
   };
   win.addEventListener('message', listener);
