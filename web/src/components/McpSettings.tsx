@@ -3,6 +3,7 @@ import { request, type VaultConfigurationSource } from '../lib/api';
 import { useSearch } from '../lib/search';
 import { useStore } from '../lib/store';
 import { formatUserError } from '../lib/userError';
+import McpLauncher from './McpLauncher';
 import LoadingIndicator from './LoadingIndicator';
 import { SettingEmpty, SettingError, SettingGroup } from './SettingRow';
 import ConfigurationFile from './ConfigurationFile';
@@ -52,6 +53,7 @@ export default function McpSettings() {
 
   return <section>
     <h2>MCP</h2>
+    {window.shaleDesktop?.mcp && <SettingGroup><McpLauncher settings /></SettingGroup>}
     <SettingGroup title="说明笔记" desc="选中的笔记会作为固定说明提供给通过 MCP 连接的 AI，始终读取最新保存的内容。修改列表后需重新连接 MCP 生效。">
       {!state && !error && <div className="loading-state"><LoadingIndicator label="正在读取 MCP 设置" compact /></div>}
       {state && !notes.length && <SettingEmpty>还没有选择说明笔记。</SettingEmpty>}

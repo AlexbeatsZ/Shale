@@ -28,7 +28,7 @@ export function createNativeMcpServer(baseUrl?: string, instructionNotes: readon
     annotations: { readOnlyHint: name !== 'shale_propose_changes', destructiveHint: false, idempotentHint: name !== 'shale_get_context', openWorldHint: false },
   }, async (args: Record<string, unknown>) => {
     try {
-      const data = await operationHttp('call', { name, arguments: args }, baseUrl);
+      const data = await operationHttp('mcp-call', { name, arguments: args }, baseUrl);
       if (name === 'shale_render_pdf_pages') {
         const { images, ...metadata } = data as { images: { data: string; mimeType: string }[]; [key: string]: unknown };
         return { content: [{ type: 'text' as const, text: JSON.stringify(metadata) },

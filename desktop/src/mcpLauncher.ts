@@ -1,10 +1,12 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { macMcpKeychain } from './macMcpKeychain';
 import { writeJson } from './files';
 
 export interface McpConnectionInput { tunnelId: string; apiKey?: string }
 export interface McpLauncherState {
+  enabled: boolean;
   available: boolean;
   tunnelId: string;
   hasKey: boolean;
@@ -16,6 +18,7 @@ export interface McpLauncherState {
 }
 interface Options {
   runtimeDir: string;
+  keychainHelper?: string;
   binary: string;
   mcpEntry: string;
   executable: string;
@@ -56,6 +59,8 @@ export function pollReady(health: PollHealth | undefined, now = Date.now()): boo
 /** One application-owned Tunnel process; all MCP tools remain in the server. */
 export class McpLauncher {
   private configuring = false;
+  private generation = 0;
+  private needsUnlock = false;
   private closed = false;
   private attempt?: Promise<McpLauncherState>;
   private timer?: ReturnType<typeof setTimeout>;
@@ -66,6 +71,40 @@ export class McpLauncher {
   private route?: string;
   private statusCode?: number;
   constructor(private readonly options: Options) {}
+
+  private get accessFile() { return path.join(path.dirname(this.options.endpointFile), 'mcp-access.json'); }
+  private async enabled(): Promise<boolean> {
+    try { return JSON.parse(await fs.readFile(this.accessFile, 'utf8'))?.enabled === true; }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true;
+      throw error;
+    }
+  }
+
+  async setEnabled(enabled: boolean): Promise<McpLauncherState> {
+    if (typeof enabled !== 'boolean') throw new Error('MCP 开关值无效');
+    if (this.closed || this.configuring) throw new Error('MCP 操作仍在进行，请稍候');
+    this.configuring = true;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    ++this.generation;
+    this.attempt = undefined;
+    this.connecting = false;
+    this.output = undefined;
+    this.failures = 0;
+    this.needsUnlock = false;
+    try {
+      await writeJson(this.accessFile, { enabled });
+      if (!enabled) await this.stopChild();
+      return await this.inspect();
+    } finally {
+      this.configuring = false;
+      if (!this.closed) {
+        this.options.changed();
+        if (await this.enabled()) this.start();
+      }
+    }
+  }
 
   private get configFile() { return path.join(this.options.runtimeDir, 'connection.json'); }
   private get healthFile() { return path.join(this.options.runtimeDir, 'health.url'); }
@@ -82,11 +121,11 @@ export class McpLauncher {
   }
 
   async inspect(): Promise<McpLauncherState> {
-    const connection = await this.readConnection();
+    const [enabled, connection] = await Promise.all([this.enabled(), this.readConnection()]);
     const available = await Promise.all([this.options.mcpEntry, this.options.binary].map(file => fs.stat(file).then(entry => entry.isFile(), () => false)));
     const connected = await this.healthy();
     return {
-      available: available.every(Boolean), tunnelId: connection.tunnelId, hasKey: !!connection.encryptedKey,
+      enabled, available: available.every(Boolean), tunnelId: connection.tunnelId, hasKey: !!connection.encryptedKey,
       connected, connecting: this.connecting,
       ...(!connected && !this.connecting && this.output ? { ok: false, output: this.output } : {}),
       clientConfig: JSON.stringify({ mcpServers: { shale: {
@@ -107,10 +146,13 @@ export class McpLauncher {
         throw new Error('Tunnel ID 无效');
       if (input.apiKey !== undefined && (typeof input.apiKey !== 'string' || input.apiKey.length > 4096 || /[\r\n\0]/.test(input.apiKey)))
         throw new Error('运行密钥无效');
+      if (!await this.enabled()) throw new Error('此设备已关闭 MCP');
       const previous = await this.readConnection();
       const apiKey = input.apiKey?.trim();
       let encryptedKey = previous.encryptedKey;
-      if (apiKey) {
+      if (apiKey && this.options.keychainHelper) {
+        encryptedKey = await this.seal(apiKey);
+      } else if (apiKey) {
         if (!await this.options.secrets.isAsyncEncryptionAvailable() || this.options.secrets.getSelectedStorageBackend?.() === 'basic_text')
           throw new Error('系统密钥存储不可用，无法保存运行密钥');
         encryptedKey = (await this.options.secrets.encryptStringAsync(apiKey)).toString('base64');
@@ -120,6 +162,7 @@ export class McpLauncher {
       await this.stopChild();
       await writeJson(this.configFile, connection);
       saved = true;
+      this.needsUnlock = false;
       this.output = undefined;
       this.failures = 0;
       return await this.inspect();
@@ -127,6 +170,31 @@ export class McpLauncher {
       this.configuring = false;
       if (saved || scheduled) this.start(250);
     }
+  }
+
+  private async openMacKey(encryptedKey: string, automatic: boolean) {
+    const helper = this.options.keychainHelper;
+    if (!helper) throw new Error('需要 Mac 钥匙串');
+    const bytes = Buffer.from(encryptedKey.slice('mac1:'.length), 'base64');
+    return (await macMcpKeychain(helper, automatic ? 'background' : 'open', bytes)).toString();
+  }
+
+  private async seal(key: string) {
+    const bytes = await macMcpKeychain(this.options.keychainHelper!, 'seal', Buffer.from(key));
+    return 'mac1:' + bytes.toString('base64');
+  }
+
+  private async readKey(connection: Connection, automatic: boolean, current: () => boolean): Promise<string> {
+    const { encryptedKey } = connection;
+    if (encryptedKey.startsWith('mac1:')) return this.openMacKey(encryptedKey, automatic);
+    const { result } = await this.options.secrets.decryptStringAsync(Buffer.from(encryptedKey, 'base64'));
+    // One-time migration. Leave the original intact if authorization or verification fails.
+    if (result && current() && this.options.keychainHelper) {
+      const migrated = { tunnelId: connection.tunnelId, encryptedKey: await this.seal(result) };
+      if (!current() || await this.openMacKey(migrated.encryptedKey, true) !== result) throw new Error('钥匙串验证失败');
+      if (current()) await writeJson(this.configFile, migrated);
+    }
+    return result;
   }
 
   private async healthy(): Promise<boolean> {
@@ -149,7 +217,7 @@ export class McpLauncher {
 
   // One timer belongs to the main process, independent of sidebar/window lifetime.
   start(delay = 0) {
-    if (this.closed || this.configuring || this.attempt) return;
+    if (this.closed || this.configuring || this.attempt || this.needsUnlock) return;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = undefined;
@@ -164,26 +232,32 @@ export class McpLauncher {
     clearTimeout(this.timer);
     this.timer = undefined;
     let delay: number | undefined;
-    this.attempt = this.run(automatic).then(state => {
+    if (automatic && this.needsUnlock) return this.inspect();
+    this.needsUnlock = false;
+    const generation = this.generation;
+    const current = () => !this.closed && this.generation === generation;
+    this.attempt = this.run(automatic, current).then(state => {
+      if (!current()) return this.inspect();
+      if (!state.enabled) return state;
       if (state.connected) {
         delay = 20_000;
         this.failures = 0;
         this.output = undefined;
       } else {
         this.output = state.output;
-        if (state.tunnelId && state.hasKey) delay = this.retryDelay();
+        if (!this.needsUnlock && state.tunnelId && state.hasKey) delay = this.retryDelay();
       }
       return state;
     }, error => {
+      if (!current()) return this.inspect();
       delay = this.retryDelay();
       throw error;
     }).finally(() => {
+      if (!current()) return;
       this.attempt = undefined;
       this.connecting = false;
-      if (!this.closed) {
-        if (delay !== undefined) this.start(delay);
-        this.options.changed();
-      }
+      if (delay !== undefined) this.start(delay);
+      this.options.changed();
     });
     return this.attempt;
   }
@@ -194,8 +268,9 @@ export class McpLauncher {
     return delay;
   }
 
-  private async run(automatic: boolean): Promise<McpLauncherState> {
+  private async run(automatic: boolean, current: () => boolean): Promise<McpLauncherState> {
     const state = await this.inspect();
+    if (!current() || !state.enabled) return state;
     if (automatic && (!state.tunnelId || !state.hasKey)) return state;
     try {
       if (!state.available) throw new Error('安装包缺少内置 MCP 组件，请重新安装 Shale');
@@ -212,17 +287,24 @@ export class McpLauncher {
         ]));
       } catch { /* Preserve existing environment when system lookup is unavailable. */ }
       finally { clearTimeout(timer); }
+      if (!current()) return state;
       if (state.connected && this.route === proxy && this.child?.exitCode === null && this.child.signalCode == null)
         return { ...state, connected: true, ok: true, output: '已连接' };
       this.connecting = true;
       this.options.changed();
       await this.stopChild();
       const connection = await this.readConnection();
+      if (!current()) return state;
       this.options.log('requesting stored key');
-      const { result: apiKey } = await this.options.secrets.decryptStringAsync(Buffer.from(connection.encryptedKey, 'base64'))
-        .catch(() => { throw new Error('无法读取 MCP 运行密钥，请检查系统密钥存储权限'); });
-      if (this.closed) throw new Error('MCP 已停止');
-      if (!apiKey) throw new Error('未取得 MCP 运行密钥');
+      let apiKey: string;
+      try {
+        apiKey = await this.readKey(connection, automatic, current);
+        if (!apiKey) throw new Error();
+      } catch {
+        if (current()) this.needsUnlock = true;
+        throw new Error('无法读取已保存的 MCP 密钥。请解锁系统密钥存储后点击连接。');
+      }
+      if (!current()) return state;
       await fs.mkdir(this.options.runtimeDir, { recursive: true });
       await fs.rm(this.healthFile, { force: true });
       const env = { ...process.env };
@@ -232,7 +314,7 @@ export class McpLauncher {
       env.NO_PROXY = env.no_proxy = bypass;
       this.statusCode = undefined;
       this.route = proxy;
-      if (this.closed) throw new Error('MCP 已停止');
+      if (!current()) return state;
       this.options.log('starting tunnel');
       const child = spawn(this.options.binary, [
         'run', '--control-plane.tunnel-id', connection.tunnelId,
@@ -245,7 +327,7 @@ export class McpLauncher {
       let failure: Error | undefined;
       child.on('error', error => { failure = error; });
       child.once('close', (code, signal) => {
-        if (this.child !== child || this.stopping || this.closed) return;
+        if (this.child !== child || this.stopping || !current()) return;
         this.options.log('tunnel exited ' + (signal ?? code));
         if (!this.attempt) {
           this.output = 'MCP 隧道已退出，稍后自动重连';
@@ -254,10 +336,10 @@ export class McpLauncher {
         }
       });
       const deadline = Date.now() + 30_000;
-      while (!this.closed && Date.now() < deadline) {
+      while (current() && Date.now() < deadline) {
         if (failure) throw new Error(`MCP 连接失败：${failure.message}`);
         if (child.exitCode !== null || child.signalCode != null) throw new Error(`MCP 隧道已退出（${child.signalCode ?? child.exitCode}）`);
-        if (await this.healthy()) {
+        if (await this.healthy() && current()) {
           this.options.log('control plane connected');
           return { ...state, connected: true, ok: true, output: '已连接' };
         }
@@ -267,6 +349,7 @@ export class McpLauncher {
         ? `MCP 控制面未连接（HTTP ${this.statusCode}），请检查网络和连接权限`
         : 'MCP 控制面未完成轮询，请检查网络与系统代理');
     } catch (error) {
+      if (!current()) return state;
       await this.stopChild();
       return { ...await this.inspect(), connecting: false, ok: false, connected: false, output: (error as Error).message };
     }

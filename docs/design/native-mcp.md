@@ -284,6 +284,19 @@ resource-suffixed paths. This local service does not provide OAuth metadata;
 these requests must never fall through to the SPA's 200 HTML response, which
 causes Tunnel discovery to retry indefinitely and blocks its startup catalog.
 
+### Device access and keychain (PRD 1.156)
+
+Settings › MCP and the MCP sidebar share **启用 MCP**. Desktop main owns
+`server-data/mcp-access.json` per profile, defaulting to enabled when absent.
+The Vault instruction file remains independent. Disabling invalidates pending
+launches, clears retry timers and stops the owned tunnel. Each new HTTP MCP
+request, stdio instruction lookup and MCP dispatch through
+`/api/operations/mcp-call` checks the same setting. A running stdio process may
+still list its static schemas. Already accepted work can finish. The CLI's
+`/api/operations/call`, local review inbox, queued context and the learning
+assistant's own tools are independent. This switch controls the MCP service,
+not other local applications with filesystem access.
+
 All desktop platforms expose **连接**, **复制配置**, and **连接设置**. Copy
 provides a stdio client JSON using this Shale executable in
 `ELECTRON_RUN_AS_NODE` mode plus its own endpoint file; external Node is not
@@ -292,7 +305,7 @@ Connection settings accept the user's existing Tunnel ID/runtime key without
 creating a cloud Tunnel or registering/installing a client plugin.
 
 Desktop main owns one foreground `tunnel-client run` child, bound through HTTP
-to this exact application instance. After workspace navigation, on resume and after saving
+to this exact application instance. When enabled, after workspace navigation, on resume and after saving
 credentials the application connects without needing a panel or a click. An
 unconfigured profile stays idle. Manual Connect joins any pending attempt.
 A healthy child on the same route stays running. The first system route for the
@@ -301,7 +314,7 @@ No proxy settings change. A changed route takes effect on the next check.
 
 The child must pass /readyz and a fresh successful control-plane poll. Initial
 readiness has a 30 second budget. Check again after 20 seconds of success.
-Failures and child exits retry after 5, 10, 20, 40, 80 then 120 seconds.
+Network failures and child exits retry after 5, 10, 20, 40, 80 then 120 seconds.
 The panel subscribes to state changes without rewriting form input. A failed
 stop retains ownership. Quit or loss of the local service cancels timers and
 blocks late launches. Only lifecycle events and numeric status go to the host
@@ -309,14 +322,27 @@ log. Never log credentials, child output or request contents.
 Review this project's docs/design before reusing code from other projects.
 
 Host-local `userData/mcp/connection.json` stores only the Tunnel ID and an
-Electron safeStorage-encrypted key. Use the asynchronous keychain APIs. A synchronous
+encrypted runtime key. Packaged macOS uses the separately signed, hardened
+`mcp-keychain` helper, whose code identity is independent of the app bundle.
+The owner reported repeated prompts even after Always Allow. The helper
+verifies the parent identifier and matching certificate before opening pipes.
+It keeps a random 256-bit wrapping key in the local Shale MCP Keychain item.
+Only an AES-GCM sealed box with prefix `mac1:` is persisted in the profile.
+Background opens disable interaction in that short-lived process. On denied
+access, suspend retry until manual connect, re-enable or restart. Keep the helper
+unchanged across ordinary releases and retest silent reads after toolchain changes.
+
+On the first enabled connection, migrate the original encrypted value through
+Electron async safeStorage. Verify silent decryption before atomic replacement.
+Failure leaves the old file intact. Other platforms, development and isolated
+mock-keychain fixtures use asynchronous Electron safeStorage. A synchronous
 read on macOS blocked the main thread on a real authorization dialog. A late
 authorization after shutdown cannot launch a child. The key is never returned to the renderer;
 empty-key saves retain the existing secret. Unavailable encryption (including
 Linux basic_text fallback) fails closed. There is no automatic import from
 retired companion credentials, identities or unrelated services.
 
-`desktop:mcp-inspect`, `configure`, `copy-config`, and parameter-free `connect`
+`desktop:mcp-inspect`, `desktop:mcp-enabled`, `configure`, `copy-config`, and parameter-free `connect`
 all require the local top-level frame through `desktopWindow`. No process or
 Tunnel management command is exposed through HTTP/MCP. Component discovery,
 successful transport/tool calls, owned Tunnel readiness and actual remote

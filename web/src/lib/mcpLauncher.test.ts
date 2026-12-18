@@ -4,8 +4,10 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
+import { macMcpKeychain } from '../../../desktop/src/macMcpKeychain';
 import { McpLauncher } from '../../../desktop/src/mcpLauncher';
 
+vi.mock('../../../desktop/src/macMcpKeychain', () => ({ macMcpKeychain: vi.fn() }));
 vi.mock('node:child_process', () => ({ spawn: vi.fn() }));
 const fixtures: string[] = [];
 const launchers: McpLauncher[] = [];
@@ -196,4 +198,85 @@ it('keeps inspection and quit responsive while the system keychain awaits consen
   unlock({ result: 'fixture-secret' });
   expect((await pending).connected).toBe(false);
   expect(spawn).not.toHaveBeenCalled();
+});
+
+it('stops an active tunnel and keeps the device disabled across restart without reading secrets', async () => {
+  const { launcher, options } = await fixture();
+  const decrypt = vi.spyOn(options.secrets, 'decryptStringAsync');
+  mockHealth();
+  const runtime = child();
+  vi.mocked(spawn).mockImplementationOnce((() => {
+    void fs.writeFile(path.join(options.runtimeDir, 'health.url'), 'http://127.0.0.1:19999');
+    return runtime;
+  }) as any);
+  await launcher.configure({ tunnelId: 'tunnel_fixture123', apiKey: 'fixture-secret' });
+  expect((await launcher.connect()).connected).toBe(true);
+  await expect(launcher.setEnabled('false' as any)).rejects.toThrow('开关');
+  expect(await launcher.setEnabled(false)).toMatchObject({ enabled: false, hasKey: true, connected: false });
+  expect(runtime.killed).toBe(true);
+  const restarted = new McpLauncher(options); launchers.push(restarted);
+  expect(await restarted.connect(true)).toMatchObject({ enabled: false });
+  expect(await restarted.connect()).toMatchObject({ enabled: false });
+  await expect(restarted.configure({ tunnelId: 'tunnel_fixture456' })).rejects.toThrow('已关闭');
+  expect(decrypt).toHaveBeenCalledOnce();
+  expect(spawn).toHaveBeenCalledOnce();
+  expect(await restarted.setEnabled(true)).toMatchObject({ enabled: true, tunnelId: 'tunnel_fixture123', hasKey: true });
+});
+
+it('disabling during a keychain prompt cancels the pending launch even if re-enabled', async () => {
+  const { launcher, options } = await fixture();
+  mockHealth();
+  await launcher.configure({ tunnelId: 'tunnel_fixture123', apiKey: 'fixture-secret' });
+  let release!: (value: { result: string }) => void;
+  options.secrets.decryptStringAsync = () => new Promise(resolve => { release = resolve; });
+  const attempt = launcher.connect();
+  await vi.waitFor(() => expect(release).toBeDefined());
+  await launcher.setEnabled(false);
+  await launcher.setEnabled(true);
+  release({ result: 'fixture-secret' });
+  await attempt;
+  expect(spawn).not.toHaveBeenCalled();
+});
+
+it('does not repeat denied keychain prompts on retry or wake before a manual connection', async () => {
+  const { launcher, options } = await fixture();
+  mockHealth();
+  await launcher.configure({ tunnelId: 'tunnel_fixture123', apiKey: 'fixture-secret' });
+  const decrypt = vi.spyOn(options.secrets, 'decryptStringAsync').mockRejectedValue(new Error('private'));
+  expect(await launcher.connect(true)).toMatchObject({ ok: false, output: expect.stringContaining('解锁') });
+  launcher.start();
+  await launcher.connect(true);
+  expect(decrypt).toHaveBeenCalledOnce();
+  await launcher.connect();
+  expect(decrypt).toHaveBeenCalledTimes(2);
+  expect(spawn).not.toHaveBeenCalled();
+});
+
+it('migrates an existing Mac secret only after silent verification and reopens without Electron', async () => {
+  const { launcher, options } = await fixture();
+  mockHealth();
+  await launcher.configure({ tunnelId: 'tunnel_fixture123', apiKey: 'fixture-secret' });
+  await launcher.stop();
+  const file = path.join(options.runtimeDir, 'connection.json');
+  const original = await fs.readFile(file, 'utf8');
+  const mac = { ...options, keychainHelper: 'fixture-helper' };
+  const migration = new McpLauncher(mac); launchers.push(migration);
+  const native = vi.mocked(macMcpKeychain);
+  native.mockImplementation(async (_, action) => Buffer.from(action === 'seal' ? 'sealed' : 'wrong'));
+  expect((await migration.connect()).ok).toBe(false);
+  expect(await fs.readFile(file, 'utf8')).toBe(original);
+  expect(spawn).not.toHaveBeenCalled();
+  native.mockImplementation(async (_, action) => Buffer.from(action === 'seal' ? 'sealed' : 'fixture-secret'));
+  const failure = () => Object.assign(child(), { exitCode: 1 });
+  vi.mocked(spawn).mockImplementationOnce(failure as any).mockImplementationOnce(failure as any);
+  await migration.connect();
+  await migration.stop();
+  const saved = JSON.parse(await fs.readFile(file, 'utf8'));
+  expect(saved.encryptedKey).toBe('mac1:' + Buffer.from('sealed').toString('base64'));
+  const electron = vi.spyOn(options.secrets, 'decryptStringAsync');
+  const restarted = new McpLauncher(mac); launchers.push(restarted);
+  await restarted.connect(true);
+  expect(electron).not.toHaveBeenCalled();
+  expect(native).toHaveBeenLastCalledWith('fixture-helper', 'background', Buffer.from('sealed'));
+  expect(spawn).toHaveBeenCalledTimes(2);
 });

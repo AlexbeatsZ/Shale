@@ -11,7 +11,7 @@ afterEach(async () => {
 });
 async function app() {
   const server = express(); server.use(requireLocal, express.json());
-  server.post('/api/operations/call', (req, res) => res.json({ fixture: req.body }));
+  server.post('/api/operations/mcp-call', (req, res) => res.json({ fixture: req.body }));
   server.use(mcpRouter);
   server.get('*', (_req, res) => res.type('html').send('<!doctype html><title>SPA</title>'));
   listener = server.listen(0, '127.0.0.1');

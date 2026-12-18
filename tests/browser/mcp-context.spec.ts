@@ -234,7 +234,7 @@ test('desktop controls defer automatic connection to the host, serialize actions
   await page.addInitScript(() => {
     const host = window as any;
     host.mcpCalls = [];
-    const state = { available: true, tunnelId: 'tunnel_fixture123', hasKey: true, connected: false, clientConfig: '{}' };
+    const state = { enabled: true, available: true, tunnelId: 'tunnel_fixture123', hasKey: true, connected: false, clientConfig: '{}' };
     host.shaleDesktop = {
       platform: 'win32', nativePlugins: false, isDesktop: true,
       onBeforeClose: () => () => {}, openVaultPath: async () => {},
@@ -277,7 +277,7 @@ test('desktop controls defer automatic connection to the host, serialize actions
 test('built-in MCP works without a project directory and stores only explicit connection settings', async ({ page }) => {
   await page.addInitScript(() => {
     const host = window as any;
-    const state = { available: true, tunnelId: '', hasKey: false, connected: false, clientConfig: '{}' };
+    const state = { enabled: true, available: true, tunnelId: '', hasKey: false, connected: false, clientConfig: '{}' };
     host.savedMcp = null; host.copiedMcp = false;
     host.shaleDesktop = { platform: 'darwin',
       onBeforeClose: () => () => {},
@@ -418,7 +418,7 @@ test('MCP rename refuses changed source at local acceptance', async ({ page, bac
 test('the open connection panel follows automatic recovery without overwriting edited credentials', async ({ page }) => {
   await page.addInitScript(() => {
     const host = window as any;
-    const state = { available: true, tunnelId: 'tunnel_fixture123', hasKey: true, connected: false, clientConfig: '{}' };
+    const state = { enabled: true, available: true, tunnelId: 'tunnel_fixture123', hasKey: true, connected: false, clientConfig: '{}' };
     host.shaleDesktop = { platform: 'darwin', onBeforeClose: () => () => {},
       mcp: { inspect: async () => ({ ...state }), subscribe: (notify: () => void) => {
         host.changeConnection = (patch: object) => { Object.assign(state, patch); notify(); };

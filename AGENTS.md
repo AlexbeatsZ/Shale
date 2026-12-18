@@ -18,6 +18,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-18 PRD 1.156 / Mac arm64 0.2.45 已更新。设置和侧栏可按设备关闭外部 MCP，学习对话独立。Mac 日用已迁移至 Shale MCP 钥匙串，重启静默读取 17 ms 并连接。打包须保留独立签名助手，改动后复测跨包读取，见 docs/design/native-mcp.md、tests/reports/mcp-switch-20261218.md。
 - 2026-12-18 PRD 1.152–1.155 / Mac arm64 0.2.44 已原位更新。左侧切换对话，右侧跳转轮次。问题与回答选段可固定，右键「问 Agent」在原位打开新对话并固定选段。两侧页面标签可拖回中央，网页重新加载地址。包含流式结束修复，网页生命周期首轮超时后最终包通过。见 tests/reports/agent-navigation-20261218.md。
 - 2026-12-18 Mac arm64 0.2.44-stream.1 修复学习对话完整结束事件缺失分隔空行时的误报。0.2.44 已重建并通过 tests/desktop-agent-stream-end.mjs。配套 codex-plus 0.3.39 下次显式启动生效。见 tests/reports/agent-stream-end-20261218.md。
 - 2026-12-18 PRD 1.150–1.151 / Mac arm64 0.2.43 已原位更新。回答引用流式预览，保存时去重。常驻规则放 System.md，一级项目 Prompts/Skills.md 的 automatic 映射覆盖全局技能候选。中断可续写，旧回答重答保留原文。网页生命周期第 124 行快速切页仍超时，两版均复现。见 docs/design/agent-page.md、tests/reports/agent-references-20261218.md。

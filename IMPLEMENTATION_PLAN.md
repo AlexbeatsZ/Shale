@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（学习对话、选区和侧栏拖放）
+Cập nhật lần cuối: 2026-12-18（外部 MCP）
+
+- [x] PRD 1.156 本机开关、停止外部访问与 Mac 钥匙串授权。
 
 - [x] PRD 1.155 侧栏页面标签拖回中央。
 
@@ -1328,6 +1330,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-18 PRD 1.156 外部 MCP 开关与独立 Mac 钥匙串，见 tests/reports/mcp-switch-20261218.md。
 
 - 2026-12-18 PRD 1.152–1.155 学习对话导航对齐、选段与右键问 Agent、侧栏页面拖回中央完成。Mac 实包验证见 tests/reports/agent-navigation-20261218.md。
 

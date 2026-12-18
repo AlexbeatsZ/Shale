@@ -65,6 +65,30 @@ try {
     assert.equal(JSON.parse(proposalResult.content[0].text).status, 'awaiting_user_review');
     assert.equal(await fs.readFile(path.join(vault, 'fixture.md'), 'utf8'), original);
   }
+  const toggle = panel.getByRole('checkbox', { name: '启用 MCP' });
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(panel.locator('.section-head')).toContainText('已关闭');
+  await expect(panel.getByRole('button', { name: '连接', exact: true })).toHaveCount(0);
+  for (const [route, method] of [['/mcp', 'POST'], ['/api/operations/instructions', 'GET']]) {
+    assert.equal((await fetch(new URL(route, page.url()), { method })).status, 403);
+  }
+  const readTool = { name: 'shale_read_file', arguments: { path: 'fixture.md' } };
+  const refused = await clients[1].callTool(readTool);
+  assert.equal(refused.isError, true);
+  assert.match(refused.content[0].text, /已关闭 MCP/);
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  const settings = page.locator('.settings-backdrop');
+  await settings.getByRole('button', { name: 'MCP', exact: true }).click();
+  const preference = settings.getByRole('checkbox', { name: '启用 MCP' });
+  await expect(preference).not.toBeChecked();
+  if (process.env.MCP_LAUNCHER_OUTPUT) await settings.screenshot({ path: path.join(process.env.MCP_LAUNCHER_OUTPUT, 'mcp-settings.png') });
+  await preference.click();
+  await expect(preference).toBeChecked();
+  await page.getByRole('button', { name: '关闭设置', exact: true }).click();
+  await expect(toggle).toBeChecked();
+  for (const client of clients) assert.equal((await client.callTool(readTool)).structuredContent.content, original);
   await panel.getByRole('button', { name: '连接', exact: true }).click();
   await expect(panel.locator('.section-head')).toContainText('连接失败', { timeout: 10000 });
   await panel.getByText('查看详情', { exact: true }).click();

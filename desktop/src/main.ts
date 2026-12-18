@@ -575,6 +575,8 @@ function registerDesktopRequests(): McpLauncher {
     mcpEntry: path.join(path.dirname(serverEntry()), 'mcp.cjs'),
     executable: process.execPath, endpointFile: path.join(DATA_DIR(), 'operations-endpoint.json'),
     serverUrl: baseUrl(serverPort), secrets: safeStorage,
+    keychainHelper: process.platform === 'darwin' && app.isPackaged && !(customProfile && app.commandLine.hasSwitch('use-mock-keychain'))
+      ? path.join(process.resourcesPath, 'mcp-tunnel', 'mcp-keychain') : undefined,
     changed: () => mainWindow?.webContents.send('desktop:mcp-changed'),
     log: event => serverProcess?.record('mcp ' + event),
     resolveProxy: () => session.defaultSession.resolveProxy('https://api.openai.com/v1/tunnels/'),
@@ -582,6 +584,10 @@ function registerDesktopRequests(): McpLauncher {
   ipcMain.handle('desktop:mcp-inspect', async event => {
     if (!desktopWindow(event)) throw new Error('Local application frame required');
     return mcp.inspect();
+  });
+  ipcMain.handle('desktop:mcp-enabled', async (event, enabled) => {
+    if (!desktopWindow(event)) throw new Error('Local application frame required');
+    return mcp.setEnabled(enabled);
   });
   ipcMain.handle('desktop:mcp-configure', async (event, input) => {
     if (!desktopWindow(event)) throw new Error('Local application frame required');

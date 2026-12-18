@@ -52,6 +52,7 @@ export interface DesktopBridge {
   mcp: {
     subscribe(listener: () => void): () => void;
     inspect(): Promise<McpLauncherState>;
+    setEnabled(enabled: boolean): Promise<McpLauncherState>;
     configure(input: McpConnectionInput): Promise<McpLauncherState>;
     copyConfig(): Promise<void>;
     connect(): Promise<McpLauncherState>;

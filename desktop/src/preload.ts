@@ -89,6 +89,7 @@ const desktopApi: DesktopBridge = {
       return () => ipcRenderer.removeListener('desktop:mcp-changed', handler);
     },
     inspect: () => ipcRenderer.invoke('desktop:mcp-inspect'),
+    setEnabled: (enabled: boolean) => ipcRenderer.invoke('desktop:mcp-enabled', enabled),
     configure: (input: McpConnectionInput) => ipcRenderer.invoke('desktop:mcp-configure', input),
     copyConfig: () => ipcRenderer.invoke('desktop:mcp-copy-config'),
     connect: () => ipcRenderer.invoke('desktop:mcp-connect'),

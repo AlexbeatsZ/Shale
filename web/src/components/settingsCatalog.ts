@@ -51,7 +51,7 @@ export const SECTION_SOURCES: Record<SettingsSection, readonly string[]> = {
   agent: ['AgentSettings.tsx'], appearance: ['Settings.tsx', 'CalloutSettings.tsx'], interface: ['Settings.tsx'], editor: ['Settings.tsx', 'NativeVimSettings.tsx'],
   hotkeys: ['HotkeySettings.tsx'], vault: ['Settings.tsx'], search: ['Settings.tsx'], tags: ['TagSettings.tsx'],
   writing: ['WritingSettings.tsx', 'MathSettings.tsx'], formatting: ['WritingSettings.tsx'], automation: ['AutomationSettings.tsx'],
-  menus: ['ConfiguredMenuSettings.tsx'], userscripts: ['UserscriptSettings.tsx'], plugins: ['Settings.tsx'], mcp: ['McpSettings.tsx'],
+  menus: ['ConfiguredMenuSettings.tsx'], userscripts: ['UserscriptSettings.tsx'], plugins: ['Settings.tsx'], mcp: ['McpSettings.tsx', 'McpLauncher.tsx'],
   sync: ['FileSyncSettings.tsx'], git: ['Settings.tsx'], debug: ['DebugSettings.tsx'], about: ['Settings.tsx'],
 };
 
@@ -169,7 +169,9 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
     { name: '已安装插件', desc: '启用或停用第三方插件', keywords: 'plugin 插件' },
     { name: '插件文件夹', desc: '第三方插件所在的文件夹', keywords: 'plugin plugins' },
   ]),
-  ...rows('mcp', [{ name: '说明笔记', desc: '通过 MCP 连接的 AI 遵守的固定说明', keywords: 'ai 指令 claude' }]),
+  ...rows('mcp', [
+    { name: '启用 MCP', desc: '允许外部应用访问本机笔记', keywords: '开关 自动连接 隧道 tunnel' },
+    { name: '说明笔记', desc: '通过 MCP 连接的 AI 遵守的固定说明', keywords: 'ai 指令 claude' }]),
   ...rows('sync', [
     '启用文件同步',
     { name: '同步地址', desc: '每行一个地址，按顺序依次尝试连接。' },
