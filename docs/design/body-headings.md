@@ -8,7 +8,7 @@ Shale Plus custom-heading references. Exactly seven hashes plus a space/tab
 seven without a separator, code, HTML blocks, comments and YAML are not indexed
 as titles. Inline Markdown and optional ATX closing hashes are supported.
 
-The presentation follows the copied STEM Theme.css: ordinary body font size,
+Shale renders body headings with the ordinary body font size,
 the existing bold weight, a neutral 3px text-color rule and 24px inline padding.
 It has no H1–H6 label or larger structural-heading typography. Live editing,
 reading, note embeds, Canvas and print all use MarkdownView. Editable title text

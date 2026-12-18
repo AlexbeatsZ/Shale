@@ -142,7 +142,7 @@ PRD1.86范围纠正（2026-11-29）：用户明确指出复制按钮与选择反
 
 ### Text fonts and code fallback (2026-10-24)
 
-The original enabled STEM Theme.css uses `MathJax_Main, MathJax_Math,
+The historical font reference used `MathJax_Main, MathJax_Math,
 Noto Serif SC, serif`. The existing `--font-text` remains the only native
 document-font source. Formula Chinese and ordinary text, including explicit
 tags, use that same fallback; mathematical symbols/variants retain MathJax's

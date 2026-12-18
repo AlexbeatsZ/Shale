@@ -36,7 +36,7 @@ PRD 1.85：类型定义独立于编译源码，在当前 Vault 的 `.shale/callo
 - `icon`：Lucide 名称（可省略 lucide-）或 SVG 字符串。显式值优先，省略时沿用主题/片段。
   未识别的图标或无效颜色回落到内置外观；SVG 沿用现有净化流程。
 
-这是新配置来源，不是旧格式兼容读取。既有 CSS 的自定义/覆盖能力继续存在，不迁移或删除 Theme.css。
+内置定义提供完整的默认外观。仓库可通过配置文件定制类型，也可选择用 CSS 覆盖样式。
 
 ## 共同解析与存储
 
@@ -61,7 +61,7 @@ PRD 1.85：类型定义独立于编译源码，在当前 Vault 的 `.shale/callo
 
 ## 原生呈现与主题约定
 
-原生容器只用 `md-callout`，不能加 `.callout` class：真实 Vault Theme.css 会给该类和
+原生容器只用 `md-callout`，不能加 `.callout` class：历史测试中，外部片段曾给该类和
 `.callout-title` 加 padding/flex/伪元素，破坏原生源码坐标。body 下的隐藏探针
 `div.callout[data-callout=type]` 读取主题、片段与配置后的计算颜色/图标，原生标题沿用同一呈现路径。
 

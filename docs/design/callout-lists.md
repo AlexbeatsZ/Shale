@@ -76,7 +76,7 @@ all preceding levels and their native spaces, plus their own marker. This absolu
 decoration adds no source width; the native `>` and separator remain unchanged.
 
 The native wrapper uses only md-callout-title. It deliberately does not also use
-the legacy callout-title class: the copied Vault Theme.css applies flex, a 12px
+the legacy callout-title class. A historical test snippet applied flex, a 12px
 left inset and its own ::before to that generic class. Removing an internal icon
 offset cannot prevent that independent rule from shifting source text. Native
 title styling has one md-callout-title owner; legacy HTML can keep callout-title.
