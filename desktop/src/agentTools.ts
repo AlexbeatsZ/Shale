@@ -1,3 +1,4 @@
+import { prepareFolder, saveArtifact, workspacePaths } from './agentWorkspace';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { constants, promises as fs } from 'node:fs';
@@ -10,6 +11,7 @@ type Mode = 'vault' | 'machine' | 'ask' | 'full';
 interface Context {
   mode: Mode;
   root: string;
+  pageId: string;
   signal: AbortSignal;
   approve(description: string): Promise<boolean>;
 }
@@ -24,6 +26,7 @@ const schemas = {
   search_files: z.strictObject({ ...page, query: z.string().trim().min(1).max(1024) }),
   read_file: z.strictObject({ path: filePath, offset, limit: z.int().min(4).max(16384).optional(),
     encoding: z.enum(['utf8', 'base64']).optional() }),
+  save_artifact: z.strictObject({ name: filePath, content: body.optional(), source: filePath.optional() }),
   write_file: z.strictObject({ path: filePath, content: body, overwrite: z.boolean().optional() }),
   edit_file: z.strictObject({ path: filePath, old_text: body.min(1), new_text: body }),
   run_command: z.strictObject({ command: z.string().min(1).max(32768).regex(/^[^\0]+$/), cwd: filePath.optional(),
@@ -33,9 +36,10 @@ const descriptions: Record<keyof typeof schemas, string> = {
   list_dir: '列出目录，未指定 path 时从当前仓库开始。用 next 作为 offset 翻页。',
   search_files: '在目录中递归搜索文件名和 UTF-8 正文，不区分大小写，返回每个文件的首处命中。超过 4 MiB 的文件只搜索文件名。用 next 作为 offset 翻页。',
   read_file: '读取文件，默认 UTF-8，二进制指定 base64。offset 与 limit 单位为字节，用 next 作为 offset 续读。',
+  save_artifact: '保存独立成品到本对话生成文件夹，交给笔记库同步和备份。name 为单个文件名，提供 content 文本或 source 相对工作目录的文件路径，二选一。返回实际路径。同名另存新版本。',
   write_file: '写入 UTF-8 文本，默认新建，替换现有文件须传 overwrite=true。',
   edit_file: '替换 UTF-8 文本中唯一的 old_text，找不到或有多处命中时不写入。',
-  run_command: '在本机' + (windows ? ' PowerShell' : ' shell') + '中执行命令，cwd 默认当前仓库，默认超时 60 秒。',
+  run_command: '在本机' + (windows ? ' PowerShell' : ' shell') + '中执行命令，cwd 默认本对话的本机工作目录，默认超时 60 秒。',
 };
 const tools = (Object.keys(schemas) as (keyof typeof schemas)[]).map(name => {
   const { $schema, ...parameters } = z.toJSONSchema(schemas[name]);
@@ -56,9 +60,17 @@ function parse<T extends z.ZodType>(schema: T, args: unknown): z.output<T> {
 
 function resolve(ctx: Context, input = '.') {
   if (/^[~]([/\\]|$)/.test(input)) input = path.join(homedir(), input.slice(1));
-  const file = path.resolve(ctx.root, input);
+  const { work, outputs } = workspacePaths(ctx);
+  const alias = /^@(work|outputs)(?:\/|$)/.exec(input);
+  const base = alias ? (alias[1] === 'work' ? work : outputs) : ctx.root;
+  const file = path.resolve(base, input.slice(alias?.[0].length ?? 0));
+  if (alias) {
+    const relative = path.relative(base, file);
+    if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative))
+      throw Error('请使用对话目录内的相对路径。');
+  }
   if (ctx.mode === 'vault') {
-    const relative = path.relative(ctx.root, file);
+    const relative = path.relative(file === outputs || file.startsWith(outputs + path.sep) ? outputs : ctx.root, file);
     if (path.isAbsolute(relative) || relative.split(path.sep).some(s => s.startsWith('.') || s === 'node_modules') ||
         (windows && /:|[. ](?:\\|$)/.test(relative))) throw Error('超出当前仓库可读范围。');
   }
@@ -139,7 +151,10 @@ async function browse(ctx: Context, { path: dir, offset = 0, limit = 40 }: z.inf
     }
     return false;
   }
-  const more = await visit(base);
+  const more = await visit(base).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT' && base === workspacePaths(ctx).outputs) return false;
+    throw error;
+  });
   return { entries, next: more ? offset + entries.length : undefined, skipped };
 }
 
@@ -153,6 +168,7 @@ async function write(ctx: Context, action: z.infer<typeof schemas.edit_file> | z
   const edit = 'old_text' in action;
   const operation = edit ? '替换' : action.overwrite ? '写入或覆盖' : '新建';
   await authorize(ctx, operation + '文件 ' + file + '\n' + (edit ? action.old_text + '\n→\n' + action.new_text : action.content));
+  if (action.path.startsWith('@work/')) await prepareFolder(ctx, 'work');
   await withFileWrite(file, async () => {
     ctx.signal.throwIfAborted();
     const stat = await fs.lstat(file).catch((e: NodeJS.ErrnoException) => {
@@ -191,12 +207,21 @@ async function write(ctx: Context, action: z.infer<typeof schemas.edit_file> | z
 
 async function run(ctx: Context, args: unknown) {
   const { command, cwd: directory, timeout_ms = 60000 } = parse(schemas.run_command, args);
-  const cwd = await fs.realpath(resolve(ctx, directory));
+  const local = !directory || directory === '@work';
+  const cwd = local ? workspacePaths(ctx).work : await fs.realpath(resolve(ctx, directory));
   await authorize(ctx, '工作目录 ' + cwd + '\n执行命令\n' + command);
+  if (local) await prepareFolder(ctx, 'work');
+  ctx.signal.throwIfAborted();
   const system = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
   const shell = windows ? path.join(system, 'WindowsPowerShell', 'v1.0', 'powershell.exe') : process.env.SHELL || '/bin/sh';
   const argv = windows ? ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command] : ['-c', command];
   const env = { ...process.env };
+  if (local) Object.assign(env, {
+    TMPDIR: cwd, TMP: cwd, TEMP: cwd, SHALE_VAULT: ctx.root,
+    UV_PROJECT_ENVIRONMENT: path.join(cwd, '.venv'),
+    MPLCONFIGDIR: path.join(cwd, '.cache', 'matplotlib'),
+    PYTHONPYCACHEPREFIX: path.join(cwd, '.cache', 'pycache'),
+  });
   if (!windows) env.PATH = [env.PATH, path.join(homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean).join(':');
   return new Promise((resolve, reject) => {
     const child = spawn(shell, argv, { cwd, env, windowsHide: true, detached: !windows, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -242,6 +267,12 @@ export async function executeTool(name: string, args: unknown, ctx: Context): Pr
     case 'search_files': {
       const parsed = parse(schemas.search_files, args);
       return browse(ctx, parsed, parsed.query);
+    }
+    case 'save_artifact': {
+      const artifact = parse(schemas.save_artifact, args);
+      await authorize(ctx, '保存并同步成品 ' + artifact.name + '\n' +
+        (artifact.source === undefined ? artifact.content : '工作目录文件 ' + artifact.source));
+      return saveArtifact(ctx, artifact, ctx.signal);
     }
     case 'write_file': return write(ctx, parse(schemas.write_file, args));
     case 'edit_file': return write(ctx, parse(schemas.edit_file, args));

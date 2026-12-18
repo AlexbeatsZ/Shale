@@ -25,7 +25,7 @@ afterEach(async () => {
 function environment() {
   const controller = new AbortController();
   return {
-    mode: 'vault' as const, root, packs: path.join(root, 'empty-tools'), enabled: [],
+    mode: 'vault' as const, root, pageId: 'aaaaaaaa-1111-2222-3333-000000000000', packs: path.join(root, 'empty-tools'), enabled: [],
     controller, signal: controller.signal, approve: vi.fn(async () => false),
     check: vi.fn(async () => {}), progress: vi.fn(), delta: vi.fn(),
   };

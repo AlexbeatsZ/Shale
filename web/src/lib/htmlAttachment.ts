@@ -1,8 +1,24 @@
 import { bindFramePresentation } from './framePresentation';
 import { scriptPath } from 'virtual:javascript-frame';
 
+/** A sandbox may still navigate itself. The trusted parent frame's frame-src
+ * policy remains in force when the generated document attempts to navigate. */
+function wrapAnswer(doc: Document, html: string, enforcement: HTMLMetaElement, runtime: string, token: string) {
+  const relay = doc.createElement('script');
+  relay.src = runtime;
+  relay.dataset.shaleRelay = token;
+  const child = doc.createElement('iframe');
+  child.className = 'agent-html-content';
+  child.setAttribute('sandbox', 'allow-scripts');
+  child.referrerPolicy = 'no-referrer';
+  child.srcdoc = html;
+  return '<!doctype html>' + enforcement.outerHTML +
+    '<style>html,body,iframe{display:block;margin:0;padding:0;border:0;width:100%;height:100%;overflow:hidden}</style>' +
+    relay.outerHTML + child.outerHTML;
+}
+
 /** Private-note HTML attachments use an opaque frame, just like HTML previews. */
-export function mountHtmlAttachment(host: HTMLElement, url: string, title: string, measure: () => void, source?: string) {
+export function mountHtmlAttachment(host: HTMLElement, url: string, title: string, measure: () => void, source?: string, agent = false) {
   const controller = new AbortController(), doc = host.ownerDocument, win = doc.defaultView!;
   const frame = doc.createElement('iframe'); frame.className = 'html-attachment-frame'; frame.title = title;
   frame.setAttribute('sandbox', 'allow-scripts'); frame.referrerPolicy = 'same-origin';
@@ -28,7 +44,11 @@ export function mountHtmlAttachment(host: HTMLElement, url: string, title: strin
     const parsed = new win.DOMParser().parseFromString(source, 'text/html');
     const runtime = new URL(scriptPath, doc.location.href).href;
     const policy = `default-src 'none'; script-src ${runtime} 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`;
-    parsed.querySelectorAll('meta[http-equiv="Content-Security-Policy" i]').forEach(meta => meta.remove());
+    if (agent) {
+      frame.referrerPolicy = 'no-referrer';
+      parsed.querySelectorAll('meta[http-equiv], link, base, script[src], iframe, object, embed, #shale-html-frame-bootstrap')
+        .forEach(element => element.remove());
+    } else parsed.querySelectorAll('meta[http-equiv="Content-Security-Policy" i]').forEach(meta => meta.remove());
     const enforcement = parsed.createElement('meta'); enforcement.httpEquiv = 'Content-Security-Policy'; enforcement.content = policy; parsed.head.prepend(enforcement);
     frame.setAttribute('csp', policy);
     const scripts = [...parsed.querySelectorAll<HTMLScriptElement>('script:not([src])')]
@@ -43,9 +63,11 @@ export function mountHtmlAttachment(host: HTMLElement, url: string, title: strin
       }
     });
     const payload = parsed.createElement('script'); payload.type = 'application/json'; payload.id = 'shale-html-frame-bootstrap';
-    payload.textContent = JSON.stringify({ token, scripts: scripts.map(script => script.textContent ?? ''), handlers }).replace(/</g, '\\u003c');
+    payload.textContent = JSON.stringify({ token, agent, scripts: scripts.map(script => script.textContent ?? ''), handlers }).replace(/</g, '\\u003c');
     const script = parsed.createElement('script'); script.src = runtime;
-    parsed.body.append(payload, script); frame.srcdoc = '<!doctype html>' + parsed.documentElement.outerHTML;
+    parsed.body.append(payload, script);
+    const html = '<!doctype html>' + parsed.documentElement.outerHTML;
+    frame.srcdoc = agent ? wrapAnswer(doc, html, enforcement, runtime, token) : html;
   } else frame.src = preview.href;
   host.replaceChildren(frame); syncHeight(); measure();
   const dimensions = new MutationObserver(syncHeight);

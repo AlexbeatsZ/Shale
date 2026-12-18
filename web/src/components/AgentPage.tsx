@@ -3,7 +3,7 @@ import { vaultRequestIdentity } from '../lib/api';
 import { ContextUsage, AccountQuotas } from './AgentUsage';
 import AgentTurnNav from './AgentTurnNav';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
+import { analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
 import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
 import { capturePin, conversation, type Pin } from '../lib/agentConversation';
 import { bindPageNavigation } from '../lib/fragmentNavigation';
@@ -18,9 +18,28 @@ import LoadingIndicator from './LoadingIndicator';
 import { AgentSkills, type AgentSkillsHandle } from './AgentSkills';
 import '../styles/agent-page.css';
 
-function Message({ message, context, doc }: { message: AgentMessage; context: RenderContext; doc: DocumentSession }) {
+function Message({ message, context, doc, pageId }: { pageId: string; message: AgentMessage; context: RenderContext; doc: DocumentSession }) {
   const host = useRef<HTMLDivElement>(null);
-  const [copied, setCopied] = useState<'ref' | 'text' | ''>('');
+  const bridge = window.shaleDesktop?.agent;
+  const figures = useMemo(() => {
+    if (!bridge || message.role !== 'assistant' || !/\b(?:mermaid|html|svg)\b/i.test(message.text)) return [];
+    return blockContainers(analyzeMarkdown(message.text))
+      .filter(b => b.kind === 'code' && b.closed && /^(svg|mermaid|html)$/i.test(b.language) && b.body.trim())
+      .map(b => ({ language: b.language.toLowerCase(), body: b.body }));
+  }, [bridge, message.role, message.text]);
+  const [saving, setSaving] = useState(false);
+  const saveFigures = async () => {
+    if (!bridge || saving) return;
+    setSaving(true);
+    try {
+      await bridge.outputs((await vaultRequestIdentity()) + '.' + pageId, figures);
+      setCopied('figures');
+      window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => setCopied(''), 2000);
+    } catch (error) { conversation(doc).update({ error: reason(error) }); }
+    finally { setSaving(false); }
+  };
+  const [copied, setCopied] = useState<'ref' | 'text' | 'figures' | ''>('');
   const timerRef = useRef<number>();
   useEffect(() => () => window.clearTimeout(timerRef.current), []);
   useEffect(() => {
@@ -30,7 +49,7 @@ function Message({ message, context, doc }: { message: AgentMessage; context: Re
     const node = document.createElement('div');
     host.current!.append(node);
     const dispose = mountMarkdownFragment(node, message.text, { id: message.id, mode: 'reading',
-      context: { ...nonExecutingContext(context), allowBlockEffects: false, navigationId: undefined },
+      context: { ...nonExecutingContext(context), agentHtmlPreview: message.role === 'assistant', allowBlockEffects: false, navigationId: undefined },
       equations: equationContext(model, message.from), mathSource: { model, from: message.from }, sourceFrom: message.from });
     return () => { node.remove(); dispose(); };
   }, [message.id, message.from, message.text, context, doc]);
@@ -60,6 +79,11 @@ function Message({ message, context, doc }: { message: AgentMessage; context: Re
         <Icon name={copied === 'ref' ? 'check' : 'link'} size={13} />
         <span>{copied === 'ref' ? '已复制' : '引用'}</span>
       </button>
+      {!!figures.length && <button type="button" className="agent-action-btn" title="将本条回答的图形源码保存到生成文件夹"
+        disabled={saving} onClick={() => void saveFigures()}>
+        <Icon name={copied === 'figures' ? 'check' : 'download'} size={13} />
+        <span>{copied === 'figures' ? '已保存' : '保存图形'}</span>
+      </button>}
       {!isUser && <button type="button" className="agent-action-btn" title="复制回答正文" onClick={() => void copy('text', message.text)}>
         <Icon name={copied === 'text' ? 'check' : 'copy'} size={13} />
         <span>{copied === 'text' ? '已复制' : '复制'}</span>
@@ -204,7 +228,7 @@ export default function AgentPage({ doc, page, context, source }: {
         <h2>从一个问题开始</h2>
         <p>直接提问即可查找库中笔记，输入 @ 选择技能。</p>
       </div>}
-      {page.messages.map(message => <Message key={message.id} message={message} doc={doc} context={context} />)}
+      {page.messages.map(message => <Message key={message.id} message={message} pageId={page.id} doc={doc} context={context} />)}
       {pending && !partial && <article className="agent-turn-live is-streaming">
         <div className="agent-byline">
           <span className="agent-avatar" aria-hidden="true"><Icon name="sparkles" size={13} /></span>
@@ -318,6 +342,9 @@ export default function AgentPage({ doc, page, context, source }: {
         </>}
         <div className="agent-foot">
           <AccountQuotas />
+          {host && page.id && <button type="button" className="agent-source-btn" title="打开本对话的生成文件夹"
+            onClick={() => void vaultRequestIdentity().then(key => host.outputs(key + '.' + page.id))
+              .catch(error => update({ error: reason(error) }))}><Icon name="folder" size={14} /><span>生成文件</span></button>}
           {state.tool && <span className="agent-meta-pill">{state.tool}</span>}
           <button type="button" className="agent-source-btn" onClick={source}><Icon name="code" size={14} /><span>源码模式</span></button>
           {hasFootMeta && <div className="agent-foot-meta">

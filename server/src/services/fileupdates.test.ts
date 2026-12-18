@@ -16,7 +16,8 @@ vi.mock('./vaultFile.js', async original => {
 vi.mock('./search.js', () => ({ qmd: { upsertNote: vi.fn(), remove: vi.fn() } }));
 vi.mock('./links.js', () => ({ updateLinkGraphFromNote: vi.fn() }));
 vi.mock('./realtime.js', () => ({ broadcast: vi.fn(), notifyIndexChanged: vi.fn() }));
-import { queueFileUpdate, enableFileUpdates, drainFileUpdates, rebuildFileIndexes } from './fileupdates.js';
+import { queueFileUpdate, enableFileUpdates, drainFileUpdates, rebuildFileIndexes, isAgentScratchPath, setFileSyncNotifier } from './fileupdates.js';
+import { listTree } from './vaultFile.js';
 import { qmd } from './search.js';
 import { replaceCatalog, VaultCatalog } from './catalog.js';
 import { broadcast } from './realtime.js';
@@ -35,6 +36,30 @@ afterEach(async () => {
   await drainFileUpdates();
   if (path.dirname(state.root) !== base) throw new Error('Refusing to clean outside fixture parent');
   await fs.rm(state.root, { recursive: true, force: true });
+});
+
+it('skips agent scratch events and sends published artifacts only to file sync', async () => {
+  const scratch = '.shale-agent/work.tmp', output = '.shale-agent/outputs/8c5e5902-c547-4e5c-b375-cb02e6d25991';
+  const notify = vi.fn();
+  setFileSyncNotifier(notify);
+  try {
+    for (const name of [scratch, scratch + '/cache/run.bin', scratch + '/draft.md']) {
+      expect(isAgentScratchPath(name)).toBe(true);
+      await queueFileUpdate(name.replaceAll('/', '\\'));
+    }
+    expect(notify).not.toHaveBeenCalled();
+    expect(isAgentScratchPath('.shale-agent/work.tmp.md')).toBe(false);
+    await fs.mkdir(path.join(state.root, output), { recursive: true });
+    for (const name of [output + '/报告.md', output + '/.virtual-document.json']) {
+      expect(isAgentScratchPath(name)).toBe(false);
+      await fs.writeFile(path.join(state.root, name), 'artifact');
+      expect(await queueFileUpdate(name, 'add')).toMatchObject({ status: 'skipped', reason: 'ignored' });
+      expect(notify).toHaveBeenCalledWith(name);
+    }
+    expect(qmd.upsertNote).not.toHaveBeenCalled();
+    expect(broadcast).not.toHaveBeenCalled();
+    expect((await listTree()).children).toEqual([]);
+  } finally { setFileSyncNotifier(() => {}); }
 });
 
 it('reruns the latest disk state after an in-flight event and deduplicates unchanged revisions', async () => {

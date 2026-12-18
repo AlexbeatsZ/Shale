@@ -1,5 +1,19 @@
 # Rendering unification
 
+## Diagrams in learning conversations
+
+The diagram field owns both Mermaid and closed SVG fences. Decode a filtered
+SVG as an image, retaining local paint references. Invalid SVG displays its
+source. Never insert a model's SVG nodes in the host document.
+
+Only the read-only answer fragment sets agentHtmlPreview. An outer opaque
+frame limits navigation of the inner HTML document. The relay accepts only
+presentation, sizing, font and math messages for its token and frame pair.
+The inner frame uses the offline HTML runtime without a widget bridge. Keep
+normal note HTML opt-in. Clear preview privileges when crossing into an
+embed. Recheck docs/design/ before importing code from other projects,
+especially frame origins, IPC and network access.
+
 ## Source-backed embedded editing
 
 Explicit note embeds can lazily enter live editing through an `EmbeddedProjection`

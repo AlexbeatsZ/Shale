@@ -18,6 +18,7 @@ import { markdownListLine } from './listLayout';
 import { calloutStyle } from './calloutStyles';
 import { iconPaths, setIcon } from './icons';
 import { diagramRenderer } from './diagrams';
+import { SvgDiagramWidget } from './svgDiagram';
 import { openLightbox } from './imageLightbox';
 import { imageMenuItems } from './imageMenu';
 import { bindImageResize, bindFragmentImageResize } from './imageResize';
@@ -900,14 +901,18 @@ class MermaidWidget extends WidgetType {
   }
 }
 
-function buildMermaid(state: EditorState): DecorationSet {
+function buildDiagrams(state: EditorState): DecorationSet {
   if (!state.field(livePreviewState, false)) return Decoration.none;
   const ro = state.field(livePreviewReadonly, false) ?? false;
   const ranges: Range<Decoration>[] = [];
   for (const block of state.field(blockModel).containers) {
-    if (block.kind !== 'code' || block.language.toLowerCase() !== 'mermaid' || sourceIsOpen(state, block) || blockEffectOwns(state, block)) continue;
+    if (block.kind !== 'code') continue;
+    const language = block.language.toLowerCase();
+    if (language !== 'mermaid' && !(language === 'svg' && block.closed)) continue;
+    if (sourceIsOpen(state, block) || blockEffectOwns(state, block)) continue;
     if (!forceRendered(state, block) && selectionTouches(block, state.field(compositionSelection).selection.ranges, ro)) continue;
-    ranges.push(sourceBlockReplacement(state, block, new MermaidWidget(block.body, block)));
+    const widget = language === 'svg' ? new SvgDiagramWidget(block.body, block) : new MermaidWidget(block.body, block);
+    ranges.push(sourceBlockReplacement(state, block, widget));
   }
   return Decoration.set(ranges, true);
 }
@@ -942,11 +947,11 @@ export const mathBlockField = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field),
 });
 
-export const mermaidField = StateField.define<DecorationSet>({
-  create: (state) => buildMermaid(state),
+export const diagramField = StateField.define<DecorationSet>({
+  create: buildDiagrams,
   update(value, tr) {
     if (decorationInputsChanged(tr, { selection: true, context: ['allowBlockEffects', 'allowScriptExecution'], latex: false })) {
-      return buildMermaid(tr.state);
+      return buildDiagrams(tr.state);
     }
     return value.map(tr.changes);
   },
@@ -970,19 +975,18 @@ export const htmlRenderedState = StateField.define<readonly number[]>({
   },
 });
 
-/** Sandbox execution remains opt-in. Its source entry uses the shared temporary
- *  region, so editing never needs a second HTML-specific close control. */
+/** Notes opt in manually. Answers only preview inside an additional navigation sandbox. */
 const htmlPreviewMounts = new WeakMap<HTMLElement, { stop: () => void; range: SourceSpan }>();
 class HtmlPreviewWidget extends WidgetType {
-  constructor(readonly code: string, readonly range: { from: number; to: number }, readonly rendered: boolean, readonly caption = '') {
+  constructor(readonly code: string, readonly range: { from: number; to: number }, readonly rendered: boolean, readonly caption = '', readonly agent = false) {
     super();
   }
   eq(o: HtmlPreviewWidget) {
-    return o.range.from === this.range.from && o.range.to === this.range.to && o.rendered === this.rendered && o.code === this.code && o.caption === this.caption;
+    return o.range.from === this.range.from && o.range.to === this.range.to && o.rendered === this.rendered && o.code === this.code && o.caption === this.caption && o.agent === this.agent;
   }
   updateDOM(dom: HTMLElement, view: EditorView, previous: HtmlPreviewWidget) {
     const mount = htmlPreviewMounts.get(dom);
-    if (!mount || !this.rendered || !previous.rendered || this.code !== previous.code) return false;
+    if (!mount || !this.rendered || !previous.rendered || this.code !== previous.code || this.agent !== previous.agent) return false;
     mount.range = this.range;
     const source = sourceOf(view.state), html = htmlContents(source.model).find(entry => entry.from === source.from + this.range.from);
     const caption = dom.querySelector('.cm-html-caption');
@@ -1014,7 +1018,7 @@ class HtmlPreviewWidget extends WidgetType {
       const source = sourceOf(view.state), html = htmlContents(source.model).find(entry => entry.from === source.from + this.range.from);
       if (html) caption.textContent = htmlCaption(html);
       wrap.append(controls, content, caption);
-      mount.stop = mountHtmlAttachment(content, '/', 'HTML', () => view.requestMeasure(), this.code);
+      mount.stop = mountHtmlAttachment(content, '/', 'HTML', () => view.requestMeasure(), this.code, this.agent);
       htmlPreviewMounts.set(wrap, mount);
     } else {
       const button = document.createElement('button');
@@ -1035,19 +1039,21 @@ class HtmlPreviewWidget extends WidgetType {
 }
 
 function buildHtmlPreview(state: EditorState): DecorationSet {
-  if (!state.field(livePreviewState, false) || !state.facet(renderContext).allowHtmlExecution) return Decoration.none;
+  const context = state.facet(renderContext);
+  const agent = context.agentHtmlPreview === true && state.field(livePreviewReadonly, false) === true;
+  if (!state.field(livePreviewState, false) || !(agent || context.allowHtmlExecution)) return Decoration.none;
   const renderedKeys = state.field(htmlRenderedState, false) ?? [];
   const ranges: Range<Decoration>[] = [];
   for (const block of state.field(blockModel).containers) {
     if (block.kind !== 'code' || block.language.toLowerCase() !== 'html' || !block.closed || blockEffectOwns(state, block)) continue;
     const range = { from: block.from, to: block.to };
     if (sourceIsOpen(state, range)) continue;
-    const rendered = renderedKeys.includes(block.from);
+    const rendered = agent || renderedKeys.includes(block.from);
     const source = sourceOf(state), html = htmlContents(source.model).find(entry => entry.from === source.from + range.from);
     if (rendered) {
       // Replace the whole block — hides the source code AND shows the iframe.
       ranges.push(
-        Decoration.replace({ widget: new HtmlPreviewWidget(block.body, range, true, html ? htmlCaption(html) : ''), block: true }).range(range.from, range.to),
+        Decoration.replace({ widget: new HtmlPreviewWidget(block.body, range, true, html ? htmlCaption(html) : '', agent), block: true }).range(range.from, range.to),
       );
     } else {
       // Button ABOVE the fence (side:-1) — html blocks can be huge (a whole saved

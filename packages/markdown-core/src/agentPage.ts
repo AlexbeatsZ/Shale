@@ -1,3 +1,4 @@
+import { fromHtml } from 'hast-util-from-html';
 import { blockContainers } from './blocks.js';
 import { contentTargets } from './contentTargets.js';
 import { parseYamlSource } from './properties.js';
@@ -40,14 +41,58 @@ function readPage(model: MarkdownModel): AgentPage | null {
   return { id, messages };
 }
 
-// Active widgets, transclusions, HTML and automatic remote image loads must stay inert even in ordinary views.
+const passiveCode = /^(python|lean|text|js|javascript|typescript|json|rust|c\+\+|cpp|bash|sh|latex|math|sql|md|markdown)?$/i;
+const executableJs = /\/\/\s*@(shale|obsidian)-js\b/i;
+const unsafeProse = /<\s*\/?[a-z!][^>\n]*>|!\s*\[|^[ \t]*\*\*[^\n]*?\*\*[ \t]+\^msg-/im;
+
+// This is a storage check, not HTML sanitization. A renderer must still use
+// an opaque, network-disabled frame with no host bridge for self-contained HTML.
+function selfContainedDiagram(source: string, svg: boolean): boolean {
+  if (!source.trim() || /@import\b|url\s*\((?!\s*["']?#[\w.-]+["']?\s*\))/i.test(source)) return false;
+  if (!svg && /\b(?:fetch|import|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(|\b(?:shaleDesktop|postMessage|window\.parent)\b/i.test(source)) return false;
+  if (svg && !/^\s*<svg(?=[\s/>])(?:[^>]*\/>|[\s\S]*<\/svg\s*>)\s*$/i.test(source)) return false;
+  let tree: ReturnType<typeof fromHtml>;
+  try { tree = fromHtml(source); } catch { return false; }
+  const todo = [...tree.children];
+  while (todo.length) {
+    const node = todo.pop()!;
+    if (node.type !== 'element') continue;
+    const tag = node.tagName.toLowerCase();
+    if (/^(?:base|iframe|frame|frameset|object|embed|link|template|foreignobject|image|img|video|audio|source|form)$/.test(tag)
+      || (svg && /^(?:script|animate|animatetransform|animatemotion|set)$/.test(tag))) return false;
+    for (const [name, value] of Object.entries(node.properties)) {
+      if (/^(?:src|srcset|srcdoc|poster|httpEquiv|action|formAction|ping)$/i.test(name)
+        || (/^(?:href|xLinkHref)$/i.test(name) && !String(value).startsWith('#'))
+        || (svg && /^on/i.test(name))) return false;
+    }
+    for (const child of node.children) todo.push(child);
+  }
+  return true;
+}
+
+// Parse as a message body, not a standalone file with possible frontmatter.
+// Only complete grammar-recognized fences can exempt markup from prose checks.
 export function safeAnswer(body: string) {
-  const model = analyzeMarkdown(body);
-  const active = blockContainers(model).some(block => block.kind === 'code' &&
-    !/^(python|lean|text|js|javascript|typescript|json|rust|c\+\+|cpp|bash|sh|latex|math|sql|md|markdown)?$/i.test(block.language));
-  if (!active && !model.html.length && !model.htmlBlocks.length &&
-      !/(?:js-widget|javascript-widget|<\s*\/?[a-z!][^>\n]*>|!\s*\[|^\*\*[^\n]*?\*\*[ \t]+\^msg-)/im.test(body)) return body;
-  return literalAnswer(body);
+  const text = '\n' + body.replace(/\r\n?/g, '\n');
+  const model = analyzeMarkdown(text);
+  if (model.html.length || model.htmlBlocks.length || /js-widget|javascript-widget/i.test(text))
+    return literalAnswer(body);
+  const fenced = new Set(model.nodes.filter(node => node.name === 'FencedCode').map(node => node.to));
+  let from = 0;
+  for (const block of blockContainers(model)) {
+    if (block.kind !== 'code' || !fenced.has(block.to)) continue;
+    if (!block.closed || unsafeProse.test(text.slice(from, block.from))) return literalAnswer(body);
+    const language = block.language.toLowerCase();
+    if (language === 'svg' || language === 'html') {
+      if (!selfContainedDiagram(block.body, language === 'svg')) return literalAnswer(body);
+    } else if (language === 'mermaid') {
+      if (!block.body.trim() || /(?:<\s*(?:img|image|script|iframe)\b|\bclick\s|\bimg\s*:|!\s*\[|\bhttps?:\/\/)/i.test(block.body)) return literalAnswer(body);
+    } else if (!passiveCode.test(language)
+      // The runtime receives quote prefixes stripped from the parsed block.
+      || ((language === 'js' || language === 'javascript') && executableJs.test(block.body))) return literalAnswer(body);
+    from = block.to;
+  }
+  return unsafeProse.test(text.slice(from)) ? literalAnswer(body) : body;
 }
 function literalAnswer(body: string) {
   let width = 3;

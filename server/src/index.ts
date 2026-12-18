@@ -44,7 +44,7 @@ import { ensureVault } from './services/vault.js';
 import { getVaultRoot, clearVaultStats } from './services/vaultFile.js';
 import { vaultConfigurationIdentity } from './services/vaultConfiguration.js';
 import { asyncHandler } from './middleware/error.js';
-import { enableFileUpdates, queueFileUpdate, drainFileUpdates, rebuildFileIndexes } from './services/fileupdates.js';
+import { enableFileUpdates, queueFileUpdate, drainFileUpdates, rebuildFileIndexes, isAgentScratchPath } from './services/fileupdates.js';
 import { startAutoSync, stopAutoSync } from './services/autosync.js';
 import { fileSyncRouter } from './routes/fileSync.js';
 import { startFileSync, stopFileSync, recoverFileSync, noteFileSyncChange } from './services/fileSync.js';
@@ -346,6 +346,7 @@ function startWatcher(root: string, usePolling: boolean): Promise<void> {
     // Native configuration alone reuses this watcher without touching note indexes.
     ignored: (p) => {
       const relative = path.relative(root, p).split(path.sep).join('/');
+      if (isAgentScratchPath(relative)) return true;
       if (/(^|\/)(\.git|node_modules|\.trash)(\/|$)/.test(relative)) return true;
       if (!relative.split('/').includes('.shale')) return false;
       return relative !== '.shale' && !isVaultConfigurationPath(relative);

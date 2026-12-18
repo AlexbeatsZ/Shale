@@ -7,7 +7,7 @@ import { executeTool, toolsFor } from './agentTools';
 let base: string, root: string, outside: string;
 const approval = vi.fn(async (_description: string) => false);
 const ctx = (mode: Parameters<typeof toolsFor>[0]) => ({
-  mode, root, signal: new AbortController().signal, approve: approval,
+  mode, root, pageId: 'aaaaaaaa-1111-2222-3333-000000000000', signal: new AbortController().signal, approve: approval,
 });
 beforeEach(async () => {
   approval.mockReset();
@@ -24,11 +24,11 @@ beforeEach(async () => {
 afterEach(async () => { await fs.rm(base, { recursive: true, force: true }); });
 
 it('gates tools at discovery and at dispatch, validates input independently', async () => {
-  expect(toolsFor('ask')).toHaveLength(6);
+  expect(toolsFor('ask')).toHaveLength(7);
   expect(toolsFor('full')).toEqual(toolsFor('ask'));
   for (const mode of ['vault', 'machine'] as const) {
     expect(toolsFor(mode).map(t => t.name)).toEqual(['list_dir', 'search_files', 'read_file']);
-    for (const name of ['write_file', 'edit_file', 'run_command', 'unknown'])
+    for (const name of ['write_file', 'edit_file', 'run_command', 'save_artifact', 'unknown'])
       await expect(executeTool(name, {}, ctx(mode))).rejects.toThrow('权限');
   }
   await expect(executeTool('read_file', { path: outside, mode: 'full' }, ctx('vault'))).rejects.toThrow('参数');

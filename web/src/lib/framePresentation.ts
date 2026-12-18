@@ -14,9 +14,17 @@ export function bindFramePresentation(frame: HTMLIFrameElement, host: HTMLElemen
   const doc = host.ownerDocument, win = doc.defaultView!, controller = new AbortController();
   const active = new Map<number, AbortController>();
   let last = '', queued = false;
+  // CodeMirror builds widgets off-tree. Observe the theme ancestors once
+  // attached, otherwise only the detached wrapper receives style updates.
+  let observing = false;
   const send = (value: Record<string, unknown>) => frame.contentWindow?.postMessage({ ...value, token }, '*');
   const sync = (force = false) => {
     if (!host.isConnected || controller.signal.aborted) return;
+    if (!observing) {
+      for (let element: HTMLElement | null = host; element; element = element.parentElement)
+        mutations.observe(element, { attributes: true, attributeFilter: ['class', 'style'] });
+      observing = true;
+    }
     const style = win.getComputedStyle(host);
     // Rendered code lives in a monospace/smaller source wrapper. Its content is
     // still a document, so consume the page presets rather than that wrapper.
@@ -66,8 +74,6 @@ export function bindFramePresentation(frame: HTMLIFrameElement, host: HTMLElemen
   }, { signal: controller.signal });
   frame.addEventListener('load', () => sync(true), { signal: controller.signal });
   const mutations = new MutationObserver(schedule);
-  for (let element: HTMLElement | null = host; element; element = element.parentElement)
-    mutations.observe(element, { attributes: true, attributeFilter: ['class', 'style'] });
   const resize = new ResizeObserver(schedule); resize.observe(host);
   const release = subscribeMathConfiguration(() => sync(true)); schedule();
   return () => { controller.abort(); mutations.disconnect(); resize.disconnect(); release(); for (const abort of active.values()) abort.abort(); };

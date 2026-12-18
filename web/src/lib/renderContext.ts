@@ -61,6 +61,8 @@ export interface RenderContext {
   renderEmbed: (target: string, signal: AbortSignal) => Promise<EmbeddedNote | null>;
   embedTrail?: readonly string[];
   allowHtmlExecution?: boolean;
+  /** Only a read-only answer itself can preview its own closed HTML fences. */
+  agentHtmlPreview?: boolean;
   /** Private-note scripted rendering; note charts execute in isolated frames. */
   allowScriptExecution?: boolean;
   /** Vault-owned block styles/definitions; absent from public-share contexts. */
@@ -84,7 +86,7 @@ export const contextOf = (view: EditorView): RenderContext => view.state.facet(r
 
 /** Print and generated Markdown must not regain execution through nested embeds. */
 export function nonExecutingContext(context: RenderContext): RenderContext {
-  return { ...context, bindEditor: undefined, allowScriptExecution: false, allowPlugins: false, allowHtmlExecution: false,
+  return { ...context, bindEditor: undefined, allowScriptExecution: false, allowPlugins: false, allowHtmlExecution: false, agentHtmlPreview: false,
     renderEmbed: async (target, signal) => {
       const note = await context.renderEmbed(target, signal);
       return note ? { get path() { return note.path; }, get context() { return nonExecutingContext(note.context); },

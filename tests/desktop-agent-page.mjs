@@ -65,12 +65,20 @@ const server = createServer(async (req, res) => {
     res.end('data: {"choices":[{"delta":{"content":"测试摘要：保留初始定义。"}}]}\n\ndata: [DONE]\n\n');
     return;
   }
+  if (input.messages.at(-1).content?.endsWith('画一幅辅助图')) {
+    assert.ok(!input.tools.some(t => t.function.name === 'save_artifact'));
+    const content = await fs.readFile(new URL('../docs/examples/agent-figures.md', import.meta.url), 'utf8');
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.end('data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\ndata: [DONE]\n\n');
+    return;
+  }
   if (input.messages.some(m => m.content?.endsWith('执行本地统计'))) {
     actions.push(input);
     const delta = actions.length === 1 ? { tool_calls: [
       ['write_file', { path: outside, content: 'temporary' }],
-      ['run_command', { command: 'echo hello' }],
+      ['run_command', { command: 'echo hello\necho 42 > data.csv' }],
       ['mcp__study-stats__describe_sample', { values: [3, 5, 7] }],
+      ['save_artifact', { name: '实验数据.csv', source: 'data.csv' }],
     ].map(([name, args], index) => ({ index, id: 'test_' + index, type: 'function',
       function: { name, arguments: JSON.stringify(args) } })) } : { content: '本地统计完成' };
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -277,7 +285,8 @@ try {
   await expect(page.locator('.agent-context')).toContainText('240');
   await page.keyboard.press('Escape');
   await expect(page.locator('.agent-turn-mark').first()).toHaveAttribute('data-saved', 'true');
-  await page.locator('.agent-source-btn').click();
+  await expect(page.getByRole('button', { name: '生成文件', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '源码模式', exact: true }).click();
   await expect(page.locator('[data-document-id="06 Agents/整体相位与概率 1.md"][data-mode="source"]')).toBeVisible();
   assert.equal(((await read()).match(/^\*\*(?:我|study-[ab])\*\* \^msg-[ua]-/gm) || []).length, 5);
   await page.evaluate(() => window.app.workspace.getLeaf('split').openFile(window.app.vault.getAbstractFileByPath('长对话.md')));
@@ -399,6 +408,30 @@ try {
   assert.ok(lookups[2].messages.at(-1).content.includes('谱线的编号是 Q73'));
   assert.ok(!(await fs.readFile(path.join(vault, folder, '光谱/我的标题.md'), 'utf8')).includes('call_1'));
   console.log('PASS search and read unopened note, Markdown typography, model attribution and unified settings');
+  await newPage.fill('画一幅辅助图');
+  await newPage.press('Enter');
+  const figure = follow.locator('.agent-message.assistant').last();
+  await expect(figure).toContainText('改变力常数');
+  await expect(figure.locator('.cm-svg-diagram > img')).toBeAttached();
+  await expect.poll(() => figure.locator('.cm-svg-diagram > img').evaluate(el => el.naturalWidth)).toBeGreaterThan(0);
+  await expect(figure.locator('.cm-mermaid svg').first()).toBeAttached();
+  const frame = figure.frameLocator('iframe.html-attachment-frame').frameLocator('iframe.agent-html-content');
+  const range = frame.locator('input[type=range]');
+  await expect(range).toBeVisible();
+  await expect(frame.locator('#point')).toHaveAttribute('cy', '118');
+  await range.press('ArrowRight');
+  await expect(frame.locator('output')).toHaveText('3 N/m');
+  await expect(frame.locator('#energy')).toHaveText('1.5 J');
+  await expect(frame.locator('#point')).toHaveAttribute('cy', '86');
+  await expect(frame.locator('#curve')).toHaveAttribute('d', 'M54 86 Q254 278 454 86');
+  await figure.getByText('保存图形', {exact:true}).click();
+  await expect(figure.getByText('已保存', {exact:true})).toBeVisible();
+  const outputs = path.join(vault,'.shale-agent','outputs',freshId);
+  const charts = await fs.readdir(outputs);
+  assert.deepEqual(charts.map(f => path.extname(f)).sort(), ['.html','.mmd','.svg']);
+  assert.match(await fs.readFile(path.join(outputs, charts.find(f => f.endsWith('.svg'))), 'utf8'), /^<svg/);
+  if (process.env.SHALE_AGENT_FIGURES) await page.screenshot({path:process.env.SHALE_AGENT_FIGURES, scale:'css'});
+  console.log('PASS diagrams, isolated HTML slider, SVG, Mermaid and explicit save in read-only mode');
   const pack = path.join(prompts, 'Skills/study-stats');
   await fs.cp(path.resolve('docs/examples/agent-tools/study-stats'), pack, { recursive: true });
   await fs.writeFile(path.join(pack, 'tool.json'), JSON.stringify({ label: '描述统计', command: process.execPath, args: ['stats.mjs'] }));
@@ -430,6 +463,10 @@ try {
   assert.equal(await fs.readFile(outside, 'utf8'), 'temporary');
   assert.match(results[1].output, /hello/);
   assert.equal(results[2].structuredContent.mean, 5);
+  assert.ok(results[3].written, JSON.stringify(results[3]));
+  assert.equal(path.dirname(path.join(vault,results[3].path)),outputs);
+  assert.ok((await fs.readdir(outputs)).some(f=>f.endsWith('.csv')));
+  await assert.rejects(fs.access(path.join(vault, 'data.csv')));
   console.log('PASS native permission selection, outside write, command and stdio MCP without per-call prompts');
   assert.deepEqual(errors, []);
   console.log('PASS long history, auto-compaction, cache shared across accounts and intact Markdown');

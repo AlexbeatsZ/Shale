@@ -41,6 +41,7 @@ const desktopApi: DesktopBridge = {
     },
   },
   agent: {
+    outputs: (key, figures) => ipcRenderer.invoke('agent:outputs', key, figures),
     pageInfo: (key, value) => ipcRenderer.invoke('agent:page-info', key, value),
     quotas: () => ipcRenderer.invoke('agent:quotas'),
     access: (vault, change) => ipcRenderer.invoke('agent:access', vault, change),

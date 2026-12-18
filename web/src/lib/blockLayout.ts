@@ -58,7 +58,7 @@ function build(state: EditorState): RangeSet<BlockWrapper> {
   const ranges: Range<BlockWrapper>[] = [];
   for (const block of state.field(blockModel).containers) {
     if (block.to <= block.from || (block.kind !== 'code' && sourceOwns(state, block)) || blockEffectOwns(state, block)) continue;
-    if (block.kind === 'code' && block.language.toLowerCase() === 'mermaid' &&
+    if (block.kind === 'code' && (block.language.toLowerCase() === 'mermaid' || (block.closed && block.language.toLowerCase() === 'svg')) &&
       !selectionTouches(block, state.field(compositionSelection).selection.ranges, readonly)) continue;
     const attributes: Record<string, string> = {
       class: 'md-container md-' + block.kind,

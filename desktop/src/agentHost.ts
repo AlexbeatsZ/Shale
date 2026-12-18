@@ -1,5 +1,6 @@
 import { z } from 'zod/v4';
 import { accessStore, packsDirectory } from './agentAccess';
+import { prepareFolder, saveArtifact } from './agentWorkspace';
 import { openRuntime } from './agentRuntime';
 import { TurnMeter } from './agentUsage';
 import type { Functions } from './agentFunctions';
@@ -102,6 +103,25 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     await fs.mkdir(dir, { recursive: true, mode: 0o700 });
     await atomic(target, JSON.stringify(state));
     return state;
+  });
+  // User actions in the transcript, separate from model tool permissions.
+  handle('outputs', async (_win, key: string, request?: unknown) => {
+    if (typeof key !== 'string' || !/^[\w-]{43}\.[\da-f-]{36}$/.test(key)) throw Error('无效的对话标识。');
+    const [vault, pageId] = key.split('.');
+    const workspace = { root: (await agentVault(dataDir, vault)).root, pageId };
+    if (request === undefined) {
+      const error = await shell.openPath(await prepareFolder(workspace, 'outputs'));
+      if (error) throw Error(error);
+      return;
+    }
+    const figures = z.array(z.strictObject({
+      language: z.enum(['svg', 'mermaid', 'html']), body: z.string().min(1).max(250000),
+    })).min(1).max(50).parse(request);
+    if (figures.reduce((sum, item) => sum + item.body.length, 0) > 250000) throw Error('图形源码过长。');
+    for (const [index, { language, body }] of figures.entries()) {
+      const name = 'figure-' + (index + 1) + '.' + (language === 'mermaid' ? 'mmd' : language);
+      await saveArtifact(workspace, { name, content: body }, AbortSignal.timeout(30000));
+    }
   });
   handle('quotas', async () => {
     if (!await fs.stat(endpointFile).catch(() => null)) return [];
@@ -314,7 +334,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       };
       const packs = policy.enabled.length ? await packsDirectory(dataDir, vault) : undefined;
       runtime = await openRuntime({
-        ...policy, packs: packs ?? '', enabled: packs ? policy.enabled : [], root: location.root, signal, check,
+        ...policy, pageId: page.split('.')[1], packs: packs ?? '', enabled: packs ? policy.enabled : [], root: location.root, signal, check,
         progress: name => { if (!win.isDestroyed()) win.webContents.send('agent:tool', turn.id, name); },
         approve: async detail => {
           await check();

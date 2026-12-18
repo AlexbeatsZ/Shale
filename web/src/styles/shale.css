@@ -770,6 +770,9 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
   --pele-surface-alt: var(--document-nested-surface); --pele-border: var(--background-modifier-border);
   --pele-accent: var(--interactive-accent); --pele-font: var(--font-text); --pele-font-mono: var(--font-mono); }
 .cm-mermaid > div > svg { max-width: 100%; height: auto; }
+.cm-svg-diagram { position: relative; padding: 8px 0; }
+.cm-svg-diagram > img { display: block; max-width: 100%; height: auto; margin: auto; filter: var(--embed-filter, none); }
+.cm-svg-diagram > pre { margin: 0; white-space: pre-wrap; font-family: var(--font-mono); }
 .cm-mermaid.mod-error { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--font-smaller); }
 /* Fenced HTML execution stays opt-in; editing uses the common source entry. */
 .cm-html-preview { white-space: normal; margin: 4px 0 8px; }
@@ -843,7 +846,7 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
   background: transparent; border: 0; box-shadow: none; color: var(--text-normal); }
 .cm-block-controls > .cm-source-toggle { position: static; opacity: 1; }
 .cm-table-wrap:hover .cm-table-caption > .cm-block-controls,
-.cm-table-frame:hover > .cm-block-controls, .cm-html-block:hover > .cm-block-controls, .cm-html-preview:hover > .cm-block-controls,
+.cm-table-frame:hover > .cm-block-controls, .cm-html-block:hover > .cm-block-controls, .cm-html-preview:hover > .cm-block-controls, .cm-svg-diagram:hover > .cm-block-controls,
 .cm-math-rendered:hover > .cm-block-controls, .cm-mermaid:hover > .cm-block-controls, .cm-image-wrap:hover > .cm-block-controls, .cm-html-attachment:hover > .cm-block-controls, .md-code:hover .cm-block-controls,
 .cm-block-controls:focus-within { opacity: 1; }
 .native-js-code-block:hover > .cm-block-controls, .plugin-code-block:hover > .cm-block-controls { opacity: 1; }

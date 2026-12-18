@@ -1,5 +1,19 @@
 # Native file sync and Git backup
 
+## Agent work and finished files
+
+The Vault root owns `.shale-agent/`. Native scans exclude `work.tmp/` under the
+existing temporary directory rule. The watcher and direct notifications skip
+that tree before mutation tracking. A local ignore file there excludes its
+contents from Git even when the Vault has no ignore rules. Keep virtual
+environments, caches and in-progress data in this tree.
+
+`outputs/<agent-id>/` holds complete, uniquely named files. Queue these for
+normal native sync before ignoring them for note indexing, manifests and UI
+notifications. Git backup uses the existing Vault schedule and ignore rules.
+Avoid adding a second pull loop to a Vault with live sync enabled. Recheck
+docs/design/ before adapting another project's sync or publication code.
+
 ## Ownership and transport
 
 Native HTTPS file transport owns live Markdown, Canvas and binary attachments, not Git.

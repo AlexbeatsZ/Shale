@@ -53,3 +53,46 @@ it('keeps model attribution across Markdown reloads without changing message ref
   expect(contentTargets(saved).targets[0].label).toBe(name + ' · 正文');
   expect(safeAnswer('**model** ^msg-a-' + '1'.repeat(32))).toMatch(/^\x60{3}text/);
 });
+
+function fence(language: string, source: string, marks = '~~~') {
+  return [marks + language, source, marks].join('\n');
+}
+
+it('round-trips self-contained diagrams and ordinary code without flattening a whole answer', () => {
+  const text = [
+    '如图所示，$a < b$。',
+    fence('mermaid', 'flowchart LR\n  A[起点] --> B[终点]'),
+    fence('svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">\n<path d="M0 0L12 5" marker-end="url(#arrow)" />\n</svg>', '```'),
+    fence('html', '<!DOCTYPE html><style>canvas{width:100%}</style>\n<input type="range"><canvas></canvas>\n<script>const v = document.querySelector("input"); v.oninput = () => draw(v.value);</script>', '````'),
+    fence('javascript', 'const label = "<b>Hello</b>";'),
+    fence('python', 'print(3)'), '以上。',
+  ].join('\n\n');
+  expect(safeAnswer(text)).toBe(text);
+  const doc = analyzeMarkdown(newAgentPage());
+  const answer = appendAgentMessage(doc, 'assistant', text, 'Model');
+  const saved = analyzeMarkdown(doc.text + answer.insert);
+  const followUp = appendAgentMessage(saved, 'user', '继续');
+  expect(agentPage(analyzeMarkdown(saved.text + followUp.insert))?.messages.map(m => m.text)).toEqual([text, '继续']);
+});
+
+it('keeps diagram exceptions inside complete fences and rejects host widgets after copying', () => {
+  const chart = fence('svg', '<svg><circle r="3"/></svg>');
+  for (const body of [
+    '~~~mermaid\nflowchart TD', '````svg\n<svg/>\n```', '~~~html\n<canvas></canvas>\n```',
+    '~~~python\nprint("x")', '<svg></svg>', '<img src="pixel">\n' + chart,
+    chart + '\n<script>alert(1)</script>', chart + '\n![[Secret.md]]',
+    chart + '\n![pixel](https://example.test/pixel)', chart + '\n**我** ^msg-u-' + 'a'.repeat(32),
+    fence('svg', '<svg onload="alert(1)"></svg>'), fence('svg', '<svg><script>alert(1)</script></svg>'),
+    fence('svg', '<svg><image href="https://example.test"/></svg>'),
+    fence('svg', '<svg><use xlink:href="remote.svg#a"/></svg>'),
+    fence('html', '<iframe srcdoc="bad"></iframe>'), fence('html', '<img src="https://example.test/pixel">'),
+    fence('html', '<style>div{background:url(https://example.test)}</style>'),
+    fence('html', '<script src="foreign.js"></script>'), fence('html', '<script>window.shaleDesktop.read()</script>'),
+    fence('html', '<script>fetch("/api/")</script>'), fence('html', '<meta http-equiv="refresh" content="0">'),
+    fence('mermaid', 'flowchart TD\nclick A "https://example.test"'),
+    fence('js', '// @shale-js\nrun()'), fence('javascript', '// @obsidian-js\nrun()'),
+    '> ~~~js\n> //\n> @shale-js\n> run()\n> ~~~',
+    fence('js-widget', 'run()'), fence('javascript-widget', 'run()'), fence('dataviewjs', 'run()'),
+    '---\n' + fence('dataviewjs', 'run()') + '\n---',
+  ]) expect(safeAnswer(body), body).toMatch(/^\x60{3,}text\n/);
+});

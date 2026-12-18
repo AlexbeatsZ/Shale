@@ -4,8 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-17（学习对话）
+Cập nhật lần cuối: 2026-12-17（对话绘图与生成文件）
 
+- [x] PRD 1.140 对话内联图形、保存源码、本机工作区与成品同步。
 - [x] PRD 1.139 学习对话草稿、模型选择、权限和本机工具、项目提示词与记忆、额度和轮次导航。
 - [x] PRD 1.138 按学习主题自动命名对话。
 
@@ -1296,6 +1297,7 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 
 ### Nhật ký tiến độ
 
+- 2026-12-17 PRD 1.140 对话绘图与生成文件。详见 tests/reports/agent-figures-20261217.md。
 - 2026-12-17 PRD 1.139 桌面学习对话与全库读取。详见 tests/reports/agent-tools-20261217.md。
 
 - 2026-12-17 PRD 1.138 自动命名和手动优先。验证重名、抢先追问、草稿、图钉及重启，详见 tests/reports/agent-title-20261217.md。

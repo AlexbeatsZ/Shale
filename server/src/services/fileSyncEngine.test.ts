@@ -81,6 +81,34 @@ afterEach(async () => {
 
 // Real disk and Git fixtures share I/O with the 12 MiB transfer cases; match the packaged runner limit.
 describe('native file synchronization', { timeout: 30000 }, () => {
+  it('round-trips published agent artifacts without transferring drafts or caches', async () => {
+    const a = await client('agent-a'), b = await client('agent-b');
+    const scratch = '.shale-agent/work.tmp', outputs = '.shale-agent/outputs';
+    const run = randomUUID(), folder = outputs + '/' + run;
+    const binary = Buffer.from([0, 1, 255, 128, 10]), filename = '模拟结果 01.dat';
+    await a.write(scratch + '/cache/models.bin', 'local cache');
+    await a.write(scratch + '/' + run + '/' + filename, binary);
+    await a.write(outputs + '/' + randomUUID() + '/初稿.md', 'published');
+    expect((await a.engine.run()).phase).toBe('idle');
+    expect((await b.engine.run()).phase).toBe('idle');
+    await expect(fs.stat(path.join(b.root, scratch))).rejects.toMatchObject({ code: 'ENOENT' });
+    // Publish a whole directory by rename. Only the destination directory event is needed.
+    await fs.rename(path.join(a.root, scratch, run), path.join(a.root, folder));
+    a.engine.noteChanged(folder);
+    expect((await a.engine.run()).phase).toBe('idle');
+    expect((await b.engine.run()).phase).toBe('idle');
+    expect(await fs.readFile(path.join(b.root, folder, filename))).toEqual(binary);
+    await b.write(scratch + '/unfinished/report.md', 'partial');
+    await b.write(folder + '/报告.md', 'finished');
+    expect((await b.engine.run()).phase).toBe('idle');
+    expect((await a.engine.run()).phase).toBe('idle');
+    expect(await fs.readFile(path.join(a.root, folder, '报告.md'), 'utf8')).toBe('finished');
+    expect(await fs.readdir(path.join(a.root, scratch))).toEqual(['cache']);
+    const manifest = await new OrderedSyncTransport([endpoint], token).select();
+    expect(Object.keys(manifest.files).some(name => name.startsWith(scratch))).toBe(false);
+    expect(manifest.files[folder + '/' + filename].hash).toBe(digest(binary));
+  });
+
   it('replicates folders as items: empty folders, folder renames and folder deletions', async () => {
     const sender = await client('folder-sender'), receiver = await client('folder-receiver');
     await fs.mkdir(path.join(sender.root, 'Empty/Inner'), { recursive: true }); sender.engine.noteChanged('Empty');

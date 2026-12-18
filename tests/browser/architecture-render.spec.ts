@@ -135,7 +135,7 @@ test('unclosed math retains HTML and entity source without a competing widget', 
 test('Mermaid cancelled during fonts cannot write late output', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { EditorView } = await import('/node_modules/.vite/deps/@codemirror_view.js');
-    const { mermaidField } = await import('/src/lib/livePreview.ts');
+    const { diagramField } = await import('/src/lib/livePreview.ts');
     const { renderContext } = await import('/src/lib/renderContext.ts');
     const { syntaxModel, blockModel } = await import('/src/lib/syntaxModel.ts');
     const { compositionSelection } = await import('/src/lib/editorSelection.ts');
@@ -148,7 +148,7 @@ test('Mermaid cancelled during fonts cannot write late output', async ({ page })
     document.fonts.load = async () => { calls++; await gate; return []; };
     const view = new EditorView({ parent: host, state: EditorState.create({ doc: '```mermaid\nflowchart TD\nA-->B\n```', extensions: [
       syntaxModel, blockModel, compositionSelection, livePreviewState, livePreviewReadonly.init(() => true),
-      renderContext.of({ sourcePath: 'mermaid.md' }), mermaidField,
+      renderContext.of({ sourcePath: 'mermaid.md' }), diagramField,
     ] }) });
     for (let attempt = 0; !calls && attempt < 300; attempt++) await new Promise(resolve => setTimeout(resolve, 10));
     if (!calls) throw new Error('Mermaid did not reach font loading');
@@ -297,7 +297,7 @@ test('fragment focus within its iframe commits only when leaving the fragment', 
 test('Mermaid fold and inline HTML fields ignore unrelated context but refresh their real inputs', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { EditorState, Compartment } = await import('/node_modules/.vite/deps/@codemirror_state.js');
-    const { mermaidField, calloutFoldState, calloutFoldDeco } = await import('/src/lib/livePreview.ts');
+    const { diagramField, calloutFoldState, calloutFoldDeco } = await import('/src/lib/livePreview.ts');
     const { inlineHtml } = await import('/src/lib/inlineHtml.ts');
     const { syntaxModel, blockModel } = await import('/src/lib/syntaxModel.ts');
     const { livePreviewState, livePreviewReadonly } = await import('/src/lib/renderState.ts');
@@ -306,11 +306,11 @@ test('Mermaid fold and inline HTML fields ignore unrelated context but refresh t
     const { toggleSourceRegion, sourceRegion, forcedRenderedRegion } = await import('/src/lib/sourceControls.ts');
     const compartment = new Compartment();
     const context = { sourcePath: 'dependencies.md', allowBlockEffects: false, allowScriptExecution: false };
-    const fields = [mermaidField, calloutFoldDeco, inlineHtml[1]];
+    const fields = [diagramField, calloutFoldDeco, inlineHtml[1]];
     const raw = '```mermaid\nflowchart TD\nA-->B\n```\n\n> [!note]- Title\n> body\n\n<b>text</b> &amp;\n\nend';
     let state = EditorState.create({ doc: raw, selection: { anchor: raw.length }, extensions: [syntaxModel, blockModel, livePreviewState, livePreviewReadonly,
       sourceRegion, forcedRenderedRegion,
-      compartment.of(renderContext.of(context)), calloutFoldState, mermaidField, calloutFoldDeco, inlineHtml] });
+      compartment.of(renderContext.of(context)), calloutFoldState, diagramField, calloutFoldDeco, inlineHtml] });
     const changed = (next: any) => fields.map(field => state.field(field) !== next.field(field));
     let next = state.update({ effects: compartment.reconfigure(renderContext.of({ ...context, sourcePath: 'renamed.md', openLink() {} })) }).state;
     const unrelated = changed(next); state = next;

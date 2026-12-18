@@ -57,7 +57,7 @@ import type { RenderMenuItem } from '../lib/renderContext';
 import { fileManagerMenuItems } from '../lib/revealInFileManager';
 import { captureMcpContextTarget, queueMcpContext } from '../lib/review/client';
 import { livePreviewPlugin, livePreviewState, livePreviewTheme, frontmatterField,
-  tableField, htmlBlockField, mermaidField, htmlRenderedState, htmlPreviewField,
+  tableField, htmlBlockField, diagramField, htmlRenderedState, htmlPreviewField,
   calloutFoldState, calloutFoldDeco, mathBlockField, noteTitleField, inlineTitle,
   livePreviewReadonly, setLivePreviewReadonly, setLivePreviewEnabled, setNoteTitle } from '../lib/livePreview';
 
@@ -97,7 +97,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
   const latest = useRef(props);
   latest.current = props;
   const mountFragment = useCallback((host: HTMLElement, source: string, options: FragmentOptions) =>
-    mountMarkdownFragment(host, source, { ...options, context: options.context ?? latest.current.context }), []);
+    mountMarkdownFragment(host, source, { ...options, context: { ...(options.context ?? latest.current.context), agentHtmlPreview: false } }), []);
   const scopedContext = useMemo<RenderContext>(() => ({ ...context,
     mountFragment,
   }), [context, mountFragment]);
@@ -382,7 +382,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
         livePreviewState.init(() => isMd && p.mode !== 'source'),
         livePreviewReadonly.init(() => p.mode === 'reading'),
         noteTitleField.init(() => p.showTitle === false ? '' : p.title ?? titleOf(p.snapshot.id)),
-        sourceControls, sourceNavigation, navigationLineGaps(calloutFoldDeco, tableField, frontmatterField), blockEffects, inlineTitle, frontmatterField, tableField, htmlBlockField, mermaidField,
+        sourceControls, sourceNavigation, navigationLineGaps(calloutFoldDeco, tableField, frontmatterField), blockEffects, inlineTitle, frontmatterField, tableField, htmlBlockField, diagramField,
         codeBlocks,
         ...(p.context.allowPlugins ? [pluginPostProcessing] : []),
         htmlRenderedState, htmlPreviewField, calloutFoldState, calloutFoldDeco,

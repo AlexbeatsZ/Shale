@@ -126,10 +126,19 @@ async function update(relative: string, event: Event) {
 let fileSyncNotifier: (relative: string) => void = () => {};
 export function setFileSyncNotifier(notify: (relative: string) => void): void { fileSyncNotifier = notify; }
 
+// The sync protocol already excludes *.tmp directories during a full scan.
+// Keep the watcher's incremental path and direct write notifications consistent.
+export function isAgentScratchPath(relative: string): boolean {
+  return /^\.shale-agent\/work\.tmp(?:\/|$)/i.test(relative);
+}
+
 export function queueFileUpdate(relative: string, event: Event = 'change'): Promise<FileUpdateResult> {
-  noteVaultMutation();
   relative = path.posix.normalize(relative.replace(/\\/g, '/')).replace(/^\/+/, '');
+  if (isAgentScratchPath(relative)) return Promise.resolve({ status: 'skipped', path: relative, reason: 'ignored' });
+  noteVaultMutation();
   fileSyncNotifier(relative);
+  // Finished artifacts participate in sync but never act as notes or virtual document manifests.
+  if (/^\.shale-agent(?:\/|$)/i.test(relative)) return Promise.resolve({ status: 'skipped', path: relative, reason: 'ignored' });
   if (path.posix.basename(relative) === '.virtual-document.json') {
     broadcast({ type: 'fs', event: 'change', path: relative });
     return Promise.resolve({ status: 'skipped', path: relative, reason: 'ignored' });

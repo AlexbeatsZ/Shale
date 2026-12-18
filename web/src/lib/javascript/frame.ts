@@ -129,11 +129,26 @@ function connect(event: MessageEvent) {
   } catch (error) { port.postMessage({ type: 'error', error: String(error) }); }
 }
 const htmlBootstrap = document.getElementById('shale-html-frame-bootstrap');
-if (htmlBootstrap) {
+const relay = document.currentScript?.getAttribute('data-shale-relay');
+if (relay) {
+  // No widget bridge in either frame. Pass presentation messages only.
+  window.addEventListener('message', event => {
+    const child = window.frames[0];
+    if (!child || event.data?.token !== relay) return;
+    const type = event.data.type;
+    if (event.source === child && ['shale-frame-ready', 'shale-html-height', 'shale-frame-font', 'shale-frame-math'].includes(type))
+      parent.postMessage(event.data, '*');
+    if (event.source === parent && ['shale-frame-presentation', 'shale-frame-font-result', 'shale-frame-math-result'].includes(type))
+      child.postMessage(event.data, '*');
+  });
+} else if (htmlBootstrap) {
   try {
-    const { token, scripts, handlers } = JSON.parse(htmlBootstrap.textContent || '{}');
+    const { token, agent, scripts, handlers } = JSON.parse(htmlBootstrap.textContent || '{}');
     if (typeof token !== 'string' || !Array.isArray(scripts) || scripts.some(script => typeof script !== 'string')) throw new Error('无效的 HTML 预览');
     const elements = [...document.querySelectorAll('*')];
+    // Peer connections are not governed by the connect-src directive.
+    if (agent) for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection'])
+      Object.defineProperty(window, name, { value: undefined, configurable: false, writable: false });
     installFramePresentation(token);
     // Runs only in this opaque frame, like the existing chart compiler.
     (0, eval)(scripts.join('\n;\n'));
