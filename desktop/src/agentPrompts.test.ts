@@ -245,6 +245,7 @@ it('reloads the global and first-level project memory on move, edit, disable and
 it('uses editable templates only in their matching context and keeps the memory suffix independently removable', () =>
   withProjects(async ({ root, id, write }) => {
     expect(promptTemplates['System.md']).toBe(studyInstructions);
+    expect(studyInstructions).toContain('fill-opacity:0.08');
     expect(promptTemplates['Tasks/Compaction.md']).toBe(compactionInstructions);
     expect(promptTemplates['Tasks/SkillSelection.md']).toBe(selectionInstructions);
     expect(promptTemplates['Tasks/Title.md']).toBeTruthy();

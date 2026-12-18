@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（链接预览）
+Cập nhật lần cuối: 2026-12-18（图内公式与淡填充）
+
+- [x] PRD 1.167 修复复用 SVG 标签的数学排版，统一 Mermaid 节点淡填充提示词。
 
 - [x] 修复鼠标离开链接后按修饰键或停在嵌入留白时误开预览。
 
@@ -1356,6 +1358,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-18 PRD 1.167 静态 SVG 复用公式按实例排版。Mermaid 提示词采用 8% 填充。
 
 - 2026-12-18 修复编辑器修饰键预览残留及嵌入留白误判，保留源码链接与脚注预览。
 

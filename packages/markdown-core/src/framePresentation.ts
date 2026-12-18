@@ -46,7 +46,7 @@ export function installFramePresentation(token: string) {
     }
     const base = parseFloat(getComputedStyle(doc.body).fontSize) || 18;
     for (const text of doc.querySelectorAll<SVGTextElement>('svg text')) {
-      if (text.closest('mjx-container,defs,clipPath,mask,[data-shale-math-output]')) continue;
+      if (text.closest('mjx-container,defs,symbol,clipPath,mask,pattern,marker,[data-shale-math-output]')) continue;
       // Numeric SVG sizes are drawing units. Scale their hierarchy from the
       // document default, without compounding when settings change again.
       const declared = text.closest('[font-size]')?.getAttribute('font-size');

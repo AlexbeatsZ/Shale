@@ -19,6 +19,15 @@ text elements. Math fragments go through the same token-bound renderMath
 channel as explicit data-shale-math. Use callback replacement when injecting
 the serialized script so literal dollar signs survive.
 
+A static SVG can keep labels in defs and instantiate them via use. The frame
+cannot query the browser's use shadow tree, and a definition has no visible
+layout box. After filtering, materialize local instances containing math in
+the projected XML only. Keep transform around the instance offset, preserve
+symbol viewBox and use dimensions, and retain original paint IDs. Leave pure
+geometry and unreachable definitions alone. Cap expansion at 16 levels and
+4096 elements and stop on cycles. Keep the frame scanner out of definition
+containers. Recheck these isolation and layout assumptions before reuse.
+
 Only a read-only answer or a resolved embed of its contents can set agentHtmlPreview. An outer opaque
 frame limits navigation of the inner HTML document. The relay accepts only
 presentation, sizing, font and math messages for its token and frame pair.

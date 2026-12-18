@@ -187,3 +187,36 @@ test('local SVG attachments keep image sizing while projecting TeX in isolation'
   await page.locator('#saved-chart img').evaluate((img: HTMLImageElement) => img.width = 240);
   await expect(frame).toHaveCSS('width', '240px');
 });
+
+test('SVG use instances typeset definition labels at each origin without duplicating IDs', async ({ page }) => {
+  await mount(page, fence('svg', `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 240">
+    <defs>
+      <g id="levels" fill="currentColor"><path id="axis" d="M0 0H100"/>
+        <g font-size="15"><text x="115" y="4">$S_2$</text></g></g>
+      <symbol id="energy" viewBox="0 0 100 40"><text data-shale-math="E" x="25" y="24">E</text></symbol>
+      <g id="combined"><use href="#levels"/><use href="#energy" y="20" width="100" height="40"/></g>
+      <path id="plain" d="M0 160H500"/>
+      <text id="unused">$T_1$</text>
+    </defs>
+    <g transform="translate(20 40)"><use href="#levels"/></g>
+    <use xlink:href="#levels" transform="translate(200 10)" x="20" y="30"/>
+    <use href="#combined" x="20" y="120"/>
+    <use href="#plain"/>
+  </svg>`));
+  const frame = page.frameLocator('#diagram-fixture .cm-svg-diagram iframe');
+  const math = frame.locator('[data-shale-label] mjx-container');
+  await expect(math).toHaveCount(4, {timeout:15000});
+  await expect(frame.locator('defs [data-shale-label]')).toHaveCount(0);
+  await expect(frame.locator('#axis')).toHaveCount(1);
+  await expect(frame.locator('use[href="#plain"]')).toHaveCount(1);
+  const boxes = await math.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().toJSON()));
+  const scale = await frame.locator('svg[viewBox="0 0 600 240"]').evaluate(el => el.getBoundingClientRect().width / 600);
+  expect(Math.abs(boxes[1].x - boxes[0].x - 200 * scale)).toBeLessThan(1);
+  expect(Math.abs(boxes[1].y - boxes[0].y)).toBeLessThan(1);
+  expect(Math.abs(boxes[2].y - boxes[0].y - 80 * scale)).toBeLessThan(1);
+  await page.locator('#diagram-fixture').evaluate(el => {
+    el.className = 'theme-dark'; el.style.setProperty('--font-text-size','24px');
+  });
+  await expect(frame.locator('[data-shale-label]').first()).toHaveCSS('font-size', '20px');
+  await expect(math).toHaveCount(4, {timeout:15000});
+});

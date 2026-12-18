@@ -16,6 +16,86 @@ const localReference = /^#[\w:.-]+$/u;
 const unsafeStyle = (value: string) =>
   /@|\\|\/\*|animation|transition|url\s*\(|image-set\s*\(/i.test(value.replace(/url\(\s*(['"]?)#[\w:.-]+\1\s*\)/gi, ''));
 
+// SVG <use> creates a browser-owned shadow tree. The frame cannot measure its
+// labels, and foreignObject inside a definition is not portable across engines.
+// Materialize only local formula instances in the already filtered projection.
+function expandMathUses(root: Element) {
+  const doc = root.ownerDocument;
+  const byId = new Map([...root.querySelectorAll('[id]')].map(el => [el.id, el]));
+  const targetOf = (use: Element) => {
+    const href = use.getAttribute('href') ?? use.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+    return href?.startsWith('#') ? byId.get(href.slice(1)) : undefined;
+  };
+  const containsMath = new Map<Element, boolean>();
+  const needsLayout = (target: Element, depth: number): boolean => {
+    if (depth > 16 || !['text', 'g', 'symbol', 'svg'].includes(target.localName)) return false;
+    if (containsMath.has(target)) return containsMath.get(target)!;
+    containsMath.set(target, false);
+    const texts = target.localName === 'text' ? [target] : target.querySelectorAll('text');
+    for (const text of texts) {
+      if (text.hasAttribute('data-shale-math') || /\$[^$\n]+\$/.test(text.textContent ?? '')) {
+        containsMath.set(target, true); return true;
+      }
+    }
+    for (const child of target.querySelectorAll('use')) {
+      const ref = targetOf(child);
+      if (ref && needsLayout(ref, depth + 1)) { containsMath.set(target, true); return true; }
+    }
+    return false;
+  };
+  // Bound fan-out as well as depth. Never recursively clone an instance we
+  // have already expanded. IDs and paint servers belong to the source tree.
+  let budget = 4096;
+  const create = (tag: string) => doc.createElementNS(root.namespaceURI, tag);
+  const expand = (use: Element, ancestors: Set<Element>): Element | undefined => {
+    const target = targetOf(use);
+    if (!budget || !target || ancestors.has(target) || ancestors.size >= 16 || !needsLayout(target, 0)) return;
+    const size = 1 + target.getElementsByTagName('*').length;
+    if (size > budget) { budget = 0; return; }
+    budget -= size;
+    const group = create('g');
+    for (const attr of use.attributes) {
+      if (!['href','x','y','width','height'].includes(attr.localName))
+        group.setAttributeNS(attr.namespaceURI, attr.name, attr.value);
+    }
+    const offset = create('g');
+    const pos = (name: string) => {
+      const value = use.getAttribute(name)?.trim() || '0';
+      return Number.isFinite(Number(value)) ? Number(value) + 'px' : value;
+    };
+    const x = pos('x'), y = pos('y');
+    if (![x, y].every(value => /^-?(?:\d+\.?\d*|\.\d+)(?:[a-z]+|%)$/i.test(value))) return;
+    offset.setAttribute('style', 'transform:translate(' + x + ', ' + y + ')');
+    group.append(offset);
+    const viewport = target.localName === 'symbol' || target.localName === 'svg';
+    const copy = create(viewport ? 'svg' : target.localName);
+    for (const attr of target.attributes) {
+      if (attr.localName !== 'id') copy.setAttributeNS(attr.namespaceURI, attr.name, attr.value);
+    }
+    if (viewport) for (const name of ['width', 'height']) {
+      if (use.hasAttribute(name)) copy.setAttribute(name, use.getAttribute(name)!);
+    }
+    for (const node of target.childNodes) copy.append(node.cloneNode(true));
+    for (const el of copy.querySelectorAll('defs,style')) el.remove();
+    for (const el of copy.querySelectorAll('[id]')) el.removeAttribute('id');
+    ancestors.add(target);
+    for (const nested of copy.querySelectorAll('use')) {
+      const next = expand(nested, ancestors);
+      if (next) nested.replaceWith(next);
+    }
+    ancestors.delete(target);
+    offset.append(copy);
+    return group;
+  };
+  const instances = new Map<Element, Element>();
+  for (const use of root.querySelectorAll('use')) {
+    if (use.closest('defs,symbol,clipPath,mask,pattern,marker')) continue;
+    const group = expand(use, new Set());
+    if (group) instances.set(use, group);
+  }
+  for (const [use, group] of instances) use.replaceWith(group);
+}
+
 /** Keep vector geometry and internal paint servers only. Never mount author
  * elements in the editor document. */
 function staticSvg(code: string) {
@@ -35,6 +115,7 @@ function staticSvg(code: string) {
           (name !== 'data-shale-math' && unsafeStyle(attribute.value))) element.removeAttributeNode(attribute);
     }
   }
+  if (root.querySelector('use') && root.querySelector('text')) expandMathUses(root);
   const xml = new XMLSerializer().serializeToString(root);
   return { labels: !!root.querySelector('text'), xml: root.namespaceURI ? xml : xml.replace(/^<svg\b/, '<svg xmlns="' + namespace + '"') };
 }
