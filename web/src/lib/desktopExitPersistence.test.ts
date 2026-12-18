@@ -1,4 +1,5 @@
 import { AgentQuestions } from '../../../desktop/src/agentInteraction';
+import { karabinerVim } from '../../../desktop/src/karabinerVim';
 import { ImeHistory } from '../../../desktop/src/imeMonitor';
 import { InputMethodService } from '../../../desktop/src/inputMethod';
 import { desktopActions } from '../../../desktop/src/bridge';
@@ -96,7 +97,7 @@ function fixture(platform = 'win32', switches: string[] = []) {
   });
   runInNewContext(compiled + '\nexports.fixture = { startServer, createWindow, requestWindowClose, initialize: (launcher, server) => { serverPort = 8787; serverProcess = server; registerDesktopRequests(); mcpLauncher = launcher; } };', {
     exports: moduleExports,
-    require: (id: string) => id === './agentHost' ? agentExports : id === './imeMonitor' ? { ImeHistory } : id === './startupLoader' ? startupLoader : id === './editShortcuts' ? { performNativeEdit } : id === 'electron' ? electron : id === './inputMethod' ? { InputMethodService, inputMethodBackend: () => inputBackend } : id === './nativeActions' ? actionExports : id === './mcpLauncher' ? { McpLauncher } : id === './paths' ? {} : id === './files' ? { writeJson } : id === './serverProcess' ? { ServerProcess: class { start = server.start; stop = server.stop; } } : id === './userscripts/service' ? {} : id === './webViewer' ? { configureWebViewer: () => {} } : nativeRequire(id),
+    require: (id: string) => id === './karabinerVim' ? { karabinerVim } : id === './agentHost' ? agentExports : id === './imeMonitor' ? { ImeHistory } : id === './startupLoader' ? startupLoader : id === './editShortcuts' ? { performNativeEdit } : id === 'electron' ? electron : id === './inputMethod' ? { InputMethodService, inputMethodBackend: () => inputBackend } : id === './nativeActions' ? actionExports : id === './mcpLauncher' ? { McpLauncher } : id === './paths' ? {} : id === './files' ? { writeJson } : id === './serverProcess' ? { ServerProcess: class { start = server.start; stop = server.stop; } } : id === './userscripts/service' ? {} : id === './webViewer' ? { configureWebViewer: () => {} } : nativeRequire(id),
     process: { platform, arch: 'x64', execPath: 'Shale', env: {} },
     __dirname: fileURLToPath(new URL('../../../desktop/src', import.meta.url)),
     URL, Buffer, setTimeout, clearTimeout, console,

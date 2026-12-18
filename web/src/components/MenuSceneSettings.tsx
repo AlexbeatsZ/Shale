@@ -10,7 +10,7 @@ import { SettingError, SettingGroup, SettingRow } from './SettingRow';
 import Icon from './Icon';
 import '../styles/hotkeys.css';
 
-type Kind = Exclude<ActionContext, 'selection'> | 'editor' | 'web';
+type Kind = Exclude<ActionContext, 'selection'> | 'editor' | 'web' | 'paged';
 type Scene = { kind: Kind; selection: 'text' | 'none'; split: boolean };
 const initial: Scene = { kind: 'editor', selection: 'text', split: true };
 let requested: Scene | undefined;
@@ -26,6 +26,7 @@ function menuEntries({ kind, selection, split }: Scene) {
   if (kind === 'tab') return [...actions.tab];
   if (kind === 'image') return [{ id: 'image:properties', label: '添加属性' }, ...actions.image];
   const excerpt = split && selected ? actions.selection : [];
+  if (kind === 'paged') return [...excerpt, { id: 'pdf:toggle-dark', label: 'PDF / PPT 反色' }];
   if (kind === 'web') return [...excerpt];
   return [
     ...kind === 'editor' ? [] : actions[kind], ...excerpt,
@@ -70,6 +71,7 @@ export default function MenuSceneSettings({ controller }: { controller: MenuConf
       }}>
         <option value="editor">正文</option>
         {Object.entries(contexts).filter(([key]) => key !== 'selection').map(([key, label]) => <option value={key} key={key}>{label}</option>)}
+        <option value="paged">PDF / PPT</option>
         <option value="web">内置网页选文</option>
       </select>
       <select className="text-input" aria-label="菜单布局" value={split ? 'split' : 'single'} disabled={kind === 'web'}

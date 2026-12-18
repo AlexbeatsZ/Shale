@@ -7,7 +7,7 @@ import { usePagedNavigation } from '../lib/pdf/navigation';
 import { useStore } from '../lib/store';
 import { usePdfZoom } from '../lib/pdf/zoom';
 import { pagedDocumentLabel } from '../lib/pdf/documentResource';
-import { pdfMenuItems } from '../lib/pdf/menu';
+import { openPagedMenu } from '../lib/pdf/menu';
 import LoadingIndicator from './LoadingIndicator';
 import { useContentReveal } from '../lib/contentReveal';
 import '../styles/pdf.css';
@@ -50,10 +50,7 @@ function Reader({ session, viewId, tabId, initiallyWaiting }: { session: PdfSess
     observer.observe(viewport.current); return () => observer.disconnect();
   }, []);
   return <section className="pdf-viewer" data-pdf-path={session.path} data-document-format={label.toLowerCase()} onPointerDown={() => activatePdfSession(session)}
-    onFocusCapture={() => activatePdfSession(session)} onContextMenu={event => {
-      event.preventDefault(); event.stopPropagation();
-      useStore.getState().openContextMenu({ x: event.clientX, y: event.clientY, items: pdfMenuItems(session) });
-    }} onKeyDown={toolbar.onFind}>
+    onFocusCapture={() => activatePdfSession(session)} onContextMenu={event => openPagedMenu(session, event)} onKeyDown={toolbar.onFind}>
     <PagedToolbar session={session} viewId={viewId} zoom={zoom} setZoom={setZoom} {...toolbar} />
     <div className="pdf-pages" ref={viewport} role="region" tabIndex={0} aria-label={`${label} 页面`}>
       {state.status === 'loading' && <p className="pdf-message" role="status"><LoadingIndicator label={`正在打开 ${label}`} /></p>}

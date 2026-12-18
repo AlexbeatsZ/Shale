@@ -34,6 +34,8 @@ await build({
   entryPoints: ['main.ts', 'preload.ts', 'webViewerPreload.ts'].map(name => path.join(desktopDir, 'src', name)),
   bundle: true,
   platform: 'node',
+  // Guest selection conversion runs in a sandboxed browser preload.
+  alias: { turndown: 'turndown/lib/turndown.browser.cjs.js' },
   format: 'cjs',
   target: 'node20',
   external: ['electron'],

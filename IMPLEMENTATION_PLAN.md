@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（学习对话 Vim）
+Cập nhật lần cuối: 2026-12-18（分屏摘抄源码）
+
+- [x] PRD 1.160 分屏摘抄原始 Markdown，网页保留结构，PDF 和 PPT 摘取文字层。
 
 - [x] PRD 1.159 问答记录只读移动、翻页、选择和共享复制，输入框保持普通编辑。
 
@@ -1336,6 +1338,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-18 PRD 1.160 分屏摘抄源码已在 Mac 0.2.49 实包验证并原位更新，见 tests/reports/excerpt-source-20261218.md。
 
 - 2026-12-18 PRD 1.159 学习对话 Vim 和 Mac 左 Option 已交付，见 tests/reports/agent-vim-20261218.md。
 

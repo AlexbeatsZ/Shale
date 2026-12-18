@@ -11,7 +11,7 @@ import { activatePdfSession, usePagedSession, usePdfSession, usePdfSnapshot } fr
 import { scrollInset, scrollToPdfPage, usePagedNavigation } from '../lib/pdf/navigation';
 import { PagedToolbar, usePagedToolbar } from './PagedToolbar';
 import { usePdfZoom } from '../lib/pdf/zoom';
-import { pdfMenuItems } from '../lib/pdf/menu';
+import { openPagedMenu } from '../lib/pdf/menu';
 import { PageSlot } from './PdfViewer';
 import MarkdownView from './MarkdownView';
 import { MarkdownDocument } from './MarkdownDocument';
@@ -164,10 +164,7 @@ function PdfChapterPages({ source, reader, root, width, target, layoutVersion, o
   if (state.status === 'error') return <p role="alert">{state.error}</p>;
   return <div ref={host} className="virtual-pdf-pages" onPointerDown={() => {
     reader.activateSource(source.path); activatePdfSession(session);
-  }} onContextMenu={event => {
-    event.preventDefault(); event.stopPropagation();
-    useStore.getState().openContextMenu({ x: event.clientX, y: event.clientY, items: pdfMenuItems(session) });
-  }}>
+  }} onContextMenu={event => openPagedMenu(session, event)}>
     {state.status !== 'ready' ? <p role="status" data-virtual-loading><LoadingIndicator size="inline" label={`正在打开 ${pagedDocumentLabel(source.path)}`} /></p> : Array.from({ length: state.pageCount }, (_, index) =>
       <PageSlot key={index} page={index + 1} session={session} width={width} root={root} anchorWithin={host} onLayoutScroll={onLayoutScroll} />)}
   </div>;

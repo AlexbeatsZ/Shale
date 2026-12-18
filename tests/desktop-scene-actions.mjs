@@ -1,3 +1,4 @@
+import { makePdfFixture } from './browser/fixtures/pdf.ts';
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import { createServer } from 'node:http';
@@ -11,12 +12,14 @@ const root = await fs.mkdtemp(path.join(base, 'shale-scenes-'));
 const vault = path.join(root, 'vault'), profile = path.join(root, 'profile');
 const layout = path.join(profile, 'server-data', 'uistate.json');
 const mac = process.platform === 'darwin', mod = mac ? 'Meta' : 'Control';
-const server = createServer((_, res) => res.end('<html><p id="excerpt">Web answer</p></html>'));
+const server = createServer((_, res) => res.end('<html><meta charset="utf-8"><p id="excerpt">Web <strong>answer</strong> <a href="/ref">ref</a> <span data-math-source="x^2">x²</span></p></html>'));
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const url = 'http://127.0.0.1:' + server.address().port + '/';
+const rich = ['## **重点** 和 [网址](https://example.org) 以及 ==高亮==', '', '- 列表一', '- 列表二', '',
+  '公式 \\(x^2\\) 和 `x`。', '', '```js', 'const a = 1', '```'].join('\n');
 const source = ['---','shale-page: agent','agent-format: 2','agent-id: ' + crypto.randomUUID(),'---','',
   '**我** ^msg-u-' + crypto.randomUUID().replaceAll('-', ''),'','测试','','**助手** ^msg-a-' + crypto.randomUUID().replaceAll('-', ''),
-  '', '第一段文字和第二段文字。', '', '公式 $K$。', '', '> [!note] 例子', '> 这是一条标注', '', '[[A]]', ''].join('\n');
+  '', '第一段文字和第二段文字。', '', '公式 $K$。', '', '> [!note] 例子', '> 这是一条标注', '', '[[A]]', '', rich, ''].join('\n');
 const web = 'webviewer://' + crypto.randomUUID();
 let app, page;
 async function launch(first) {
@@ -56,7 +59,7 @@ try {
   } }));
   let target = await launch({path:'Chat.md'});
   const reply = page.locator('.agent-message.assistant');
-  await expect(reply.locator('.math-inline mjx-container')).toBeAttached({ timeout: 20000 });
+  await expect(reply.locator('.math-inline mjx-container').first()).toBeAttached({ timeout: 20000 });
   await page.evaluate(() => { navigator.clipboard.writeText = async text => { window.lastCopy = text; }; });
   await select(target, 3, 1);
   const line = reply.locator('.cm-line').filter({hasText:'第一段文字'}).first();
@@ -93,6 +96,49 @@ try {
   await page.keyboard.press(mod + '+z');
   await expect.poll(async () => (await read(target))[0]).toBe('甲第一段文字乙丙');
   console.log('PASS AI answer keyboard and menu, no clipboard, retained selection, target selection intact, undo');
+  const mark = async (start, end, reverse = false) => reply.locator('.cm-content').first().evaluate((el, { start, end, reverse }) => {
+    const text = word => {
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) if (walk.currentNode.nodeValue === word) return walk.currentNode;
+      throw new Error('missing ' + word);
+    };
+    const a = text(start), b = text(end);
+    const selection = document.getSelection();
+    if (reverse) selection.setBaseAndExtent(b, b.length, a, 0);
+    else selection.setBaseAndExtent(a, 0, b, b.length);
+  }, { start, end, reverse });
+  await line.click();
+  await mark('重点', '1', true);
+  await page.keyboard.press(mod + '+Alt+j');
+  const inserted = '甲第一段文字' + rich;
+  await expect.poll(async () => (await read(target))[0]).toBe(inserted + '乙丙');
+  assert.equal(await page.evaluate(() => getSelection().anchorNode.nodeValue), '1');
+  await mark('网址', '网址');
+  await reply.locator('a.cm-md-link').first().evaluate(el =>
+    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles:true, cancelable:true, button:2 })));
+  await menu().getByText(label,{exact:true}).click();
+  await expect.poll(async () => (await read(target))[0]).toBe(inserted + '[网址](https://example.org)乙丙');
+  assert.equal(await page.evaluate(() => window.lastCopy), undefined);
+  await line.click();
+  await reply.locator('.math-inline').last().evaluate(el => {
+    const range = document.createRange();
+    range.selectNode(el);
+    document.getSelection().removeAllRanges();
+    document.getSelection().addRange(range);
+  });
+  await page.keyboard.press(mod + '+Alt+j');
+  const throughMath = inserted + '[网址](https://example.org)\\(x^2\\)';
+  await expect.poll(async () => (await read(target))[0]).toBe(throughMath + '乙丙');
+  await line.click();
+  await page.evaluate(() => {
+    const start = document.querySelector('.agent-message.user .cm-line').firstChild;
+    const end = document.querySelector('.agent-message.assistant .cm-line').firstChild;
+    document.getSelection().setBaseAndExtent(start, 0, end, 5);
+  });
+  await page.keyboard.press(mod + '+Alt+j');
+  await expect.poll(async () => (await read(target))[0]).toBe(throughMath + '测试\n\n第一段文字乙丙');
+  await line.click();
+  console.log('PASS reversed multi-block answer, link-only context menu, original TeX delimiters and cross-message selection');
   await reply.locator('.math-inline').first().hover();
   await page.keyboard.press('F7');
   assert.equal(await page.evaluate(() => window.lastCopy), 'K');
@@ -121,7 +167,8 @@ try {
   await cell.getByRole('button',{name:/添加快捷键/}).click();
   await page.keyboard.press('F6');
   await expect(cell.locator('kbd')).toHaveText('F6');
-  await page.keyboard.press('Escape');
+  await page.getByRole('button', {name:'关闭设置', exact:true}).click();
+  await expect(page.locator('.settings-backdrop')).toHaveCount(0);
   await line.click();
   await choose();
   await link.hover();
@@ -151,14 +198,15 @@ try {
   const id = await guest.evaluate(view => view.getWebContentsId());
   const guestText = () => guest.evaluate(view => view.executeJavaScript('getSelection().toString()'));
   await guest.evaluate(view => view.executeJavaScript('getSelection().selectAllChildren(document.querySelector("p"))'));
-  await expect.poll(guestText).toBe('Web answer');
+  await expect.poll(guestText).toBe('Web answer ref x²');
+  const webSource = 'Web **answer** [ref](' + url + 'ref) $x^2$';
   const guestKey = () => app.evaluate(({webContents}, id) => {
     const guest = webContents.fromId(id), modifiers = [process.platform === 'darwin' ? 'meta' : 'control','alt'];
     for (const type of ['keyDown','keyUp']) guest.sendInputEvent({type, keyCode:'J', modifiers});
   }, id);
   await guestKey();
-  await expect.poll(() => read(target)).toEqual(['甲Web answer乙丙',11,11,false]);
-  assert.equal(await guestText(),'Web answer');
+  await expect.poll(() => read(target)).toEqual(['甲' + webSource + '乙丙',1+webSource.length,1+webSource.length,false]);
+  assert.equal(await guestText(),'Web answer ref x²');
   await app.evaluate(({webContents,Menu}, id) => {
     Menu.prototype.popup = function () { globalThis.lastMenu = this; };
     const guest = webContents.fromId(id);
@@ -166,7 +214,7 @@ try {
   }, id);
   await expect.poll(() => app.evaluate(() => globalThis.lastMenu?.items.map(i => i.label))).toContain(label);
   await app.evaluate(({}, label) => globalThis.lastMenu.items.find(i => i.label === label).click(), label);
-  await expect.poll(() => read(target)).toEqual(['甲Web answerWeb answer乙丙',21,21,false]);
+  await expect.poll(() => read(target)).toEqual(['甲' + webSource.repeat(2) + '乙丙',1+2*webSource.length,1+2*webSource.length,false]);
   console.log('PASS guest trusted shortcut, native menu, consecutive insertion and selection retention');
   await app.close(); app = undefined;
   await fs.writeFile(path.join(vault, 'B.md'), '右边文本');
@@ -202,6 +250,34 @@ try {
   await page.locator('[data-tab-path="A.md"]').click({button:'middle'});
   await expect(page.locator('[data-tab-path="A.md"]')).toHaveCount(0);
   console.log('PASS reverse split, editable selection, stale target, empty selection, blocked destination and tab middle click');
+  await app.close(); app = undefined;
+  await fs.writeFile(path.join(vault, 'Text.pdf'), makePdfFixture({pages:['Text layer']}));
+  await fs.copyFile(path.resolve('tests/fixtures/presentation.pptx'), path.join(vault, 'Slides.pptx'));
+  for (const name of ['Text.pdf', 'Slides.pptx']) {
+    await fs.writeFile(path.join(vault, 'B.md'), '甲乙');
+    target = await launch({path:name});
+    const layer = page.locator('.main-pane .pdf-text-layer').first();
+    await expect(layer).toBeAttached({timeout:20000});
+    await select(target, 1, 1);
+    const plain = await layer.evaluate(el => {
+      el.closest('.pdf-pages').focus();
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        const n = walk.currentNode;
+        if (!n.nodeValue.trim()) continue;
+        getSelection().setBaseAndExtent(n, 0, n, n.length);
+        if (getSelection().toString().trim()) return getSelection().toString();
+      }
+    });
+    assert.ok(plain);
+    await page.keyboard.press(mod + '+Alt+j');
+    await expect.poll(async () => (await read(target))[0]).toBe('甲' + plain + '乙');
+    await layer.evaluate(el => el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2})));
+    await menu().getByText(label,{exact:true}).click();
+    await expect.poll(async () => (await read(target))[0]).toBe('甲' + plain.repeat(2) + '乙');
+    await app.close(); app = undefined;
+    console.log('PASS ' + name + ' text layer via hotkey and context menu');
+  }
   assert.deepEqual(errors, []);
 } catch (e) {
   if (page) console.log(await page.evaluate(() => [document.activeElement.className, document.getSelection()?.toString(),

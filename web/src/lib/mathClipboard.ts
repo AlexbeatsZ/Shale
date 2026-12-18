@@ -29,9 +29,15 @@ export function mathClipboardText(plain: string, html?: string): string {
   // An HTML fragment consisting only of a MathJax source script is parsed into
   // <head>. It is inert here and must still reach the same extraction path.
   root.prepend(...document.head.querySelectorAll('script[type^="math/tex"]'));
+  return markdownFragment(root, plain, false);
+}
+
+/** Consume a detached selection. Clipboard pastes only opt in for actual math. */
+export function markdownFragment(root: Element, plain: string, rich: boolean): string {
+  const document = root.ownerDocument;
   root.querySelectorAll('[data-alr-hidden]').forEach(node => node.remove());
   const formulas: string[] = [];
-  const tokenPrefix = 'SHALEMATH' + crypto.randomUUID().replace(/-/g, '') + 'TOKEN';
+  const tokenPrefix = 'SHALEMATH' + crypto.getRandomValues(new Uint32Array(4)).join('') + 'TOKEN';
   for (const element of root.querySelectorAll(units)) {
     if (!root.contains(element) || element.closest('pre, code')) continue;
     const tex = texSource(element);
@@ -45,9 +51,9 @@ export function mathClipboardText(plain: string, html?: string): string {
     const replacement = document.createElement(display ? 'div' : 'span'); replacement.textContent = token;
     element.replaceWith(replacement);
   }
-  if (!formulas.length) return plain;
+  if (!formulas.length && (!rich || !root.querySelector('strong, b, i, em, a[href], pre, code, li, blockquote, h1, h2, h3, h4, h5, h6, p + p'))) return plain;
   root.querySelectorAll('script, style, .alr-copy, .alr-copy-button, mjx-assistive-mathml').forEach(node => node.remove());
-  let markdown = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-' }).turndown(root.innerHTML);
+  let markdown = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-' }).turndown(root);
   formulas.forEach((source, index) => { markdown = markdown.split(tokenPrefix + index + 'END').join(source); });
   return markdown;
 }

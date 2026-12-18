@@ -75,7 +75,7 @@ export function configureWebViewer(host: WebContents, runtimePort: () => number,
       if (id !== guest.id || guest.isDestroyed() || !Number.isSafeInteger(epoch) || typeof label !== 'string' ||
           label.length > 2000 || !Array.isArray(keys) || keys.length > 32 || keys.some(k => typeof k !== 'string' || k.length > 80)) return;
       excerpt = { epoch, label, keys };
-      guest.send('webviewer:excerpt-keys', epoch, keys, mac);
+      guest.send('webviewer:excerpt-keys', epoch, keys, mac, !!label);
     };
     host.ipc.on('webviewer:excerpt-config', configureExcerpt);
     guest.once('destroyed', () => host.ipc.removeListener('webviewer:excerpt-config', configureExcerpt));
@@ -86,11 +86,14 @@ export function configureWebViewer(host: WebContents, runtimePort: () => number,
     guest.ipc.on('webviewer:excerpt-key', (event, epoch, text) => {
       if (event.senderFrame === guest.mainFrame && excerpt.keys.length) sendExcerpt(epoch, text);
     });
+    guest.ipc.on('webviewer:excerpt-menu', (event, epoch, text) => {
+      if (event.senderFrame === guest.mainFrame && excerpt.label) sendExcerpt(epoch, text);
+    });
     guest.on('context-menu', (event, params) => {
       event.preventDefault();
       if (host.isDestroyed() || guest.isDestroyed()) return;
       const { epoch, label } = excerpt;
-      webViewerMenu(guest, params, openTab, allowed, { label, run: () => sendExcerpt(epoch, params.selectionText) }).popup({ window: BrowserWindow.fromWebContents(host) ?? undefined });
+      webViewerMenu(guest, params, openTab, allowed, { label, run: () => guest.send('webviewer:read-excerpt', epoch, params.selectionText) }).popup({ window: BrowserWindow.fromWebContents(host) ?? undefined });
     });
     guest.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown' || input.isComposing || host.isDestroyed()) return;

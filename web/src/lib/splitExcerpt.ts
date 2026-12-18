@@ -3,7 +3,7 @@ import { actionItems, excerptId } from './contextActions';
 import { useStore, viewKey } from './store';
 import { isPaneId, otherPane } from './workspacePane';
 import { documents } from './documents';
-import { selectedMessageText } from './agentPins';
+import { readingExcerpt, renderedSource } from './excerptSource';
 import { writingOperation } from './writing/editing';
 
 function paneOf(element: Element) {
@@ -35,8 +35,9 @@ export function excerptItems(source: Element, text: string) {
   // Menu focus can collapse a read-only DOM selection. Keep its direction and
   // endpoints, and only restore them if the source still owns the interaction.
   const selection = document.getSelection();
+  const owner = source.closest('.agent-page') ?? source;
   const range = selection && !selection.isCollapsed && selection.anchorNode && selection.focusNode &&
-    source.contains(selection.anchorNode) && source.contains(selection.focusNode) && source.closest('.is-reading-mode')
+    owner.contains(selection.anchorNode) && owner.contains(selection.focusNode) && source.closest('.is-reading-mode, .pdf-pages, .virtual-pdf-pages')
     ? { anchor: selection.anchorNode, start: selection.anchorOffset, head: selection.focusNode, end: selection.focusOffset } : null;
   return actionItems('selection', { [excerptId]: () => {
     const current = excerptDestination(source);
@@ -52,7 +53,7 @@ export function excerptItems(source: Element, text: string) {
     if (view.state.doc === captured.doc) notify('另一页当前无法编辑');
     if (range && selection) requestAnimationFrame(() => {
       if (selection.isCollapsed && range.anchor.isConnected && range.head.isConnected &&
-          (document.activeElement === document.body || source.contains(document.activeElement)) &&
+          (document.activeElement === document.body || owner.contains(document.activeElement)) &&
           range.start <= (range.anchor.nodeValue?.length ?? range.anchor.childNodes.length) &&
           range.end <= (range.head.nodeValue?.length ?? range.head.childNodes.length))
         selection.setBaseAndExtent(range.anchor, range.start, range.head, range.end);
@@ -62,14 +63,25 @@ export function excerptItems(source: Element, text: string) {
 
 export function selectedText(view: EditorView) {
   if (!view.state.readOnly) return view.state.selection.ranges.filter(range => !range.empty)
-    .map(range => view.state.sliceDoc(range.from, range.to)).join('\n');
+    .map(range => renderedSource(view.state, range.from, range.to)).join('\n');
   const selection = document.getSelection();
-  if (!selection?.rangeCount || selection.isCollapsed || !view.contentDOM.contains(selection.anchorNode) ||
-      !view.contentDOM.contains(selection.focusNode)) return '';
-  return selectedMessageText(selection, view.contentDOM);
+  return selection?.rangeCount && !selection.isCollapsed ? readingExcerpt(view, selection) : '';
+}
+
+export function pagedSelection(target: Element) {
+  const selection = document.getSelection();
+  if (!selection?.anchorNode || !selection.focusNode || selection.isCollapsed) return;
+  const layer = (node: Node) => (node instanceof Element ? node : node.parentElement)?.closest('.pdf-text-layer');
+  const source = layer(selection.anchorNode)?.closest('.pdf-pages, .virtual-pdf-pages');
+  if (!source || layer(selection.focusNode)?.closest('.pdf-pages, .virtual-pdf-pages') !== source ||
+      target.closest('.pane') && !source.contains(target) && !target.contains(source)) return;
+  const text = selection.toString();
+  return { text, items: excerptItems(source, text) };
 }
 
 export function selectionActions(target: Element) {
+  const paged = pagedSelection(target);
+  if (paged) return paged.items;
   const anchor = document.getSelection()?.anchorNode;
   const origin = anchor instanceof Element ? anchor : anchor?.parentElement;
   const view = (target instanceof HTMLElement && EditorView.findFromDOM(target)) || (origin instanceof HTMLElement && EditorView.findFromDOM(origin));
