@@ -313,7 +313,8 @@ for (const prefix of ['', '> ']) test(`narrow embed stages actual long math and 
   await tick(page, 10);
   const metrics = () => page.evaluate(async () => {
     const { readMathMetrics } = await import('/src/lib/mathjax.ts');
-    return (window as any).mediaGate.jobs.map((job: any) => {
+    // A refresh can retire an earlier mount before its layout is ready.
+    return (window as any).mediaGate.jobs.filter((job: any) => job.mounted && job.host.isConnected).map((job: any) => {
       const host: HTMLElement = job.host, body = host.querySelector<HTMLElement>('.cm-math-body')!;
       const math = body.closest<HTMLElement>('.cm-math-rendered')!, table = host.querySelector<HTMLElement>('table')!;
       const column = host.closest<HTMLElement>('[data-slot]')!.querySelector<HTMLElement>('.cm-content')!;
@@ -324,12 +325,14 @@ for (const prefix of ['', '> ']) test(`narrow embed stages actual long math and 
     });
   });
   const pending = await metrics();
+  expect(pending).toHaveLength(2);
   await page.screenshot({ path: info.outputPath('narrow-pending.png'), fullPage: true });
   await page.evaluate(() => (window as any).mediaGate.jobs.forEach((job: any) => job.resolve()));
   await expect(page.locator('.cm-note-embed[data-render-pending]')).toHaveCount(0);
   await expect(page.locator('.cm-note-embed .cm-strong')).toHaveText(['新正文', '新正文']);
   await tick(page, 10);
   const committed = await metrics();
+  expect(committed).toHaveLength(2);
   await writeFile(info.outputPath('narrow-layout-metrics.json'), JSON.stringify({ pending, committed }, null, 2));
   await page.screenshot({ path: info.outputPath('narrow-committed.png'), fullPage: true });
   for (const [index, before] of pending.entries()) {

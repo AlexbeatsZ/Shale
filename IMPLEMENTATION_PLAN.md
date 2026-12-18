@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（H7 与引用样式）
+Cập nhật lần cuối: 2026-12-18（链接预览）
+
+- [x] 修复鼠标离开链接后按修饰键或停在嵌入留白时误开预览。
 
 - [x] PRD 1.166 H7 正文与大纲改用全宽学术底线，普通引用改用 Callout 同源灰框配 3px 淡左缘，同步行号对齐与反色背景读取。
 
@@ -1354,6 +1356,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-18 修复编辑器修饰键预览残留及嵌入留白误判，保留源码链接与脚注预览。
 
 - 2026-12-18 Mac 0.2.56 修复长回答滚动时的图表重排位移。两份对话副本、混合图表回归和日用原位更新通过。
 

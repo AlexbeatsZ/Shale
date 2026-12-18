@@ -122,11 +122,15 @@ export class LinkPreviewPopover {
   popup?: HTMLElement; dispose?: () => void;
   timer?: ReturnType<typeof setTimeout>; closing?: ReturnType<typeof setTimeout>;
   element?: HTMLElement; target?: string;
-  schedule(element: HTMLElement, target: string, context: RenderContext, editFootnote?: () => void) {
+  schedule(element: HTMLElement, target: string, context: RenderContext, editFootnote?: () => void, stillHovered?: () => boolean) {
     clearTimeout(this.closing);
     if (this.element === element && this.target === target && (this.popup || this.timer)) return;
     this.close(); this.element = element; this.target = target;
-    this.timer = setTimeout(() => { this.timer = undefined; this.show(element, target, context, editFootnote); }, 300);
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      if (stillHovered && !stillHovered()) { this.close(); return; }
+      this.show(element, target, context, editFootnote);
+    }, 300);
   }
   show(element: HTMLElement, target: string, context: RenderContext, editFootnote?: () => void) {
     const box = element.getBoundingClientRect();
@@ -156,59 +160,88 @@ export class LinkPreviewPopover {
   };
 }
 
+// posAtCoords returns a caret boundary, even over line padding or a replaced
+// widget. Only accept a visible character on either side of that boundary.
+function sourceCharacter(view: EditorView, point: { x: number; y: number }) {
+  const pos = view.posAtCoords(point);
+  if (pos === null) return;
+  for (const index of [pos, pos - 1]) {
+    if (index < 0 || index >= view.state.doc.length) continue;
+    const box = view.coordsForChar(index);
+    if (box && point.x >= box.left && point.x < box.right && point.y >= box.top && point.y < box.bottom) return index;
+  }
+}
+
 export const linkPreview = ViewPlugin.fromClass(class {
-  target?: { element: HTMLElement; target: string; footnote: boolean };
+  point?: { x: number; y: number };
   popover = new LinkPreviewPopover();
-  modifier = false;
   constructor(readonly view: EditorView) {
     view.dom.addEventListener('mouseover', this.over);
+    view.dom.addEventListener('mousemove', this.move);
     view.dom.addEventListener('mouseout', this.out);
     document.addEventListener('keydown', this.key); document.addEventListener('keyup', this.key);
+    window.addEventListener('blur', this.close);
   }
+  move = (event: MouseEvent) => {
+    // Same-line source text can share one DOM element. Track coordinates
+    // without scanning the document on every mousemove.
+    if ((event.target as Element).closest('.cm-editor') === this.view.dom)
+      this.point = { x: event.clientX, y: event.clientY };
+  };
   over = (event: MouseEvent) => {
     if ((event.target as Element).closest('.cm-editor') !== this.view.dom) return;
-    if ((event.target as Element).closest('.cm-image-wrap,[data-image-reference]')) { this.close(); return; }
-    this.modifier = event.ctrlKey || event.metaKey;
-    const element = (event.target as Element).closest<HTMLElement>('[data-preview-link]');
-    let target = element?.dataset.previewLink, footnote = !!element?.dataset.footnote;
-    if (!target) {
-      const pos = this.view.posAtCoords({ x: event.clientX, y: event.clientY });
-      if (pos === null) return;
-      const model = this.view.state.field(syntaxModel);
-      target = extractMetadata(model).linkOccurrences.find(link => pos >= link.from && pos <= link.to)?.target;
-      const note = [...footnotes(model).references].find(([from, note]) => note.references.some(ref => ref.from === from && pos >= ref.from && pos <= ref.to))?.[1];
-      if (note) { target = '#' + footnoteFragment(note); footnote = true; }
-    }
-    if (!target || /^(?:[a-z][\w+.-]*:|\/\/)/i.test(target)) { this.leave(); return; }
-    if (this.target?.element === element && this.target.target === target) return;
-    this.close(); this.target = { element: element ?? event.target as HTMLElement, target, footnote };
-    this.schedule();
+    this.point = { x: event.clientX, y: event.clientY };
+    this.schedule(event.ctrlKey || event.metaKey);
   };
-  schedule() {
-    if (!this.target || (!this.target.footnote && !this.modifier && !this.view.state.field(livePreviewReadonly))) return;
-    const source = sourceOf(this.view.state);
-    const fragment = parseLinkTarget(this.target.target).fragment;
-    const note = this.target.target.startsWith('#') ? footnotes(source.model).notes.find(note => footnoteFragment(note) === fragment) : undefined;
-    this.popover.schedule(this.target.element, this.target.target, { ...contextOf(this.view), mathSource: source },
-      note ? () => { this.close(); editFootnote(this.view, note.id); } : undefined);
+  hit() {
+    if (!this.point) return;
+    const { x, y } = this.point;
+    const hit = this.view.dom.ownerDocument.elementFromPoint(x, y);
+    if (!hit || hit.closest('.cm-editor') !== this.view.dom || hit.closest('.cm-image-wrap,[data-image-reference]')) return;
+    const anchor = hit.closest<HTMLElement>('[data-preview-link]');
+    if (anchor?.dataset.previewLink) return { element: anchor, target: anchor.dataset.previewLink, footnote: !!anchor.dataset.footnote };
+    if (!(hit instanceof HTMLElement) || !hit.closest('.cm-line') || !this.view.contentDOM.contains(hit)) return;
+    const pos = sourceCharacter(this.view, this.point);
+    if (pos === undefined) return;
+    const model = this.view.state.field(syntaxModel);
+    for (const [from, note] of footnotes(model).references) {
+      if (from <= pos && note.references.some(ref => ref.from === from && pos < ref.to))
+        return { element: hit, target: '#' + footnoteFragment(note), footnote: true };
+    }
+    const link = extractMetadata(model).linkOccurrences.find(link => pos >= link.from && pos < link.to);
+    if (link) return { element: hit, target: link.target, footnote: false };
   }
-  leave() { this.popover.leave(); }
+  schedule(modifier: boolean) {
+    const current = this.hit();
+    if (!current || /^(?:[a-z][\w+.-]*:|\/\/)/i.test(current.target)) { this.popover.leave(); return; }
+    const { element, target, footnote } = current;
+    if (!footnote && !modifier && !this.view.state.field(livePreviewReadonly)) { this.popover.close(); return; }
+    const source = sourceOf(this.view.state);
+    const fragment = parseLinkTarget(target).fragment;
+    const note = target.startsWith('#') ? footnotes(source.model).notes.find(note => footnoteFragment(note) === fragment) : undefined;
+    this.popover.schedule(element, target, { ...contextOf(this.view), mathSource: source },
+      note ? () => { this.close(); editFootnote(this.view, note.id); } : undefined,
+      () => {
+        const active = this.hit();
+        return active?.element === element && active.target === target;
+      });
+  }
   out = (event: MouseEvent) => {
-    if (this.target?.element.contains(event.relatedTarget as Node)) return;
-    if (this.popover.contains(event.relatedTarget as Node)) return;
-    this.leave();
+    this.point = undefined;
+    if (!this.popover.contains(event.relatedTarget as Node)) this.popover.leave();
   };
   key = (event: KeyboardEvent) => {
     if (event.key === 'Escape') { this.close(); return; }
-    this.modifier = event.ctrlKey || event.metaKey;
-    if (this.modifier) this.schedule(); else if (!this.target?.footnote && !this.view.state.field(livePreviewReadonly)) this.popover.close();
+    if (!event.repeat && this.point && (event.key === 'Meta' || event.key === 'Control')) this.schedule(event.ctrlKey || event.metaKey);
   };
-  close = () => { this.popover.close(); this.target = undefined; };
+  close = () => { this.popover.close(); this.point = undefined; };
   update(update: ViewUpdate) {
     if (update.docChanged || update.startState.facet(renderContext) !== update.state.facet(renderContext)) this.close();
   }
   destroy() {
     this.close(); this.view.dom.removeEventListener('mouseover', this.over); this.view.dom.removeEventListener('mouseout', this.out);
+    this.view.dom.removeEventListener('mousemove', this.move);
     document.removeEventListener('keydown', this.key); document.removeEventListener('keyup', this.key);
+    window.removeEventListener('blur', this.close);
   }
 });

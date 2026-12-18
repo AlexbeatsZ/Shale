@@ -7,6 +7,12 @@
 
 ## 当前实现
 
+2026-12-18 编辑区只记录当前指针坐标，离开、失焦、切换文档或 Esc 时清除。按下修饰键和
+300 ms 延迟结束时都按当前坐标检查编辑器归属及实际链接。渲染链接使用自身锚点，源码用
+CodeMirror 光标两侧可见字符的矩形及左闭右开源范围。嵌入替换的源码、行末及图块边缘空白
+不触发预览。移动到已打开的预览仍保留 180 ms 的移入时间。复用其他项目代码前须重新审查
+docs/design/ 中的链接、嵌入与事件归属约束。
+
 2026-11-06: macOS Chromium turns Control+primary-click into `contextmenu` with
 `button === 0`, without a subsequent `click`. `bindRenderedLink` routes that
 specific event through the existing opening intent. Secondary-button context

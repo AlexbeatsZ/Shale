@@ -316,3 +316,68 @@ test.describe('workspace navigation', () => {
     await expect(page.locator('.workspace .cm-content')).toContainText('Start');
   });
 });
+
+test('modifier preview forgets a link after leaving it and still opens on re-entry', async ({ page }) => {
+  await page.evaluate(() => {
+    window.renderHarness.notes({ 'Target.md': 'Preview body' });
+    window.renderHarness.reset('# Title\n\n[[Target]]\n\nPlain paragraph');
+  });
+  const live = page.locator('[data-slot="0"]'), link = live.locator('[data-preview-link]');
+  const preview = page.locator('.cm-link-preview');
+  await link.hover();
+  await live.getByText('Plain paragraph').hover();
+  await page.waitForTimeout(250);
+  await page.keyboard.down('Meta');
+  await page.waitForTimeout(430);
+  await expect(preview).toHaveCount(0, { timeout: 100 });
+  await link.hover();
+  await expect(preview).toContainText('Preview body');
+  await page.keyboard.up('Meta');
+  await expect(preview).toHaveCount(0);
+});
+
+test('modifier preview ignores the line padding around a rendered embed', async ({ page }) => {
+  await page.evaluate(() => {
+    window.renderHarness.notes({ 'Target.md': 'Embedded text' });
+    window.renderHarness.reset('# Title\n\n![[Target]]\n\nPlain paragraph');
+  });
+  const embed = page.locator('[data-slot="0"] .cm-note-embed');
+  await expect(embed).toContainText('Embedded text');
+  const point = await embed.evaluate(el => {
+    const line = el.closest<HTMLElement>('.cm-line')!;
+    line.style.paddingBottom = '16px';
+    const rect = el.getBoundingClientRect(), x = rect.left + 40, y = rect.bottom + 4;
+    return { x, y, onLine: document.elementFromPoint(x, y) === line };
+  });
+  expect(point.onLine).toBe(true);
+  await page.mouse.move(point.x, point.y);
+  await page.keyboard.down('Meta');
+  await page.waitForTimeout(430);
+  await expect(page.locator('.cm-link-preview')).toHaveCount(0, { timeout: 100 });
+  await page.keyboard.up('Meta');
+});
+
+test('modifier preview checks the visible source characters, including moves within one line', async ({ page }) => {
+  await page.evaluate(() => {
+    window.renderHarness.notes({ 'Target.md': 'Preview body' });
+    window.renderHarness.reset('[[Target]]');
+  });
+  await page.evaluate(() => window.renderHarness.mode(0, 'source'));
+  const line = page.locator('[data-slot="0"] .cm-line').first();
+  await expect(line).toHaveText('[[Target]]');
+  const box = (await line.boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 25, y);
+  await page.keyboard.down('Control');
+  await expect(page.locator('.cm-link-preview')).toContainText('Preview body');
+  await page.keyboard.up('Control');
+  await page.keyboard.down('Control');
+  await page.mouse.move(box.x + box.width - 30, y);
+  await page.waitForTimeout(430);
+  await expect(page.locator('.cm-link-preview')).toHaveCount(0, { timeout: 100 });
+  await page.keyboard.up('Control');
+  await page.keyboard.down('Control');
+  await page.waitForTimeout(430);
+  await expect(page.locator('.cm-link-preview')).toHaveCount(0, { timeout: 100 });
+  await page.keyboard.up('Control');
+});
