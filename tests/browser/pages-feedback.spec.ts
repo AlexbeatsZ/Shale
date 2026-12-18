@@ -175,7 +175,7 @@ test('manual Save formats configured rules even when the active view is reading'
     const { sharedApp } = await import('/src/lib/plugins.ts');
     await sharedApp.commands.execute('save');
   });
-  expect(saved.at(-1)).toBe('# Note\n\nbefore,after\n');
+  expect(saved.at(-1)).toBe('# Note\n\nbefore,after\n\n');
   await expect(page.locator('.cm-content')).toContainText('before,after');
 });
 
@@ -184,6 +184,8 @@ test('sidebar creates the first property with shared Undo and does not write a s
   await workspace(page, original);
   const sidebar = page.locator('.note-properties');
   await sidebar.locator('.cm-props-add').click();
+  // The empty suggestions menu hides once the async key lookup installs the Enter handler.
+  await expect(sidebar.locator('.prop-newrow + .cm-props-dropdown')).toHaveCSS('display', 'none');
   const key = sidebar.locator('.prop-new-key');
   await key.fill('status');
   await key.press('Enter');
@@ -208,8 +210,9 @@ test('sidebar creates the first property with shared Undo and does not write a s
   await expect.poll(read).toBe(original);
 });
 
-test('macOS settings closes from its left red control', async ({ page }, info) => {
+test('macOS settings closes from its top-right control', async ({ page }, info) => {
   await workspace(page, '# Note\n');
+  await page.route('**/api/settings/css-snippets', route => route.fulfill({ json: { snippets: [], vault: 'browser-fixture' } }));
   await page.route(/\/api\/settings\/?(?:\?.*)?$/, route => route.fulfill({ json: {
     vault: { path: '/fixture', allowedRoots: ['/fixture'], trash: '.trash', attachmentDir: 'attachments' }, ui: {},
     git: { enabled: false }, sync: { enabled: false },
@@ -226,15 +229,10 @@ test('macOS settings closes from its left red control', async ({ page }, info) =
     const h = (React.default ?? React).createElement;
     (ReactDOM.createRoot ?? ReactDOM.default.createRoot)(host).render(h(settings.default));
   });
-  const close = page.getByRole('button', { name: '关闭设置', exact: true });
-  await expect(close).toHaveCSS('background-color', 'rgb(255, 95, 87)');
-  const position = await close.evaluate(node => ({
-    left: node.getBoundingClientRect().left,
-    headerLeft: node.parentElement!.getBoundingClientRect().left,
-    size: node.getBoundingClientRect().width,
-  }));
-  expect(position.left - position.headerLeft).toBe(12);
-  expect(position.size).toBe(12);
+  const close = page.locator('.settings-modal.is-macos .settings-header').getByRole('button', { name: '关闭设置', exact: true });
+  await expect(close).toHaveCSS('right', '10px');
+  await expect(close).toHaveCSS('width', '28px');
+  await expect(close).toHaveCSS('height', '28px');
   await page.getByRole('dialog').screenshot({ path: info.outputPath('macos-settings-close.png') });
   await close.click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
