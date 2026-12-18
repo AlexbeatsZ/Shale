@@ -75,6 +75,8 @@ for (const mode of ['live', 'reading'] as const) test(`ordinary outline has nati
   const outline = host.getByRole('navigation', { name: '文档大纲' });
   const row = outline.getByRole('button', { name: title, exact: true }).nth(1);
   await expect(row).toBeVisible();
+  await expect(row.locator('> span')).toHaveCSS('border-bottom-width', '1px');
+  await expect(row.locator('> span')).toHaveCSS('border-inline-start-width', '0px');
   for (const button of [row, outline.getByRole('button', { name: '收起 Nernst–Planck 方程', exact: true })]) {
     await expect(button).toHaveCSS('border-top-width', '0px');
     await expect(button).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');

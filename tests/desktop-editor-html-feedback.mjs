@@ -67,10 +67,14 @@ try {
     await page.screenshot({ path: path.join(output, 'variable-groups.png') }); return { groups: ['无标题', 'First', 'Second'], keptId: true };
   });
   await page.getByRole('button', { name: '大纲', exact: true }).click();
-  await check('H7 outline uses a foreground vertical rule', async () => {
+  await check('H7 outline uses a full-width bottom rule', async () => {
     const leaf = page.locator('.outline-tree-row[data-heading-level="7"] .outline-item > span'); await expect(leaf).toHaveText('Leaf');
-    const style = await leaf.evaluate(element => ({ border: getComputedStyle(element).borderInlineStartWidth, color: getComputedStyle(element).borderInlineStartColor }));
-    assert.equal(style.border, '2px'); return style;
+    const style = await leaf.evaluate(element => ({
+      bottom: getComputedStyle(element).borderBottomWidth,
+      start: getComputedStyle(element).borderInlineStartWidth,
+      color: getComputedStyle(element).borderBottomColor,
+    }));
+    assert.equal(style.bottom, '1px'); assert.equal(style.start, '0px'); return style;
   });
   await page.getByRole('button', { name: '折叠/展开右侧边栏', exact: true }).click();
   await open('Inline');
