@@ -2,6 +2,7 @@ import { agentModes, type AgentMode } from '../../../desktop/src/agentTypes';
 import { vaultRequestIdentity } from '../lib/api';
 import { ContextUsage, AccountQuotas } from './AgentUsage';
 import AgentTurnNav from './AgentTurnNav';
+import AgentTabNav from './AgentTabNav';
 import { AgentInquiryForm, AgentPlan } from './AgentInteraction';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
@@ -126,8 +127,10 @@ function useCandidate(doc: DocumentSession) {
 const same = (a: Pin, b: Pin) => a.path === b.path && a.text === b.text && a.selection === b.selection && a.label === b.label;
 const reason = (e: unknown) => e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '操作失败';
 
-export default function AgentPage({ doc, page, context, source }: {
-  doc: DocumentSession; page: Page; context: RenderContext; source: () => void;
+const readingPositions = new WeakMap<DocumentSession, number>();
+
+export default function AgentPage({ doc, page, context, source, active = true }: {
+  doc: DocumentSession; page: Page; context: RenderContext; source: () => void; active?: boolean;
 }) {
   const host = window.shaleDesktop?.agent;
   const [mode, setMode] = useState<AgentMode>();
@@ -164,7 +167,7 @@ export default function AgentPage({ doc, page, context, source }: {
   const update = chat.update;
 
   useEffect(() => { void chat.restore().catch(e => update({ error: reason(e) })); }, [chat]);
-  useLayoutEffect(() => bindPageNavigation(context.navigationId ?? 'main', doc.id, request => {
+  useLayoutEffect(() => active ? bindPageNavigation(context.navigationId ?? 'main', doc.id, request => {
     const fragment = request.fragment || request.location?.fragment;
     const range = fragment ? fragmentRange(doc.analysis, fragment) : undefined;
     if (fragment && !range) return { status: 'missing' };
@@ -178,7 +181,7 @@ export default function AgentPage({ doc, page, context, source }: {
       node.animate([{ backgroundColor: 'var(--agent-tint)' }, { backgroundColor: 'transparent' }], { duration: 1250 });
     }
     return { status: 'opened', location: { viewId: context.navigationId ?? 'main', path: doc.id, fragment, anchor: from } };
-  }), [doc, context, page, source]);
+  }) : undefined, [active, doc, context, page, source]);
 
   useEffect(() => {
     if (loading || pending) return;
@@ -190,6 +193,19 @@ export default function AgentPage({ doc, page, context, source }: {
   }, [groups, loading, pending, account, currentModel, effort, update]);
 
   useLayoutEffect(() => {
+    const root = log.current!, top = readingPositions.get(doc);
+    if (top !== undefined) {
+      bottom.current = false;
+      root.scrollTop = top;
+      setScrolledUp(root.scrollHeight - root.clientHeight - top > 160);
+    }
+    return () => {
+      if (bottom.current) readingPositions.delete(doc);
+      else readingPositions.set(doc, root.scrollTop);
+    };
+  }, [doc]);
+  useLayoutEffect(() => {
+    if (!active) return;
     const root = log.current!;
     const follow = () => {
       if (!bottom.current) return;
@@ -201,7 +217,7 @@ export default function AgentPage({ doc, page, context, source }: {
     observer.observe(root);
     observer.observe(root.firstElementChild!);
     return () => observer.disconnect();
-  }, [partial, pending, page.messages.length]);
+  }, [active, partial, pending, page.messages.length]);
 
   const pin = (p: Pin) => {
     if (!p.text.trim() || p.text.length > 60000) { update({ error: '请选择非空且不超过 60000 字符的内容。' }); return; }
@@ -227,6 +243,7 @@ export default function AgentPage({ doc, page, context, source }: {
   return <section className="agent-page" data-agent-page={page.id}>
     <div className="agent-log" ref={log} onScroll={e => {
       const el = e.currentTarget;
+      if (!active || !el.clientHeight) return;
       // Markdown and math can grow between a follow and its queued scroll
       // event. A larger gap at the same offset isn't a user scrolling up.
       if (bottom.current && el.scrollTop === followedTop.current) return;
@@ -272,6 +289,7 @@ export default function AgentPage({ doc, page, context, source }: {
     </div></div>
 
     <AgentTurnNav bookmarks={state.bookmarks} toggleBookmark={chat.bookmark} page={page} log={log} onNavigate={() => { bottom.current = false; }} />
+    {active && <AgentTabNav path={doc.id} viewId={context.navigationId ?? 'main'} />}
     <div className="agent-dock">
       {scrolledUp && (page.messages.length > 0 || !!partial) && (
         <button type="button" className="agent-scroll-bottom" title="滚动到底部" aria-label="滚动到底部" onClick={scrollToBottom}>

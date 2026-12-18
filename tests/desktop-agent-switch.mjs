@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { _electron as electron, expect } from '@playwright/test';
+import { draftEditor } from './agent-draft.mjs';
+
+const base = path.join(os.tmpdir(), '.agents');
+await fs.mkdir(base, { recursive: true });
+const root = await fs.mkdtemp(path.join(base, 'shale-switch-'));
+const vault = path.join(root,'vault'), profile = path.join(root,'profile');
+const layout = path.join(profile,'server-data','uistate.json');
+const names = ['化学平衡','反应级数','缓冲溶液'];
+const ids = names.map(() => crypto.randomUUID());
+const questions = ['加入催化剂，平衡会移动吗？','如何判断一级反应？','缓冲液稀释十倍，pH 会怎样变化？'];
+const answers = ['不会。催化剂让正、逆反应都加快，体系会更快达到同一个平衡。','对一级反应而言，半衰期与初始浓度无关。','在常用近似下，pH 基本不变。'];
+const paths = names.map(name => name + '.md');
+let app;
+try {
+  await fs.mkdir(vault);
+  await fs.mkdir(path.dirname(layout), {recursive:true});
+  await fs.writeFile(path.join(profile,'desktop-config.json'), JSON.stringify({vaultPath:vault}));
+  await fs.writeFile(path.join(vault,'物化笔记.md'), '# 物理化学');
+  for (const [i,file] of paths.entries()) {
+    const messages = Array.from({length:i ? 1 : 12}, () => [
+      '**我** ^msg-u-' + crypto.randomUUID().replaceAll('-',''),questions[i],
+      '**助手** ^msg-a-' + crypto.randomUUID().replaceAll('-',''),answers[i],
+    ].join('\n\n'));
+    await fs.writeFile(path.join(vault,file), ['---','shale-page: agent','agent-format: 2','agent-id: '+ids[i],'---','',messages.join('\n\n')].join('\n'));
+  }
+  const initial = [paths[0],'物化笔记.md',paths[2],paths[1]];
+  await fs.writeFile(layout,JSON.stringify({tabs:initial.map(path=>({path})),activePath:paths[0],markdownTabOrder:paths,leftOpen:false,rightOpen:false}));
+  app = await electron.launch({executablePath:path.resolve(process.argv[2]),args:['--user-data-dir='+profile,'--use-mock-keychain',
+    ...(process.platform==='darwin'?['--shale-test-background']:[])],env:{...process.env, HOME:root,USERPROFILE:root}});
+  const page = await app.firstWindow();
+  const errors=[];
+  page.on('pageerror',err=>errors.push(String(err)));
+  await page.setViewportSize({width:1050,height:720});
+  const chat = i=>page.locator('[data-agent-page="'+ids[i]+'"]');
+  const dots = page.locator('.agent-tab-nav button');
+  const labels = ()=>dots.evaluateAll(items=>items.map(b=>b.getAttribute('aria-label')));
+  const tabs = ()=>page.locator('[data-tab-path]').evaluateAll(items=>items.map(t=>t.dataset.tabPath));
+  await expect(dots).toHaveCount(3,{timeout:60000});
+  assert.deepEqual(await labels(),names);
+  const original = draftEditor(chat(0));
+  await original.fill('这条草稿留在化学平衡');
+  const log = chat(0).locator('.agent-log');
+  await log.evaluate(el=>{el.scrollTop=210});
+  await expect.poll(()=>log.evaluate(el=>el.scrollTop)).toBe(210);
+  await dots.nth(2).hover();
+  await expect(dots.first().locator('span')).toBeVisible();
+  await dots.nth(2).click();
+  await expect(chat(2)).toBeVisible();
+  assert.deepEqual(await tabs(),[paths[2],initial[1],paths[0],paths[1]]);
+  assert.deepEqual(await labels(),names);
+  await dots.nth(0).click();
+  await expect(chat(0)).toBeVisible();
+  assert.equal(await original.value(),'这条草稿留在化学平衡');
+  assert.equal(await log.evaluate(el=>el.scrollTop),210);
+  const before = await tabs();
+  const a = await dots.last().boundingBox(), b = await dots.first().boundingBox();
+  await page.mouse.move(a.x+a.width-14,a.y+a.height/2);
+  await page.mouse.down();
+  await page.mouse.move(b.x+b.width-14,b.y+b.height/2,{steps:10});
+  await page.mouse.up();
+  const sorted = [names[2],names[0],names[1]];
+  await expect.poll(labels).toEqual(sorted);
+  assert.deepEqual(await tabs(),before);
+  await expect(chat(0)).toBeVisible();
+  await expect.poll(async()=>JSON.parse(await fs.readFile(layout,'utf8')).markdownTabOrder[0]).toBe(paths[2]);
+  await page.reload();
+  await expect.poll(labels,{timeout:20000}).toEqual(sorted);
+  await page.evaluate(()=>window.app.workspace.getLeaf('split').openFile(window.app.vault.getAbstractFileByPath('物化笔记.md')));
+  const note=page.locator('.split-pane [data-document-id="物化笔记.md"]');
+  await expect(note).toBeVisible();
+  await dots.first().click();
+  await expect(chat(2)).toBeVisible();
+  await expect(note).toBeVisible();
+  await page.mouse.move(10,10);
+  if (process.env.SHALE_SWITCH_PREVIEW) {
+    await page.screenshot({path:process.env.SHALE_SWITCH_PREVIEW+'-dots.png',scale:'css'});
+    await dots.nth(1).hover();
+    await page.screenshot({path:process.env.SHALE_SWITCH_PREVIEW+'-titles.png',scale:'css'});
+    await page.evaluate(()=>window.dispatchEvent(new CustomEvent('settings-changed',{detail:{ui:{theme:'shale-dark'}}})));
+    await expect(page.locator('body')).toHaveClass(/theme-dark/);
+    await page.screenshot({path:process.env.SHALE_SWITCH_PREVIEW+'-dark.png',scale:'css',animations:'disabled'});
+  }
+  assert.deepEqual(errors,[]);
+  console.log('PASS restored tabs, independent order, single swap, retained draft and scroll, drag, reload, split');
+} finally {
+  if (app) await app.close().catch(()=>{});
+  await fs.rm(root,{recursive:true,force:true});
+}

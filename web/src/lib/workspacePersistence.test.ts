@@ -371,3 +371,62 @@ describe('pane operation symmetry', () => {
     expect(workspace.viewModeFor(workspace.useStore.getState(), 'split')).toBe('source');
   });
 });
+
+describe('agent page navigation', () => {
+  beforeEach(async () => {
+    const { newAgentPage } = await import('@shale/markdown-core');
+    host.read.mockResolvedValue({ content: newAgentPage(), revision: 'base', vault: 'fixture' });
+  });
+
+  it('swaps a single page, preserves independent order across restart and removes the last view only', async () => {
+    const get = workspace.useStore.getState, s = get();
+    await s.loadUiState();
+    for (const path of ['C.md','A.md','B.md']) await s.openFile(path);
+    await s.switchAgentTab('main', 'C.md');
+    expect(get().panes.main.path).toBe('C.md');
+    expect(get().tabs.map(tab => tab.path)).toEqual(['B.md','A.md','C.md']);
+    expect(get().markdownTabOrder).toEqual(['C.md','A.md','B.md']);
+    s.moveAgentTab('B.md', 'C.md');
+    await workspace.flushWorkspaceState();
+    host.getUiState.mockResolvedValue(host.putUiState.mock.calls.at(-1)![0]);
+    await s.loadUiState();
+    expect(get().markdownTabOrder).toEqual(['B.md','C.md','A.md']);
+    await s.duplicateTab('A.md');
+    const copy = get().panes.main.tabId!;
+    await s.closeTab(copy);
+    expect(get().markdownTabOrder).toEqual(['B.md','C.md','A.md']);
+    await s.closeTab('A.md');
+    expect(get().markdownTabOrder).toEqual(['B.md','C.md']);
+  });
+
+  it('sorts unknown openings by title and exchanges only the requested members of two split groups', async () => {
+    const get = workspace.useStore.getState, s = get();
+    host.getUiState.mockResolvedValue({ tabs: ['Z.md','A.md','folder/B.md','D.md'].map(path => ({ path })),
+      activePath: 'Z.md', splitPath: 'A.md', parkedSplits: [{ main: 'folder/B.md', side: 'D.md' }] });
+    await s.loadUiState();
+    expect(get().markdownTabOrder).toEqual(['A.md','folder/B.md','D.md','Z.md']);
+    await s.switchAgentTab('split','folder/B.md');
+    expect(get().panes).toMatchObject({ main: {path:'Z.md'}, split:{path:'folder/B.md'} });
+    expect(get().parkedSplits[0]).toMatchObject({ main:'A.md', mainId:'A.md', side:'D.md' });
+    await s.switchAgentTab('split','Z.md');
+    expect(get().panes).toMatchObject({ main:{path:'folder/B.md'}, split:{path:'Z.md'} });
+    await s.showTab('D.md');
+    expect(get().panes).toMatchObject({ main:{path:'A.md'}, split:{path:'D.md'} });
+  });
+
+  it('keeps both sidebar slots and the central pane valid across exchanges', async () => {
+    const get = workspace.useStore.getState, s = get();
+    await s.openFile('C.md');
+    await s.openSidebarTab('left','markdown',{ file:'A.md' },'a');
+    await s.openSidebarTab('right','markdown',{ file:'B.md' },'b');
+    await s.switchAgentTab('sidebar:a','B.md');
+    expect(get().rightTabs.map(t => t.state.file)).toEqual(['B.md','A.md']);
+    await s.switchAgentTab('main','A.md');
+    expect(get().rightTabs.map(t => t.state.file)).toEqual(['B.md','C.md']);
+    expect(get().panes.main).toMatchObject({ path:'A.md', tabId:'A.md' });
+    expect(get().tabs.map(tab => tab.path)).toEqual(['A.md']);
+    await s.switchAgentTab('sidebar:b','A.md');
+    expect(get().panes.main.path).toBe('C.md');
+    expect(get().markdownTabOrder).toEqual(['C.md','A.md','B.md']);
+  });
+});

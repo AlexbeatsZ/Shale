@@ -1,0 +1,23 @@
+import type { Tab } from './store';
+import { sidebarFilePath } from './workspaceTabs';
+import type { SidebarTab } from './sidebarTabs';
+
+export const agentTitle = (path: string) => path.split('/').at(-1)!.replace(/\.(md|markdown)$/i, '');
+
+// The order must exist before restored, inactive documents have been classified.
+export function markdownOrder(previous: unknown, tabs: Tab[], side: SidebarTab[]): string[] {
+  const open = new Set([...tabs.map(tab => tab.path), ...side.map(sidebarFilePath)]
+    .filter((path): path is string => !!path && /\.(md|markdown)$/i.test(path)));
+  const saved = Array.isArray(previous) ? previous.filter(path => open.delete(path)) : [];
+  const added = [...open].sort((a, b) => agentTitle(a).localeCompare(agentTitle(b), 'zh-CN', { numeric: true }) || a.localeCompare(b));
+  return Array.isArray(previous) && !added.length && saved.length === previous.length ? previous : [...saved, ...added];
+}
+
+export function moveAgent(order: string[], from: string, to: string) {
+  const start = order.indexOf(from), end = order.indexOf(to);
+  if (start < 0 || end < 0 || start === end) return order;
+  const next = order.slice();
+  next.splice(start, 1);
+  next.splice(end, 0, from);
+  return next;
+}

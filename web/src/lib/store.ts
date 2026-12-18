@@ -1,4 +1,5 @@
-import { newAgentPage } from '@shale/markdown-core';
+import { agentPage, newAgentPage } from '@shale/markdown-core';
+import { markdownOrder, moveAgent } from './agentTabs';
 import { flushPendingSettings } from './settingsAutosave';
 import { restorePdfDarkPreferences } from './pdf/preferences';
 import { manualSave } from './writing/format';
@@ -133,6 +134,9 @@ interface AppState {
   loadTree: () => Promise<void>;
 
   tabs: Tab[];
+  markdownTabOrder: string[];
+  moveAgentTab: (from: string, to: string) => void;
+  switchAgentTab: (viewId: string, path: string) => Promise<void>;
   panes: Record<PaneId, Pane>;
   viewOptions: Record<string, { mode?: ViewMode; toolbarOpen?: boolean }>;
   sidebarHistories: Record<string, NavigationHistory>;
@@ -328,7 +332,7 @@ function remapWorkspacePaths(state: AppState, from: string, to?: string): Partia
     panes.main = panes.split.path ? movePane(panes.split, 'main') : { ...panes.main, path: next?.path ?? null, tabId: next ? tabKey(next) : null };
     panes.split = emptyPane;
   }
-  return { tabs, rightTabs, panes, parkedSplits,
+  return { tabs, rightTabs, panes, parkedSplits, markdownTabOrder: list(state.markdownTabOrder),
     viewOptions: Object.fromEntries(Object.entries(state.viewOptions).flatMap(([id, options]) => {
       const next = id.startsWith('sidebar:') ? id : remapId(id); return next === null ? [] : [[next, options]];
     })),
@@ -349,12 +353,55 @@ interface SplitGroup {
   direction: 'right' | 'down'; panes?: Record<PaneId, Pane>;
 }
 const splitMembers = (group: SplitGroup): [string, string] => [group.mainId, group.sideId];
+
+// Commit both ends together, including a tab inside an inactive split. A normal
+// showTab would restore that entire split and take the reader out of this pane.
+function swapAgentSlots(s: AppState, source: string, from: string, target: string, to: string): Partial<AppState> {
+  const changes = new Map([[source, to], [target, from]]);
+  const central = s.tabs.filter(tab => changes.has(tabKey(tab)));
+  const tabs = central.length === 2 ? arrangeTabUnits(s.tabs, [], [source], [target], 'swap')!
+    : s.tabs.map(tab => {
+      const path = changes.get(tabKey(tab));
+      return path ? { ...tab, path, title: tabTitle(path) } : tab;
+    });
+  const rightTabs = central.length === 2 ? s.rightTabs : s.rightTabs.map(tab => {
+    const file = changes.get(sidebarTabKey(tab));
+    return file ? { ...tab, ...sidebarTab('markdown', { file }, tab.id) } : tab;
+  });
+  const keys = new Map(central.map(tab => [tabKey(tab), tabKey(tabs[s.tabs.indexOf(tab)])]));
+  const replace = (pane: Pane, id: PaneId): Pane => {
+    const key = pane.tabId ?? pane.path;
+    if (!key || !keys.has(key)) return pane;
+    const path = changes.get(key)!;
+    const nextKey = keys.get(key)!;
+    const opposite = s.panes[otherPane(id)];
+    if (opposite.tabId === nextKey && opposite.path === path) return movePane(opposite, id);
+    const history = [...pane.history.slice(0, pane.histIndex + 1), { path, viewId: id }].slice(-100);
+    return { path, tabId: nextKey, history, histIndex: history.length - 1 };
+  };
+  const pair = (panes: Record<PaneId, Pane>) => ({
+    main: replace(panes.main, 'main'), split: replace(panes.split, 'split'),
+  });
+  const parkedSplits = s.parkedSplits.map(group => {
+    if (!splitMembers(group).some(key => keys.has(key))) return group;
+    return { ...group, main: changes.get(group.mainId) ?? group.main, side: changes.get(group.sideId) ?? group.side,
+      mainId: keys.get(group.mainId) ?? group.mainId, sideId: keys.get(group.sideId) ?? group.sideId,
+      panes: group.panes && pair(group.panes) };
+  });
+  const viewOptions = { ...s.viewOptions };
+  for (const key of keys.keys()) delete viewOptions[key];
+  for (const [key, path] of changes) {
+    const incoming = path === to ? target : source;
+    viewOptions[keys.get(key) ?? key] = { ...s.viewOptions[incoming], mode: 'live' };
+  }
+  return { tabs, rightTabs, panes: pair(s.panes), parkedSplits, viewOptions, recent: recentFiles(s, to) };
+}
 function visibleSplit(s: AppState): [string, string] | null {
   return s.panes.split.path && s.panes.main.path ? [paneTabKey(s)!, paneTabKey(s, 'split')!] : null;
 }
 
 const PERSIST_KEYS = [
-  'tabs', 'defaultViewMode', 'viewOptions', 'expanded', 'splitDirection', 'parkedSplits',
+  'tabs', 'markdownTabOrder', 'defaultViewMode', 'viewOptions', 'expanded', 'splitDirection', 'parkedSplits',
   'recent', 'bookmarks', 'leftPanel', 'rightPanel', 'leftOpen', 'rightOpen', 'graphSettings',
   'treeSort', 'autoReveal', 'pdfDarkOverrides',
   'rightTabs', 'rightActiveId', 'leftActiveId',
@@ -421,7 +468,7 @@ function applyPersisted(s: any, set: (p: any) => void): void {
     if (typeof value.toolbarOpen === 'boolean') viewOptions[key] = { ...viewOptions[key], toolbarOpen: value.toolbarOpen };
   }
   set({
-    tabs, panes, viewOptions, selectedTabs: [],
+    tabs, panes, viewOptions, selectedTabs: [], markdownTabOrder: markdownOrder(s.markdownTabOrder, tabs, rightTabs),
     defaultViewMode: ['live', 'source', 'reading'].includes(s.viewMode) ? s.viewMode : 'live',
     pdfDarkOverrides: restorePdfDarkPreferences(s),
     expanded: Array.isArray(s.expanded) ? s.expanded : [],
@@ -688,6 +735,40 @@ export const useStore = create<AppState>()(
       },
 
       tabs: [], panes: { main: emptyPane, split: emptyPane }, viewOptions: {}, sidebarHistories: {},
+      markdownTabOrder: [],
+      moveAgentTab: (from, to) => set(s => ({ markdownTabOrder: moveAgent(s.markdownTabOrder, from, to) })),
+      switchAgentTab: async (viewId, path) => {
+        const s = get(), source = viewKey(s, viewId);
+        if (!source) return;
+        const strip = tabStripFor(s, source);
+        const entries = [strip, ...(['center','left','right'] as const).filter(side => side !== strip)]
+          .flatMap<{ key: string; path: string | null }>(side => tabStrip(s, side));
+        const origin = entries.find(item => item.key === source)?.path;
+        const target = entries.find(item => item.path === path)?.key;
+        if (!origin || origin === path || !target) return;
+        const affected = [source, target];
+        const visible = paneIds.filter(id => affected.includes(paneTabKey(s, id) ?? ''));
+        const current = claimPanes(visible);
+        const generation = ++rightGeneration;
+        const sideIds = s.rightTabs.filter(tab => affected.includes(sidebarTabKey(tab))).map(tab => tab.id);
+        for (const id of sideIds) rightGenerations.set(id, generation);
+        const valid = () => current() && sideIds.every(id => rightGenerations.get(id) === generation)
+          && get().tabs === s.tabs && get().rightTabs === s.rightTabs && get().panes === s.panes;
+        try {
+          await saveLeavingDocument(s.tree, origin);
+          if (!valid()) return;
+          const doc = await documents.open(path);
+          if (!valid() || !agentPage(doc.analysis)) return;
+          for (const id of visible) cancelNavigation(id);
+          for (const id of sideIds) cancelNavigation('sidebar:' + id);
+          set(swapAgentSlots(get(), source, origin, target, path));
+          activateNavigation(viewId);
+        } catch (error) {
+          if (valid()) get().notify(String(error));
+        } finally {
+          for (const id of sideIds) if (rightGenerations.get(id) === generation) rightGenerations.delete(id);
+        }
+      },
       selectedTabs: [],
       setSelectedTabs: selectedTabs => set({ selectedTabs }),
       setTabGroup: (keys, color) => set(s => ({
@@ -1286,8 +1367,9 @@ useStore.subscribe((state, prev) => {
     const keys = new Set([...state.tabs.map(tabKey), ...state.rightTabs.map(tab => 'sidebar:' + tab.id)]);
     const selectedTabs = state.selectedTabs.filter(key => keys.has(key));
     const viewOptions = Object.fromEntries(Object.entries(state.viewOptions).filter(([key]) => keys.has(key)));
-    if (selectedTabs.length !== state.selectedTabs.length || Object.keys(viewOptions).length !== Object.keys(state.viewOptions).length) {
-      useStore.setState({ selectedTabs, viewOptions });
+    const markdownTabOrder = markdownOrder(state.markdownTabOrder, state.tabs, state.rightTabs);
+    if (markdownTabOrder !== state.markdownTabOrder || selectedTabs.length !== state.selectedTabs.length || Object.keys(viewOptions).length !== Object.keys(state.viewOptions).length) {
+      useStore.setState({ selectedTabs, viewOptions, markdownTabOrder });
     }
   }
   if (suppressSave) return;

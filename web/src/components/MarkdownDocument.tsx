@@ -100,7 +100,7 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
   const displayed = range ? { ...snapshot, text: snapshot.text.slice(range.from, range.to), raw: snapshot.text.slice(range.from, range.to) } : snapshot;
   const agent = !aggregate && !reading && !embedded && !fragment && agentPage(analysis);
   if (agent && (explicit ?? modeOverride ?? 'live') === 'live' && !snapshot.conflict)
-    return <AgentPage doc={session} context={numberedContext} page={agent} source={() => setMode('source')} />;
+    return <AgentPage doc={session} context={numberedContext} page={agent} active={active} source={() => setMode('source')} />;
   const view = <MarkdownView snapshot={displayed} documentSession={session} analysis={range ? fragmentAnalysis(analysis, range.from, range.to) : analysis} mode={reading ? 'reading' : mode} context={numberedContext}
     footer={!aggregate && !embedded && !fragment && /\.(md|markdown)$/i.test(session.id)
       ? <div className="note-footer-body"><BacklinksPanel path={session.id} /><OutgoingPanel path={session.id} /></div> : undefined}

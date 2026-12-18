@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-17（学习工具）
+Cập nhật lần cuối: 2026-12-17（学习对话快速切换）
+
+- [x] PRD 1.143 对话导航点、标签换位和独立排序。
 
 - [x] PRD 1.142 精简学习工具与接入视觉、联网和交互。
 
@@ -1300,6 +1302,9 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-17 PRD 1.143 Mac 0.2.36 实包通过单页和分屏换位、拖动排序与重载、草稿和后台回答验收。
+- 2026-12-17 PRD 1.143 开始实现已打开对话的原位切换和排序。
 
 - 2026-12-17 PRD 1.142 开始学习工具与视觉、联网、交互集成。
 

@@ -48,7 +48,7 @@ const calls = (prefix, list) => ({ tool_calls: list.map(([name, args], index) =>
 })) });
 const outside = path.join(root, 'outside.txt');
 const requests = [], summaries = [], selections = [], titles = [];
-let finishTitle, failRequest;
+let finishTitle, failRequest, finishVisual;
 const server = createServer(async (req, res) => {
   let data = '';
   for await (const chunk of req) data += chunk;
@@ -90,6 +90,7 @@ const server = createServer(async (req, res) => {
       ['view_image', { path: '未打开/sample.png' }],
       ['view_document', { path: '未打开/sample.pdf', action: 'render', pages: [2], width: 612 }],
     ]) : { content: '已核对原图和扫描页' };
+    if (visuals.length === 2) await new Promise(resolve => { finishVisual = resolve; });
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     res.end('data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\ndata: [DONE]\n\n');
     return;
@@ -165,6 +166,7 @@ try {
   await launch();
   await page.getByText('新建 Agent Page', { exact: true }).first().click({ timeout: 60000 });
   await expect(page.locator('.agent-page')).toBeVisible();
+  await expect(page.locator('.agent-tab-nav button')).toHaveCount(1);
   await app.evaluate(({ dialog }, file) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
     dialog.showMessageBox = async () => ({ response: 1 });
@@ -173,7 +175,7 @@ try {
     const toggle = page.getByLabel('折叠/展开左侧边栏');
     if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
     await page.getByRole('button', { name: '设置', exact: true }).click();
-    await page.getByRole('button', { name: '学习对话', exact: true }).click();
+    await page.locator('.settings-backdrop').getByRole('button', { name: '学习对话', exact: true }).click();
   };
   const close = async () => {
     await page.getByRole('button', { name: '关闭设置', exact: true }).click();
@@ -489,9 +491,27 @@ try {
   const inquiry = follow.locator('.agent-inquiry');
   await expect(inquiry).toContainText('需要核对哪份资料？');
   await inquiry.locator('input[type=radio]').nth(1).check();
+  const pane = await follow.evaluate(el => el.closest('[data-view-id]').dataset.viewId);
+  const current = page.locator('[data-view-id="' + pane + '"] .agent-tab-nav');
+  await current.locator('button[aria-label="长对话"]').click();
+  await expect(current.locator('button[aria-current=true]')).toHaveAttribute('aria-label', '长对话');
+  await current.locator('button[aria-label="我的标题"]').click();
+  await expect(current.locator('button[aria-current=true]')).toHaveAttribute('aria-label', '我的标题');
+  await current.locator('button[aria-label="整体相位与概率 1"]').click();
+  await expect(follow).toBeHidden();
+  await current.locator('button[aria-label="我的标题"]').click();
+  await expect(inquiry.locator('input[type=radio]').nth(1)).toBeChecked();
   if (process.env.SHALE_AGENT_INQUIRY) await page.screenshot({ path: process.env.SHALE_AGENT_INQUIRY, scale: 'css' });
   await inquiry.locator('button[type=submit]').click();
   await expect(inquiry).toHaveCount(0);
+  await expect.poll(() => typeof finishVisual, { timeout: 30000 }).toBe('function');
+  await current.locator('button[aria-label="整体相位与概率 1"]').click();
+  await expect(follow).toBeHidden();
+  finishVisual();
+  await expect.poll(() => fs.readFile(path.join(vault, folder, '光谱/我的标题.md'), 'utf8')).toContain('已核对原图和扫描页');
+  await current.locator('button[aria-label="我的标题"]').click();
+  await expect(follow).toBeVisible();
+  console.log('PASS switch while awaiting input and finish reply on disk in hidden tab');
   await expect(follow.locator('.agent-message.assistant').last()).toContainText('已核对原图和扫描页', { timeout: 30000 });
   assert.equal(visuals.length, 2);
   const offered = visuals[0].tools.map(t => t.function.name);
