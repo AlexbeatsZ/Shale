@@ -553,7 +553,7 @@ export default function AgentPage({ doc, page, context, source, active = true }:
               <button type="button" className="agent-icon-btn" title="选择学习技能" aria-expanded={skillsOpen}
                 disabled={!!pending || state.uploading} onClick={() => openSkills(!skillsOpen)}><Icon name="plus" size={20} /></button>
               <span className="agent-access" data-mode={mode}>{mode ? agentModes[mode] : '权限未知'}</span>
-              <ContextUsage usage={state.usage} />
+              <ContextUsage usage={state.usage} viewId={context.navigationId} />
               <AgentModelPicker groups={groups} account={account} current={currentModel} effort={effort} verbosity={state.verbosity}
                 disabled={!!pending || loading || !available} adjust={chat.setEffort} detail={verbosity => update({ verbosity })}
                 choose={(account, m) => update({ account, model: m.id, error: '' })} />

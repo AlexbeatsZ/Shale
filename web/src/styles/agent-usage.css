@@ -99,4 +99,12 @@
   background: var(--md-sys-color-primary);
 }
 
+.agent-source-links { display: grid; justify-items: start; gap: 4px; margin-top: 6px; }
+.agent-source-links a {
+  max-width: 100%;
+  color: var(--md-sys-color-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.agent-source-links a:hover { text-decoration-thickness: 2px; }
 .agent-usage-source { font-size: 12px; margin-top: 5px; overflow-wrap: anywhere; }

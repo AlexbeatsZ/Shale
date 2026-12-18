@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { AgentQuota, AgentUsage } from '../../../desktop/src/agentTypes';
+import { bindLinkActions } from '../lib/linkHotkeys';
+import { useStore } from '../lib/store';
 import Icon from './Icon';
 import LoadingIndicator from './LoadingIndicator';
 import '../styles/agent-usage.css';
@@ -81,7 +83,13 @@ const count = (n?: number) => numeric(n) ? Math.round(n).toLocaleString('zh-CN')
 const short = (n: number) => n < 1000 ? count(n) : Math.round(n / 100) / 10 + 'k';
 const percentage = (n: number) => Math.max(0, Math.min(100, n));
 
-export function ContextUsage({ usage }: { usage?: AgentUsage }) {
+function sourceAlias(source: string) {
+  const parts = source.split('/');
+  const parent = parts.at(-2);
+  return parts.slice(parent === 'Prompts' || parent === 'Memory' ? -1 : -2).join('/');
+}
+
+export function ContextUsage({ usage, viewId }: { usage?: AgentUsage; viewId?: string }) {
   const context = usage && numeric(usage.used) && numeric(usage.window) && usage.window > 0 ? usage : undefined;
   const percent = context ? percentage(Math.round(context.used / context.window * 100)) : 0;
   const covered = usage?.cacheReportedInput ?? usage?.input;
@@ -117,7 +125,12 @@ export function ContextUsage({ usage }: { usage?: AgentUsage }) {
     </section>
     {!!usage?.sources?.length && <section>
       <strong>上轮提示词与记忆</strong>
-      {usage.sources.map(source => <div className="agent-usage-source" key={source}>{source}</div>)}
+      <div className="agent-source-links">
+        {usage.sources.map(source => <a key={viewId + ':' + source} href={source} ref={anchor => {
+          if (!anchor || anchor.hasAttribute('data-link-hotkeys')) return;
+          bindLinkActions(anchor, intent => void useStore.getState().navigate(source, { ...intent, viewId }));
+        }}>{sourceAlias(source)}</a>)}
+      </div>
     </section>}
   </UsagePopover>;
 }

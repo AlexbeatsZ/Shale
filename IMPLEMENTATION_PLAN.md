@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（学习对话 HTML 滚动）
+Cập nhật lần cuối: 2026-12-18（学习对话来源链接）
+
+- [x] PRD 1.164 学习对话提示词和记忆使用短别名链接。
 
 - [x] 修复学习对话向上滚过 HTML 预览时的跳动。
 

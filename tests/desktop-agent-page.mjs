@@ -21,6 +21,8 @@ const folder = '06 Agents';
 const prompts = path.join(vault, folder, 'Prompts');
 await fs.mkdir(path.join(prompts, 'Tasks'), { recursive: true });
 await fs.writeFile(path.join(prompts, 'System.md'), '第一版学习提示词');
+await fs.mkdir(path.join(prompts, 'Instructions'));
+await fs.writeFile(path.join(prompts, 'Instructions/Directory.md'), '学习目录 {{folder}}');
 await fs.writeFile(path.join(prompts, 'Tasks/Compaction.md'), '测试摘要上限 {{maxTokens}} tokens');
 await fs.writeFile(path.join(profile, 'server-data', 'settings.json'), JSON.stringify({
   ui: { fontTextSize: 21 }, vault: { path: vault, agentFolder: folder, newFileLocation: 'folder', newFileFolder: '01 项目' },
@@ -195,7 +197,7 @@ const env = { ...process.env, HOME: root, USERPROFILE: root }; delete env.ELECTR
 let app, page;
 const errors = [];
 const screenshot = async () => {
-  if (page && process.env.SHALE_AGENT_SCREENSHOT) await page.screenshot({ path: process.env.SHALE_AGENT_SCREENSHOT });
+  if (page && !page.isClosed() && process.env.SHALE_AGENT_SCREENSHOT) await page.screenshot({ path: process.env.SHALE_AGENT_SCREENSHOT });
 };
 const launch = async () => {
   app = await electron.launch({ executablePath: path.resolve(process.argv[2]), args: ['--user-data-dir=' + profile, '--use-mock-keychain',
@@ -342,7 +344,10 @@ try {
   await page.locator('.agent-context-button').click();
   await expect(page.locator('.agent-context')).toContainText('240');
   await expect(page.locator('.agent-context')).toContainText('50%');
-  await expect(page.locator('.agent-context')).toContainText('06 Agents/Prompts/System.md');
+  const sourceLinks = () => page.locator('.agent-source-links');
+  await expect(sourceLinks().getByRole('link', { name: 'Instructions/Directory.md', exact: true })).toHaveAttribute('href', '06 Agents/Prompts/Instructions/Directory.md');
+  await expect(sourceLinks()).not.toContainText('06 Agents/');
+  await expect(sourceLinks().getByRole('link', { name: 'System.md', exact: true })).toHaveAttribute('href', '06 Agents/Prompts/System.md');
   await page.keyboard.press('Escape');
   await page.locator('.agent-turn-mark').first().hover();
   await page.locator('.agent-turn-bookmark').click();
@@ -587,6 +592,14 @@ try {
   assert.ok(lookups[3].messages.at(-1).content.includes('谱线的编号是 Q73'));
   assert.ok(!(await fs.readFile(path.join(vault, folder, '光谱/我的标题.md'), 'utf8')).includes('call_1'));
   assert.doesNotMatch(await fs.readFile(path.join(vault, folder, '光谱/我的标题.md'), 'utf8'), /我先在笔记里搜索谱线|read_file/);
+  await follow.locator('.agent-context-button').click();
+  await expect(sourceLinks().getByRole('link', { name: 'MEMORY.md', exact: true })).toHaveAttribute('href', '06 Agents/Memory/MEMORY.md');
+  const projectLink = sourceLinks().getByRole('link', { name: 'Agent.md', exact: true });
+  await expect(projectLink).toHaveAttribute('href', '06 Agents/光谱/Prompts/Agent.md');
+  if (process.env.SHALE_AGENT_SOURCES) await page.locator('.agent-context').screenshot({ path: process.env.SHALE_AGENT_SOURCES });
+  await projectLink.click({ button: 'middle' });
+  await expect(page.locator('[data-tab-path="06 Agents/光谱/Prompts/Agent.md"]')).toBeVisible();
+  await page.keyboard.press('Escape');
   await newPage.fill('只用现有内容回答');
   await newPage.press('Enter');
   await expect(follow.locator('.agent-message.assistant').last()).toContainText('仅据现有内容回答。');
@@ -804,7 +817,7 @@ try {
   assert.ok(recalled[0].content.includes(fact));
   assert.doesNotMatch(recalled[1].content, /拉曼散射/);
   await review.locator('.agent-context-button').click();
-  await expect(page.locator('.agent-context')).toContainText(topic);
+  await expect(sourceLinks().getByRole('link', { name: 'Topics/progress.md', exact: true })).toHaveAttribute('href', topic);
   await page.keyboard.press('Escape');
   await settings();
   await expect(memoryMode).toHaveValue('read');
@@ -850,11 +863,14 @@ try {
   assert.equal(await fs.readFile(path.join(prompts, 'System.md'), 'utf8'), '第三版学习提示词');
   await close();
   console.log('PASS prompt templates, isolated recent requests, wrapped preview, copy and non-destructive template setup');
+  await review.locator('.agent-context-button').click();
+  await sourceLinks().getByRole('link', { name: 'System.md', exact: true }).click();
+  await expect(page.locator('.cm-content:visible').filter({ hasText: '第三版学习提示词' })).toBeVisible();
   assert.deepEqual(errors, []);
   console.log('PASS long history, auto-compaction, cache shared across accounts and intact Markdown');
   console.log('PASS agent creation, import, split selection, pins, streaming, history, math, model, stop, source and disk');
 } catch (error) {
-  if (page) console.log((await page.locator('body').innerText()).slice(-500));
+  if (page && !page.isClosed()) console.log((await page.locator('body').innerText()).slice(-500));
   await screenshot(); throw error;
 } finally {
   server.closeAllConnections(); server.close();
