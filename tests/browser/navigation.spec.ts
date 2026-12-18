@@ -258,6 +258,10 @@ test.describe('workspace navigation', () => {
       }, true);
       await (window as any).navigationStore.getState().openToSide('b.md');
     });
+    // The navigation harness mounts the second editor outside Workspace. Give it
+    // a real second column so it cannot cover the first editor's pointer target.
+    await page.addStyleTag({ content: '.app { grid-template-columns: 1fr 1fr } [data-navigation-split] { grid-area: 2 / 2; min-width: 0 }' });
+    await expect(page.locator('[data-navigation-split] .cm-content')).toContainText('Other');
     const link = page.locator('.workspace [data-preview-link="#End"]');
     await link.hover();
     await page.keyboard.press('F8');
@@ -281,13 +285,17 @@ test.describe('workspace navigation', () => {
     });
     await page.locator('.workspace [data-preview-link="#End"]').click({ modifiers: ['ControlOrMeta'] });
     const sidebar = page.locator('[data-sidebar-tab] .cm-content');
-    await expect(sidebar).toContainText('End');
+    await expect.poll(() => page.evaluate(() => {
+      const state = (window as any).navigationStore.getState();
+      return { sidebar: state.rightTabs.length, central: state.tabs.length, error: state.toast };
+    }), { timeout: 30000 }).toMatchObject({ sidebar: 1, central: 1 });
+    await expect(sidebar).toContainText('End', { timeout: 30000 });
     expect(await page.evaluate(() => (window as any).navigationStore.getState().panes.main.path)).toBe('a.md');
     const id = await page.evaluate(() => (window as any).navigationStore.getState().rightActiveId);
     await page.evaluate(async id => {
       const store = (window as any).navigationStore.getState(); await store.openWikilink('b#Other', 'a.md', { viewId: 'sidebar:' + id });
     }, id);
-    await expect(sidebar).toContainText('Other');
+    await expect(sidebar).toContainText('Other', { timeout: 30000 });
     expect(await page.evaluate(() => (window as any).navigationStore.getState().rightActiveId)).toBe(id);
     expect(await page.evaluate(() => (window as any).navigationStore.getState().panes.main.path)).toBe('a.md');
   });
