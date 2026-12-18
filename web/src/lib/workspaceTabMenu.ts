@@ -1,3 +1,4 @@
+import { tabActions } from './pointerActions';
 import { useStore, viewKey, type ContextMenuItem } from './store';
 import { isMacOS } from './platform';
 import { workspaceContent } from './workspaceContent';
@@ -81,12 +82,7 @@ export function openWorkspaceTabMenu(event: { clientX: number; clientY: number; 
     } });
   }
   if (items.length) items.push(separator);
-  items.push(...tabMenuItems(key, members),
-    { id: 'tab:close', label: '关闭标签页', icon: 'x', onClick: () => void state.closeTab(key) },
-    { id: 'tab:close-others', label: '关闭其他标签页', onClick: handle(async () => {
-      for (const member of members) if (member.key !== key) await state.closeTab(member.key);
-    }) },
-  );
+  items.push(...tabMenuItems(key, members), ...tabActions(key));
   if (realPath) {
     items.push(separator, { id: 'file:delete', label: '删除', danger: true, icon: 'trash', onClick: handle(() => deleteWorkspaceFile(realPath)) }, ...fileManagerMenuItems(realPath, kind === 'folder' || kind === 'virtual', state.notify));
     if (/\.(md|markdown)$/i.test(realPath)) items.push(...nativeBatchTagMenuItems({ kind: 'files', paths: [realPath] }));
@@ -94,6 +90,7 @@ export function openWorkspaceTabMenu(event: { clientX: number; clientY: number; 
   const rect = event.currentTarget.getBoundingClientRect();
   state.openContextMenu({
     x: event.clientX || Math.round(rect.left), y: event.clientY || Math.round(rect.bottom),
+    context: realPath ? undefined : { kind: 'tab', source: 'workspace-tabs' },
     items: realPath ? extendFileMenu(items, [realPath], { kind: 'tab', source: 'workspace-tabs', paths: [realPath],
       fileTypes: [realPath.split('.').at(-1) ?? ''], activePath: state.currentPath() ?? undefined,
       modifiers: menuModifiers(event.nativeEvent) }) : items,

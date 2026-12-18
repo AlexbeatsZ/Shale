@@ -18,6 +18,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-18 PRD 1.158 / Mac arm64 0.2.47 已原位更新。场景按对象、分屏、选区配置菜单和绑定，Command+Option+J 将选文插到另一页光标处。菜单规则新增 split，旧客户端不识别，混用前同步升级。见 docs/design/hotkeys.md、docs/design/configured-menus.md、tests/reports/scene-actions-20261218.md。
 - 2026-12-18 PRD 1.157 / Mac arm64 0.2.46 已原位更新。笔记链接的 Command/Ctrl 左键和中键在中央末尾后台追加，分屏可按组合单独覆盖，侧栏默认未分配。见 docs/design/hotkeys.md、tests/reports/link-hotkeys-20261218.md。
 - 2026-12-18 PRD 1.156 / Mac arm64 0.2.45 已更新。设置和侧栏可按设备关闭外部 MCP，学习对话独立。Mac 日用已迁移至 Shale MCP 钥匙串，重启静默读取 17 ms 并连接。打包须保留独立签名助手，改动后复测跨包读取，见 docs/design/native-mcp.md、tests/reports/mcp-switch-20261218.md。
 - 2026-12-18 PRD 1.152–1.155 / Mac arm64 0.2.44 已原位更新。左侧切换对话，右侧跳转轮次。问题与回答选段可固定，右键「问 Agent」在原位打开新对话并固定选段。两侧页面标签可拖回中央，网页重新加载地址。包含流式结束修复，网页生命周期首轮超时后最终包通过。见 tests/reports/agent-navigation-20261218.md。

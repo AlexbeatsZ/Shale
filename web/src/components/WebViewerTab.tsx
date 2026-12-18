@@ -1,3 +1,4 @@
+import { bindWebExcerpt } from '../lib/webExcerpt';
 import { useEffect, useRef, useState } from 'react';
 import type { WebviewTag } from 'electron';
 import { parseWebViewerUrl, webViewerPartition } from '../../../desktop/src/webViewerAddress';
@@ -198,12 +199,14 @@ export default function WebViewerTab({ id, url, active, sidebar = false }: { id:
     setAddress(initial);
     start();
     container.append(view);
+    const stopExcerpt = sidebar ? undefined : bindWebExcerpt(view);
     return () => {
       destroyed = true;
       window.clearTimeout(timer);
       window.clearTimeout(deferred);
       unsubscribe();
       stopHotkeys();
+      stopExcerpt?.();
       window.removeEventListener('desktop-close-cancelled', restoreAfterClose);
       view.remove();
       guest.current = undefined;

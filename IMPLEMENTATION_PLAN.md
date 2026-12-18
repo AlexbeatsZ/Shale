@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（链接快捷操作）
+Cập nhật lần cuối: 2026-12-18（场景操作与分屏摘抄）
+
+- [x] PRD 1.158 快捷键与右键菜单共用场景操作，分屏摘抄保留前台位置。
 
 - [x] PRD 1.157 链接上的鼠标、键盘和分屏绑定及中央后台标签。
 
@@ -1333,6 +1335,7 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 
 ### Nhật ký tiến độ
 
+- 2026-12-18 PRD 1.158 场景菜单与分屏摘抄通过签名实包验收，Mac 0.2.47 已原位更新。见 tests/reports/scene-actions-20261218.md。
 - 2026-12-18 PRD 1.157 链接快捷操作和后台追加通过 Mac 0.2.46 签名包验收，见 tests/reports/link-hotkeys-20261218.md。
 
 - 2026-12-18 PRD 1.156 外部 MCP 开关与独立 Mac 钥匙串，见 tests/reports/mcp-switch-20261218.md。

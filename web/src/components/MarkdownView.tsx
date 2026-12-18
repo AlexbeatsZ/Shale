@@ -1,3 +1,6 @@
+import { linkActionItems } from '../lib/linkHotkeys';
+import { blockActions } from '../lib/pointerActions';
+import { excerptItems, selectedText } from '../lib/splitExcerpt';
 import { markCalloutTypeEditing, synchronizeCalloutReferences } from '../lib/calloutReferenceTransactions';
 import { calloutReferenceEditing } from '../lib/calloutReferenceEditing';
 import { copyContentReference } from '../lib/contentReferenceCommands';
@@ -186,12 +189,14 @@ export default function MarkdownView(props: MarkdownViewProps) {
     if (e.defaultPrevented) return;
     e.preventDefault();
     const v = view.current;
+    const sel = v ? selectedText(v) : '';
+    const excerpt = v ? excerptItems(v.dom, sel) : [];
     const image = (e.target as Element).closest<HTMLElement>('.cm-image-wrap');
     if (v && image) {
       const items = imageMenuItems(v, image);
       if (items) {
         e.stopPropagation();
-        v.state.facet(renderContext).openMenu({ x: e.clientX, y: e.clientY, items, context: { kind: 'image', source: mode === 'reading' ? 'reading' : 'editor',
+        v.state.facet(renderContext).openMenu({ x: e.clientX, y: e.clientY, items, context: { kind: 'image', selection: { text: sel }, source: mode === 'reading' ? 'reading' : 'editor',
           activePath: context.sourcePath, paths: [context.sourcePath], modifiers: menuModifiers(e.nativeEvent) } });
         return;
       }
@@ -226,7 +231,8 @@ export default function MarkdownView(props: MarkdownViewProps) {
     }] : [];
     const linkElement = (e.target as Element).closest<HTMLElement>('[data-menu-link], a[href]');
     const link = linkElement?.dataset.menuLink ?? linkElement?.getAttribute('href') ?? undefined;
-    const menuContext = { kind: link ? 'link' : 'editor', source: mode === 'reading' ? 'reading' : 'editor',
+    const block = !link ? blockActions(e.target as Element) : undefined;
+    const menuContext = { kind: link ? 'link' : block?.kind ?? 'editor', source: mode === 'reading' ? 'reading' : 'editor',
       paths: [context.sourcePath], fileTypes: [context.sourcePath.split('.').at(-1) ?? ''],
       // Generated covers/titles are local view sessions, not registry notes.
       // Their captured view guard below owns selection safety; asking the
@@ -234,7 +240,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
       activePath: context.sourcePath, messageViewId,
       documentVersion: messageViewId ? documents.get(context.sourcePath)?.snapshot.version
         : documents.get(context.sourcePath) ? latest.current.snapshot.version : undefined,
-      selection: pin?.agentId ? { text: pin.text } : selection && { from: selection.from, to: selection.to, text: captured!.sliceDoc(selection.from, selection.to) },
+      selection: captured?.readOnly ? { text: sel } : selection && { from: selection.from, to: selection.to, text: sel },
       link,
       modifiers: menuModifiers(e.nativeEvent) };
     const protect = (items: RenderMenuItem[]): RenderMenuItem[] => items.map(item => ({ ...item,
@@ -254,11 +260,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
       context: menuContext, items: attachMenuContext(protect(menu.items), menuContext) });
     const linkItems: RenderMenuItem[] = link && v ? [
       ...(linkElement?.dataset.footnote ? [{ id: 'link:edit-footnote', label: '编辑脚注', onClick: () => editFootnoteTarget(v, link) }] : []),
-      { id: 'link:open', label: '打开链接', onClick: () => followRenderedLink(v, link) },
-      { id: 'link:background', label: '在中央标签栏末尾后台打开', onClick: () => followRenderedLink(v, link, { disposition: 'background' }) },
-      { id: 'link:tab', label: '在新侧栏标签页打开', onClick: () => followRenderedLink(v, link, { disposition: 'sidebar' }) },
-      { id: 'link:side', label: '在分栏打开', onClick: () => followRenderedLink(v, link, { disposition: 'side' }) },
-      { id: 'link:copy', label: '复制链接', onClick: () => { void navigator.clipboard.writeText(link); } },
+      ...linkActionItems(linkElement, link, intent => followRenderedLink(v, link, intent)),
     ] : [];
     const destination = link ? resolveTarget(link, context.sourcePath, context.files()) : null;
     const location = link ? destination?.status === 'resolved' ? { path: destination.path, folder: false } : null
@@ -272,24 +274,23 @@ export default function MarkdownView(props: MarkdownViewProps) {
     };
     if (latest.current.mode === 'reading') {
       showMenu({ x: e.clientX, y: e.clientY, items: [
-        ...linkItems,
-        ...ask,
-        { id: 'editor:copy', label: "复制", onClick: copy }, { id: 'editor:select-all', label: "全选", onClick: selectAll },
+        ...linkItems, ...block?.items ?? [],
+        ...excerpt, ...ask,
+        ...sel ? [{ id: 'editor:copy', label: "复制", onClick: copy }] : [], { id: 'editor:select-all', label: "全选", onClick: selectAll },
         { label: '', separator: true },
         mcpItem,
         ...locationItems,
       ] });
       return;
     }
-    const sel = v ? v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to) : '';
     showMenu({
       x: e.clientX,
       y: e.clientY,
       items: [
-        ...linkItems,
-        ...ask,
-        { id: 'content-reference:range', label: '复制选中文字的范围引用', disabled: !sel,
-          onClick: () => { if (v) void copyContentReference(v, v.state.selection.main, false, 'range'); } },
+        ...linkItems, ...block?.items ?? [],
+        ...excerpt, ...ask,
+        ...sel ? [{ id: 'content-reference:range', label: '复制选中文字的范围引用',
+          onClick: () => { if (v) void copyContentReference(v, v.state.selection.main, false, 'range'); } }] : [],
         {
           id: 'editor:format', label: "格式", icon: 'pencil', submenu: [
             { id: 'editor:format:bold', label: "粗体", onClick: () => { if (v) toggleInline(v, '**'); } },
@@ -325,8 +326,8 @@ export default function MarkdownView(props: MarkdownViewProps) {
           ],
         },
         { label: '', separator: true },
-        { id: 'editor:cut', label: "剪切", onClick: cut },
-        { id: 'editor:copy', label: "复制", onClick: copy },
+        ...sel ? [{ id: 'editor:cut', label: "剪切", onClick: cut },
+        { id: 'editor:copy', label: "复制", onClick: copy }] : [],
         { id: 'editor:paste', label: "粘贴", onClick: paste },
         { id: 'editor:select-all', label: "全选", onClick: selectAll },
         { label: '', separator: true },

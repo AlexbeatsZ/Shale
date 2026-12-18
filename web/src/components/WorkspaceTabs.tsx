@@ -298,7 +298,6 @@ export default function WorkspaceTabs() {
         style={{ ['--tab-group-color' as string]: groupColorValue(tab) }}
         role="tab" aria-selected={selected} aria-description={groupDescription(tabs, tab) || undefined} tabIndex={selected ? 0 : -1}
         onClick={event => { if (isTabMultiselect(event)) toggleTabSelection(key); else { useStore.getState().setSelectedTabs([]); void selectTab(key); } }}
-        onAuxClick={(event) => { if (event.button === 1) { event.preventDefault(); close(); } }}
         onContextMenu={(event) => {
           // A touch hold opens the menu on release instead, so the same hold can become a drag.
           if (touch.current && !allowTouchMenu.current) { event.preventDefault(); return; }

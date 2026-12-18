@@ -28,6 +28,12 @@ const desktopApi: DesktopBridge = {
       return () => ipcRenderer.removeListener('webviewer:open-tab', handler);
     },
     setHotkeys: signatures => ipcRenderer.send('webviewer:hotkeys', signatures),
+    setExcerpt: (guestId, epoch, label, keys) => ipcRenderer.send('webviewer:excerpt-config', guestId, epoch, label, keys),
+    onExcerpt: listener => {
+      const handler = (_event: unknown, value: Parameters<typeof listener>[0]) => listener(value);
+      ipcRenderer.on('webviewer:excerpt', handler);
+      return () => ipcRenderer.removeListener('webviewer:excerpt', handler);
+    },
     onHotkey: listener => {
       const handler = (_event: unknown, key: Parameters<typeof listener>[0]) => listener(key);
       ipcRenderer.on('webviewer:hotkey', handler);

@@ -47,6 +47,8 @@ export interface DesktopBridge {
     onOpenTab(listener: (target: { guestId: number; url: string }) => void): () => void;
     /** Shale hotkey signatures a focused page hands back instead of consuming. */
     setHotkeys(signatures: string[]): void;
+    setExcerpt(guestId: number, epoch: number, label: string, keys: string[]): void;
+    onExcerpt(listener: (event: { guestId: number; epoch: number; text: string }) => void): () => void;
     onHotkey(listener: (key: WebViewerHotkey) => void): () => void;
   };
   mcp: {

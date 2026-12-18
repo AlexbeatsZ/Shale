@@ -12,6 +12,7 @@ export interface ConfiguredMenuItem extends Omit<ContextMenuItem, 'submenu' | 'o
 }
 
 export interface MenuContext {
+  split?: boolean;
   kind: string;
   source?: string;
   paths?: readonly string[];
@@ -27,6 +28,7 @@ export interface MenuContext {
 }
 
 export interface MenuCondition {
+  split?: boolean;
   contexts?: string[];
   sources?: string[];
   selection?: 'none' | 'text';

@@ -1,3 +1,4 @@
+import { installPointerActions } from './lib/pointerActions';
 import { flushPendingSettings, hasPendingSettings } from './lib/settingsAutosave';
 import { useMaterialTheme, usePrefersDark, themeClass } from './lib/materialTheme';
 import { host, handleBack } from './lib/host';
@@ -277,6 +278,7 @@ export default function App() {
   }, [loadTree]);
 
   useEffect(() => {
+    const stopPointer = installPointerActions();
     const onKey = (e: KeyboardEvent) => {
       if (!sharedApp.commands.dispatchHotkey(e) && !dispatchNativeEdit(e)) return;
       e.preventDefault(); e.stopImmediatePropagation();
@@ -291,7 +293,7 @@ export default function App() {
       try { if (guest.getWebContentsId() !== key.guestId) return; } catch { return; }
       sharedApp.commands.dispatchHotkey(new KeyboardEvent('keydown', { ...key, bubbles: true, cancelable: true }));
     });
-    return () => { window.removeEventListener('keydown', onKey, true); stopGuest?.(); };
+    return () => { window.removeEventListener('keydown', onKey, true); stopGuest?.(); stopPointer(); };
   }, []);
 
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { formulaTargets } from './pointerActions';
 import { mountHtmlAttachment } from './htmlAttachment';
 import { convertCodeToHtml } from './codeHtmlAttachment';
 import { answerTargetBefore, academicBlocks, contentReferenceLabel, contentCaption, htmlContents, htmlCaption, isHtmlTarget, type HtmlContent } from '@shale/markdown-core';
@@ -519,6 +520,7 @@ class MathWidget extends WidgetType {
     span.dataset.renderPending = 'true';
     span.setAttribute('aria-busy', 'true');
     let widget: MathWidget = this, previous: MathMetrics | undefined, invalid = true;
+    formulaTargets.set(span, () => widget);
     const present = () => {
       span.classList.toggle('cm-math-edit-preview', widget.preview);
       span.classList.toggle('cm-numbered-equation', Boolean(widget.number));

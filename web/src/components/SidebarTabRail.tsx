@@ -126,7 +126,6 @@ export default function SidebarTabRail({ side }: { side: 'left' | 'right' }) {
             if (isTabMultiselect(event)) toggleTabSelection(key);
             else { useStore.getState().setSelectedTabs([]); void show(key); }
           }}
-          onAuxClick={event => { if (event.button === 1) { event.preventDefault(); void close(key); } }}
           onKeyDown={event => {
             if (event.key === 'Delete') { event.preventDefault(); void close(key); }
             if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {

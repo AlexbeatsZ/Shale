@@ -25,8 +25,8 @@ export function initializeNativeMenus(): () => void {
     }
     const view = getEditorForPath(path), selection = context.selection;
     if (!view || getActiveEditor() !== view) return false;
-    return !selection || (view.state.selection.main.from === selection.from &&
-      view.state.selection.main.to === selection.to && view.state.sliceDoc(selection.from, selection.to) === selection.text);
+    return !selection || selection.from === undefined || (view.state.selection.main.from === selection.from &&
+      view.state.selection.main.to === selection.to && view.state.selection.ranges.filter(r => !r.empty).map(r => view.state.sliceDoc(r.from, r.to)).join('\n') === selection.text);
   };
   return initializeConfiguredMenus(configuredMenuStorage, {
     hasCommand: (id, context) => {

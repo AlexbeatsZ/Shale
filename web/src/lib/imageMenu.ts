@@ -1,3 +1,4 @@
+import { actionItems } from './contextActions';
 import { imageAt, htmlEmbeds, imagePropertyDefinitions, rewriteImageAttributes, rewriteHtmlAttributes } from '@shale/markdown-core';
 import type { EditorView } from '@codemirror/view';
 import { contextOf } from './renderContext';
@@ -53,9 +54,12 @@ export function imageMenuItems(view: EditorView, wrap: HTMLElement, sourcePositi
     items.push({ id: 'image:property:' + name, label: name, checked: current !== undefined,
       disabled: view.state.readOnly, onClick: perform(() => apply(name, current === undefined ? true : undefined)) });
   }
-  return [{ id: 'image:properties', label: '添加属性', icon: 'plus', submenu: items },
-    { id: 'image:copy-embed', label: html ? '复制 HTML 嵌入' : '复制图片嵌入', icon: 'clipboard', onClick: perform(() => navigator.clipboard.writeText(source.model.text.slice(image.from, image.to))) },
-    { id: 'image:copy-link', label: html ? '复制 HTML 文件链接' : '复制图片引用', icon: 'link', onClick: perform(() => navigator.clipboard.writeText(`[[${image.target}]]`)) }];
+  const copies = actionItems('image', {
+    'image:copy-embed': perform(() => navigator.clipboard.writeText(source.model.text.slice(image.from, image.to))),
+    'image:copy-link': perform(() => navigator.clipboard.writeText(`[[${image.target}]]`)),
+  });
+  if (html) { copies[0].label = '复制 HTML 嵌入'; copies[1].label = '复制 HTML 文件链接'; }
+  return [{ id: 'image:properties', label: '添加属性', icon: 'plus', submenu: items }, ...copies];
 }
 
 /** Capture the exact source, allowing selection-only updates during a drag. */

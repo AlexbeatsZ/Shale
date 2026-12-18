@@ -10,7 +10,7 @@ export interface Pin { label: string; path: string; text: string; selection: boo
 
 // MathJax draws glyphs as paths. Preserve the TeX of selected equations without
 // including copy buttons, equation numbers or the rest of the message source.
-function selectedMessageText(selection: Selection, body: Element) {
+export function selectedMessageText(selection: Selection, body: Element) {
   const range = selection.getRangeAt(0);
   if (![...body.querySelectorAll('.cm-math-rendered')].some(node => range.intersectsNode(node)))
     return selection.toString();

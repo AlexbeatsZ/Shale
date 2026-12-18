@@ -1,3 +1,4 @@
+import MenuSceneSettings from './MenuSceneSettings';
 import { useState, useSyncExternalStore } from 'react';
 import { getMenuConfigurationController, getMenuConfigurationRevision, subscribeMenuConfiguration } from '../lib/configuredMenus/controller';
 import { MENU_CONFIG_DIRECTORY, MENU_CONFIG_ROOT } from '../lib/configuredMenus/config';
@@ -12,6 +13,7 @@ function MenuConfigurationFiles({ controller }: { controller: MenuConfigurationC
   const paths = [...new Set([MENU_CONFIG_ROOT, ...state.sources.map(source => source.path)])];
   return <section>
     <h2>右键菜单</h2>
+    <MenuSceneSettings controller={controller} />
     <SettingGroup title="配置文件" desc="在外部编辑菜单配置，保存后自动生效。">
       {state.sources.find(source => source.path === MENU_CONFIG_ROOT && !source.exists) && <SettingRow name="创建菜单配置" desc="创建默认配置文件，不影响现有菜单。"><button type="button" className="btn secondary" disabled={state.loading} onClick={() => {
         const source = state.sources.find(item => item.path === MENU_CONFIG_ROOT);

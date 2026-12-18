@@ -36,3 +36,11 @@
 .hotkey-recording form input { width: 100%; }
 @media (max-width: 560px) { .hotkey-platforms { grid-template-columns: minmax(0, 1fr); } }
 .settings-content .hotkey-list .setting-row > .control { width: 100%; max-width: none; }
+.hotkey-toolbar, .scene-filters, .scene-buttons, .scene-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hotkey-toolbar .hotkey-search { flex-basis: 180px; }
+.scene-action { justify-content: space-between; margin-top: 4px; width: 100%; color: var(--text-muted); font: var(--ui-type-support); }
+.scene-filters { margin: 12px 0; }
+.scene-filters .text-input, .hotkey-toolbar select.text-input { width: auto; max-width: 100%; }
+.menu-scenes .setting-row { flex-wrap: wrap; gap: 8px; }
+.menu-scenes .setting-row .info { min-width: 150px; }
+.menu-scenes .scene-buttons { justify-content: flex-end; }

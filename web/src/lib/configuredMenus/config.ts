@@ -64,11 +64,11 @@ function parseMenuConfigUnchecked(file: string, content: string): { config?: Men
   const number = (v: unknown, at: KeyPath, integer = false) => { if (typeof v !== 'number' || !Number.isFinite(v) || (integer && (!Number.isInteger(v) || v < 0))) fail(at, integer ? '应为非负整数' : '应为有限数字'); };
   const condition = (v: unknown, at: KeyPath, depth = 0) => {
     if (depth > 12) { fail(at, '条件最多嵌套 12 层'); return; }
-    if (!object(v, at, ['contexts', 'sources', 'selection', 'files', 'fileTypes', 'fileMatch', 'paths', 'link', 'tag', 'modifiers', 'all', 'any', 'not'])) return;
+    if (!object(v, at, ['contexts', 'sources', 'split', 'selection', 'files', 'fileTypes', 'fileMatch', 'paths', 'link', 'tag', 'modifiers', 'all', 'any', 'not'])) return;
     for (const key of ['contexts', 'sources', 'fileTypes', 'paths']) if (v[key] !== undefined) texts(v[key], [...at, key]);
     if (v.selection !== undefined && !['none', 'text'].includes(v.selection)) fail([...at, 'selection'], '只能为 none 或 text');
     if (v.fileMatch !== undefined && !['all', 'any'].includes(v.fileMatch)) fail([...at, 'fileMatch'], '只能为 all 或 any');
-    for (const key of ['link', 'tag']) if (v[key] !== undefined) bool(v[key], [...at, key]);
+    for (const key of ['link', 'tag', 'split']) if (v[key] !== undefined) bool(v[key], [...at, key]);
     if (v.files !== undefined && object(v.files, [...at, 'files'], ['min', 'max'])) {
       for (const key of ['min', 'max']) if (v.files[key] !== undefined) number(v.files[key], [...at, 'files', key], true);
       if (v.files.min > v.files.max) fail([...at, 'files'], 'min 不能大于 max');
@@ -177,6 +177,7 @@ export function compileMenuCondition(condition?: MenuCondition): (context: MenuC
   return (c) => {
     if (condition.contexts && !condition.contexts.includes(c.kind)) return false;
     if (condition.sources && (!c.source || !condition.sources.includes(c.source))) return false;
+    if (condition.split !== undefined && condition.split !== !!c.split) return false;
     if (condition.selection && (condition.selection === 'text') !== Boolean(c.selection?.text.length)) return false;
     const count = c.paths?.length ?? 0;
     if (condition.files && (count < (condition.files.min ?? 0) || count > (condition.files.max ?? Infinity))) return false;

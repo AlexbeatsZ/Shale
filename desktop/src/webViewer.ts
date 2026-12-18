@@ -70,10 +70,27 @@ export function configureWebViewer(host: WebContents, runtimePort: () => number,
     const openTab = (url: string) => {
       if (allowed(url) && !host.isDestroyed()) host.send('webviewer:open-tab', { guestId: guest.id, url });
     };
+    let excerpt = { epoch: 0, label: '', keys: [] as string[] };
+    const configureExcerpt = (_event: Electron.IpcMainEvent, id: number, epoch: number, label: string, keys: string[]) => {
+      if (id !== guest.id || guest.isDestroyed() || !Number.isSafeInteger(epoch) || typeof label !== 'string' ||
+          label.length > 2000 || !Array.isArray(keys) || keys.length > 32 || keys.some(k => typeof k !== 'string' || k.length > 80)) return;
+      excerpt = { epoch, label, keys };
+      guest.send('webviewer:excerpt-keys', epoch, keys, mac);
+    };
+    host.ipc.on('webviewer:excerpt-config', configureExcerpt);
+    guest.once('destroyed', () => host.ipc.removeListener('webviewer:excerpt-config', configureExcerpt));
+    const sendExcerpt = (epoch: number, text: string) => {
+      if (!host.isDestroyed() && !guest.isDestroyed() && epoch === excerpt.epoch && typeof text === 'string' && text)
+        host.send('webviewer:excerpt', { guestId: guest.id, epoch, text });
+    };
+    guest.ipc.on('webviewer:excerpt-key', (event, epoch, text) => {
+      if (event.senderFrame === guest.mainFrame && excerpt.keys.length) sendExcerpt(epoch, text);
+    });
     guest.on('context-menu', (event, params) => {
       event.preventDefault();
       if (host.isDestroyed() || guest.isDestroyed()) return;
-      webViewerMenu(guest, params, openTab, allowed).popup({ window: BrowserWindow.fromWebContents(host) ?? undefined });
+      const { epoch, label } = excerpt;
+      webViewerMenu(guest, params, openTab, allowed, { label, run: () => sendExcerpt(epoch, params.selectionText) }).popup({ window: BrowserWindow.fromWebContents(host) ?? undefined });
     });
     guest.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown' || input.isComposing || host.isDestroyed()) return;

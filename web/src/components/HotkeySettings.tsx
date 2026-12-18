@@ -1,4 +1,5 @@
-import { linkCommand, linkScopes, mouseBinding, mouseKeys } from '../lib/linkHotkeys';
+import { contextCommand, scopes, mouseBinding, mouseKeys, excerptId } from '../lib/contextActions';
+import { openMenuScene } from './MenuSceneSettings';
 import { isMacOS } from '../lib/platform';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { bindingFromString, eventHotkey, hotkeyLabel, hotkeySignature, hasHotkeyOverride, isReservedMacHotkey,
@@ -17,7 +18,7 @@ const platformName = (platform: HotkeyPlatform) => platform === 'mac' ? 'Mac' : 
 const labelFor = (binding: Hotkey, mac: boolean) => hotkeyLabel({ ...binding,
   key: mouseKeys[binding.key as keyof typeof mouseKeys] ?? binding.key }, mac);
 const collisionKey = (id: string, binding: Hotkey, platform: HotkeyPlatform) =>
-  (linkCommand(id)?.scope ?? 'global') + ':' + hotkeySignature(binding, platform === 'mac');
+  (contextCommand(id)?.scope ?? 'global') + ':' + (contextCommand(id)?.selection ?? '') + ':' + hotkeySignature(binding, platform === 'mac');
 
 /** Both platform columns edit the same synchronized authority and command catalog. */
 export default function HotkeySettings() {
@@ -25,6 +26,8 @@ export default function HotkeySettings() {
   const revision = useSyncExternalStore(subscribePlugins, pluginRevision);
   const [query, setQuery] = useState(peekHotkeySettingsRequest);
   const [scope, setScope] = useState('all');
+  const [selection, setSelection] = useState('any');
+  const supportsSelection = !['selection', 'tab', 'splitTab', 'general'].includes(scope);
   const [filter, setFilter] = useState<Filter>('all');
   const [recording, setRecording] = useState<{ id: string; platform: HotkeyPlatform } | null>(null);
   const [combination, setCombination] = useState('');
@@ -36,7 +39,7 @@ export default function HotkeySettings() {
     consumeHotkeySettingsRequest();
     const focus = (event: Event) => {
       const id = (event as CustomEvent<string>).detail || consumeHotkeySettingsRequest();
-      consumeHotkeySettingsRequest(); setQuery(id || ''); setScope('all'); setFilter('all'); search.current?.focus();
+      consumeHotkeySettingsRequest(); setQuery(id || ''); setScope('all'); setSelection('any'); setFilter('all'); search.current?.focus();
     };
     window.addEventListener('hotkeys-settings-open', focus);
     window.addEventListener('search-settings-open', focus);
@@ -64,7 +67,13 @@ export default function HotkeySettings() {
   const conflicted = (command: typeof catalog[number]) => platforms.some(platform => command[platform].some(binding =>
     conflictNames(command.id, binding, platform).length || platform === 'mac' && isReservedMacHotkey(binding)));
   const filtered = catalog.filter(command => {
-    if (scope !== 'all' && (linkCommand(command.id)?.scope ?? 'general') !== scope) return false;
+    if (scope !== 'all' && (contextCommand(command.id)?.scope ?? 'general') !== scope) return false;
+    const scene = contextCommand(command.id);
+    const requiredSelection = scene?.kind === 'selection' && selection === 'text';
+    if (scene && scene.selection !== selection && !requiredSelection && query !== command.id &&
+      !(scope === 'all' && selection === 'any' && command.custom)) return false;
+    if (!scene && selection !== 'any') return false;
+    if (contextCommand(query) && query !== command.id) return false;
     const assigned = command.windows.length || command.mac.length;
     if (filter === 'assigned' && !assigned || filter === 'unassigned' && assigned || filter === 'custom' && !command.custom || filter === 'unavailable' && command.installed || filter === 'conflicts' && !conflicted(command)) return false;
     const haystack = `${command.name} ${command.id} ${platforms.flatMap(platform => command[platform].map(binding => labelFor(binding, platform === 'mac'))).join(' ')}`;
@@ -79,7 +88,7 @@ export default function HotkeySettings() {
   const append = (command: typeof catalog[number], platform: HotkeyPlatform, binding: Hotkey | null) => {
     if (!binding) { setError('组合键格式无效，例如 Ctrl+K、Command+K 或 Control+K。'); return; }
     const mouse = Object.hasOwn(mouseKeys, binding.key);
-    if (mouse && !linkCommand(command.id)) { setError('请在链接操作中录入鼠标按键。'); return; }
+    if (mouse && !command.id.startsWith('pointer:')) { setError('此操作需要键盘快捷键。'); return; }
     if (!mouse && !binding.modifiers.length && !/^F\d{1,2}$/.test(binding.key)) { setError('请使用带修饰键的组合键，或功能键。'); return; }
     if (command[platform].some(existing => hotkeySignature(existing, platform === 'mac') === hotkeySignature(binding, platform === 'mac'))) { setRecording(null); return; }
     void save(command.id, [...command[platform], binding], platform);
@@ -96,21 +105,28 @@ export default function HotkeySettings() {
     <p className="setting-description">快捷键随仓库同步；Mac 默认将 Ctrl/Alt 映射为 Command/Option，也可单独设置。</p>
     <div className="hotkey-toolbar">
       <div className="hotkey-search"><Icon name="search" size={16} /><input ref={search} type="search" value={query} placeholder="搜索命令或快捷键…" aria-label="搜索快捷键" onChange={event => setQuery(event.target.value)} /></div>
-      <select className="text-input" aria-label="使用场景" value={scope} onChange={event => setScope(event.target.value)}>
+      <select className="text-input" aria-label="使用场景" value={scope} onChange={event => { setScope(event.target.value); setSelection('any'); }}>
         <option value="all">全部场景</option><option value="general">常规命令</option>
-        {Object.entries(linkScopes).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+        {scopes.map(({id: key, name}) => <option key={key} value={key}>{name}</option>)}
       </select>
-      <select className="text-input" aria-label="快捷键筛选" value={filter} onChange={event => setFilter(event.target.value as Filter)}>
+      {supportsSelection && <select className="text-input" aria-label="选区条件" value={selection} onChange={event => setSelection(event.target.value)}>
+        <option value="any">不限选区</option><option value="text">有选区</option><option value="none">无选区</option>
+      </select>}
+      <select className="text-input" aria-label="快捷键筛选"  value={filter} onChange={event => setFilter(event.target.value as Filter)}>
         <option value="all">全部</option><option value="assigned">已分配</option><option value="unassigned">未分配</option><option value="custom">已自定义</option><option value="conflicts">冲突</option><option value="unavailable">不可用</option>
       </select>
     </div>
-    {scope === 'splitLink' && <p className="setting-description">分屏时优先使用这里的绑定，其他按键仍按普通链接设置执行。</p>}
+    {(scope.startsWith('split') || selection !== 'any') && <p className="setting-description">此场景的绑定优先，其他按键沿用通用设置。</p>}
     <p className="hotkey-summary" role="status">共 {filtered.length} / {catalog.length} 项{conflictCount > 0 ? ` · ${conflictCount} 项冲突` : ''}</p>
     <SettingError>{error}</SettingError>
     <SettingError>{hotkeyError}</SettingError>
     <SettingGroup className="hotkey-list">
       {!filtered.length && <SettingEmpty>没有匹配的命令。</SettingEmpty>}
       {filtered.map(command => <SettingRow key={command.id} className={command.installed ? '' : 'hotkey-unavailable'} name={<><span>{command.name}</span>{!command.installed && <span className="hotkey-status">不可用</span>}</>}>
+        {contextCommand(command.id) && <div className="scene-action">
+          <span>{command.id === excerptId ? '必需条件 · 有选区、已分屏、另一页可编辑' : '必需条件 · ' + contextCommand(command.id)!.name.split(' · ')[0]}</span>
+          <button type="button" className="btn secondary" onClick={() => openMenuScene(contextCommand(command.id)!)}>安排右键菜单</button>
+        </div>}
         <div className="hotkey-platforms">
           {platforms.map(platform => {
             const bindings = command[platform], mac = platform === 'mac', own = Object.hasOwn(hotkeys.platforms?.[platform] ?? {}, command.id);
@@ -135,7 +151,7 @@ export default function HotkeySettings() {
                   if (event.key === 'Escape') { setRecording(null); return; }
                   record(command, platform, eventHotkey(event.nativeEvent));
                 }} />
-                {linkCommand(command.id) && <button type="button" className="btn secondary" data-hotkey-recorder
+                {command.id.startsWith('pointer:') && <button type="button" className="btn secondary" data-hotkey-recorder
                   onMouseDown={event => event.preventDefault()}
                   onClick={event => record(command, platform, mouseBinding(event))}
                   onAuxClick={event => { event.preventDefault(); record(command, platform, mouseBinding(event)); }}>

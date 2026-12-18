@@ -1,3 +1,4 @@
+import { getMenuContext } from '../lib/configuredMenus/transform';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../lib/store';
 import { applyConfiguredMenu, getMenuConfigurationController, getMenuConfigurationRevision, subscribeMenuConfiguration } from '../lib/configuredMenus/controller';
@@ -98,7 +99,7 @@ export default function ContextMenu() {
     if (!menu) return;
     const previous = document.activeElement as HTMLElement | null;
     host.current?.querySelector<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"])')?.focus();
-    return () => { if (host.current?.contains(document.activeElement) || document.activeElement === document.body) previous?.isConnected && previous.focus(); };
+    return () => { if (host.current?.contains(document.activeElement) || document.activeElement === document.body) previous?.isConnected && previous.focus({ preventScroll: true }); };
   }, [menu]);
   useEffect(() => {
     if (previousSession.current === sessionId) return;
@@ -106,7 +107,7 @@ export default function ContextMenu() {
     close();
   }, [sessionId, close]);
   const items = useMemo(() => shown
-    ? applyConfiguredMenu(shown.items, shown.context)
+    ? applyConfiguredMenu(shown.items, { ...(shown.context ?? getMenuContext(shown.items) ?? { kind: 'generic' }), split: !!useStore.getState().panes.split.path })
     : [], [shown, revision]);
 
   useEffect(() => {
