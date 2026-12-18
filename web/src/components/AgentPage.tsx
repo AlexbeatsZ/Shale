@@ -2,7 +2,7 @@ import { agentModes, type AgentActivity, type AgentMode } from '../../../desktop
 import { api, vaultRequestIdentity } from '../lib/api';
 import { agentTitle } from '../lib/agentTabs';
 import { ContextUsage, AccountQuotas } from './AgentUsage';
-import AgentTurnNav from './AgentTurnNav';
+import AgentTurnNav, { scrollToTurn } from './AgentTurnNav';
 import AgentTabNav from './AgentTabNav';
 import { AgentInquiryForm, AgentPlan } from './AgentInteraction';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -14,7 +14,8 @@ import { agentPage, answerNumbering, contentTargets, type ContentTarget, type Ma
 import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
 import { type AnswerAction, conversation } from '../lib/agentConversation';
 import { capturePin, pinLimit, type Pin } from '../lib/agentPins';
-import { bindPageNavigation } from '../lib/fragmentNavigation';
+import { EditorView } from '@codemirror/view';
+import { bindPageNavigation, revealMessageRange } from '../lib/fragmentNavigation';
 import { documents } from '../lib/documents';
 import { subscribeActiveNavigation } from '../lib/activeEditor';
 import { modelName, useAgentModels } from '../lib/agentModels';
@@ -322,11 +323,23 @@ export default function AgentPage({ doc, page, context, source, active = true }:
       if (!node) { source(); return null; }
       if (range && range.kind !== 'message' && !node.querySelector('.agent-md .cm-content')) return null;
       bottom.current = false;
-      const block = fragment?.startsWith('^') && node.querySelector<HTMLElement>(`[data-answer-target="${CSS.escape(fragment.slice(1))}"]`);
-      const target = (block && block.closest<HTMLElement>(
-        '.cm-math-rendered,.cm-mermaid,.cm-svg-diagram,.cm-html-preview,.cm-table-wrap,.md-code,.md-callout')) || node;
-      target.scrollIntoView({ block: 'center' });
-      target.animate([{ backgroundColor: 'var(--agent-tint)' }, { backgroundColor: 'transparent' }], { duration: 1250 });
+      const message = page.messages[index];
+      const focus = range?.kind === 'heading' ? range.focus : request.range;
+      if (focus && focus.to > from) {
+        const editor = node.querySelector<HTMLElement>('.agent-md .cm-editor');
+        const view = editor && EditorView.findFromDOM(editor);
+        if (!view) return null;
+        const start = from - message.from;
+        if (start < 0 || start >= view.state.doc.length) return { status: 'missing' };
+        revealMessageRange(view, { from: start, to: Math.min(view.state.doc.length, focus.to - message.from) });
+      } else {
+        const block = fragment?.startsWith('^') && node.querySelector<HTMLElement>(`[data-answer-target="${CSS.escape(fragment.slice(1))}"]`);
+        const target = (block && block.closest<HTMLElement>(
+          '.cm-math-rendered,.cm-mermaid,.cm-svg-diagram,.cm-html-preview,.cm-table-wrap,.md-code,.md-callout')) || node;
+        if (!fragment && request.range) scrollToTurn(log.current!, node);
+        else target.scrollIntoView({ block: 'center' });
+        target.animate([{ backgroundColor: 'var(--agent-tint)' }, { backgroundColor: 'transparent' }], { duration: 1250 });
+      }
     }
     return { status: 'opened', location: { viewId: context.navigationId ?? 'main', path: doc.id, fragment, anchor: from } };
   }) : undefined, [active, doc, context, page, source]);

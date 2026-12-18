@@ -1,13 +1,13 @@
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { AgentPage } from '@shale/markdown-core';
+import { agentExcerpt } from '../lib/agentTabs';
 import Icon from './Icon';
 import '../styles/agent-turn-nav.css';
 
 type Props = { bookmarks: string[]; toggleBookmark(id: string): void; page: AgentPage; log: RefObject<HTMLDivElement>; onNavigate?: () => void };
 
-function excerpt(text: string) {
-  return text.slice(0, 600).replace(/^\s*(?:#{1,6}|>)\s+/gm, '').replace(/\*\*|`/g, '')
-    .replace(/!?\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\s+/g, ' ').trim();
+export function scrollToTurn(root: HTMLElement, item: HTMLElement) {
+  root.scrollTop += item.getBoundingClientRect().top - root.getBoundingClientRect().top - 14;
 }
 
 export default function AgentTurnNav(props: Props) {
@@ -18,7 +18,7 @@ function TurnRail({ page, log, onNavigate, bookmarks, toggleBookmark }: Props) {
   const turns = useMemo(() => page.messages.flatMap((message, i) => {
     if (message.role !== 'user') return [];
     const next = page.messages[i + 1];
-    return [{ id: message.id, question: excerpt(message.text), answer: next?.role === 'assistant' ? excerpt(next.text) : '' }];
+    return [{ id: message.id, question: agentExcerpt(message.text), answer: next?.role === 'assistant' ? agentExcerpt(next.text) : '' }];
   }), [page.messages]);
   const saved = useMemo(() => new Set(bookmarks), [bookmarks]);
   const [active, setActive] = useState(0);
@@ -77,7 +77,7 @@ function TurnRail({ page, log, onNavigate, bookmarks, toggleBookmark }: Props) {
     const item = root?.querySelectorAll<HTMLElement>('.agent-message.user')[index];
     if (!root || !item) return;
     onNavigate?.();
-    root.scrollTop += item.getBoundingClientRect().top - root.getBoundingClientRect().top - 14;
+    scrollToTurn(root, item);
     jump.current = root.scrollTop;
     setActive(index);
     setPreview(undefined);

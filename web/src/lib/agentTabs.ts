@@ -2,6 +2,11 @@ import type { Tab } from './store';
 import { sidebarFilePath } from './workspaceTabs';
 import type { SidebarTab } from './sidebarTabs';
 
+export function agentExcerpt(text: string) {
+  return text.slice(0, 600).replace(/^\s*(?:#{1,6}|>)\s+/gm, '').replace(/\*\*|`/g, '')
+    .replace(/!?\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\s+/g, ' ').trim();
+}
+
 export const agentTitle = (path: string) => path.split('/').at(-1)!.replace(/\.(md|markdown)$/i, '');
 
 // The order must exist before restored, inactive documents have been classified.

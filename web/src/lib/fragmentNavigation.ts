@@ -95,6 +95,20 @@ export function navigationViewport(view: EditorView) {
   return { from: first.from + offset, to: last.to + offset, scrollOffset: top - first.top };
 }
 
+function unfoldTarget(view: EditorView, range: SourceSpan) {
+  const effects: StateEffect<unknown>[] = [revealNavigation.of(range)];
+  foldedRanges(view.state).between(range.from, range.to, (from, to) => { effects.push(unfoldEffect.of({ from, to })); });
+  return effects;
+}
+
+// Message fragments have their own document coordinates. Keep the surrounding
+// reader in charge of focus and selection, including when Vim is enabled.
+export function revealMessageRange(view: EditorView, range: SourceSpan) {
+  const effects = unfoldTarget(view, range);
+  effects.push(setHighlight.of({ range, inline: true }), EditorView.scrollIntoView(range.from, { y: 'start', yMargin: 24 }));
+  view.dispatch({ effects });
+}
+
 function reveal(view: EditorView, request: NavigationRequest): NavigationResult {
   const context = contextOf(view), { model, from: offset } = sourceOf(view.state);
   const target = request.fragment ? fragmentRange(model, request.fragment) : null;
@@ -127,9 +141,8 @@ function reveal(view: EditorView, request: NavigationRequest): NavigationResult 
   const from = range.from - offset, to = range.to - offset;
   if (from < 0 || to < from || to > view.state.doc.length) return { status: 'missing' };
   const before = captureLocation(context.sourcePath, views.get(view)?.id, view);
-  const effects: StateEffect<unknown>[] = [revealNavigation.of({ from, to })];
+  const effects = unfoldTarget(view, { from, to });
   if (!request.scrollOnly) effects.push(renderSourceRegion.of({ from, to }));
-  foldedRanges(view.state).between(from, Math.max(from, to), (start, end) => { effects.push(unfoldEffect.of({ from: start, to: end })); });
   if (!request.scrollOnly) effects.push(setHighlight.of(restored ? null : { range: { from, to }, inline: target?.kind === 'reference' || !!request.range }));
   const footer = target?.kind === 'footnote' && view.state.field(livePreviewReadonly) && !context.footnoteBody;
   const scrollAnchor = footer ? view.state.doc.length : restored?.scrollAnchor === undefined ? from : Math.max(0, Math.min(view.state.doc.length, restored.scrollAnchor + restoredDelta - offset));

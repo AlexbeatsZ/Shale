@@ -1,4 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
+import type { AgentPage, Heading, SourceSpan } from '@shale/markdown-core';
+import { agentExcerpt } from '../lib/agentTabs';
 import type { PdfOutlineEntry } from '../lib/pdf/types';
 import Icon from './Icon';
 import { useSidebarValue } from '../lib/sidebarPanelState';
@@ -29,6 +31,27 @@ export function markdownOutline<H extends { text: string; level: number }, T>(he
     stack.push({ node, level: heading.level });
   });
   return roots;
+}
+
+export function agentOutline(page: AgentPage, headings: readonly Heading[]): OutlineNode<SourceSpan>[] {
+  const turns: OutlineNode<SourceSpan>[] = [];
+  let cursor = 0;
+  for (const message of page.messages) {
+    const { from, id } = message;
+    // A question and its answer are independent Markdown fragments. Never
+    // carry a heading stack across a message boundary.
+    if (message.role === 'user' || !turns.length) {
+      const summary = Array.from(agentExcerpt(message.text));
+      const label = summary.length > 36 ? summary.slice(0, 36).join('') + '…' : summary.join('');
+      turns.push({ id, title: '第 ' + (turns.length + 1) + ' 轮' + (label ? ' · ' + label : ''),
+        target: { from, to: from }, children: [] });
+    }
+    while (cursor < headings.length && headings[cursor].from < from) cursor++;
+    const start = cursor;
+    while (cursor < headings.length && headings[cursor].from < from + message.text.length) cursor++;
+    turns.at(-1)!.children.push(...markdownOutline(headings.slice(start, cursor), id, ({ from, to }) => ({ from, to })));
+  }
+  return turns;
 }
 
 export function pagedOutline<T>(entries: readonly PdfOutlineEntry[], prefix: string,

@@ -8,9 +8,9 @@ import { Text } from '@codemirror/state';
 import { documents } from '../lib/documents';
 import { useStore, viewKey } from '../lib/store';
 import { formatUserError } from '../lib/userError';
-import OutlineTree, { markdownOutline } from './OutlineTree';
+import OutlineTree, { agentOutline, markdownOutline } from './OutlineTree';
 import { useActivePage } from '../lib/useActivePage';
-import { extractMetadata } from '@shale/markdown-core';
+import { agentPage, extractMetadata } from '@shale/markdown-core';
 import TagsPanel from './TagsPanel';
 import Icon from './Icon';
 import { useIndexVersion } from '../lib/indexEvents';
@@ -53,18 +53,20 @@ const TABS = [
   { id: 'mcp', icon: 'cpu', title: 'MCP' },
 ] as const;
 
-function useActiveMetadata() {
-  const { path } = useActivePage();
-  const { session, snapshot } = useDocumentSession(path && MD_RE.test(path) ? path : null);
-  return useMemo(() => extractMetadata(session?.analysis ?? ''), [session, snapshot.version]);
-}
-
 function OutlinePanel() {
   const { path, viewId } = useActivePage();
   const identity = useStore(state => viewKey(state, viewId));
-  const heads = useActiveMetadata().headings;
-  if (!heads.length) return <div className="panel-empty">无标题</div>;
-  const nodes = markdownOutline(heads, path ?? '', ({ from, to }) => ({ from, to }));
+  const mode = useStore(state => identity ? state.viewOptions[identity]?.mode : undefined);
+  const { session, snapshot } = useDocumentSession(path && MD_RE.test(path) ? path : null);
+  const nodes = useMemo(() => {
+    if (!session) return [];
+    const model = session.analysis;
+    const { headings } = extractMetadata(model);
+    const page = !snapshot.conflict && (!mode || mode === 'live') && agentPage(model);
+    if (page && !page.error) return agentOutline(page, headings);
+    return markdownOutline(headings, session.id, ({ from, to }) => ({ from, to }));
+  }, [session, snapshot.version, snapshot.conflict, mode]);
+  if (!nodes.length) return <div className="panel-empty">无标题</div>;
   return <OutlineTree key={identity ?? path} label="文档大纲" heading="大纲" nodes={nodes} onNavigate={range => {
     if (path) void useStore.getState().navigate(path, { range, viewId });
   }} />;
