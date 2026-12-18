@@ -18,6 +18,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-18 Mac arm64 0.2.44-stream.1 修复学习对话完整结束事件缺失分隔空行时的误报。后续 0.2.44 须从包含 desktop/src/agentResponses.ts 修复的源码重建，使用 tests/desktop-agent-stream-end.mjs 核对签名包。配套 codex-plus 0.3.39 下次显式启动生效。见 tests/reports/agent-stream-end-20261218.md。
 - 2026-12-18 PRD 1.150–1.151 / Mac arm64 0.2.43 已原位更新。回答引用流式预览，保存时去重。常驻规则放 System.md，一级项目 Prompts/Skills.md 的 automatic 映射覆盖全局技能候选。中断可续写，旧回答重答保留原文。网页生命周期第 124 行快速切页仍超时，两版均复现。见 docs/design/agent-page.md、tests/reports/agent-references-20261218.md。
 - 2026-12-18 PRD 1.149 / Mac arm64 0.2.42。学习对话回答可分块复制、显式嵌入或隐式链接，嵌入保持只读。无锚点的回答块按消息和原文范围派生身份，目录缓存版本 12。手动改源码可能使引用失效。见 docs/design/content-references.md、tests/reports/agent-reading-20261218.md。
 - 2026-12-18 PRD 1.148 / Mac arm64 0.2.41。HTML、SVG text、Mermaid 流程图节点与连线识别 $...$，跟随正文和宏。Pele 两遍排版，含字 SVG 走隔离帧。已有纯文本 kIC 不自动推断。见 docs/examples/agent-diagram-prompt.md、tests/reports/diagram-math-20261218.md。

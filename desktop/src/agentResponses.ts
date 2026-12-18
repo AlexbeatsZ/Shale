@@ -36,6 +36,7 @@ function toolError(error?: { param?: string; code?: string; message?: string }) 
     /\b(tools?|tool_calls?|function calling)\b/i.test(error?.message ?? '') ||
     ['unsupported_tools', 'invalid_tool_call', 'tools_not_supported'].includes(error?.code ?? '');
 }
+const interrupted = '回答中断，未收到完整结束事件。';
 export async function streamAnswer(response: Response, plan: boolean, delta: (s: string) => void, enabled = false, meter?: TurnMeter, final?: () => void): Promise<Item[]> {
   const calls = new FunctionStream();
   if (!response.ok || !response.body) {
@@ -56,10 +57,15 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
-      total += value.length;
-      if (total > 16000000) throw Error('回答超出大小限制。');
-      rest += decoder.decode(value, { stream: true });
+      // A relay can close after the terminal data line, before the SSE blank line.
+      // Flush only on clean EOF and apply the same event/status checks as usual.
+      if (done) {
+        rest += decoder.decode() + '\n\n';
+      } else {
+        total += value.length;
+        if (total > 16000000) throw Error('回答超出大小限制。');
+        rest += decoder.decode(value, { stream: true });
+      }
       for (;;) {
         const sep = /\r?\n\r?\n/.exec(rest);
         if (!sep) break;
@@ -72,10 +78,10 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
           throw Error('模型未返回回答。');
         }
         let event;
-        try { event = JSON.parse(data); } catch { throw Error('无法解析模型事件。'); }
+        try { event = JSON.parse(data); } catch { throw Error(done ? interrupted : '无法解析模型事件。'); }
         if ((event.error ?? event.response?.error)?.code === 'context_length_exceeded') throw new ContextExceeded();
         if (enabled && toolError(event.error ?? event.response?.error)) throw new ToolsUnavailable();
-        if (event.error || ['error', 'response.failed', 'response.incomplete'].includes(event.type)) throw Error('模型未完成回答。');
+        if (event.error || event.response?.error || ['error', 'response.failed', 'response.incomplete'].includes(event.type)) throw Error('模型未完成回答。');
         if (plan && event.type === 'response.completed') meter?.record(event.response?.usage);
         if (!plan) meter?.record(event.usage);
         if (enabled) calls.event(event, plan);
@@ -100,12 +106,13 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
           finished = true;
         }
       }
+      if (done) break;
     }
     if (finished) {
       const items = calls.finish();
       if (emitted || items.length) return items;
     }
-    throw Error('回答中断，未收到完整结束事件。');
+    throw Error(interrupted);
   } finally { await reader.cancel().catch(() => {}); }
 }
 export function requestBody(turn: AgentTurn, plan: boolean, instructions = studyInstructions, functions?: Functions) {

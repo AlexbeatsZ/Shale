@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（学习对话引用、局域技能和重试）
+Cập nhật lần cuối: 2026-12-18（学习对话流式结束）
+
+- [x] PRD 1.146、1.151 修复完整结束事件缺少空行时的误判，保留真实断流草稿。
 
 - [x] PRD 1.151 提示词分工、项目技能策略、中断续写和历史重试。
 
@@ -1318,6 +1320,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-18 Mac 0.2.44-stream.1 流式结束、真实中断与恢复验收通过，见 tests/reports/agent-stream-end-20261218.md。
 
 - 2026-12-18 PRD 1.150–1.151 回答引用与去重、项目自动技能策略、重试与续写完成。Mac 0.2.43 实包验收见 tests/reports/agent-references-20261218.md。
 

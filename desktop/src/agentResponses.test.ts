@@ -76,3 +76,51 @@ it('distinguishes unsupported tools from unrelated API failures', async () => {
   await expect(fail('tools are unsupported')).rejects.toBeInstanceOf(ToolsUnavailable);
   await expect(fail('model missing')).rejects.toThrow('400');
 });
+
+const lesson = 'data: {"type":"response.output_text.delta","delta":"第一讲结束。"}\n\n';
+const completed = 'event: response.completed\ndata: ' + JSON.stringify({
+  type: 'response.completed', response: { status: 'completed', usage: { input_tokens: 9, output_tokens: 6 } },
+});
+
+it.each(['', '\n', '\r\n', '\r\n\r', '\n\n', '\r\n\r\n'])('accepts a complete final record with terminator %j once', async ending => {
+  const meter = new TurnMeter(), parts: string[] = [];
+  const response = new Response(new ReadableStream({ start(c) {
+    for (const byte of new TextEncoder().encode(lesson + completed + ending)) c.enqueue(Uint8Array.of(byte));
+    c.close();
+  } }));
+  await streamAnswer(response, true, part => parts.push(part), false, meter);
+  expect(parts).toEqual(['第一讲结束。']);
+  expect(meter.result(1000, 0)).toMatchObject({ input: 9, output: 6, estimated: false });
+});
+
+it('handles a final tool record without replaying an already delivered tool', async () => {
+  const item = { type: 'function_call', name: 'read_file', arguments: '{}', call_id: 'one' };
+  const response = new Response('data: ' + JSON.stringify({ type: 'response.output_item.done', item }) +
+    '\n\ndata: ' + JSON.stringify({ type: 'response.completed', response: { status: 'completed', output: [item] } }));
+  expect(await streamAnswer(response, true, () => {}, true)).toEqual([item]);
+});
+
+it('keeps a draft for absent, truncated, inconsistent or unsuccessful terminal records', async () => {
+  for (const tail of ['', completed.slice(0, -1), 'data: {"type":"response.completed"}',
+    'data: {"type":"response.completed","response":{"status":"incomplete"}}',
+    'data: {"type":"response.completed","response":{"status":"completed","error":{"message":"private"}}}',
+    'data: {"type":"response.failed"}', 'data: {"type":"response.incomplete"}']) {
+    const parts: string[] = [];
+    await expect(streamAnswer(new Response(lesson + tail), true, part => parts.push(part))).rejects.toThrow(/中断|未完成/);
+    expect(parts).toEqual(['第一讲结束。']);
+  }
+});
+
+it('does not turn transport errors into clean EOF', async () => {
+  const response = new Response(new ReadableStream({
+    start(c) { c.enqueue(new TextEncoder().encode(lesson + completed + '\n')); },
+    pull(c) { c.error(new Error('transport')); },
+  }));
+  await expect(streamAnswer(response, true, () => {})).rejects.toThrow('transport');
+});
+
+it('accepts a final chat sentinel but rejects unconfirmed chat text', async () => {
+  const text = 'data: {"choices":[{"delta":{"content":"hello"}}]}';
+  await streamAnswer(new Response(text + '\n\ndata: [DONE]'), false, () => {});
+  await expect(streamAnswer(new Response(text), false, () => {})).rejects.toThrow('中断');
+});
