@@ -137,7 +137,23 @@ it('preserves earlier Markdown while quoting incomplete and active fences during
     const live = streamingAnswer(prefix + tail);
     expect(live).toContain(prefix);
     expect(live.trimStart().startsWith('#')).toBe(true);
-    expect(live).toContain('text\n' + tail);
+    expect(live).not.toContain('```text');
+    expect(live).not.toContain(tail.split('\n')[0]);
+    expect(live).toContain(tail.split('\n')[1]);
   }
   expect(streamingAnswer('![外链](https://example.org/img)')).toMatch(/^\x60{3}text/);
+});
+
+it('renders checked static figures immediately, even before the next fence closes', () => {
+  const chart = '```mermaid\nflowchart TD\nA["基态分子 A"] -->|"吸收光子 hν"| B["激发态分子 A*"]\n```';
+  const svg = '~~~svg\n<svg><circle r="2"/></svg>\n~~~';
+  const prefix = '# 光化学\n\n' + chart + '\n\n' + svg;
+  expect(streamingAnswer(prefix).trim()).toBe(prefix);
+  for (const tail of ['```mermaid\nflowchart TD\nA-->B', '```mermaid\ngraph TD\nclick A "https://example.org"\n```',
+    '```svg\n<svg onload="go()"/>\n```']) {
+    const live = streamingAnswer(prefix + '\n\n' + tail);
+    expect(live.trimStart().startsWith(prefix)).toBe(true);
+    expect(live).not.toContain(tail);
+    expect(live).toContain(tail.replace(/^[^\n]*\n/, '').replace(/\n```$/, ''));
+  }
 });

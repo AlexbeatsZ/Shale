@@ -176,7 +176,9 @@ const server = createServer(async (req, res) => {
   if (question.endsWith('停止测试\n')) {
     const send = content => res.write('data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\n');
     send('# 讲解安排总览\n\n|讲次|主题|\n|---|---|\n|第 1 讲|光化学|\n\n这是**学习优先级**。\n\n');
+    send('```mermaid\nflowchart TD\n A["基态分子 A"] -->|"吸收光子 hν"| B["激发态分子 A*"]\n B --> C["光物理过程"]');
     await new Promise(resolve => { continueStream = resolve; });
+    send('\n```\n\n```svg\n<svg xmlns="http://www.w3.org/2000/svg" width="80" height="16"><circle cx="40" cy="8" r="7" fill="#57a"/></svg>\n```\n\n');
   }
   for (const content of response) {
     res.write('data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\n');
@@ -378,12 +380,33 @@ try {
   await expect(live.locator('.cm-table')).toContainText('光化学');
   await expect(live.locator('.cm-strong')).toContainText('学习优先级');
   const editor = await live.locator(':scope > .cm-host > .cm-editor').elementHandle();
+  await expect(live).toContainText('光物理过程');
+  await expect(live.locator('.cm-mermaid')).toHaveCount(0);
   continueStream();
   await expect(live.locator('mjx-container')).toHaveCount(2);
   await expect(live.locator('.cm-table')).toContainText('光化学');
   assert.ok(await editor.evaluate(el => el.isConnected));
   assert.ok(!(await read()).includes('讲解安排总览'));
-  if (process.env.SHALE_AGENT_STREAM) await page.screenshot({ path: process.env.SHALE_AGENT_STREAM });
+  const diagram = '.cm-mermaid:not([data-render-pending]) > div > svg';
+  await expect(live.locator(diagram)).toContainText('光物理过程', { timeout: 15000 });
+  await expect(live.locator('.cm-svg-diagram > img')).toBeAttached();
+  await expect(live).not.toContainText('```mermaid');
+  for (const mode of ['dark', 'light']) {
+    await page.evaluate(mode => window.dispatchEvent(new CustomEvent('settings-changed', { detail: { ui: {
+      theme: 'shale-' + mode, themeColorSource: 'custom', themeSeed: '#385398', fontTextSize: 21,
+    } } })), mode);
+    await expect(page.locator('body')).toHaveClass(new RegExp('theme-' + mode));
+    const color = mode === 'dark' ? 'rgb(30, 30, 30)' : 'rgb(255, 255, 255)';
+    await expect.poll(() => note.evaluate(el => getComputedStyle(el.closest('.cm-editor')).backgroundColor)).toBe(color);
+    await expect(page.locator('.agent-page')).toHaveCSS('background-color', color);
+    await expect(page.locator('.agent-dock')).toHaveCSS('background-image', new RegExp(color.replace(/[()]/g, '\\$&')));
+    await expect(live.locator(diagram)).toContainText('光物理过程');
+    if (mode === 'dark' && process.env.SHALE_AGENT_STREAM) {
+      await live.locator(diagram).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: process.env.SHALE_AGENT_STREAM, scale: 'css' });
+    }
+  }
+  console.log('PASS live table, math, checked Mermaid and SVG, note colors in light/dark');
   await expect.poll(question.value).toBe('');
   assert.equal(await live.locator('.cm-content').first().evaluate(fontSize), size);
   assert.equal(requests[2].messages.length, 6);
@@ -400,6 +423,7 @@ try {
   await launch();
   await expect(page.locator('.agent-bottom [role=alert]')).toContainText('已找回', { timeout: 15000 });
   await expect(page.locator('.is-partial .agent-md')).toContainText('相位因子');
+  await expect(page.locator('.is-partial ' + diagram)).toContainText('光物理过程', { timeout: 15000 });
   await page.locator('.agent-context-button').click();
   await expect(page.locator('.agent-context')).toContainText('240');
   await page.keyboard.press('Escape');

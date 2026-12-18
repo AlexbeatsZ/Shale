@@ -113,8 +113,13 @@ function selfContainedDiagram(source: string, svg: boolean): boolean {
   return true;
 }
 
-// Parse as a message body, not a standalone file with possible frontmatter.
-// Only complete grammar-recognized fences can exempt markup from prose checks.
+function allowedCode(language: string, body: string) {
+  if (language === 'svg' || language === 'html') return selfContainedDiagram(body, language === 'svg');
+  if (language === 'mermaid')
+    return !!body.trim() && !/(?:<\s*(?:img|image|script|iframe)\b|\bclick\s|\bimg\s*:|!\s*\[|\bhttps?:\/\/)/i.test(body);
+  return passiveCode.test(language) && !((language === 'js' || language === 'javascript') && executableJs.test(body));
+}
+
 // A live answer has no document header. Quote incomplete or active fences
 // locally so a late code block cannot turn the entire preceding lesson into code.
 export function streamingAnswer(input: string) {
@@ -123,14 +128,20 @@ export function streamingAnswer(input: string) {
   let result = '', from = 0;
   for (const block of blockContainers(model)) {
     if (block.kind !== 'code' || block.from < from) continue;
-    if (block.closed && passiveCode.test(block.language) && !executableJs.test(block.body)) continue;
-    result += text.slice(from, block.from) + literalAnswer(text.slice(block.from, block.to));
+    const language = block.language.toLowerCase();
+    if (block.closed && language !== 'html' && allowedCode(language, block.body)) continue;
+    // An unfinished fence has no closing line. Include its last delta verbatim.
+    const fenced = /^\s*(?:`{3,}|~{3,})/.test(text.slice(block.markerFrom, block.bodyFrom));
+    const source = block.closed ? block.body : text.slice(fenced ? block.bodyFrom : block.from, block.to);
+    result += text.slice(from, block.from) + literalAnswer(source, '');
     from = block.to;
   }
   const preview = result + text.slice(from);
   return safeAnswer(preview);
 }
 
+// Parse as a message body, not a standalone file with possible frontmatter.
+// Only complete grammar-recognized fences can exempt markup from prose checks.
 export function safeAnswer(body: string) {
   const text = '\n' + body.replace(/\r\n?/g, '\n');
   const model = analyzeMarkdown(text);
@@ -141,23 +152,16 @@ export function safeAnswer(body: string) {
   for (const block of blockContainers(model)) {
     if (block.kind !== 'code' || !fenced.has(block.to)) continue;
     if (!block.closed || unsafeProse.test(text.slice(from, block.from))) return literalAnswer(body);
-    const language = block.language.toLowerCase();
-    if (language === 'svg' || language === 'html') {
-      if (!selfContainedDiagram(block.body, language === 'svg')) return literalAnswer(body);
-    } else if (language === 'mermaid') {
-      if (!block.body.trim() || /(?:<\s*(?:img|image|script|iframe)\b|\bclick\s|\bimg\s*:|!\s*\[|\bhttps?:\/\/)/i.test(block.body)) return literalAnswer(body);
-    } else if (!passiveCode.test(language)
-      // The runtime receives quote prefixes stripped from the parsed block.
-      || ((language === 'js' || language === 'javascript') && executableJs.test(block.body))) return literalAnswer(body);
+    if (!allowedCode(block.language.toLowerCase(), block.body)) return literalAnswer(body);
     from = block.to;
   }
   return unsafeProse.test(text.slice(from)) ? literalAnswer(body) : body;
 }
-function literalAnswer(body: string) {
+function literalAnswer(body: string, language = 'text') {
   let width = 3;
   for (const run of body.matchAll(/\x60+/g)) width = Math.max(width, run[0].length + 1);
   const fence = '\x60'.repeat(width);
-  return [fence + 'text', body, fence].join('\n');
+  return [fence + language, body, fence].join('\n');
 }
 export function appendAgentMessage(model: MarkdownModel, role: AgentMessage['role'], input: string, name = '', metadata?: AgentMessageOptions) {
   const page = agentPage(model);

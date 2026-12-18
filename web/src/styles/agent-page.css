@@ -9,8 +9,8 @@
   height: 100%;
   container-type: inline-size;
   --agent-path-height: 32px;
-  color: var(--md-sys-color-on-surface);
-  background: var(--md-sys-color-surface);
+  color: var(--text-normal);
+  background: var(--background-primary);
   --agent-tint: color-mix(in srgb, var(--md-sys-color-primary-container) 42%, var(--md-sys-color-surface-container-high));
   --agent-bubble-bg: color-mix(in srgb, var(--md-sys-color-secondary-container) 78%, var(--md-sys-color-surface-container-low));
 }
@@ -161,14 +161,13 @@
   color: var(--md-sys-color-on-error-container);
 }
 
-.agent-page .agent-message .markdown-embedded-view {
+.agent-page .agent-md .markdown-embedded-view {
   background: transparent;
 }
 
 .agent-turn-live.is-partial {
   padding: 14px 16px;
   border-radius: var(--md-sys-shape-corner-large);
-  background: var(--md-sys-color-surface-container-low);
   border: 1px solid color-mix(in srgb, var(--md-sys-color-error) 36%, var(--md-sys-color-outline-variant));
 }
 .agent-thinking {
@@ -234,7 +233,7 @@
 .agent-dock {
   position: relative;
   flex: none;
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--md-sys-color-surface) 0%, transparent), var(--md-sys-color-surface) 14px);
+  background: linear-gradient(to bottom, transparent, var(--background-primary) 14px);
 }
 .agent-scroll-bottom {
   position: absolute;

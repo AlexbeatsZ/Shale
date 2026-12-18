@@ -1,3 +1,4 @@
+import { agentDeadline } from './agentDeadline';
 import { memoryQueue, type MemoryWork } from './agentMemoryQueue';
 import { materialize, promptLibrary, runtimeTemplates } from './agentPromptLibrary';
 import { z } from 'zod/v4';
@@ -293,7 +294,8 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     if (naming && (turn.messages.length !== 1 || turn.messages[0].images || turn.messages[0].text.length > 8192))
       throw Error('标题仅支持简短的文字摘录。');
     const controller = new AbortController(), stop = () => controller.abort();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(work ? 120000 : naming ? 30000 : 600000)]);
+    const signal = controller.signal;
+    const deadline = agentDeadline(controller, work ? 'memory' : naming ? 'title' : 'answer');
     const vault = page.split('.')[0];
     const meter = new TurnMeter();
     let runtime: Awaited<ReturnType<typeof openRuntime>> | undefined;
@@ -303,6 +305,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     let answer = '', total = 0;
     const activity: AgentActivity[] = [];
     const transition = (row?: AgentActivity) => {
+      deadline.progress();
       if (answer.trim()) activity.push({ status: 'comment', text: answer.trim() });
       answer = '';
       if (row) {
@@ -338,9 +341,14 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
         }
         library.capture(vault, stage ?? (naming ? '自动取名' : selecting ? '技能选择' : stream === delta || functions ? '正式回答' : '历史压缩'), instructions, request.messages, functions);
         const final = stream === delta ? () => transition() : undefined;
-        if (connection) return connection.send(request, page, stream, instructions, functions, meter, final);
+        deadline.progress();
+        const receive = (text: string) => {
+          if (text) deadline.progress();
+          stream(text);
+        };
+        if (connection) return connection.send(request, page, receive, instructions, functions, meter, final);
         if (p.kind === 'codex') {
-          await runCodex(home(p.id), signal, request, stream, n => {
+          await runCodex(home(p.id), signal, request, receive, n => {
             if (validWindow(n)) windows.set(modelKey, n);
           }, instructions, meter);
           return [];
@@ -350,7 +358,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
         const url = plan ? openAI + '/responses' : endpoint(p.base!) + '/chat/completions';
         const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream',
           ...(token ? { Authorization: 'Bearer ' + token } : {}) }, signal, body: requestBody(request, plan, instructions, functions) });
-        return streamAnswer(res, plan, stream, !!functions, meter, final);
+        return streamAnswer(res, plan, receive, !!functions, meter, final);
       };
       if (work) {
         await work(async (stage, instructions, text) => {
@@ -496,6 +504,15 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           windows.set(modelKey, contextWindow);
         }
       }
-    } finally { active.delete(turn.id); win.off('closed', stop); await runtime?.close(); }
+    } catch (error) {
+      // Fetch may replace the controller's reason with a generic AbortError.
+      if (signal.aborted && signal.reason instanceof Error && signal.reason.name !== 'AbortError') throw signal.reason;
+      throw error;
+    } finally {
+      deadline.close();
+      active.delete(turn.id);
+      win.off('closed', stop);
+      await runtime?.close();
+    }
   }
 }

@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（学习记忆、提示词与流式排版）
+Cập nhật lần cuối: 2026-12-18（对话图形、配色与超时）
+
+- [x] PRD 1.146 闭合图表即时渲染、笔记页面色与长回答空闲超时。
 
 - [x] PRD 1.145 生成时排版正文，逐条保存回复参数。 自动提取、整合、按需读取全局与项目记忆。工具说明等模板放入 Prompts，设置可查看各阶段最近请求。任务提示词统一在 Prompts/Tasks，创建技能按需注入。对话左上显示相对路径，右侧加号同目录新建。每页保存推理强度，设置可指定新对话默认值。
 
@@ -1307,6 +1309,7 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 
 ### Nhật ký tiến độ
 
+- 2026-12-18 PRD 1.146 完成 Mac 0.2.39 签名包验收，见 tests/reports/agent-stream-diagrams-20261218.md。
 - 2026-12-18 PRD 1.145 完成 Mac 0.2.38 实包验收，见 tests/reports/agent-stream-20261218.md。
 - 2026-12-18 继续 PRD 1.145，补齐回复参数存档及流式 Markdown 预览。
 - 2026-12-17 PRD 1.144 通过原生工具纠错、拒绝工具后直接回答、折叠与滚动回归。仅本地提交，待统一发布。
