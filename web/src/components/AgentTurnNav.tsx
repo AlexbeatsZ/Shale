@@ -83,7 +83,7 @@ function TurnRail({ page, log, onNavigate, bookmarks, toggleBookmark }: Props) {
     setPreview(undefined);
   };
   const turn = preview && turns[preview.index];
-  return <nav className="agent-turn-nav" aria-label="对话轮次" style={{ height }}
+  return <nav className="agent-turn-nav" aria-label="对话轮次"
     onPointerLeave={() => setPreview(undefined)}
     onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setPreview(undefined); }}
     onKeyDown={e => { if (e.key === 'Escape') setPreview(undefined); }}>

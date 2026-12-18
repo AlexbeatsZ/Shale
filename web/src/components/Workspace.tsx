@@ -3,7 +3,7 @@ import { useStore, GRAPH_PATH, isHomepagePath, isWebViewerPath } from '../lib/st
 import { paneTabKey, tabKey } from '../lib/tabIdentity';
 import { activateNavigation } from '../lib/activeEditor';
 import { canOpenWorkspaceContent, workspaceContent } from '../lib/workspaceContent';
-import { TAB_DRAG_TYPE, tabDrag } from '../lib/tabDrag';
+import { TAB_DRAG_TYPE, tabDrag, draggedSidebarKey, paneDropTarget } from '../lib/tabDrag';
 import GraphView from './GraphView';
 import Icon from './Icon';
 import StatusBar from './StatusBar';
@@ -150,26 +150,24 @@ export default function Workspace() {
   // A dragged tab replaces the pane under the pointer; without a split, the far
   // half of the editor opens it side by side (right) or below (down).
   const dropTarget = (e: React.DragEvent) => {
-    const host = workspace.current, area = host?.querySelector<HTMLElement>(':scope > .editor-area'), path = tabDrag.path;
+    const host = workspace.current, area = host?.querySelector<HTMLElement>(':scope > .editor-area'), path = draggedSidebarKey(e.dataTransfer) ?? tabDrag.path;
     if (!host || !area || !path) return null;
     const origin = host.getBoundingClientRect(), box = area.getBoundingClientRect();
     const file = useStore.getState().tabs.find(tab => (tab.id ?? tab.path) === path)?.path ?? path;
     if (!canOpenWorkspaceContent(file)) return null;
     const at = (view: 'main' | 'split' | 'right' | 'down', r: { left: number; top: number; width: number; height: number }) =>
       ({ view, left: r.left - origin.left, top: r.top - origin.top, width: r.width, height: r.height });
-    if (splitPath) {
-      const pane = (e.target as Element).closest<HTMLElement>('[data-view-id]');
-      const view = pane?.dataset.viewId === 'split' ? 'split' : 'main';
+    const view = paneDropTarget(e.target as Element, box, e.clientX, e.clientY, !!splitPath);
+    if (splitPath && (view === 'main' || view === 'split')) {
       const element = area.querySelector<HTMLElement>(`:scope > [data-view-id="${view}"]`);
       return element ? at(view, element.getBoundingClientRect()) : null;
     }
-    const x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
-    if (x > 0.5 && x >= y) return at('right', { left: box.left + box.width / 2, top: box.top, width: box.width / 2, height: box.height });
-    if (y > 0.5) return at('down', { left: box.left, top: box.top + box.height / 2, width: box.width, height: box.height / 2 });
+    if (view === 'right') return at('right', { left: box.left + box.width / 2, top: box.top, width: box.width / 2, height: box.height });
+    if (view === 'down') return at('down', { left: box.left, top: box.top + box.height / 2, width: box.width, height: box.height / 2 });
     return at('main', box);
   };
   const onTabDragOver = (e: React.DragEvent) => {
-    if (!e.dataTransfer.types.includes(TAB_DRAG_TYPE)) return;
+    if (!e.dataTransfer.types.includes(TAB_DRAG_TYPE) && !draggedSidebarKey(e.dataTransfer)) return;
     // Capture before CodeMirror so a tab never drops as text into the note.
     e.preventDefault(); e.stopPropagation();
     e.dataTransfer.dropEffect = 'move';
@@ -177,12 +175,14 @@ export default function Workspace() {
     setDrop(prev => prev && next && (Object.keys(next) as (keyof typeof next)[]).every(key => prev[key] === next[key]) ? prev : next);
   };
   const onTabDrop = (e: React.DragEvent) => {
-    if (!e.dataTransfer.types.includes(TAB_DRAG_TYPE)) return;
+    if (!e.dataTransfer.types.includes(TAB_DRAG_TYPE) && !draggedSidebarKey(e.dataTransfer)) return;
     e.preventDefault(); e.stopPropagation();
     const target = dropTarget(e), path = tabDrag.path;
     setDrop(null);
-    if (!target || !path) return;
-    const s = useStore.getState();
+    if (!target) return;
+    const s = useStore.getState(), sidebar = draggedSidebarKey(e.dataTransfer);
+    if (sidebar) { void s.moveSidebarToCenter(sidebar, target.view); return; }
+    if (!path) return;
     if (target.view === 'right' || target.view === 'down') void s.openToSide(path, target.view);
     else if (s.panes.split.path) void s.replacePane(target.view, path);
     else if (paneTabKey(s) !== path) void s.showTab(path);

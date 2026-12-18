@@ -4,7 +4,15 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（学习对话流式结束）
+Cập nhật lần cuối: 2026-12-18（学习对话、选区和侧栏拖放）
+
+- [x] PRD 1.155 侧栏页面标签拖回中央。
+
+- [x] PRD 1.154 右键问 Agent，新对话固定选段并与来源页换位。
+
+- [x] PRD 1.153 对话正文选区可在当前及新对话中预览、固定。
+
+- [x] PRD 1.152 左侧切换对话，右侧跳转轮次，两组导航对齐消息区中线。
 
 - [x] PRD 1.146、1.151 修复完整结束事件缺少空行时的误判，保留真实断流草稿。
 
@@ -1320,6 +1328,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-18 PRD 1.152–1.155 学习对话导航对齐、选段与右键问 Agent、侧栏页面拖回中央完成。Mac 实包验证见 tests/reports/agent-navigation-20261218.md。
 
 - 2026-12-18 Mac 0.2.44-stream.1 流式结束、真实中断与恢复验收通过，见 tests/reports/agent-stream-end-20261218.md。
 

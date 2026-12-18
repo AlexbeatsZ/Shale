@@ -6,7 +6,7 @@ import { toggleTabSelection } from '../lib/tabMenu';
 import { groupColorValue, groupDescription } from '../lib/tabGroups';
 import { sidebarFilePath, sidebarTabKey, tabSide } from '../lib/workspaceTabs';
 import { isTabMultiselect, openWorkspaceTabMenu } from '../lib/workspaceTabMenu';
-import { SIDEBAR_TAB_DRAG_TYPE, TAB_INSERT_DWELL_MS, TAB_TOUCH_LIFT_MS } from '../lib/tabDrag';
+import { SIDEBAR_TAB_DRAG_TYPE, TAB_INSERT_DWELL_MS, TAB_TOUCH_LIFT_MS, sidebarDrag, paneDropTarget } from '../lib/tabDrag';
 import { useIsMobile } from '../lib/useIsMobile';
 
 interface DropTarget { key: string | null; mode: 'swap' | 'before' }
@@ -28,11 +28,15 @@ export default function SidebarTabRail({ side }: { side: 'left' | 'right' }) {
   const finish = (apply: boolean) => {
     window.clearTimeout(dwell.current);
     const from = dragged.current, to = target.current;
+    if (sidebarDrag.key === from) sidebarDrag.key = null;
     dragged.current = undefined;
     update();
     if (apply && from && to) useStore.getState().arrangeSidebarTabs(side, from, to.key, to.mode);
   };
-  useEffect(() => () => { window.clearTimeout(dwell.current); touchCleanup.current?.(); }, []);
+  useEffect(() => () => {
+    if (sidebarDrag.key === dragged.current) sidebarDrag.key = null;
+    window.clearTimeout(dwell.current); touchCleanup.current?.();
+  }, []);
   const track = (element: Element | null) => {
     if (!dragged.current || !rail.current?.contains(element)) return;
     const key = element?.closest<HTMLElement>('[data-tab-id]')?.dataset.tabId ?? null;
@@ -66,7 +70,16 @@ export default function SidebarTabRail({ side }: { side: 'left' | 'right' }) {
       cleanup();
       if (!lifted) return;
       const released = next.type === 'pointerup';
-      finish(released && moved && !!rail.current?.contains(document.elementFromPoint(next.clientX, next.clientY)));
+      const element = document.elementFromPoint(next.clientX, next.clientY);
+      const area = element?.closest('.editor-area');
+      finish(released && moved && !!rail.current?.contains(element));
+      if (released && moved && element) {
+        const store = useStore.getState();
+        if (area) void store.moveSidebarToCenter(key, paneDropTarget(element, area.getBoundingClientRect(),
+          next.clientX, next.clientY, !!store.panes.split.path));
+        else if (element.closest('.tab-scroll')) void store.moveSidebarToCenter(key, 'tabs',
+          element.closest<HTMLElement>('[data-tab-id]')?.dataset.tabId);
+      }
       suppressClick.current = true;
       if (released && !moved) openWorkspaceTabMenu({ clientX, clientY, currentTarget: button, nativeEvent: next }, key, [], [], mobile);
       window.setTimeout(() => { suppressClick.current = false; }, 0);
@@ -105,6 +118,7 @@ export default function SidebarTabRail({ side }: { side: 'left' | 'right' }) {
           style={{ ['--tab-group-color' as string]: groupColorValue(tab) }}
           aria-label={tab.title} className={`${activeId === tab.id ? 'active' : ''}${selected.includes(key) ? ' is-multiselected' : ''}${hint?.key === key ? ' is-drop-' + hint.mode : ''}`}
           draggable onDragStart={event => {
+            sidebarDrag.key = sidebarFilePath(tab) || ['graph', 'webviewer', 'empty'].includes(tab.type) ? key : null;
             dragged.current = key; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData(SIDEBAR_TAB_DRAG_TYPE, key);
           }} onDragEnd={() => finish(false)} onPointerDown={event => touchStart(event, key)}
           onClick={event => {

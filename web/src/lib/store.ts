@@ -1,5 +1,6 @@
 import { agentPage, newAgentPage } from '@shale/markdown-core';
 import { markdownOrder, moveAgent } from './agentTabs';
+import { pinLimit, type Pin } from './agentPins';
 import { flushPendingSettings } from './settingsAutosave';
 import { restorePdfDarkPreferences } from './pdf/preferences';
 import { manualSave } from './writing/format';
@@ -191,6 +192,7 @@ interface AppState {
   /** Reorder tab-bar units (a split group moves as one for insertion): swap two single tabs, or move one before
    *  another (`target` null = to the end). Only the order changes; no page is opened. */
   arrangeTabs: (source: string[], target: string[] | null, mode: 'swap' | 'before') => void;
+  moveSidebarToCenter: (key: string, target: PaneId | 'right' | 'down' | 'tabs', before?: string) => Promise<void>;
   arrangeSidebarTabs: (side: 'left' | 'right', source: string, target: string | null, mode: 'swap' | 'before') => void;
 
   recent: string[];
@@ -281,7 +283,7 @@ interface AppState {
   save: (cause?: 'manual' | 'background') => Promise<void>;
   createNote: (path: string, body?: string, applyTemplate?: boolean, viewId?: string) => Promise<void>;
   /** Shale-style: create & open a fresh "Untitled" note (no prompt). `dir` = target folder, '' = vault root. */
-  newNote: (dir?: string, viewId?: string, kind?: 'agent') => Promise<void>;
+  newNote: (dir?: string, viewId?: string, kind?: 'agent' | { ask: Pin }) => Promise<void>;
   /** Shale-style: create a fresh "Untitled" folder (no prompt) and start inline-renaming it. */
   newFolder: (dir?: string) => Promise<void>;
   /** Tree path currently being inline-renamed (null = none); FileTree shows an input for it. */
@@ -392,10 +394,21 @@ function swapAgentSlots(s: AppState, source: string, from: string, target: strin
   for (const key of keys.keys()) delete viewOptions[key];
   for (const [key, path] of changes) {
     const incoming = path === to ? target : source;
-    viewOptions[keys.get(key) ?? key] = { ...s.viewOptions[incoming], mode: 'live' };
+    viewOptions[keys.get(key) ?? key] = { ...s.viewOptions[incoming], ...(path === to ? { mode: 'live' as const } : {}) };
   }
   return { tabs, rightTabs, panes: pair(s.panes), parkedSplits, viewOptions, recent: recentFiles(s, to) };
 }
+function detachSidebar(s: AppState, tab: SidebarTab) {
+  const id = tab.id;
+  const siblings = s.rightTabs.filter(item => tabSide(item) === tabSide(tab));
+  const { next: neighbor } = removeFromStrip(siblings, id, item => item.id);
+  const rightTabs = s.rightTabs.filter(tab => tab.id !== id);
+  const next = neighbor?.id ?? null;
+  return { rightTabs, selectedTabs: s.selectedTabs.filter(key => key !== sidebarTabKey(tab)), rightActiveId: s.rightActiveId === id ? next : s.rightActiveId,
+    leftActiveId: s.leftActiveId === id ? next : s.leftActiveId,
+    sidebarHistories: Object.fromEntries(Object.entries(s.sidebarHistories).filter(([key]) => key !== 'sidebar:' + id)) };
+}
+
 function visibleSplit(s: AppState): [string, string] | null {
   return s.panes.split.path && s.panes.main.path ? [paneTabKey(s)!, paneTabKey(s, 'split')!] : null;
 }
@@ -609,7 +622,7 @@ export const useStore = create<AppState>()(
     (set, get) => {
       let dismissCurrentToast: (() => void) | undefined;
       type OpenOptions = NonNullable<Parameters<AppState['openFile']>[3]>;
-      async function openPane(viewId: PaneId, incomingPath: string, record: boolean, options: OpenOptions = {}, direction?: 'right' | 'down') {
+      async function openPane(viewId: PaneId, incomingPath: string, record: boolean, options: OpenOptions = {}, direction?: 'right' | 'down', transfer?: { tab: SidebarTab; before?: string }) {
         const initial = get(), origin = initial.panes[viewId].path;
         if (!canOpenWorkspaceContent(incomingPath) || (viewId === 'split' && !initial.panes.main.path)) return false;
         const requested = options.tabId ?? (origin === incomingPath ? paneTabKey(initial, viewId) : null) ?? incomingPath;
@@ -625,6 +638,7 @@ export const useStore = create<AppState>()(
         cancelNavigation(viewId, path);
         if (restoring || parking) cancelNavigation('split', restoring?.side);
         try {
+          if (transfer) await saveLeavingDocument(initial.tree, sidebarFilePath(transfer.tab));
           await saveLeavingDocument(initial.tree, origin);
           if (parking && parking.side !== origin) await saveLeavingDocument(initial.tree, parking.side);
           if (!current()) return false;
@@ -633,6 +647,7 @@ export const useStore = create<AppState>()(
           if (current()) get().notify(String(error));
           return false;
         }
+        if (transfer && (!get().rightTabs.includes(transfer.tab) || rightGenerations.has(transfer.tab.id))) return false;
         if (!current() || (restoring && !get().parkedSplits.includes(restoring))) return false;
         set(s => {
           const previousKey = paneTabKey(s, viewId);
@@ -644,7 +659,14 @@ export const useStore = create<AppState>()(
           const matches = tabs.filter(tab => tab.path === path);
           let target = matches.find(tab => tabKey(tab) === targetId) ?? matches.find(tab => tabKey(tab) !== oppositeKey) ?? matches[0];
           // Opening the same file in two panes creates two views of one document.
-          if (target && tabKey(target) === oppositeKey && !restoring) {
+          if (transfer) {
+            const { tab, before } = transfer;
+            target = { path, title: tab.title, ...restoreTabGrouping(tab),
+              ...(matches.length ? { id: requested } : {}),
+              ...(tab.type === 'webviewer' ? { webUrl: tab.state.url ?? '' } : {}) };
+            const index = tabs.findIndex(item => tabKey(item) === before);
+            tabs.splice(index < 0 ? tabs.length : index, 0, target);
+          } else if (target && tabKey(target) === oppositeKey && !restoring) {
             if (isWebViewerPath(path) || isHomepagePath(path)) return s;
             target = { path, title: target.title, id: `tab:${crypto.randomUUID()}` };
             tabs.splice(at >= 0 ? at : tabs.findIndex(tab => tabKey(tab) === oppositeKey) + 1,
@@ -661,7 +683,14 @@ export const useStore = create<AppState>()(
           else if (parking) panes.split = emptyPane;
           const parkedSplits = s.parkedSplits.filter(group => group !== restoring && !splitMembers(group).includes(tabKey(target)));
           if (parking) parkedSplits.push(parking);
-          return { tabs, panes, recent: recentFiles(s, path), splitDirection: restoring?.direction ?? direction ?? s.splitDirection,
+          let moved: Partial<AppState> = {};
+          if (transfer) {
+            const key = sidebarTabKey(transfer.tab);
+            const { [key]: previous, ...viewOptions } = s.viewOptions;
+            if (previous) viewOptions[tabKey(target)] = previous;
+            moved = { ...detachSidebar(s, transfer.tab), viewOptions };
+          }
+          return { ...moved, tabs, panes, recent: recentFiles(s, path), splitDirection: restoring?.direction ?? direction ?? s.splitDirection,
             parkedSplits };
         });
         if (!current() || get().panes[viewId].path !== path) return false;
@@ -958,6 +987,21 @@ export const useStore = create<AppState>()(
         const tabs = arrangeTabUnits(s.tabs, pairs, source, target, mode);
         return tabs ? { tabs } : {};
       }),
+      moveSidebarToCenter: async (key, target, before) => {
+        const s = get(), tab = s.rightTabs.find(item => sidebarTabKey(item) === key);
+        if (!tab) return;
+        const path = sidebarFilePath(tab) ?? (tab.type === 'graph' ? GRAPH_PATH
+          : tab.type === 'empty' ? 'home://' + crypto.randomUUID()
+          : tab.type === 'webviewer' ? 'webviewer://' + crypto.randomUUID() : null);
+        if (!path) return;
+        const direction = target === 'right' || target === 'down' ? target : undefined;
+        const pane = s.panes.main.path && (direction || target === 'split') ? 'split' : 'main';
+        const tabId = s.tabs.some(t => t.path === path) ? 'tab:' + crypto.randomUUID() : path;
+        const current = paneTabKey(s, pane);
+        const insert = before ?? (s.panes.split.path && target !== 'tabs' ? current ?? undefined : undefined);
+        if (await openPane(pane, path, true, { tabId, preserveHomepage: true, parkSplit: target === 'tabs' },
+          direction, { tab, before: insert })) cancelNavigation(key);
+      },
       arrangeSidebarTabs: (side, source, target, mode) => set(s => {
         const old = s.rightTabs.filter(tab => tabSide(tab) === side);
         const tabs = arrangeTabUnits(old, [], [source], target ? [target] : null, mode, sidebarTabKey);
@@ -1040,14 +1084,10 @@ export const useStore = create<AppState>()(
           const current = s.rightTabs.find(tab => tab.id === id);
           if (current?.type !== tab?.type || current?.state.file !== tab?.state.file) return {};
           if (!tab) return {};
-          const siblings = s.rightTabs.filter(item => tabSide(item) === tabSide(tab));
-          const { next: neighbor } = removeFromStrip(siblings, id, item => item.id);
-          const rightTabs = s.rightTabs.filter(tab => tab.id !== id);
-          const next = neighbor?.id ?? null;
+          const patch = detachSidebar(s, tab);
+          const next = tab.side === 'left' ? patch.leftActiveId : patch.rightActiveId;
           if (getActiveNavigationId() === 'sidebar:' + id) activateNavigation(next ? 'sidebar:' + next : 'main');
-          return { rightTabs, rightActiveId: s.rightActiveId === id ? next : s.rightActiveId,
-            leftActiveId: s.leftActiveId === id ? next : s.leftActiveId,
-            sidebarHistories: Object.fromEntries(Object.entries(s.sidebarHistories).filter(([key]) => key !== 'sidebar:' + id)) };
+          return patch;
         });
         rightGenerations.delete(id);
       },
@@ -1243,23 +1283,54 @@ export const useStore = create<AppState>()(
       newNote: async (dir, viewId = get().currentViewId(), pageKind) => {
         // Pick the first free "Untitled" name in the target folder, like Shale.
         const active = get().currentPath(viewId) ?? '';
+        const pin = typeof pageKind === 'object' ? pageKind.ask : undefined;
+        const sourceKey = viewKey(get(), viewId);
+        if (pin && (!pin.selection || !pin.text.trim() || pin.text.length > pinLimit))
+          throw Error('请选择非空且不超过 60000 字符的内容。');
         const kind = workspaceContent(get().tree, active);
         const source = kind === 'folder' || kind === 'virtual' ? `${active}/_` : active;
-        const base = (dir ?? await newFileFolder(source, pageKind === 'agent')).replace(/\/+$/, '');
+        const base = (dir ?? await newFileFolder(source, !!pageKind)).replace(/\/+$/, '');
         const folder = base ? findNode(get().tree, base) : get().tree;
         const taken = new Set((folder?.children ?? []).map((c) => c.name.toLowerCase()));
-        const stem = pageKind === 'agent' ? '学习对话' : 'Untitled';
+        const stem = pageKind ? '学习对话' : 'Untitled';
         let name = stem + '.md';
         for (let i = 1; taken.has(name.toLowerCase()); i++) name = `${stem} ${i}.md`;
         const path = base ? `${base}/${name}` : name;
         let body = '';
-        if (pageKind === 'agent') {
+        if (pageKind) {
           let effort = '';
           try {
             const host = window.shaleDesktop?.agent;
             if (host) effort = (await host.access(await vaultRequestIdentity())).defaultEffort;
           } catch { /* A new page can still use the model default while settings load. */ }
           body = newAgentPage(effort);
+        }
+        if (pin) {
+          const current = () => !get().vaultSessionStale && get().currentPath(viewId) === pin.path
+            && viewKey(get(), viewId) === sourceKey && documents.get(pin.path)?.snapshot.version === pin.version;
+          const { sharedApp } = await import('./plugins');
+          const { conversation } = await import('./agentConversation');
+          await saveLeavingDocument(get().tree, active);
+          if (!sourceKey || active !== pin.path || !current()) throw Error('来源页面已改变，请重新选择。');
+          await sharedApp.vault.create(path, body, false);
+          const doc = await documents.open(path);
+          if (!current() || doc.snapshot.text !== body) throw Error('页面已改变，已新建对话但未切换。');
+          const chat = conversation(doc);
+          chat.focusNewDraft = true;
+          chat.update({ pins: [pin] });
+          // Publish the added tab and the swap together so the other split stays visible.
+          const state = get(), strip = tabStripFor(state, sourceKey);
+          cancelNavigation(viewId);
+          if (strip === 'center') {
+            const tabs = [...state.tabs, { path, title: tabTitle(path) }];
+            set(swapAgentSlots({ ...state, tabs }, sourceKey, active, path, path));
+          } else {
+            const tab = { ...sidebarTab('markdown', { file: path }), side: strip };
+            const rightTabs = [...state.rightTabs, tab];
+            set(swapAgentSlots({ ...state, rightTabs }, sourceKey, active, sidebarTabKey(tab), path));
+          }
+          activateNavigation(viewId);
+          return;
         }
         await get().createNote(path, body, !pageKind, viewId);
         if (base && !viewId.startsWith('sidebar:')) get().revealInTree(path);

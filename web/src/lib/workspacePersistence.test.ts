@@ -372,6 +372,41 @@ describe('pane operation symmetry', () => {
   });
 });
 
+describe('return a sidebar page to the center', () => {
+  it('moves one duplicate with its group and view mode, keeping its session and the other pane', async () => {
+    const get = workspace.useStore.getState, s = get();
+    await s.openFile('A.md');
+    const session = documents.get('A.md');
+    await s.openSidebarTab('left','markdown',{ file:'B.md' },'neighbor');
+    await s.openSidebarTab('left','markdown',{ file:'A.md' },'a');
+    s.setViewMode('reading','sidebar:a');
+    s.setTabGroup(['sidebar:a'],'green');
+    await s.moveSidebarToCenter('sidebar:a','down');
+    expect(get().panes.split.tabId).toMatch(/^tab:/);
+    expect(get().panes.main.tabId).toBe('A.md');
+    expect(get().splitDirection).toBe('down');
+    expect(get().leftActiveId).toBe('neighbor');
+    expect(get().tabs[1]).toMatchObject({ path:'A.md',groupColor:'green' });
+    expect(workspace.viewModeFor(get(),'split')).toBe('reading');
+    expect(documents.get('A.md')).toBe(session);
+    await s.moveSidebarToCenter('sidebar:neighbor','main');
+    expect(get().panes).toMatchObject({main:{path:'B.md'},split:{path:'A.md'}});
+    expect(get().rightTabs).toEqual([]);
+  });
+
+  it('leaves the sidebar in place when the central file cannot save', async () => {
+    const get = workspace.useStore.getState, s = get();
+    await s.openFile('A.md');
+    await s.openSidebarTab('right','markdown',{file:'B.md'},'b');
+    documents.get('A.md')!.setText('changed');
+    host.write.mockRejectedValue(new Error('failed'));
+    await s.moveSidebarToCenter('sidebar:b','tabs');
+    expect(get().panes.main.path).toBe('A.md');
+    expect(get().rightActiveId).toBe('b');
+    expect(get().tabs).toHaveLength(1);
+  });
+});
+
 describe('agent page navigation', () => {
   beforeEach(async () => {
     const { newAgentPage } = await import('@shale/markdown-core');

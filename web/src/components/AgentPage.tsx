@@ -9,9 +9,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import MarkdownView from './MarkdownView';
 import { nativeVimDisabled } from '../lib/nativeVim';
 import { resolveContentLink } from '../lib/contentReferences';
-import { answerNumbering, contentTargets, type ContentTarget, type MarkdownModel, streamingAnswer, analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
+import { agentPage, answerNumbering, contentTargets, type ContentTarget, type MarkdownModel, streamingAnswer, analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
 import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
-import { type AnswerAction, capturePin, conversation, type Pin } from '../lib/agentConversation';
+import { type AnswerAction, conversation } from '../lib/agentConversation';
+import { capturePin, pinLimit, type Pin } from '../lib/agentPins';
 import { bindPageNavigation } from '../lib/fragmentNavigation';
 import { documents } from '../lib/documents';
 import { subscribeActiveNavigation } from '../lib/activeEditor';
@@ -99,7 +100,7 @@ function Message({ message, context, doc, pageId, activity, regenerate, extend }
   };
 
   const isUser = message.role === 'user';
-  return <article className={'agent-message ' + message.role}>
+  return <article className={'agent-message ' + message.role} data-message-id={message.id}>
     {isUser ? (
       <div className="agent-bubble"><div ref={host} className="agent-md" /></div>
     ) : (
@@ -142,8 +143,13 @@ function Message({ message, context, doc, pageId, activity, regenerate, extend }
 
 // The workspace remounts a renamed file. Carry ephemeral UI state across that same session only.
 const candidates = new WeakMap<DocumentSession, Pin>();
+// A new chat has no previous candidate of its own. Keep the excerpt available
+// after the click that opens it collapses the browser selection.
+let recentExcerpt: Pin | undefined;
 function useCandidate(doc: DocumentSession) {
   const [candidate, set] = useState<Pin | undefined>(() => {
+    const source = recentExcerpt && documents.get(recentExcerpt.path);
+    if (source && recentExcerpt && agentPage(source.analysis)?.id === recentExcerpt.agentId) return recentExcerpt;
     const saved = candidates.get(doc);
     return saved && documents.get(saved.path)?.snapshot.version === saved.version ? saved : undefined;
   });
@@ -153,10 +159,14 @@ function useCandidate(doc: DocumentSession) {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const next = capturePin();
-        if (next) { candidates.set(doc, next); set(next); }
+        if (next) {
+          recentExcerpt = next.agentId ? next : undefined;
+          candidates.set(doc, next);
+          set(next);
+        }
       });
     };
-    const clear = () => { candidates.delete(doc); set(undefined); };
+    const clear = () => { recentExcerpt = undefined; candidates.delete(doc); set(undefined); };
     const unsub = subscribeActiveNavigation(update);
     const events = ['selectionchange', 'pointerup', 'keyup', 'focusin'];
     events.forEach(event => document.addEventListener(event, update));
@@ -260,6 +270,7 @@ export default function AgentPage({ doc, page, context, source, active = true }:
   const focused = useCandidate(doc);
   const candidate = useMemo(() => {
     if (!focused || !focused.selection || !pins.some(p => same(p, focused))) return focused;
+    if (focused.agentId) return;
     const note = documents.get(focused.path);
     if (!note || note.snapshot.version !== focused.version) return;
     return { ...focused, selection: false, text: note.snapshot.text, label: focused.path.split('/').at(-1)! };
@@ -334,7 +345,7 @@ export default function AgentPage({ doc, page, context, source, active = true }:
   }, [active, partial, pending, state.activity, page.messages.length]);
 
   const pin = (p: Pin) => {
-    if (!p.text.trim() || p.text.length > 60000) { update({ error: '请选择非空且不超过 60000 字符的内容。' }); return; }
+    if (!p.text.trim() || p.text.length > pinLimit) { update({ error: '请选择非空且不超过 60000 字符的内容。' }); return; }
     if (!pins.some(other => same(other, p))) update({ pins: [...pins, p], error: '' });
     show(undefined);
   };
@@ -368,7 +379,7 @@ export default function AgentPage({ doc, page, context, source, active = true }:
   const previewIsCandidate = !!preview && !!candidate && same(preview, candidate) && !pins.some(p => same(p, candidate));
   const hasFootMeta = Boolean(state.uploading || compacting || compressed > 0 || state.usedSkills.length > 0 || state.skillWarning || pins.length > 0);
 
-  return <section className="agent-page" data-agent-page={page.id}>
+  return <section className="agent-page" data-agent-page={page.id} data-agent-path={doc.id} data-agent-view={context.navigationId}>
     <AgentPath path={doc.id} />
     <div className="agent-log" ref={log} onScroll={e => {
       const el = e.currentTarget;

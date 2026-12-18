@@ -19,6 +19,7 @@ export interface MenuContext {
   fileTypes?: readonly string[];
   activePath?: string;
   documentVersion?: number | string;
+  messageViewId?: string;
   selection?: Readonly<{ text: string; from?: number; to?: number }>;
   link?: string;
   tag?: string;

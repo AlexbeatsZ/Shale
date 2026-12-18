@@ -18,6 +18,11 @@ export function initializeNativeMenus(): () => void {
     if (context.documentVersion === undefined) return true;
     const path = context.activePath;
     if (!path || documents.get(path)?.snapshot.version !== context.documentVersion) return false;
+    // Read-only message fragments have no entry in the active note editor registry.
+    if (context.messageViewId) {
+      const state = useStore.getState();
+      return state.currentViewId() === context.messageViewId && state.currentPath() === path;
+    }
     const view = getEditorForPath(path), selection = context.selection;
     if (!view || getActiveEditor() !== view) return false;
     return !selection || (view.state.selection.main.from === selection.from &&

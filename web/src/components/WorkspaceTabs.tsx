@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore, toolbarOpenFor, GRAPH_PATH, isHomepagePath, isWebViewerPath, type ContextMenuItem, type Tab } from '../lib/store';
-import { TAB_DRAG_TYPE, TAB_INSERT_DWELL_MS, TAB_TOUCH_LIFT_MS, tabDrag } from '../lib/tabDrag';
+import { TAB_DRAG_TYPE, TAB_INSERT_DWELL_MS, TAB_TOUCH_LIFT_MS, tabDrag, draggedSidebarKey } from '../lib/tabDrag';
 import { useIsMobile } from '../lib/useIsMobile';
 import { useCurrentPdf } from '../lib/pdf/react';
 import { useActivePage } from '../lib/useActivePage';
@@ -378,13 +378,17 @@ export default function WorkspaceTabs() {
       <div className={`tab-scroll${dragging ? ' is-dragging' : ''}`} role="tablist" aria-label="已打开的文件" ref={scroll}
         onClickCapture={(event) => { if (suppressClick.current) { suppressClick.current = false; event.preventDefault(); event.stopPropagation(); } }}
         onDragOver={(event) => {
+          if (draggedSidebarKey(event.dataTransfer)) {
+            event.preventDefault(); event.dataTransfer.dropEffect = 'move';
+            return;
+          }
           if (!source.current || !event.dataTransfer.types.includes(TAB_DRAG_TYPE)) return;
           event.preventDefault(); event.dataTransfer.dropEffect = 'move';
           track(hitTest(event.target as Element));
           autoScroll(event.clientX);
         }}
         // Accepting dragenter too keeps the strip a drop target when the gap appears under the pointer.
-        onDragEnter={(event) => { if (source.current && event.dataTransfer.types.includes(TAB_DRAG_TYPE)) event.preventDefault(); }}
+        onDragEnter={(event) => { if (draggedSidebarKey(event.dataTransfer) || source.current && event.dataTransfer.types.includes(TAB_DRAG_TYPE)) event.preventDefault(); }}
         onDragLeave={(event) => {
           // Chrome often omits relatedTarget on dragleave, so test the pointer against the strip.
           const box = event.currentTarget.getBoundingClientRect();
@@ -392,6 +396,14 @@ export default function WorkspaceTabs() {
           clearDwell(); setHint(null);
         }}
         onDrop={(event) => {
+          const sidebar = draggedSidebarKey(event.dataTransfer);
+          if (sidebar) {
+            event.preventDefault(); event.stopPropagation();
+            const hit = hitTest(event.target as Element);
+            const before = hit && hit !== 'gap' ? unitPaths.current.get(hit.key)?.[0] : undefined;
+            void useStore.getState().moveSidebarToCenter(sidebar, 'tabs', before);
+            return;
+          }
           if (!source.current || !event.dataTransfer.types.includes(TAB_DRAG_TYPE)) return;
           event.preventDefault(); event.stopPropagation();
           drop();

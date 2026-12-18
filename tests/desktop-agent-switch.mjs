@@ -50,12 +50,32 @@ try {
   await expect(chat(0).locator('.agent-page-path')).toHaveText(names[0]);
   await expect(chat(0).locator('.agent-tab-nav button').last()).toHaveAttribute('aria-label','新建对话');
   const original = draftEditor(chat(0));
-  await original.fill('这条草稿留在化学平衡');
   const log = chat(0).locator('.agent-log');
+  const checkRails = async scope => {
+    const [box, left, right] = await Promise.all(['.agent-log', '.agent-tab-nav', '.agent-turn-rail']
+      .map(selector => scope.locator(selector).boundingBox()));
+    const center = rect => rect.y + rect.height / 2;
+    assert.ok(box.height > 0 && left.height > 0 && right.height > 0);
+    assert.ok(Math.abs(left.x - box.x) < 1 && Math.abs(right.x + right.width - box.x - box.width) < 1);
+    for (const rail of [left, right]) assert.ok(Math.abs(center(rail) - center(box)) < 1);
+    return box.height;
+  };
+  const initialHeight = await checkRails(chat(0));
+  await original.fill('多行草稿\n'.repeat(5));
+  await expect.poll(async () => (await log.boundingBox()).height).toBeLessThan(initialHeight);
+  await checkRails(chat(0));
+  await original.fill('这条草稿留在化学平衡');
   await log.evaluate(el=>{el.scrollTop=210});
   await expect.poll(()=>log.evaluate(el=>el.scrollTop)).toBe(210);
+  if (process.env.SHALE_SWITCH_PREVIEW)
+    await page.screenshot({path:process.env.SHALE_SWITCH_PREVIEW+'-aligned.png',scale:'css',animations:'disabled'});
+  const mark = chat(0).locator('.agent-turn-mark').nth(5);
+  await mark.hover();
+  const preview = await chat(0).locator('.agent-turn-preview').boundingBox();
+  assert.ok(preview.x >= (await log.boundingBox()).x && preview.x + preview.width <= (await mark.boundingBox()).x + 1);
   await dots.nth(2).hover();
   await expect(dots.first().locator('span')).toBeVisible();
+  assert.ok((await dots.first().locator('span').boundingBox()).x > (await dots.first().boundingBox()).x);
   await dots.nth(2).click();
   await expect(chat(2)).toBeVisible();
   await expect(chat(2).locator('.agent-page-path')).toHaveText(project + '/' + names[2]);
@@ -73,9 +93,9 @@ try {
   assert.equal(await log.evaluate(el=>el.scrollTop),210);
   const before = await tabs();
   const a = await dots.last().boundingBox(), b = await dots.first().boundingBox();
-  await page.mouse.move(a.x+a.width-14,a.y+a.height/2);
+  await page.mouse.move(a.x+14,a.y+a.height/2);
   await page.mouse.down();
-  await page.mouse.move(b.x+b.width-14,b.y+b.height/2,{steps:10});
+  await page.mouse.move(b.x+14,b.y+b.height/2,{steps:10});
   await page.mouse.up();
   const sorted = [names[2],names[0],names[1]];
   await expect.poll(labels).toEqual(sorted);
@@ -91,6 +111,7 @@ try {
   await expect(chat(2)).toBeVisible();
   await expect(note).toBeVisible();
   await page.mouse.move(10,10);
+  await checkRails(chat(2));
   if (process.env.SHALE_SWITCH_PREVIEW) {
     await page.screenshot({path:process.env.SHALE_SWITCH_PREVIEW+'-dots.png',scale:'css'});
     await dots.nth(1).hover();
@@ -138,6 +159,44 @@ try {
   await expect(chat(0)).toBeVisible();
   await checkNew('', '学习对话');
   await expect(dots).toHaveCount(6);
+  await dots.first().click();
+  await expect(chat(2)).toBeVisible();
+  const ask = async (content, phrase, pane, source, destination) => {
+    const order = await tabs();
+    const point = await content.evaluate((el, phrase) => {
+      const view = el.cmTile.root.view;
+      const start = view.state.doc.toString().indexOf(phrase);
+      if (start < 0) throw Error('Missing selection');
+      view.focus();
+      view.dispatch({selection:{anchor:start,head:start+phrase.length}});
+      const pos = view.coordsAtPos(start+1);
+      return [pos.left, (pos.top+pos.bottom)/2];
+    },phrase);
+    await page.mouse.click(...point,{button:'right'});
+    const menu = page.getByRole('menuitem',{name:'问 Agent',exact:true});
+    await expect(menu).toBeVisible();
+    if (process.env.SHALE_SWITCH_PREVIEW)
+      await page.screenshot({path:process.env.SHALE_SWITCH_PREVIEW+'-ask-'+pane+'.png',scale:'css',animations:'disabled'});
+    await menu.click();
+    const next = page.locator('.'+pane+'-pane .agent-page');
+    await expect(next.locator('.agent-empty')).toBeVisible();
+    await expect(next.locator('.agent-chip.fixed')).toHaveCount(1);
+    await expect(next).toHaveAttribute('data-agent-path',destination);
+    await expect(draftEditor(next).input).toBeFocused();
+    await next.locator('.agent-chip.fixed button').first().click();
+    await expect(next.locator('.agent-raw')).toHaveText(phrase);
+    assert.ok(!(await fs.readFile(path.join(vault,destination),'utf8')).includes(phrase));
+    const moved = await tabs();
+    assert.equal(moved.length,order.length+1);
+    assert.equal(moved[order.indexOf(source)],destination);
+    assert.ok(moved.includes(source));
+  };
+  const created = folders[2] + '/学习对话 2.md';
+  await ask(chat(2).locator('.agent-message.assistant .agent-md .cm-content').first(),'常用近似','main',paths[2],created);
+  await expect(note).toBeVisible();
+  await ask(note.locator('.cm-content').first(),'物理化学','split','物化笔记.md',agentFolder+'/学习对话.md');
+  await expect(main.locator('.agent-page')).toHaveAttribute('data-agent-path',created);
+  console.log('PASS Ask Agent swaps answer and note tabs in place, leaves counterpart visible, opens with exact pin and empty draft');
   assert.deepEqual(errors,[]);
   console.log('PASS relative project path, outside prefix, same-folder creation, collision, retained draft and explicit Vault root');
   console.log('PASS restored tabs, independent order, single swap, retained draft and scroll, drag, reload, split');

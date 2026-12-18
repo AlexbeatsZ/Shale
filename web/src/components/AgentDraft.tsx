@@ -125,6 +125,7 @@ export default forwardRef<AgentDraftHandle, DraftProps>(function AgentDraft(prop
         unbind.current = view ? context.bindEditor?.(view, { undo: () => history(false), redo: () => history(true) }) : undefined;
         editor.current = view;
         if (!view) return;
+        if (chat.focusNewDraft) { chat.focusNewDraft = false; view.focus(); }
         const caret = carets.get(doc);
         if (caret && caret.view === context.navigationId) {
           carets.delete(doc);

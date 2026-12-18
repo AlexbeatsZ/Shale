@@ -56,6 +56,8 @@ import { attachMenuContext } from '../lib/configuredMenus/transform';
 import type { RenderMenuItem } from '../lib/renderContext';
 import { fileManagerMenuItems } from '../lib/revealInFileManager';
 import { captureMcpContextTarget, queueMcpContext } from '../lib/review/client';
+import { capturePin } from '../lib/agentPins';
+import { useStore } from '../lib/store';
 import { livePreviewPlugin, livePreviewState, livePreviewTheme, frontmatterField,
   tableField, htmlBlockField, diagramField, htmlRenderedState, htmlPreviewField,
   calloutFoldState, calloutFoldDeco, mathBlockField, noteTitleField, inlineTitle,
@@ -211,6 +213,17 @@ export default function MarkdownView(props: MarkdownViewProps) {
     }
     const captured = v?.state;
     const selection = captured?.selection.main;
+    const mcpTarget = captureMcpContextTarget(v, context.sourcePath);
+    const pin = v && window.shaleDesktop?.agent && capturePin(v, mcpTarget);
+    const messageViewId = v?.dom.closest<HTMLElement>('.agent-md')?.closest<HTMLElement>('[data-agent-view]')?.dataset.agentView;
+    const viewId = messageViewId ?? context.navigationId;
+    const ask: RenderMenuItem[] = pin?.selection && pin.text.trim() && viewId && pin.path === context.sourcePath ? [{
+      id: 'editor:ask-agent', label: '问 Agent', icon: 'sparkles',
+      onClick: () => {
+        const folder = pin.agentId ? pin.path.split('/').slice(0, -1).join('/') : undefined;
+        void useStore.getState().newNote(folder, viewId, { ask: pin }).catch(error => context.reportError?.(String(error)));
+      },
+    }] : [];
     const linkElement = (e.target as Element).closest<HTMLElement>('[data-menu-link], a[href]');
     const link = linkElement?.dataset.menuLink ?? linkElement?.getAttribute('href') ?? undefined;
     const menuContext = { kind: link ? 'link' : 'editor', source: mode === 'reading' ? 'reading' : 'editor',
@@ -218,8 +231,10 @@ export default function MarkdownView(props: MarkdownViewProps) {
       // Generated covers/titles are local view sessions, not registry notes.
       // Their captured view guard below owns selection safety; asking the
       // registry to validate a nonexistent note would reject every menu action.
-      activePath: context.sourcePath, documentVersion: documents.get(context.sourcePath) ? latest.current.snapshot.version : undefined,
-      selection: selection && { from: selection.from, to: selection.to, text: captured!.sliceDoc(selection.from, selection.to) },
+      activePath: context.sourcePath, messageViewId,
+      documentVersion: messageViewId ? documents.get(context.sourcePath)?.snapshot.version
+        : documents.get(context.sourcePath) ? latest.current.snapshot.version : undefined,
+      selection: pin?.agentId ? { text: pin.text } : selection && { from: selection.from, to: selection.to, text: captured!.sliceDoc(selection.from, selection.to) },
       link,
       modifiers: menuModifiers(e.nativeEvent) };
     const protect = (items: RenderMenuItem[]): RenderMenuItem[] => items.map(item => ({ ...item,
@@ -248,7 +263,6 @@ export default function MarkdownView(props: MarkdownViewProps) {
     const location = link ? destination?.status === 'resolved' ? { path: destination.path, folder: false } : null
       : context.fileManagerTarget ?? { path: context.sourcePath, folder: false };
     const locationItems = location ? fileManagerMenuItems(location.path, location.folder, message => context.reportError?.(message)) : [];
-    const mcpTarget = captureMcpContextTarget(v, context.sourcePath);
     const mcpItem: RenderMenuItem = {
       id: 'editor:add-mcp-context',
       label: mcpTarget.selections.length ? '添加选中内容到 MCP 上下文' : '添加当前页面到 MCP 上下文',
@@ -258,6 +272,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
     if (latest.current.mode === 'reading') {
       showMenu({ x: e.clientX, y: e.clientY, items: [
         ...linkItems,
+        ...ask,
         { id: 'editor:copy', label: "复制", onClick: copy }, { id: 'editor:select-all', label: "全选", onClick: selectAll },
         { label: '', separator: true },
         mcpItem,
@@ -271,6 +286,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
       y: e.clientY,
       items: [
         ...linkItems,
+        ...ask,
         { id: 'content-reference:range', label: '复制选中文字的范围引用', disabled: !sel,
           onClick: () => { if (v) void copyContentReference(v, v.state.selection.main, false, 'range'); } },
         {

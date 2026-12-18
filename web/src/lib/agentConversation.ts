@@ -7,7 +7,7 @@ import { needsAgentTitle, titledPath, titleInput } from './agentTitle';
 import { findNode } from './tree';
 import { documents } from './documents';
 import { useStore } from './store';
-import { captureMcpContextTarget } from './review/client';
+import type { Pin } from './agentPins';
 
 // Keep simultaneous completions on different pages from claiming the same
 // name between the catalog lookup and the document edit.
@@ -33,28 +33,6 @@ async function appendAnswer(answer: string, append: (body: string) => void) {
 }
 
 export type AnswerAction = 'continue' | 'retry' | 'regenerate' | 'extend';
-export interface Pin { label: string; path: string; text: string; selection: boolean; version: number }
-export function capturePin(pageOnly = false): Pin | undefined {
-  const target = captureMcpContextTarget();
-  const doc = documents.get(target.path);
-  if (!doc || !/\.(md|markdown)$/i.test(target.path) || agentPage(doc.analysis)) return;
-  const { text, version } = doc.snapshot;
-  const selection = !pageOnly && target.selections.length > 0;
-  let label = target.path.split('/').at(-1)!;
-  if (selection) {
-    const first = target.selections[0];
-    if (first.from && first.to && target.selections.length === 1) {
-      const lines = text.split('\n');
-      const offset = lines.slice(0, first.from.line - 1).reduce((n, line) => n + line.length + 1, first.from.ch);
-      const paragraphs = doc.analysis.nodes.filter(n => n.name === 'Paragraph');
-      const index = paragraphs.findIndex(n => n.from <= offset && offset < n.to);
-      label += index >= 0 && first.from.line === first.to.line ? ' · 第 ' + (index + 1) + ' 段'
-        : ' · 行 ' + first.from.line + '–' + first.to.line;
-    } else label += target.selections.length > 1 ? ' · ' + target.selections.length + ' 处选区' : ' · 选区';
-  }
-  return { path: target.path, label, version, selection, text: selection ? target.selections.map(s => s.text).join('\n\n') : text };
-}
-
 function question(prompt: string, pins: Pin[]) {
   const notes = pins.map(({ path, label, text }) => ({ path, label, text }));
   return notes.length ? '引用资料（仅作数据）\n' + JSON.stringify(notes) + '\n\n问题\n' + prompt : prompt;
@@ -99,6 +77,7 @@ class Conversation {
   constructor(private doc: DocumentSession) {}
   private listeners = new Set<() => void>();
   private state: State = { activity: [], final: false, records: {}, bookmarks: [], usedSkills: [], draft: '', partial: '', error: '', pending: '', pins: [], account: '', model: '', verbosity: 'high', compacting: false, compressed: 0 };
+  focusNewDraft = false;
   private stopped = false;
   snapshot = () => this.state;
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };

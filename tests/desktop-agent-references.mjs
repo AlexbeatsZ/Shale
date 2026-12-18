@@ -49,7 +49,8 @@ const server = createServer(async (req,res) => {
   } else if (requests.length === 4) send('TS$$ ^eq-energy\n\n续写完成，见 [[^eq-energy]]。');
   else if (requests.length === 5) send('新的解答。');
   else if (requests.length === 6) send('补充说明。');
-  else if (requests.length === 8) send('重新开始。');
+  else if (requests.length === 8) send('重新开始。这里的 $G=H-TS$ 是自由能。不要带上这句话。');
+  else if (requests.length === 9) send('对于恒温恒压过程，体系的吉布斯自由能降低。');
   else send('继续使用 [[^eq-energy-4]]。');
   res.end('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
 });
@@ -161,6 +162,65 @@ try {
   assert.equal((await read()).split('再次中断').length,2);
   assert.equal(requests[7].messages.at(-1).content,'再次中断');
   console.log('PASS interrupted reload, resume across math, retry, preserve old answers and continue saved answer');
+  const selectExcerpt = async (from, to) => {
+    await saved.locator('.agent-md').evaluate((body, [from, to]) => {
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      for (let node; (node = walker.nextNode());) {
+        if (node.data.includes(from)) range.setStart(node, node.data.indexOf(from));
+        if (node.data.includes(to)) {
+          range.setEnd(node, node.data.indexOf(to) + to.length);
+          const selection = document.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          return;
+        }
+      }
+      throw Error('Missing excerpt');
+    }, [from, to]);
+  };
+  const active = page.locator('.agent-page:has(.agent-tab-nav)');
+  const candidate = active.locator('.agent-chip:not(.fixed)');
+  const fixed = active.locator('.agent-chip.fixed');
+  await expect(saved.locator('mjx-container')).toBeVisible();
+  await selectExcerpt('这里的', '是自由能');
+  await expect(candidate).toContainText(/平衡常数 · 第 \d+ 轮回答/);
+  await candidate.locator('button').first().click();
+  const excerpt = '这里的 $G=H-TS$ 是自由能';
+  await expect(page.locator('.agent-raw')).toHaveText(excerpt);
+  await page.locator('.agent-preview-pin').click();
+  await expect(fixed).toHaveCount(1);
+  await expect(candidate).toHaveCount(0);
+  await draft.fill('这一步是怎么来的？');
+  await draft.press('Enter');
+  await expect(saved).toContainText('恒温恒压过程');
+  const quotes = request => JSON.parse(request.messages.at(-1).content.split('\n')[1]);
+  const local = quotes(requests[8]);
+  assert.equal(local.length,1);
+  assert.equal(local[0].text,excerpt);
+  assert.equal(local[0].path,file);
+  await selectExcerpt('恒温', '过程');
+  await expect(candidate).toBeVisible();
+  await page.locator('.agent-tab-new').click();
+  await expect(page.locator('.agent-empty')).toBeVisible();
+  if (await toggle.getAttribute('aria-expanded') === 'true') await toggle.click();
+  await expect(fixed).toHaveCount(0);
+  await expect(candidate).toContainText('平衡常数');
+  await candidate.locator('button').first().click();
+  await expect(page.locator('.agent-raw')).toHaveText('恒温恒压过程');
+  if (process.env.SHALE_EXCERPT_PREVIEW)
+    await page.screenshot({path:process.env.SHALE_EXCERPT_PREVIEW,scale:'css',animations:'disabled'});
+  await active.getByTitle('固定到上下文').click();
+  await expect(candidate).toHaveCount(0);
+  await draftEditor(active).fill('这个条件有什么用？');
+  await draftEditor(active).press('Enter');
+  await expect.poll(()=>requests.length).toBeGreaterThan(9);
+  const shared = quotes(requests[9]);
+  assert.equal(shared.length,1);
+  assert.equal(shared[0].text,'恒温恒压过程');
+  assert.equal(shared[0].path,file);
+  assert.doesNotMatch(JSON.stringify(requests[9].messages),/不要带上这句话|再次中断|吉布斯自由能降低/);
+  console.log('PASS same-chat formula excerpt and new chat with only the selected text');
   assert.deepEqual(errors,[]);
   console.log('PASS live links, saved IDs, external references, 100 formulas, next turn and prompt');
 } catch(error) {
