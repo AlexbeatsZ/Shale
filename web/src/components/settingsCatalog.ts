@@ -21,7 +21,7 @@ export const SECTION_LABELS: Record<SettingsSection, string> = {
 };
 
 export const SECTION_SUMMARIES: Record<SettingsSection, string> = {
-  agent: '模型服务、账号与技能', appearance: '主题、字体与样式片段', interface: '侧栏与触控板', editor: 'Vim、行号与文档视图', hotkeys: '按键绑定与平台设置',
+  agent: '模型服务、账号、技能与记忆', appearance: '主题、字体与样式片段', interface: '侧栏与触控板', editor: 'Vim、行号与文档视图', hotkeys: '按键绑定与平台设置',
   vault: '仓库、文件位置与删除方式', search: '拼音、标签与搜索结果', tags: '标签操作与文件夹规则', writing: '数学公式、宏包与输入片段',
   formatting: '保存、粘贴与排版规则', automation: '命令、模板与自动化', menus: '自定义右键菜单配置', userscripts: '脚本导入、权限与更新',
   plugins: '已安装插件与运行状态', mcp: 'AI 说明笔记与配置', sync: '设备连接与文件同步', git: '远程仓库、自动备份与日志',
@@ -72,6 +72,11 @@ const rows = (section: SettingsSection, list: readonly (string | Omit<SettingsIn
 export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   ...rows('agent', [
     { name: '权限范围', keywords: '仓库只读 全机只读 操作前询问 完全访问' },
+    { name: '新对话默认推理强度', keywords: '模型默认 推理强度 effort reasoning' },
+    { name: '记忆模式', keywords: '长期记忆 Memory 关闭 仅读取 自动整理' },
+    { name: '整理状态', keywords: '长期记忆 Memory 立即整理 打开记忆目录' },
+    { name: '模板与最近请求', desc: '最近请求可能包含对话和笔记原文。打开目录会补齐缺失的模板。',
+      keywords: '查看提示词 打开提示词目录 系统提示词 复制内容 Prompts System.md' },
     { name: '本机工具包', desc: '在学习对话文件夹的 Prompts/Skills 下，每个技能可添加 tool.json。只启用可信的本机程序，配置改动后需要重新启用。只读模式不运行工具包。' },
     { name: '自动选择技能', desc: '有候选技能时额外请求一次。手动输入 @ 指定的技能优先。' },
     { name: '模型服务', desc: '刷新后，所有可用模型都会出现在对话的模型选择器中。', keywords: '刷新 codex-plus' },
@@ -109,7 +114,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   ]),
   ...rows('vault', [
     { name: '新建文件的默认位置', desc: '仓库根目录、当前文件夹或指定文件夹', keywords: '新建笔记 位置' },
-    { name: '学习对话文件夹', desc: '留空沿用普通文件位置。桌面端从此目录的 Prompts 文件夹读取 System.md 和 Compaction.md，保存后下次发送生效。', keywords: 'Agent Page 提示词 压缩' },
+    { name: '学习对话文件夹', desc: '留空沿用普通文件位置。桌面端从此目录的 Prompts 文件夹读取 System.md 和 Tasks/Compaction.md，保存后下次发送生效。', keywords: 'Agent Page 提示词 压缩' },
     { name: '新建文件夹路径', desc: '仓库相对路径；目录不存在时在新建时自动创建。' },
     { name: '附件的默认位置', desc: '图片和附件的保存位置', keywords: '图片 粘贴 上传 attachments' },
     { name: '附件文件夹路径', desc: '附件保存到的文件夹', alt: ['附件子文件夹路径'], keywords: '图片 attachments' },

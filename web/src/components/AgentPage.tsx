@@ -1,11 +1,14 @@
 import { agentModes, type AgentActivity, type AgentMode } from '../../../desktop/src/agentTypes';
-import { vaultRequestIdentity } from '../lib/api';
+import { api, vaultRequestIdentity } from '../lib/api';
+import { agentTitle } from '../lib/agentTabs';
 import { ContextUsage, AccountQuotas } from './AgentUsage';
 import AgentTurnNav from './AgentTurnNav';
 import AgentTabNav from './AgentTabNav';
 import { AgentInquiryForm, AgentPlan } from './AgentInteraction';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
+import MarkdownView from './MarkdownView';
+import { nativeVimDisabled } from '../lib/nativeVim';
+import { streamingAnswer, analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
 import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
 import { capturePin, conversation, type Pin } from '../lib/agentConversation';
 import { bindPageNavigation } from '../lib/fragmentNavigation';
@@ -158,7 +161,47 @@ function useCandidate(doc: DocumentSession) {
 const same = (a: Pin, b: Pin) => a.path === b.path && a.text === b.text && a.selection === b.selection && a.label === b.label;
 const reason = (e: unknown) => e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '操作失败';
 
+function StreamingAnswer({ id, source, context }: { id: string; source: string; context: RenderContext }) {
+  const reading = useMemo(() => ({
+    ...nonExecutingContext(context), sourceFragment: true, allowBlockEffects: false,
+    navigationId: undefined, mathSource: undefined, equations: undefined,
+    renderEmbed: async () => null,
+  }), [context]);
+  // Deltas only append within a generation. Keep one read-only view mounted
+  // and let MarkdownView dispatch the diff, preserving selection and scroll.
+  const snapshot = useMemo(() => {
+    const text = streamingAnswer(source);
+    return { id, version: source.length, text, raw: text, dirty: false, saving: false, conflict: false, revision: undefined };
+  }, [id, source]);
+  return <div className="agent-md"><MarkdownView snapshot={snapshot} context={reading} mode="reading"
+    layout="embedded" showTitle={false} extensions={nativeVimDisabled.of(true)} /></div>;
+}
+
 const readingPositions = new WeakMap<DocumentSession, number>();
+
+function AgentPath({ path }: { path: string }) {
+  const [root, setRoot] = useState('');
+  useEffect(() => {
+    let initial = true;
+    const update = (event: Event) => {
+      const vault = (event as CustomEvent).detail?.vault;
+      if (!vault) return;
+      initial = false;
+      setRoot(vault.agentFolder || '');
+    };
+    window.addEventListener('settings-changed', update);
+    void api.getSettings().then(settings => {
+      if (initial) setRoot(settings.vault?.agentFolder || '');
+    }).catch(() => {});
+    return () => { initial = false; window.removeEventListener('settings-changed', update); };
+  }, []);
+  const relative = root && path.startsWith(root + '/') ? path.slice(root.length + 1) : path;
+  const folder = relative.slice(0, relative.lastIndexOf('/') + 1);
+  const title = agentTitle(relative);
+  return <header className="agent-page-path" title={folder + title}>
+    {folder && <span>{folder}</span>}<strong>{title}</strong>
+  </header>;
+}
 
 export default function AgentPage({ doc, page, context, source, active = true }: {
   doc: DocumentSession; page: Page; context: RenderContext; source: () => void; active?: boolean;
@@ -175,7 +218,8 @@ export default function AgentPage({ doc, page, context, source, active = true }:
     return () => { live = false; off(); };
   }, [host, doc]);
   const chat = conversation(doc), state = useSyncExternalStore(chat.subscribe, chat.snapshot);
-  const { draft, pins, pending, partial, account, model, effort, error, compacting, compressed } = state;
+  const { draft, pins, pending, partial, account, model, error, compacting, compressed } = state;
+  const storedEffort = page.effort ?? '';
   const { groups, loading, error: catalogError } = useAgentModels();
   const [skillsOpen, openSkills] = useState(false);
   const [preview, show] = useState<Pin>();
@@ -190,6 +234,7 @@ export default function AgentPage({ doc, page, context, source, active = true }:
   }, [focused, pins]);
   const selected = groups.find(g => g.account.id === account);
   const currentModel = selected?.models.find(m => m.id === model);
+  const effort = currentModel && storedEffort && !currentModel.efforts.includes(storedEffort) ? '' : storedEffort;
   const name = currentModel ? modelName(currentModel) : model;
   const log = useRef<HTMLDivElement>(null), bottom = useRef(true);
   const followedTop = useRef(0);
@@ -221,7 +266,7 @@ export default function AgentPage({ doc, page, context, source, active = true }:
     if (!account) {
       const initial = groups.find(g => g.account.id === 'codex-plus') ?? (groups.length === 1 ? groups[0] : undefined);
       if (initial?.models.length) update({ account: initial.account.id, model: initial.models[0].id });
-    } else if (currentModel && effort && !currentModel.efforts.includes(effort)) update({ effort: '' });
+    }
   }, [groups, loading, pending, account, currentModel, effort, update]);
 
   useLayoutEffect(() => {
@@ -268,12 +313,13 @@ export default function AgentPage({ doc, page, context, source, active = true }:
 
   const available = groups.some(g => g.models.length);
   const canSend = host && currentModel && draft.trim() && !page.error && !loading && !pending && !state.uploading;
-  const send = () => { if (canSend) { openSkills(false); bottom.current = true; setScrolledUp(false); void chat.send(name); } };
+  const send = () => { if (canSend) { openSkills(false); bottom.current = true; setScrolledUp(false); void chat.send(name, effort, currentModel?.verbosity ? state.verbosity : undefined); } };
   const hasPinsBar = pins.length > 0 || !!candidate;
   const previewIsCandidate = !!preview && !!candidate && same(preview, candidate) && !pins.some(p => same(p, candidate));
   const hasFootMeta = Boolean(state.uploading || compacting || compressed > 0 || state.usedSkills.length > 0 || state.skillWarning || pins.length > 0);
 
   return <section className="agent-page" data-agent-page={page.id}>
+    <AgentPath path={doc.id} />
     <div className="agent-log" ref={log} onScroll={e => {
       const el = e.currentTarget;
       if (!active || !el.clientHeight) return;
@@ -302,7 +348,7 @@ export default function AgentPage({ doc, page, context, source, active = true }:
           <span>{pending ? name : '未完成的回答'}</span>
         </div>
         {!!state.activity.length && <Activity key={state.final ? 'final' : 'progress'} rows={state.activity} live={!state.final} />}
-        {partial && <div className="agent-raw">{partial}</div>}
+        {partial && <StreamingAnswer id={pending || page.id + '-partial'} source={partial} context={context} />}
         {pending ? !state.inquiry && state.activity.at(-1)?.status !== 'running' &&
           <div className={partial ? 'agent-stream-tail' : 'agent-thinking'}>
             <LoadingIndicator size={partial ? 'inline' : undefined} compact={!partial} label={compacting ? '正在压缩早期对话' : '正在生成回答'} />
@@ -396,8 +442,8 @@ export default function AgentPage({ doc, page, context, source, active = true }:
               <span className="agent-access" data-mode={mode}>{mode ? agentModes[mode] : '权限未知'}</span>
               <ContextUsage usage={state.usage} />
               <AgentModelPicker groups={groups} account={account} current={currentModel} effort={effort} verbosity={state.verbosity}
-                disabled={!!pending || loading || !available} adjust={effort => update({ effort })} detail={verbosity => update({ verbosity })}
-                choose={(account, m) => update({ account, model: m.id, effort: m.efforts.includes(effort) ? effort : '', error: '' })} />
+                disabled={!!pending || loading || !available} adjust={chat.setEffort} detail={verbosity => update({ verbosity })}
+                choose={(account, m) => update({ account, model: m.id, error: '' })} />
               {pending
                 ? <button type="button" className="agent-send is-stop" title="停止生成" onClick={chat.stop}><Icon name="stop" size={16} /></button>
                 : <button type="button" className="agent-send" title="发送" disabled={!canSend} onClick={send}><Icon name="arrow-up" size={18} /></button>}

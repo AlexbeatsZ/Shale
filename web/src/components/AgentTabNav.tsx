@@ -3,6 +3,8 @@ import { agentPage } from '@shale/markdown-core';
 import { documents } from '../lib/documents';
 import { agentTitle } from '../lib/agentTabs';
 import { useStore } from '../lib/store';
+import { formatUserError } from '../lib/userError';
+import Icon from './Icon';
 import '../styles/agent-tab-nav.css';
 
 const subscribe = (refresh: () => void) => documents.subscribe(refresh);
@@ -21,6 +23,7 @@ export default function AgentTabNav({ path, viewId }: { path: string; viewId: st
   const rail = useRef<HTMLDivElement>(null);
   const start = useRef<{ pointer: number; y: number; path: string; moved: boolean }>();
   const [drag, setDrag] = useState<{ from: string; to: string }>();
+  const [creating, setCreating] = useState(false);
   useEffect(() => {
     // Inactive restored tabs have no mounted view. Share pending document reads
     // and limit them to actual open Markdown tabs, never the entire file tree.
@@ -43,6 +46,14 @@ export default function AgentTabNav({ path, viewId }: { path: string; viewId: st
   const reset = () => { start.current = undefined; setDrag(undefined); };
   const switchTo = (file: string) => {
     if (file !== path) void useStore.getState().switchAgentTab(viewId, file);
+  };
+  const create = async () => {
+    setCreating(true);
+    const store = useStore.getState();
+    const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+    try { await store.newNote(folder, viewId, 'agent'); }
+    catch (error) { store.notify(formatUserError(error)); }
+    finally { setCreating(false); }
   };
   const targetAt = (y: number) => {
     const list = rail.current!;
@@ -83,5 +94,9 @@ export default function AgentTabNav({ path, viewId }: { path: string; viewId: st
         <span>{label}</span>
       </button>;
     })}
+    <button type="button" className="agent-tab-new" aria-label="新建对话" disabled={creating}
+      onClick={() => void create()}>
+      <span>新建对话</span><Icon name="plus" size={18} />
+    </button>
   </div>;
 }

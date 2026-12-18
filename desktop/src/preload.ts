@@ -54,6 +54,9 @@ const desktopApi: DesktopBridge = {
     pageInfo: (key, value) => ipcRenderer.invoke('agent:page-info', key, value),
     quotas: () => ipcRenderer.invoke('agent:quotas'),
     access: (vault, change) => ipcRenderer.invoke('agent:access', vault, change),
+    prompts: (vault, action) => ipcRenderer.invoke('agent:prompts', vault, action),
+    memory: (vault, action) => ipcRenderer.invoke('agent:memory', vault, action),
+    memorySaved: (turnId, questionId) => ipcRenderer.invoke('agent:memory-saved', turnId, questionId),
     onAccessChange: listener => {
       const run = () => listener();
       ipcRenderer.on('agent:access-change', run);

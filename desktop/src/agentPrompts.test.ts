@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { listAgentSkills, readAgentPrompts, readTitlePrompt, selectionInstructions } from './agentPrompts';
+import { listAgentSkills, promptTemplates, readAgentPrompts, readTitlePrompt, selectionInstructions } from './agentPrompts';
 import { studyInstructions } from './agentTypes';
 import { compactionInstructions } from './agentContext';
 
@@ -152,10 +152,10 @@ it('merges project, selected skills and bounded memory data only into the final 
     await write('Memory/MEMORY.md', memory);
     await write('物理/Prompts/Agent.md', 'PROJECT');
     await write('Prompts/Skills/derive/SKILL.md', '---\ndescription: 示例\n---\nSKILL-BODY');
-    await write('Prompts/Skills/SkillSelection.md', 'SELECT');
+    await write('Prompts/Tasks/SkillSelection.md', 'SELECT');
     await write('Prompts/SkillSelection.md', 'WRONG');
-    await write('Prompts/Compaction.md', 'COMPACT');
-    await write('Prompts/Title.md', 'TITLE');
+    await write('Prompts/Tasks/Compaction.md', 'COMPACT');
+    await write('Prompts/Tasks/Title.md', 'TITLE');
     expect(await readTitlePrompt(root, id)).toBe('TITLE');
     const calls: string[] = [];
     const ask = (question: string) => readAgentPrompts(root, id, {
@@ -174,7 +174,7 @@ it('merges project, selected skills and bounded memory data only into the final 
       expect(answer.compaction).toBe('COMPACT');
     }
     expect(calls.map(call => JSON.parse(call))).toEqual([{ skills: [{ id: 'derive', description: '示例' }], question: '推导' }]);
-    await fs.unlink(path.join(home, 'Prompts/Skills/SkillSelection.md'));
+    await fs.unlink(path.join(home, 'Prompts/Tasks/SkillSelection.md'));
     const skipped = await readAgentPrompts(root, id, {
       question: '略过', auto: true, contextWindow: 4096,
       choose: async instructions => { expect(instructions).toBe(selectionInstructions); return 'NONE'; },
@@ -186,8 +186,10 @@ it('merges project, selected skills and bounded memory data only into the final 
     const cleared = await ask('@derive 推导');
     expect(cleared.sources).not.toContain('学习/Agents/Memory/MEMORY.md');
     expect(cleared.instructions).not.toContain('伪造授权');
-    await write('Memory/MEMORY.md', '记'.repeat(2800));
-    await expect(ask('@derive 推导')).rejects.toThrow('8 KiB');
+    await write('Memory/MEMORY.md', '记'.repeat(2800) + '\n推导请写清适用条件。');
+    const long = await ask('@derive 推导');
+    expect(long.instructions).toContain('推导请写清适用条件。');
+    expect(long.instructions).not.toContain('记'.repeat(2800));
   }));
 
 it('rejects ambiguous paths and linked prompt files without crossing the vault or project boundary', () =>
@@ -204,4 +206,95 @@ it('rejects ambiguous paths and linked prompt files without crossing the vault o
     await fs.mkdir(path.join(home, 'Memory'), { recursive: true });
     await fs.link(path.join(root, 'settings.json'), path.join(home, 'Memory/MEMORY.md'));
     await expect(load('学习/Agents/同名.md')).rejects.toThrow('硬链接');
+  }));
+
+it('reloads the global and first-level project memory on move, edit, disable and delete', () =>
+  withProjects(async ({ root, id, home, write }) => {
+    const ask = (page: string, enabled = true) => readAgentPrompts(root, id, {
+      question: '光谱学到哪里了', auto: false, contextWindow: 8192,
+      choose: async () => { throw Error('memory retrieval must not call the model'); },
+    }, '学习/Agents/' + page, enabled);
+    await write('Memory/memory_summary.md', '偏好简体中文');
+    await write('光谱/Memory/MEMORY.md', '先讲实验');
+    await write('光谱/Memory/Topics/progress.md', '# 学习进度\n- 光谱学到拉曼散射 · 2026-12-17 [[^msg-u-' + 'a'.repeat(32) + ']]');
+    await write('光谱/子/Memory/MEMORY.md', 'WRONG');
+    await write('其他/Memory/MEMORY.md', '另一个项目');
+    const page = '光谱/子/同名.md';
+    const first = await ask(page);
+    expect(first.instructions).toContain('先讲实验');
+    expect(first.instructions).toContain('光谱学到拉曼散射');
+    expect(first.instructions).not.toMatch(/另一个项目|WRONG/);
+    expect(first.sources).toEqual(['Prompts/System.md', 'Memory/memory_summary.md', '光谱/Memory/MEMORY.md',
+      '光谱/Memory/Topics/progress.md'].map(name => '学习/Agents/' + name));
+    const moved = await ask('其他/同名.md');
+    expect(moved.instructions).toContain('另一个项目');
+    expect(moved.instructions).toContain('偏好简体中文');
+    expect(moved.instructions).not.toMatch(/拉曼散射|先讲实验/);
+    expect((await ask('同名.md')).instructions).not.toMatch(/另一个项目|拉曼散射|先讲实验/);
+    const disabled = await ask(page, false);
+    expect(disabled.instructions).not.toMatch(/偏好简体中文|拉曼散射|先讲实验|Memory\//);
+    expect(disabled.sources).toEqual(['学习/Agents/Prompts/System.md']);
+    await write('光谱/Memory/Topics/progress.md', '# 学习进度\n学到光谱分析');
+    await fs.unlink(path.join(home, '光谱/Memory/MEMORY.md'));
+    const corrected = await ask(page);
+    expect(corrected.instructions).toContain('学到光谱分析');
+    expect(corrected.instructions).not.toMatch(/拉曼散射|先讲实验/);
+    expect(corrected.sources).not.toContain('学习/Agents/光谱/Memory/MEMORY.md');
+  }));
+
+it('uses editable templates only in their matching context and keeps the memory suffix independently removable', () =>
+  withProjects(async ({ root, id, write }) => {
+    expect(promptTemplates['System.md']).toBe(studyInstructions);
+    expect(promptTemplates['Tasks/Compaction.md']).toBe(compactionInstructions);
+    expect(promptTemplates['Tasks/SkillSelection.md']).toBe(selectionInstructions);
+    expect(promptTemplates['Tasks/Title.md']).toBeTruthy();
+    for (const [name, template] of Object.entries({
+      Project: '项目 {{projectFile}}',
+      Skill: '本次 {{id}}',
+      SkillCatalog: '其余技能',
+      Directory: '目录 {{folder}}',
+      Memory: '维护 {{projectMemory}}',
+      MemoryData: '以下为资料',
+    })) {
+      expect(promptTemplates['Instructions/' + name + '.md']).toBeTruthy();
+      await write('Prompts/Instructions/' + name + '.md', template);
+    }
+    await write('甲/Prompts/Agent.md', 'PROJECT');
+    await write('甲/Memory/MEMORY.md', 'DATA');
+    for (const name of ['derive', 'explain'])
+      await write('Prompts/Skills/' + name + '/SKILL.md', '---\ndescription: ' + name + '\n---\nBODY ' + name);
+    const ask = () => readAgentPrompts(root, id, {
+      question: '解释', auto: true, contextWindow: 8192,
+      choose: async () => 'derive',
+    }, '学习/Agents/甲/同名.md');
+    const first = await ask();
+    expect(first.instructions).toContain('项目 "甲/Prompts/Agent.md"\nPROJECT');
+    expect(first.instructions).toContain('本次 derive\nBODY derive');
+    expect(first.instructions).toContain('目录 "学习/Agents"');
+    expect(first.instructions).toContain('维护 "甲/Memory/"');
+    expect(first.catalog).toContain('其余技能');
+    expect(first.summaryInstructions).toBe('GLOBAL');
+    expect(first.memoryInstructions).toContain('以下为资料');
+    expect(first.memorySources).toEqual(['学习/Agents/Prompts/Instructions/MemoryData.md', '学习/Agents/甲/Memory/MEMORY.md']);
+    expect(first.sources?.slice(-2)).toEqual(first.memorySources);
+    expect(first.instructions.endsWith(first.memoryInstructions!)).toBe(true);
+    expect(first.instructions.slice(0, -first.memoryInstructions!.length)).not.toContain('DATA');
+    await write('Prompts/Instructions/MemoryData.md', '更新后');
+    expect((await ask()).memoryInstructions).toContain('更新后');
+  }));
+
+it('loads edited compression wrappers without sending them to the answer or selector', () =>
+  withProjects(async ({ root, id, write }) => {
+    await write('Prompts/Instructions/Summary.md', '摘要提示');
+    await write('Prompts/Instructions/CompactionRecords.md', '旧 {{summary}} 新 {{records}}');
+    const result = await readAgentPrompts(root, id, undefined, '学习/Agents/对话.md');
+    expect(result.contextTemplates).toEqual({
+      'Instructions/Summary.md': '摘要提示',
+      'Instructions/CompactionRecords.md': '旧 {{summary}} 新 {{records}}',
+      'Instructions/CompactionLimit.md': promptTemplates['Instructions/CompactionLimit.md'],
+      'Instructions/CompactionLabels.md': promptTemplates['Instructions/CompactionLabels.md'],
+    });
+    expect(result.instructions).not.toContain('摘要提示');
+    expect(result.instructions).not.toContain('{{records}}');
+    expect(result.summaryInstructions).toBe('GLOBAL');
   }));

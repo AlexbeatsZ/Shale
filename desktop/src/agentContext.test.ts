@@ -119,3 +119,33 @@ it('compacts older pictures by bytes, invalidates edited images, and never drops
   messages[2].images.push('a.png');
   await expect(pageContext(messages, options)).rejects.toThrow('20 MiB');
 });
+
+it('uses editable compression templates, validates placeholders and invalidates summaries when templates change', async () => {
+  const { options } = setup();
+  const messages = history(41, 30);
+  messages[0].text = '用户原文 {{records}} 和 {{summary}}';
+  options.compaction = '保留问题';
+  options.contextTemplates = {
+    'Instructions/Summary.md': '前文摘要，仅供参考。',
+    'Instructions/CompactionLimit.md': '最多 {{maxTokens}} 个标记。',
+    'Instructions/CompactionRecords.md': 'A {{summary}} B {{records}}',
+    'Instructions/CompactionLabels.md': '[提问]\n[回答]\n[图]',
+  };
+  options.summarize = vi.fn(async () => '摘要原文 {{records}}');
+  const first = await pageContext(messages, options);
+  const calls = vi.mocked(options.summarize).mock.calls;
+  expect(calls[0][0]).toMatch(/^保留问题\n最多 \d+ 个标记。\nA  B /);
+  expect(calls[0][0]).toContain('[提问]\n用户原文 {{records}} 和 {{summary}}');
+  expect(calls[0][0]).toContain('[回答]\n消息-1');
+  expect(calls[1][0]).toContain('A 摘要原文 {{records}} B');
+  expect(first.messages[0].text).toBe('前文摘要，仅供参考。');
+  const initial = calls.length;
+  options.contextTemplates['Instructions/CompactionRecords.md'] = 'C {{summary}} D {{records}}';
+  await pageContext(messages, options);
+  expect(calls.length).toBeGreaterThan(initial);
+  expect(calls[initial][0]).toContain('C  D');
+  options.contextTemplates['Instructions/CompactionRecords.md'] = '{{records}} {{records}}';
+  await expect(pageContext(messages, options)).rejects.toThrow('压缩记录模板');
+  options.contextTemplates['Instructions/CompactionLimit.md'] = '缺少长度';
+  await expect(pageContext(messages, options)).rejects.toThrow('压缩长度提示词');
+});

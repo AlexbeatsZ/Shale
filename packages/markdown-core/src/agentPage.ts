@@ -3,17 +3,56 @@ import { blockContainers } from './blocks.js';
 import { contentTargets } from './contentTargets.js';
 import { parseYamlSource } from './properties.js';
 import { analyzeMarkdown, type MarkdownModel } from './syntax.js';
+import { changesBetween, type SourceChange } from './source.js';
 
 export interface AgentMessage {
   id: string;
   role: 'user' | 'assistant';
   model?: string;
+  modelId?: string;
+  effort?: string;
+  verbosity?: string;
   text: string;
   from: number;
 }
-export interface AgentPage { id: string; messages: AgentMessage[]; error?: string }
-export function newAgentPage() {
-  return ['---', 'shale-page: agent', 'agent-format: 2', 'agent-id: ' + crypto.randomUUID(), '---', ''].join('\n');
+export interface AgentPage { id: string; messages: AgentMessage[]; effort?: string; error?: string }
+export interface AgentMessageOptions { modelId?: string; effort?: string; verbosity?: string }
+const effortPattern = /^[\w-]{0,32}$/;
+const optionKeys = ['modelId', 'effort', 'verbosity'] as const;
+function messageOptions(options?: AgentMessageOptions) {
+  const fields: string[] = [];
+  for (const key of optionKeys) {
+    const value = options?.[key];
+    if (value === undefined || value.length > 128 || /[\r\n]/.test(value)) continue;
+    const encoded = encodeURIComponent(value).replace(/[!'()*]/g, ch => '%' + ch.charCodeAt(0).toString(16));
+    fields.push(key + '=' + encoded);
+  }
+  return fields.length ? ' · {' + fields.join(';') + '}' : '';
+}
+function readOptions(raw?: string): AgentMessageOptions {
+  const result: AgentMessageOptions = {};
+  if (raw) for (const pair of raw.split(';')) {
+    const [key, value] = pair.split('=');
+    const field = optionKeys.find(k => k === key);
+    if (!field || value === undefined) continue;
+    try { result[field] = decodeURIComponent(value); } catch { /* Ignore a malformed optional field in edited Markdown. */ }
+  }
+  return result;
+}
+export function newAgentPage(effort?: string) {
+  const value = effort !== undefined && effortPattern.test(effort) ? effort : undefined;
+  return ['---', 'shale-page: agent', 'agent-format: 2', 'agent-id: ' + crypto.randomUUID(),
+    ...(value !== undefined ? ['agent-default-effort: ' + (value || '""')] : []), '---', ''].join('\n');
+}
+export function setAgentEffort(model: MarkdownModel, effort: string): SourceChange[] {
+  if (!Number.isSafeInteger(model.frontmatter?.from) || !Number.isSafeInteger(model.frontmatter?.to)) throw Error('不是学习对话文档。');
+  if (!effortPattern.test(effort)) throw Error('推理强度无效。');
+  const yaml = model.text.slice(model.frontmatter!.from + 4, model.frontmatter!.to).replace(/\n---[ \t]*\n?$/, '');
+  const doc = parseYamlSource(yaml, true);
+  if (doc.errors.length) throw Error('对话属性格式错误。');
+  doc.set('agent-default-effort', effort);
+  const next = doc.toString().replace(/\n?$/, '\n');
+  return changesBetween(model.text, model.text.slice(0, model.frontmatter!.from + 4) + next + '---\n' + model.text.slice(model.frontmatter!.to));
 }
 const pages = new WeakMap<MarkdownModel, AgentPage | null>();
 export function agentPage(model: MarkdownModel): AgentPage | null {
@@ -31,14 +70,18 @@ function readPage(model: MarkdownModel): AgentPage | null {
   const id = doc.get('agent-id');
   if (doc.errors.length || doc.get('agent-format') !== 2 || typeof id !== 'string' || !/^[\da-f-]{36}$/i.test(id))
     return { id: '', messages: [], error: '请检查对话的文档属性和格式版本。' };
+  const defaultEffort = doc.get('agent-default-effort');
   const result = contentTargets(model);
   if (result.issues.some(issue => issue.id.startsWith('msg-')))
     return { id, messages: [], error: '消息标识、角色或正文有误，请在源码模式中修复。' };
-  const messages: AgentMessage[] = result.targets.filter(t => t.kind === 'message').map(t => ({
-    ...(t.id.startsWith('msg-a-') && t.messageAuthor !== '助手' ? { model: t.messageAuthor } : {}),
-    id: t.id, role: t.id.startsWith('msg-u-') ? 'user' : 'assistant', from: t.from, text: model.text.slice(t.from, t.to),
-  }));
-  return { id, messages };
+  const messages: AgentMessage[] = result.targets.filter(t => t.kind === 'message').map(t => {
+    return {
+      ...(t.id.startsWith('msg-a-') && t.messageAuthor !== '助手' ? { model: t.messageAuthor } : {}),
+      ...readOptions(t.messageOptions),
+      id: t.id, role: t.id.startsWith('msg-u-') ? 'user' : 'assistant', from: t.from, text: model.text.slice(t.from, t.to),
+    };
+  });
+  return { id, messages, ...(typeof defaultEffort === 'string' && effortPattern.test(defaultEffort) ? { effort: defaultEffort } : {}) };
 }
 
 const passiveCode = /^(python|lean|text|js|javascript|typescript|json|rust|c\+\+|cpp|bash|sh|latex|math|sql|md|markdown)?$/i;
@@ -72,6 +115,22 @@ function selfContainedDiagram(source: string, svg: boolean): boolean {
 
 // Parse as a message body, not a standalone file with possible frontmatter.
 // Only complete grammar-recognized fences can exempt markup from prose checks.
+// A live answer has no document header. Quote incomplete or active fences
+// locally so a late code block cannot turn the entire preceding lesson into code.
+export function streamingAnswer(input: string) {
+  const text = '\n' + input.replace(/\r\n?/g, '\n');
+  const model = analyzeMarkdown(text);
+  let result = '', from = 0;
+  for (const block of blockContainers(model)) {
+    if (block.kind !== 'code' || block.from < from) continue;
+    if (block.closed && passiveCode.test(block.language) && !executableJs.test(block.body)) continue;
+    result += text.slice(from, block.from) + literalAnswer(text.slice(block.from, block.to));
+    from = block.to;
+  }
+  const preview = result + text.slice(from);
+  return safeAnswer(preview);
+}
+
 export function safeAnswer(body: string) {
   const text = '\n' + body.replace(/\r\n?/g, '\n');
   const model = analyzeMarkdown(text);
@@ -100,17 +159,18 @@ function literalAnswer(body: string) {
   const fence = '\x60'.repeat(width);
   return [fence + 'text', body, fence].join('\n');
 }
-export function appendAgentMessage(model: MarkdownModel, role: AgentMessage['role'], input: string, name = '') {
+export function appendAgentMessage(model: MarkdownModel, role: AgentMessage['role'], input: string, name = '', metadata?: AgentMessageOptions) {
   const page = agentPage(model);
   if (!page || page.error || !input.trim()) throw new Error('对话不可写或消息为空');
   const user = role === 'user';
   const label = name.replace(/[^\p{L}\p{M}\p{N} ._+():/@-]/gu, ' ').replace(/ +/g, ' ').slice(0, 250).trim();
   const author = user ? '我' : label && label !== '我' ? label : '助手';
+  const comment = user ? '' : messageOptions(metadata);
   const id = 'msg-' + (user ? 'u-' : 'a-') + crypto.randomUUID().replaceAll('-', '');
   const raw = input.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
   const from = model.text.length;
   for (const body of [user ? raw : safeAnswer(raw), literalAnswer(raw)]) {
-    const insert = (model.text.endsWith('\n') ? '\n' : '\n\n') + '**' + author + '**' +
+    const insert = (model.text.endsWith('\n') ? '\n' : '\n\n') + '**' + author + '**' + comment +
       ' ^' + id + '\n\n' + body + '\n';
     // Probe the next header too: an unclosed code fence or formula would swallow it.
     const probe = 'msg-u-' + crypto.randomUUID().replaceAll('-', '');

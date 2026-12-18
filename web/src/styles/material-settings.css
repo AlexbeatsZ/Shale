@@ -116,6 +116,14 @@
 .settings-modal .setting-busy { display: flex; align-items: center; padding-block: 4px 12px; }
 .settings-mobile .setting-busy { padding-inline: 16px; }
 .settings-modal .setting-actions > .material-loading { margin-inline-start: 4px; }
+.settings-content .agent-prompt-actions select { flex: 1 1 200px; text-overflow: ellipsis; }
+.settings-content .agent-prompt-preview {
+  margin: 0 0 14px; padding: 12px; max-height: min(40vh, 360px); overflow: auto;
+  user-select: text; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2;
+  background: var(--md-sys-color-surface); border-radius: var(--md-sys-shape-corner-small);
+  font: var(--ui-type-body); font-family: var(--font-mono); line-height: 1.55;
+}
+.settings-mobile .agent-prompt-preview { margin-inline: 16px; }
 
 /* Vault folder browser: each folder is a list item that opens it; 选择 picks it. */
 .settings-content .settings-folder-entry { padding: 0; gap: 4px; cursor: default; }

@@ -70,6 +70,14 @@ try {
   }, png);
   let attachment;
   for (const [i, question] of ['什么是整体相位？','再解释一次'].entries()) {
+    if (i === 1) {
+      await page.reload();
+      await expect(picker.locator('.agent-model-badge')).toHaveText('高', { timeout: 15000 });
+      await picker.click();
+      await detail.press('ArrowLeft');
+      await expect(detail).toHaveAttribute('aria-valuetext', '适中');
+      await page.keyboard.press('Escape');
+    }
     await input.fill(question + '替换');
     await input.select(question.length, question.length + 2);
     await paste();
@@ -93,6 +101,8 @@ try {
   await input.press('Enter');
   await expect(page.locator('.agent-message.assistant')).toHaveCount(3);
   const doc = await fs.readFile(path.join(vault, '我指定的标题.md'), 'utf8');
+  assert.match(doc, /^agent-default-effort: "?high"?$/m);
+  assert.equal((doc.match(/modelId=[^;]+;effort=high;verbosity=medium/g) || []).length, 2);
   assert.ok(doc.includes('再解释一次') && !doc.includes('codex-plus') && !doc.includes('shale-endpoint'));
   assert.ok(doc.includes('![[' + attachment + ']]') && !doc.includes('base64') && !doc.includes(png));
   await expect.poll(() => page.locator('.agent-message.user .cm-image-wrap img[src]').first().evaluate(img => img.naturalWidth)).toBe(1);

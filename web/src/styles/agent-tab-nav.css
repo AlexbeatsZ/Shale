@@ -31,7 +31,14 @@
   touch-action: none;
   cursor: pointer;
 }
-.agent-tab-nav button::after {
+.agent-tab-nav .agent-tab-new svg {
+  flex: none;
+  margin-inline: calc((var(--dot-hit) - 18px) / 2);
+  opacity: .68;
+}
+.agent-tab-nav .agent-tab-new:is(:hover, :focus-visible) svg { opacity: 1; }
+.agent-tab-nav .agent-tab-new:disabled { cursor: default; opacity: .38; }
+.agent-tab-nav button[aria-current]::after {
   content: '';
   flex: none;
   margin-inline: calc((var(--dot-hit) - 6px) / 2);

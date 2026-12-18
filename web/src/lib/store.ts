@@ -4,7 +4,7 @@ import { flushPendingSettings } from './settingsAutosave';
 import { restorePdfDarkPreferences } from './pdf/preferences';
 import { manualSave } from './writing/format';
 import { create } from 'zustand';
-import { api, ApiError, pendingMutations, type TreeNode } from './api';
+import { api, ApiError, pendingMutations, vaultRequestIdentity, type TreeNode } from './api';
 import { newFileFolder, newFilePath } from './filePlacement';
 import { findNode, filePaths, patchFileStat, type FileStat } from './tree';
 import { documents } from './documents';
@@ -1252,7 +1252,16 @@ export const useStore = create<AppState>()(
         let name = stem + '.md';
         for (let i = 1; taken.has(name.toLowerCase()); i++) name = `${stem} ${i}.md`;
         const path = base ? `${base}/${name}` : name;
-        await get().createNote(path, pageKind === 'agent' ? newAgentPage() : '', !pageKind, viewId);
+        let body = '';
+        if (pageKind === 'agent') {
+          let effort = '';
+          try {
+            const host = window.shaleDesktop?.agent;
+            if (host) effort = (await host.access(await vaultRequestIdentity())).defaultEffort;
+          } catch { /* A new page can still use the model default while settings load. */ }
+          body = newAgentPage(effort);
+        }
+        await get().createNote(path, body, !pageKind, viewId);
         if (base && !viewId.startsWith('sidebar:')) get().revealInTree(path);
       },
 

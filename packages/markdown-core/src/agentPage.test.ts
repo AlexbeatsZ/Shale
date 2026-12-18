@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { DocumentSession } from './session.js';
 import { analyzeMarkdown } from './syntax.js';
-import { agentPage, appendAgentMessage, newAgentPage, safeAnswer } from './agentPage.js';
+import { agentPage, appendAgentMessage, newAgentPage, safeAnswer, streamingAnswer, setAgentEffort } from './agentPage.js';
 import { contentTargets } from './contentTargets.js';
 
 it('keeps ordinary markdown and unknown formats out of the composer', () => {
@@ -95,4 +95,49 @@ it('keeps diagram exceptions inside complete fences and rejects host widgets aft
     fence('js-widget', 'run()'), fence('javascript-widget', 'run()'), fence('dataviewjs', 'run()'),
     '---\n' + fence('dataviewjs', 'run()') + '\n---',
   ]) expect(safeAnswer(body), body).toMatch(/^\x60{3,}text\n/);
+});
+
+it('stores per-page default effort and per-answer model configuration without exposing credentials', () => {
+  const source = newAgentPage('high');
+  expect(source).toContain('agent-default-effort: high');
+  const model = analyzeMarkdown(source);
+  expect(agentPage(model)?.effort).toBe('high');
+  const changes = setAgentEffort(model, '');
+  const edited = analyzeMarkdown(model.text.slice(0, changes[0].from) + changes[0].insert + model.text.slice(changes[0].to));
+  expect(agentPage(edited)?.effort).toBe('');
+  const appended = appendAgentMessage(edited, 'assistant', '回答', 'Codex/GPT');
+  const saved = analyzeMarkdown(edited.text + appended.insert);
+  expect(agentPage(saved)?.messages[0]).toMatchObject({ model: 'Codex/GPT' });
+  expect(appended.insert).not.toMatch(/token|key|secret|account|api/i);
+});
+
+it('keeps old pages distinguishable from an explicitly default model effort', () => {
+  const old = agentPage(analyzeMarkdown(newAgentPage()));
+  expect(old?.effort).toBeUndefined();
+  expect(agentPage(analyzeMarkdown(newAgentPage('')))?.effort).toBe('');
+});
+
+it('keeps per-answer model settings outside message text and later changes to the page default', () => {
+  const doc = new DocumentSession('Lesson.md', newAgentPage('high'), '', async () => ({}));
+  const options = { modelId: 'study/a-b:1.2', effort: 'high', verbosity: 'medium' };
+  doc.edit(0, [appendAgentMessage(doc.analysis, 'assistant', '**正文**', 'Learn', options)]);
+  doc.edit(doc.snapshot.version, setAgentEffort(doc.analysis, 'low'));
+  doc.edit(doc.snapshot.version, [appendAgentMessage(doc.analysis, 'assistant', '第二条', 'Local', { modelId: 'B', effort: '' })]);
+  const page = agentPage(analyzeMarkdown(doc.snapshot.raw))!;
+  expect(page.effort).toBe('low');
+  expect(page.messages[0]).toMatchObject({ ...options, model: 'Learn', text: '**正文**' });
+  expect(page.messages[1]).toMatchObject({ modelId: 'B', effort: '', text: '第二条' });
+  expect(page.messages[1].verbosity).toBeUndefined();
+  expect(agentPage(analyzeMarkdown(doc.snapshot.raw.replace('%2F', '%XX')))?.messages[0].text).toBe('**正文**');
+});
+
+it('preserves earlier Markdown while quoting incomplete and active fences during generation', () => {
+  const prefix = '# 讲解安排\n\n|讲次|主题|\n|---|---|\n|第一讲|**光化学**|\n\n';
+  for (const tail of ['```python\nprint(1)', '```html\n<button>go</button>\n```', '```mermaid\ngraph TD\nA-->B']) {
+    const live = streamingAnswer(prefix + tail);
+    expect(live).toContain(prefix);
+    expect(live.trimStart().startsWith('#')).toBe(true);
+    expect(live).toContain('text\n' + tail);
+  }
+  expect(streamingAnswer('![外链](https://example.org/img)')).toMatch(/^\x60{3}text/);
 });

@@ -84,6 +84,33 @@ async function configure(agentFolder: string, name = 'vault') {
   return createHash('sha256').update(process.platform === 'win32' ? vault.toLowerCase() : vault).digest('base64url');
 }
 
+it('persists memory choices per vault and revokes active work only on changes', async () => {
+  const key = await configure('06 Agents');
+  const win = {} as BrowserWindow;
+  const revoke = vi.fn();
+  const profile = path.join(base, 'profile');
+  const store = accessStore(profile, base, revoke);
+  expect(await store.access(win, key)).toMatchObject({ mode: 'vault', memory: 'auto' });
+  const file = path.join(profile, 'permissions', key + '.json');
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, JSON.stringify({ mode: 'ask', autoSkill: false }));
+  expect(await store.read(key)).toMatchObject({ mode: 'ask', memory: 'auto', defaultEffort: '', autoSkill: false });
+  await store.access(win, key, { defaultEffort: 'high' });
+  expect((await store.read(key)).defaultEffort).toBe('high');
+  await store.access(win, key, { memory: 'read' });
+  expect(revoke).toHaveBeenCalledWith(key);
+  await store.access(win, key, { memory: 'read' });
+  expect(revoke).toHaveBeenCalledTimes(1);
+  await Promise.all([store.access(win, key, { memory: 'off' }), store.access(win, key, { autoSkill: true })]);
+  expect(revoke).toHaveBeenCalledTimes(2);
+  expect(await accessStore(profile, base, revoke).read(key)).toMatchObject({ memory: 'off', autoSkill: true, mode: 'ask' });
+  await expect(store.access(win, key, { memory: 'full' as never })).rejects.toThrow('无效');
+  expect((await store.read(key)).memory).toBe('off');
+  await fs.writeFile(file, JSON.stringify({ memory: ['auto'] }));
+  expect((await store.read(key)).memory).toBe('off');
+  expect((await store.read(await configure('06 Agents', 'second'))).memory).toBe('auto');
+});
+
 it('shares the learning folder with skills and keeps enablement local to a vault and an exact manifest', async () => {
   const key = await configure('');
   const win = {} as BrowserWindow;

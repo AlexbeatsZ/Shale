@@ -1,6 +1,6 @@
 import { clipboardImage } from './attachmentImages';
 import { api, vaultRequestIdentity } from './api';
-import { agentPage, analyzeMarkdown, imageEmbeds, appendAgentMessage, type DocumentSession } from '@shale/markdown-core';
+import { agentPage, analyzeMarkdown, imageEmbeds, appendAgentMessage, setAgentEffort, type DocumentSession } from '@shale/markdown-core';
 import type { AgentActivity, AgentChecklist, AgentInquiry, AgentInput, AgentTurn, AgentUsage } from '../../../desktop/src/agentTypes';
 import { addUsage } from '../../../desktop/src/agentUsage';
 import { needsAgentTitle, titledPath, titleInput } from './agentTitle';
@@ -62,7 +62,7 @@ interface State {
   records: Record<string, AgentActivity[]>;
   usedSkills: string[]; skillWarning?: string;
   draft: string; partial: string; error: string; pending: string; pins: Pin[];
-  account: string; model: string; effort: string; verbosity: string; compacting: boolean; compressed: number;
+  account: string; model: string; verbosity: string; compacting: boolean; compressed: number;
   retry?: { version: number; draft: string };
 }
 const sessions = new WeakMap<DocumentSession, Conversation>();
@@ -74,7 +74,7 @@ export function conversation(session: DocumentSession) {
 class Conversation {
   constructor(private doc: DocumentSession) {}
   private listeners = new Set<() => void>();
-  private state: State = { activity: [], final: false, records: {}, bookmarks: [], usedSkills: [], draft: '', partial: '', error: '', pending: '', pins: [], account: '', model: '', effort: '', verbosity: 'high', compacting: false, compressed: 0 };
+  private state: State = { activity: [], final: false, records: {}, bookmarks: [], usedSkills: [], draft: '', partial: '', error: '', pending: '', pins: [], account: '', model: '', verbosity: 'high', compacting: false, compressed: 0 };
   private stopped = false;
   snapshot = () => this.state;
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
@@ -139,6 +139,16 @@ class Conversation {
     if (next.has(id)) next.delete(id); else next.add(id);
     this.update({ bookmarks: [...next] });
     this.persistInfo();
+  };
+  setEffort = (effort: string) => {
+    if (this.state.pending) return;
+    const page = agentPage(this.doc.analysis);
+    if (!page || page.error || page.effort === effort) return;
+    try {
+      this.doc.edit(this.doc.snapshot.version, setAgentEffort(this.doc.analysis, effort), 'agent-settings');
+
+      void this.doc.save().catch(() => this.update({ error: '无法保存对话推理强度。' }));
+    } catch (e) { this.update({ error: e instanceof Error ? e.message : String(e) }); }
   };
   async restore() {
     const host = window.shaleDesktop?.agent;
@@ -206,8 +216,8 @@ class Conversation {
     const next = titledPath(from, result.answer, (folder?.children ?? []).map(node => node.name));
     if (next) await state.renamePath(from, next, revision);
   }
-  async send(name: string) {
-    const { draft, pending, pins, account, model, effort, verbosity, retry } = this.state;
+  async send(name: string, effort: string, verbosity?: string) {
+    const { draft, pending, pins, account, model, retry } = this.state;
     const host = window.shaleDesktop?.agent;
     const doc = this.doc, page = agentPage(doc.analysis);
     if (!host || !page || page.error || this.state.uploading || pending || !draft.trim() || !account || !model) return;
@@ -270,7 +280,7 @@ class Conversation {
       if (this.stopped) throw Error('已停止');
       this.check(version);
       persist(partial);
-      doc.edit(version, [appendAgentMessage(doc.analysis, 'assistant', partial, name)], 'agent-answer');
+      doc.edit(version, [appendAgentMessage(doc.analysis, 'assistant', partial, name, { modelId: model, effort, verbosity })], 'agent-answer');
       appended = true;
       const reply = agentPage(doc.analysis)?.messages.at(-1);
       const records = activity?.length && reply?.role === 'assistant'
@@ -282,6 +292,8 @@ class Conversation {
       }
       this.update({ compressed, usedSkills, skillWarning, retry: undefined });
       await doc.save();
+      if (!doc.snapshot.dirty && !doc.snapshot.conflict && doc.id === originalPath)
+        void host.memorySaved(id, recovery.slice(recovery.lastIndexOf('.') + 1)).catch(() => {});
       persist('');
       this.update({ partial: '' });
       nameAfterSave = () => this.namePage(originalPath, pageKey, turn, answer);

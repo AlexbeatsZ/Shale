@@ -8,6 +8,7 @@
   min-height: 0;
   height: 100%;
   container-type: inline-size;
+  --agent-path-height: 32px;
   color: var(--md-sys-color-on-surface);
   background: var(--md-sys-color-surface);
   --agent-tint: color-mix(in srgb, var(--md-sys-color-primary-container) 42%, var(--md-sys-color-surface-container-high));
@@ -28,6 +29,20 @@
   margin-left: min(var(--agent-left, 0px), max(0px, 100% - var(--agent-right, 0px) - 230px));
   margin-right: min(var(--agent-right, 0px), max(0px, 100% - 230px));
 }
+
+.agent-page-path {
+  display: flex;
+  align-items: center;
+  flex: 0 0 var(--agent-path-height);
+  padding-inline: 14px;
+  white-space: nowrap;
+  font: var(--ui-type-label);
+  color: var(--md-sys-color-on-surface-variant);
+}
+.agent-page-path > * { overflow: hidden; text-overflow: ellipsis; }
+.agent-page-path span { max-width: 55%; }
+.agent-page-path strong { font-weight: 500; color: var(--md-sys-color-on-surface); }
+.agent-page .agent-turn-nav { top: var(--agent-path-height); }
 
 .agent-column {
   max-width: 780px;
@@ -50,7 +65,7 @@
   min-height: 100%;
   display: flex;
   flex-direction: column;
-  padding-block: 36px 24px;
+  padding-block: 12px 24px;
 }
 
 .agent-empty {
@@ -682,7 +697,7 @@
 
 /* ---- Narrow / split pane responsive adaptations --------------------------- */
 @container (max-width: 480px) {
-  .agent-log-inner { padding-block: 28px 16px; }
+  .agent-log-inner { padding-block: 8px 16px; }
   .agent-bubble { max-width: 92%; padding: 8px 13px; }
   .agent-tools { gap: 3px; }
 }

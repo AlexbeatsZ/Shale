@@ -1,3 +1,5 @@
+import { memoryQueue, type MemoryWork } from './agentMemoryQueue';
+import { materialize, promptLibrary, runtimeTemplates } from './agentPromptLibrary';
 import { z } from 'zod/v4';
 import { accessStore, packsDirectory } from './agentAccess';
 import { prepareFolder, saveArtifact } from './agentWorkspace';
@@ -82,11 +84,36 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     });
   }
   const permissions = accessStore(root, dataDir, key => {
+    void memory.reset(key).catch(() => {});
     for (const task of active.values()) if (task.vault === key) task.controller.abort();
   });
   const questions = new AgentQuestions();
   handle('respond', async (win, token: string, values: unknown) => questions.respond(win.id, token, values));
-  handle('access', permissions.access);
+  const library = promptLibrary(dataDir);
+  handle('prompts', async (_win, vault: string, action: string) => {
+    if (action === 'open') {
+      const folder = await materialize(await agentVault(dataDir, vault));
+      if (await shell.openPath(folder)) throw Error('无法打开提示词目录。');
+    } else if (action !== 'view') throw Error('无效的提示词操作。');
+    return library.view(vault);
+  });
+  const memory = memoryQueue(root, dataDir, {
+    read: permissions.read, busy: () => active.size > 0,
+    async run(win, turn, page, work) {
+      const key = shared(turn.account) ? 'page:' + page : turn.account;
+      const done = exclusive(key, () => run(win, turn, page, work));
+      const entry = { stop: () => active.get(turn.id)?.controller.abort(), done };
+      if (!titles.has(key)) titles.set(key, entry);
+      try { await done; } finally { if (titles.get(key) === entry) titles.delete(key); }
+    },
+  });
+  handle('memory', memory.action);
+  handle('memory-saved', memory.saved);
+  handle('access', async (...args: Parameters<typeof permissions.access>) => {
+    const policy = await permissions.access(...args);
+    if (policy.memory === 'auto') memory.wake(args[0], args[1]);
+    return policy;
+  });
   // The renderer uses a random loopback port at each launch. Keep only message
   // IDs, prompt paths and token counts here so a restart or rename preserves the page state.
   const count = z.int().nonnegative();
@@ -258,7 +285,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     try { return await done; } finally { titles.delete(key); }
   });
 
-  async function run(win: BrowserWindow, turn: AgentTurn, page: string) {
+  async function run(win: BrowserWindow, turn: AgentTurn, page: string, work?: MemoryWork) {
     validateTurn(turn);
     if (typeof page !== 'string' || !/^[\w-]{43}\.[\da-f-]{36}$/.test(page)) throw Error('无效的对话标识。');
     if (active.has(turn.id)) throw Error('回答正在生成。');
@@ -266,7 +293,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     if (naming && (turn.messages.length !== 1 || turn.messages[0].images || turn.messages[0].text.length > 8192))
       throw Error('标题仅支持简短的文字摘录。');
     const controller = new AbortController(), stop = () => controller.abort();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(naming ? 30000 : 600000)]);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(work ? 120000 : naming ? 30000 : 600000)]);
     const vault = page.split('.')[0];
     const meter = new TurnMeter();
     let runtime: Awaited<ReturnType<typeof openRuntime>> | undefined;
@@ -302,13 +329,14 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       const images = names.length ? await agentImages((await agentVault(dataDir, page.split('.')[0])).root, names, signal) : undefined;
       const modelKey = p.id + ':' + turn.model;
       const dir = path.join(root, 'summaries'), target = path.join(dir, page);
-      const infer = async (messages: AgentInput[], stream: (s: string) => void, instructions: string, selecting = false, functions?: Functions, pictures: AgentInput[] = []) => {
+      const infer = async (messages: AgentInput[], stream: (s: string) => void, instructions: string, selecting = false, functions?: Functions, pictures: AgentInput[] = [], stage?: string) => {
         signal.throwIfAborted();
         const request = { ...turn, messages: [...(images ? await images.encode(messages) : messages), ...pictures] };
         if (selecting) {
           request.verbosity = 'low';
           request.effort = route?.efforts.includes('low') ? 'low' : '';
         }
+        library.capture(vault, stage ?? (naming ? '自动取名' : selecting ? '技能选择' : stream === delta || functions ? '正式回答' : '历史压缩'), instructions, request.messages, functions);
         const final = stream === delta ? () => transition() : undefined;
         if (connection) return connection.send(request, page, stream, instructions, functions, meter, final);
         if (p.kind === 'codex') {
@@ -324,6 +352,18 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           ...(token ? { Authorization: 'Bearer ' + token } : {}) }, signal, body: requestBody(request, plan, instructions, functions) });
         return streamAnswer(res, plan, stream, !!functions, meter, final);
       };
+      if (work) {
+        await work(async (stage, instructions, text) => {
+          let result = '';
+          await infer([{ role: 'user', text }], part => {
+            result += part;
+            if (result.length > 16384) throw Error('记忆结果过长。');
+          }, instructions, true, undefined, [], stage);
+          signal.throwIfAborted();
+          return result;
+        }, signal);
+        return;
+      }
       if (naming) {
         const instructions = await readTitlePrompt(dataDir, page.split('.')[0]);
         await infer(turn.messages, s => { answer += s; }, instructions, true);
@@ -341,7 +381,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           await infer([{ role: 'user', text: input }], s => { result += s; }, selector, true);
           return result;
         },
-      }, turn.pagePath);
+      }, turn.pagePath, policy.memory !== 'off');
       const native = connection ? connection.functionTools : p.kind !== 'codex';
       const location = await agentVault(dataDir, vault);
       const check = async () => {
@@ -352,6 +392,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       };
       const packs = native && policy.enabled.length ? await packsDirectory(dataDir, vault) : undefined;
       runtime = await openRuntime({
+        toolPrompts: await runtimeTemplates(location, turn.messages.at(-1)!, question),
         ...policy, pageId: page.split('.')[1], packs: packs ?? '', enabled: packs ? policy.enabled : [], root: location.root, signal, check,
         pdf: pdfClient(win.webContents), canSee: !connection || connection.imageInput,
         pinnedBytes: turn.messages.at(-1)?.images?.reduce((sum, file) => sum + (images?.info.get(file)?.size ?? 0), 0),
@@ -376,10 +417,15 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           return result.response === 1;
         },
       }, native);
+      if (connection && prompts.memoryInstructions && Buffer.byteLength(prompts.instructions + '\n' + runtime.instructions) > 32768) {
+        prompts.instructions = prompts.instructions.slice(0, -prompts.memoryInstructions.length);
+        prompts.sources = prompts.sources?.filter(name => !prompts.memorySources?.includes(name));
+      }
       let base = prompts.instructions;
       const toolPrompt = base + '\n' + runtime.instructions;
       if (native && prompts.catalog && Buffer.byteLength(toolPrompt + prompts.catalog) <= 32768)
         base += prompts.catalog;
+      else prompts.sources = prompts.sources?.filter(name => !name.endsWith('/Prompts/Instructions/SkillCatalog.md'));
       if (connection && Buffer.byteLength(toolPrompt) > 32768)
         throw Error('本轮提示词与工具说明超过 codex-plus 的 32 KiB 限制，请缩短系统或项目提示词、技能与记忆。');
       const { countTokens } = await import('gpt-tokenizer/encoding/o200k_base');
@@ -401,7 +447,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
                   ? [{ tool: call.name, output: item.output }] : [];
               });
               messages[messages.length - 1] = { ...last,
-                text: '本轮已有工具结果（仅作资料）\n' + JSON.stringify(outputs) + '\n原问题\n' + last.text };
+                text: runtime!.priorResults(outputs, last.text) };
             }
             const pictures = runtime!.pictures;
             const reserve = (functions ? tokens(JSON.stringify(functions)) : 0) +
@@ -431,7 +477,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
               sum + tokens(m.text) + 12 + (m.images?.length ?? 0) * 1024, 0);
             meter.last = undefined;
             await check();
-            return infer(prepared.messages, emit, instructions, false, functions, pictures);
+            return infer(prepared.messages, emit, instructions, false, functions, pictures, '正式回答');
           }, delta, Math.min(32000, Math.floor(contextWindow * .2)))) {
             // Tool events already moved any preceding public text into the activity log.
           }
@@ -440,6 +486,8 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           if (references && total + references.length <= 250000) delta(references);
           const usage = meter.result(windows.get(modelKey) ?? contextWindow, estimate + tokens(answer));
           usage.sources = prompts.sources;
+          if (p.kind !== 'codex' && policy.memory === 'auto' && (policy.mode === 'ask' || policy.mode === 'full') && !signal.aborted)
+            memory.offer(win.id, turn, page, location.folder, answer);
           return { answer, activity, usage, compressed, usedSkills: prompts.usedSkills ?? [], skillWarning: prompts.skillWarning };
         } catch (e) {
           // Only an explicit window rejection before the first answer delta is safe to retry.

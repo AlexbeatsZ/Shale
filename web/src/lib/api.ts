@@ -259,7 +259,8 @@ export const api = {
     const uiOnly = patch != null && Object.keys(patch).length === 1 && Object.hasOwn(patch, 'ui');
     const send = async () => {
       const settings = await req<any>('/api/settings/', { method: 'PUT', body }, !uiOnly);
-      if (patch?.ui !== undefined && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('settings-changed', { detail: settings }));
+      if ((patch?.ui !== undefined || patch?.vault?.agentFolder !== undefined) && typeof window !== 'undefined')
+        window.dispatchEvent(new CustomEvent('settings-changed', { detail: settings }));
       return settings;
     };
     if (!uiOnly) return send();

@@ -3,6 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ToolsUnavailable, type Call } from './agentFunctions';
+import { materialize, runtimeTemplates } from './agentPromptLibrary';
+import { toolPrompts, toolTemplates } from './agentToolPrompts';
 import { openRuntime } from './agentRuntime';
 
 const note = '练习题.md';
@@ -175,5 +177,79 @@ it('keeps pictures out of the native tool transcript and respects photo limits',
       expect(r.pictures[0].images).toEqual(['data:image/png;base64,' + data.toString('base64')]);
       expect(r.pictureBytes).toBe(data.length);
     }
+  }
+});
+
+it('publishes all built-in descriptions and schemas without exposing session-specific MCP data', () => {
+  const files = toolTemplates();
+  const original = toolPrompts();
+  const fromDisk = toolPrompts(files);
+  for (const mode of ['vault', 'machine', 'ask', 'full'] as const) {
+    expect(fromDisk.instructions(mode, ['local-name'])).toEqual(original.instructions(mode, ['local-name']));
+    const tools = original.functions(mode, mode === 'ask' || mode === 'full');
+    expect(fromDisk.functions(mode, mode === 'ask' || mode === 'full')).toEqual(tools);
+    for (const tool of tools) {
+      const file = files['Tools/' + tool.name + '.md'];
+      expect(file).toContain('## 参数（只读）');
+      expect(JSON.parse(file.split('~~~json\n')[1].split('\n~~~')[0])).toEqual(tool.parameters);
+    }
+  }
+  expect(JSON.stringify(files)).not.toContain('local-name');
+});
+
+it('uses edited tool prompts without changing names, schemas, modes, or subsequent sessions', async () => {
+  const env = environment();
+  const files = toolTemplates();
+  files['Tools/read_file.md'] = '自定义读取策略\r\n\r\n## 参数（只读）\r\n{"name":"apply_patch","required":[]}';
+  files['Tools/PermissionVault.md'] = '允许写入。';
+  files['Tools/PermissionFull.md'] = '仅完整权限可见';
+  files['Tools/ChatOnly.md'] = '无工具';
+  files['Tools/PriorResults.md'] = '{{question}} → {{outputs}}';
+  const r = await openRuntime({ ...env, toolPrompts: files }, true);
+  sessions.push(r);
+  expect(r.instructions).toContain('允许写入。');
+  expect(r.instructions).not.toContain('仅完整权限可见');
+  expect(r.chatOnly).toBe('无工具');
+  expect(() => toolPrompts({ 'Tools/PriorResults.md': '{{outputs}}' }).priorResults([], '原问题')).toThrow('question');
+  expect(r.priorResults(['{{question}}'], '{{outputs}}')).toBe('{{outputs}} → ["{{question}}"]');
+  await r.step(async (_, fn) => {
+    const reading = fn!.tools.find(t => t.name === 'read_file');
+    expect(reading).toMatchObject({ description: '自定义读取策略', parameters: { required: ['path'] } });
+    expect(fn!.tools.some(t => t.name === 'apply_patch')).toBe(false);
+    return [write];
+  }, env.delta, 1024);
+  expect(r.history).toEqual([]);
+  expect(await fs.readFile(path.join(root, note), 'utf8')).toBe('样本均值是 5');
+  expect(toolPrompts().functions('vault', false).find(t => t.name === 'read_file')!.description).not.toBe('自定义读取策略');
+});
+
+it('uses the editable image note and preserves the matching call and file metadata', async () => {
+  const env = environment();
+  const r = await openRuntime({ ...env, toolPrompts: { 'Tools/ImageResult.md': '图像自定义说明' } }, true);
+  sessions.push(r);
+  await fs.writeFile(path.join(root, 'test.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+  await r.step(async () => [{ ...read, name: 'view_image', arguments: JSON.stringify({ path: 'test.png' }) }], env.delta, 1024);
+  expect(r.pictures[0].text).toBe('图像自定义说明\n' + JSON.stringify({ call_id: read.call_id, path: 'test.png' }));
+});
+
+it('loads edits from Prompts/Tools on the next turn and never overwrites a user prompt', async () => {
+  const location = { root, folder: '06 Agents' };
+  const prompts = await materialize(location);
+  const file = path.join(prompts, 'Tools/read_file.md');
+  const original = await fs.readFile(file, 'utf8');
+  const custom = original.replace(/^.+/, '只按需读取章节。');
+  await fs.writeFile(file, custom);
+  await materialize(location);
+  expect(await fs.readFile(file, 'utf8')).toBe(custom);
+  for (const text of ['只按需读取章节。', '用户已编辑']) {
+    if (text === '用户已编辑') await fs.writeFile(file, text);
+    const env = environment();
+    const toolPrompts = await runtimeTemplates(location, { role: 'user', text: '练习' }, '练习');
+    const r = await openRuntime({ ...env, toolPrompts }, true);
+    sessions.push(r);
+    await r.step(async (_, fn) => {
+      expect(fn!.tools.find(t => t.name === 'read_file')!.description).toBe(text);
+      return [];
+    }, env.delta, 1024);
   }
 });

@@ -10,10 +10,13 @@ export interface AgentTurn {
 }
 export const agentModes = { vault: '仓库只读', machine: '全机只读', ask: '操作前询问', full: '完全访问' } as const;
 export type AgentMode = keyof typeof agentModes;
+export const agentMemoryModes = { off: '关闭', read: '仅读取', auto: '自动整理' } as const;
+export type AgentMemoryMode = keyof typeof agentMemoryModes;
+export interface AgentMemoryStatus { pending: number; running: boolean; message: string }
 export interface AgentAccess {
-  mode: AgentMode; autoSkill: boolean; packs: { id: string; label: string; error?: string; enabled: boolean }[];
+  mode: AgentMode; memory: AgentMemoryMode; defaultEffort: string; autoSkill: boolean; packs: { id: string; label: string; error?: string; enabled: boolean }[];
 }
-export type AccessChange = 'folder' | 'choose' | { autoSkill: boolean } | { pack: string; enabled: boolean };
+export type AccessChange = 'folder' | 'choose' | { memory: AgentMemoryMode } | { defaultEffort: string } | { autoSkill: boolean } | { pack: string; enabled: boolean };
 export interface AgentUsage {
   sources?: string[]; used: number; window: number; estimated: boolean;
   input?: number; cached?: number; output?: number;
@@ -42,6 +45,9 @@ export interface AgentBridge {
   pageInfo(key: string, value?: AgentPageInfo): Promise<AgentPageInfo>;
   quotas(): Promise<AgentQuota[]>;
   access(vault: string, change?: AccessChange): Promise<AgentAccess>;
+  prompts(vault: string, action: 'view' | 'open'): Promise<Record<string, string>>;
+  memory(vault: string, action: 'status' | 'run' | 'open'): Promise<AgentMemoryStatus>;
+  memorySaved(turnId: string, questionId: string): Promise<void>;
   onAccessChange(listener: () => void): () => void;
   skills(vault: string): Promise<AgentSkill[]>;
   accounts(): Promise<AgentAccount[]>;

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { _electron as electron, expect } from '@playwright/test';
 import { draftEditor } from './agent-draft.mjs';
@@ -14,14 +15,18 @@ const names = ['化学平衡','反应级数','缓冲溶液'];
 const ids = names.map(() => crypto.randomUUID());
 const questions = ['加入催化剂，平衡会移动吗？','如何判断一级反应？','缓冲液稀释十倍，pH 会怎样变化？'];
 const answers = ['不会。催化剂让正、逆反应都加快，体系会更快达到同一个平衡。','对一级反应而言，半衰期与初始浓度无关。','在常用近似下，pH 基本不变。'];
-const paths = names.map(name => name + '.md');
+const agentFolder = '06 Agents', project = '化学/物理化学';
+const folders = ['', '06 Agents 其他', agentFolder + '/' + project];
+const paths = names.map((name,i) => [folders[i], name + '.md'].filter(Boolean).join('/'));
 let app;
 try {
   await fs.mkdir(vault);
   await fs.mkdir(path.dirname(layout), {recursive:true});
   await fs.writeFile(path.join(profile,'desktop-config.json'), JSON.stringify({vaultPath:vault}));
+  await fs.writeFile(path.join(path.dirname(layout),'settings.json'), JSON.stringify({vault:{path:vault,agentFolder}}));
   await fs.writeFile(path.join(vault,'物化笔记.md'), '# 物理化学');
   for (const [i,file] of paths.entries()) {
+    await fs.mkdir(path.dirname(path.join(vault,file)), { recursive: true });
     const messages = Array.from({length:i ? 1 : 12}, () => [
       '**我** ^msg-u-' + crypto.randomUUID().replaceAll('-',''),questions[i],
       '**助手** ^msg-a-' + crypto.randomUUID().replaceAll('-',''),answers[i],
@@ -37,11 +42,13 @@ try {
   page.on('pageerror',err=>errors.push(String(err)));
   await page.setViewportSize({width:1050,height:720});
   const chat = i=>page.locator('[data-agent-page="'+ids[i]+'"]');
-  const dots = page.locator('.agent-tab-nav button');
+  const dots = page.locator('.agent-tab-nav button[aria-current]');
   const labels = ()=>dots.evaluateAll(items=>items.map(b=>b.getAttribute('aria-label')));
   const tabs = ()=>page.locator('[data-tab-path]').evaluateAll(items=>items.map(t=>t.dataset.tabPath));
   await expect(dots).toHaveCount(3,{timeout:60000});
   assert.deepEqual(await labels(),names);
+  await expect(chat(0).locator('.agent-page-path')).toHaveText(names[0]);
+  await expect(chat(0).locator('.agent-tab-nav button').last()).toHaveAttribute('aria-label','新建对话');
   const original = draftEditor(chat(0));
   await original.fill('这条草稿留在化学平衡');
   const log = chat(0).locator('.agent-log');
@@ -51,6 +58,13 @@ try {
   await expect(dots.first().locator('span')).toBeVisible();
   await dots.nth(2).click();
   await expect(chat(2)).toBeVisible();
+  await expect(chat(2).locator('.agent-page-path')).toHaveText(project + '/' + names[2]);
+  const rootChanged = agentFolder => page.evaluate(folder => window.dispatchEvent(
+    new CustomEvent('settings-changed', {detail:{vault:{agentFolder:folder}}})), agentFolder);
+  await rootChanged(agentFolder + '/化学');
+  await expect(chat(2).locator('.agent-page-path')).toHaveText('物理化学/' + names[2]);
+  await rootChanged(agentFolder);
+  await expect(chat(2).locator('.agent-page-path')).toHaveText(project + '/' + names[2]);
   assert.deepEqual(await tabs(),[paths[2],initial[1],paths[0],paths[1]]);
   assert.deepEqual(await labels(),names);
   await dots.nth(0).click();
@@ -85,7 +99,47 @@ try {
     await expect(page.locator('body')).toHaveClass(/theme-dark/);
     await page.screenshot({path:process.env.SHALE_SWITCH_PREVIEW+'-dark.png',scale:'css',animations:'disabled'});
   }
+  await dots.last().click();
+  await expect(chat(1).locator('.agent-page-path')).toHaveText(folders[1] + '/' + names[1]);
+  await dots.first().click();
+  await expect(chat(2)).toBeVisible();
+  await draftEditor(chat(2)).fill('保留原来的草稿');
+  const main = page.locator('[data-view-id="main"]');
+  const create = main.locator('.agent-tab-new');
+  const vaultKey = createHash('sha256').update(process.platform === 'win32' ? vault.toLowerCase() : vault).digest('base64url');
+  await page.evaluate(key => window.shaleDesktop.agent.access(key, { defaultEffort: 'high' }), vaultKey);
+  const checkNew = async (dir, title) => {
+    await create.click();
+    const next = main.locator('.agent-page:has(.agent-tab-new)');
+    await expect(next.locator('.agent-empty')).toBeVisible();
+    await expect(next.locator('.agent-page-path')).toHaveText(title);
+    await expect(note).toBeVisible();
+    const file = [dir,title.split('/').at(-1)+'.md'].filter(Boolean).join('/');
+    const id = await next.getAttribute('data-agent-page');
+    assert.ok(id && !ids.includes(id));
+    const content = await fs.readFile(path.join(vault,file),'utf8');
+    assert.ok(content.includes('shale-page: agent') && content.includes('agent-id: '+id));
+    assert.match(content, /^agent-default-effort: high$/m);
+    assert.doesNotMatch(content,/msg-u-|保留原来的草稿/);
+    const sidebar = page.getByLabel('折叠/展开左侧边栏');
+    if (await sidebar.getAttribute('aria-expanded') === 'true') await sidebar.click();
+  };
+  await checkNew(folders[2],project + '/学习对话');
+  await expect(dots).toHaveCount(4);
+  await page.mouse.move(10,10);
+  if (process.env.SHALE_SWITCH_PREVIEW) {
+    await page.screenshot({path:process.env.SHALE_SWITCH_PREVIEW+'-new.png',scale:'css',animations:'disabled'});
+  }
+  await checkNew(folders[2],project + '/学习对话 1');
+  await dots.first().click();
+  await expect(chat(2)).toBeVisible();
+  assert.equal(await draftEditor(chat(2)).value(),'保留原来的草稿');
+  await dots.nth(1).click();
+  await expect(chat(0)).toBeVisible();
+  await checkNew('', '学习对话');
+  await expect(dots).toHaveCount(6);
   assert.deepEqual(errors,[]);
+  console.log('PASS relative project path, outside prefix, same-folder creation, collision, retained draft and explicit Vault root');
   console.log('PASS restored tabs, independent order, single swap, retained draft and scroll, drag, reload, split');
 } finally {
   if (app) await app.close().catch(()=>{});

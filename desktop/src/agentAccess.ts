@@ -2,11 +2,15 @@ import { BrowserWindow, Menu, shell } from 'electron';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { agentModes, type AgentAccess, type AgentMode, type AccessChange } from './agentTypes';
+import { agentModes, agentMemoryModes, type AgentMemoryMode, type AgentAccess, type AgentMode, type AccessChange } from './agentTypes';
 import { listMcpPacks } from './agentMcp';
 import { agentVault } from './agentPrompts';
 
-interface Policy { mode: AgentMode; autoSkill: boolean; approved: Record<string, string> }
+interface Policy { mode: AgentMode; memory: AgentMemoryMode; defaultEffort: string; autoSkill: boolean; approved: Record<string, string> }
+
+function validMemoryMode(value: unknown): value is AgentMemoryMode {
+  return typeof value === 'string' && Object.hasOwn(agentMemoryModes, value);
+}
 
 export async function packsDirectory(dataDir: string, key: string, create = false) {
   const { root, folder } = await agentVault(dataDir, key);
@@ -47,10 +51,12 @@ export function accessStore(root: string, dataDir: string, revoke: (key: string)
     try {
       const data = JSON.parse(await fs.readFile(file(key), 'utf8'));
       return { mode: Object.hasOwn(agentModes, data.mode) ? data.mode : 'vault', autoSkill: data.autoSkill !== false,
+        memory: data.memory === undefined ? 'auto' : validMemoryMode(data.memory) ? data.memory : 'off',
+        defaultEffort: typeof data.defaultEffort === 'string' && /^[\w-]{0,32}$/.test(data.defaultEffort) ? data.defaultEffort : '',
         approved: data.approved && typeof data.approved === 'object' && !Array.isArray(data.approved) ? data.approved : {} };
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw Error('无法读取学习对话权限。');
-      return { mode: 'vault', autoSkill: true, approved: {} };
+      return { mode: 'vault', memory: 'auto', defaultEffort: '', autoSkill: true, approved: {} };
     }
   }
   async function read(key: string) {
@@ -74,6 +80,8 @@ export function accessStore(root: string, dataDir: string, revoke: (key: string)
     } else if (change) {
       const before = JSON.stringify(policy);
       if (change === 'choose') policy.mode = await choose(win, policy.mode);
+      else if ('memory' in change && validMemoryMode(change.memory)) policy.memory = change.memory;
+      else if ('defaultEffort' in change && typeof change.defaultEffort === 'string' && /^[\w-]{0,32}$/.test(change.defaultEffort)) policy.defaultEffort = change.defaultEffort;
       else if ('autoSkill' in change && typeof change.autoSkill === 'boolean') policy.autoSkill = change.autoSkill;
       else if ('pack' in change && typeof change.enabled === 'boolean') {
         const entry = list.find(p => p.id === change.pack);
@@ -89,11 +97,11 @@ export function accessStore(root: string, dataDir: string, revoke: (key: string)
           await fs.writeFile(temp, JSON.stringify(policy), { flag: 'wx', mode: 0o600 });
           await fs.rename(temp, target);
         } finally { await fs.rm(temp, { force: true }); }
-        if (change === 'choose' || 'pack' in change) revoke(key);
+        if (change === 'choose' || 'pack' in change || 'memory' in change) revoke(key);
         for (const w of BrowserWindow.getAllWindows()) w.webContents.send('agent:access-change');
       }
     }
-    return { mode: policy.mode, autoSkill: policy.autoSkill,
+    return { mode: policy.mode, memory: policy.memory, defaultEffort: policy.defaultEffort, autoSkill: policy.autoSkill,
       packs: list.map(({ fingerprint, ...pack }) => ({ ...pack, enabled: !!fingerprint && policy.approved[pack.id] === fingerprint })) };
   }
   // A native menu may stay open while a second window changes settings.

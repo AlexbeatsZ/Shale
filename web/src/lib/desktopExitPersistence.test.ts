@@ -85,6 +85,8 @@ function fixture(platform = 'win32', switches: string[] = []) {
   const agentSource = fileURLToPath(new URL('../../../desktop/src/agentHost.ts', import.meta.url));
   runInNewContext(transpileModule(readFileSync(agentSource, 'utf8'), { compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022, esModuleInterop: true } }).outputText, {
     exports: agentExports, require: (id: string) => id === 'electron' ? electron : id === './agentAccess' ? { accessStore: () => ({ access: vi.fn() }) }
+      : id === './agentPromptLibrary' ? { promptLibrary: () => ({ view: vi.fn(), capture: vi.fn() }) }
+      : id === './agentMemoryQueue' ? { memoryQueue: () => ({ action: vi.fn(), saved: vi.fn(), reset: vi.fn(), wake: vi.fn() }) }
       : id === './agentInteraction' ? { AgentQuestions } : id.startsWith('./agent') ? {} : nativeRequire(id),
   });
   const actionExports: Record<string, any> = {};
