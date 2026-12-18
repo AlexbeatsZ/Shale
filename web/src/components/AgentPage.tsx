@@ -16,7 +16,10 @@ import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
 import { type AnswerAction, conversation } from '../lib/agentConversation';
 import { capturePin, pinLimit, type Pin } from '../lib/agentPins';
 import { EditorView } from '@codemirror/view';
-import { bindPageNavigation, revealMessageRange } from '../lib/fragmentNavigation';
+import { bindPageNavigation, hasPendingNavigation, revealMessageRange } from '../lib/fragmentNavigation';
+import { registerTabPositionFlusher, type AgentTabPosition } from '../lib/tabPositions';
+import { captureAgentPosition } from '../lib/tabPositionBindings';
+import { useStore, viewKey } from '../lib/store';
 import { documents } from '../lib/documents';
 import { subscribeActiveNavigation } from '../lib/activeEditor';
 import { modelName, useAgentModels } from '../lib/agentModels';
@@ -270,8 +273,8 @@ function AgentPath({ path }: { path: string }) {
   </header>;
 }
 
-export default function AgentPage({ doc, page, context, source, active = true }: {
-  doc: DocumentSession; page: Page; context: RenderContext; source: () => void; active?: boolean;
+export default function AgentPage({ doc, page, context, source, active = true, tabId }: {
+  doc: DocumentSession; page: Page; context: RenderContext; source: () => void; active?: boolean; tabId?: string;
 }) {
   const host = window.shaleDesktop?.agent;
   const [mode, setMode] = useState<AgentMode>();
@@ -305,8 +308,13 @@ export default function AgentPage({ doc, page, context, source, active = true }:
   const effort = currentModel && storedEffort && !currentModel.efforts.includes(storedEffort) ? '' : storedEffort;
   const name = currentModel ? modelName(currentModel) : model;
   const log = useRef<HTMLDivElement>(null), bottom = useRef(true);
+  const restoring = useRef(false);
+  const cancelRestore = useRef<() => void>(() => {});
+  const pendingPosition = useRef<AgentTabPosition | undefined>();
+  const positionSaveTimer = useRef<number>();
+  const positionKey = tabId ?? viewKey(useStore.getState(), context.navigationId ?? 'main') ?? undefined;
   const reader = useAgentVim(log, active, context.navigationId ?? 'main', context.reportError);
-  useLayoutEffect(() => active ? preserveAgentScroll(log.current!, () => bottom.current) : undefined, [active, doc]);
+  useLayoutEffect(() => active ? preserveAgentScroll(log.current!, () => bottom.current, () => restoring.current) : undefined, [active, doc]);
   const followedTop = useRef(0);
   const followedHeight = useRef(0);
   const input = useRef<AgentDraftHandle>(null);
@@ -324,6 +332,7 @@ export default function AgentPage({ doc, page, context, source, active = true }:
       const node = log.current?.querySelectorAll<HTMLElement>('.agent-message')[index];
       if (!node) { source(); return null; }
       if (range && range.kind !== 'message' && !node.querySelector('.agent-md .cm-content')) return null;
+      cancelRestore.current();
       bottom.current = false;
       const message = page.messages[index];
       const focus = range?.kind === 'heading' ? range.focus : request.range;
@@ -356,17 +365,132 @@ export default function AgentPage({ doc, page, context, source, active = true }:
   }, [groups, loading, pending, account, currentModel, effort, update]);
 
   useLayoutEffect(() => {
-    const root = log.current!, top = readingPositions.get(doc);
-    if (top !== undefined) {
+    const root = log.current!;
+    const column = root.firstElementChild as HTMLElement | null;
+    let disposed = false;
+    let settleTimer: number | undefined;
+    let maxTimer: number | undefined;
+    let resizeObserver: ResizeObserver | undefined;
+    let mutationObserver: MutationObserver | undefined;
+    let frame = 0;
+
+    const writePosition = (next: AgentTabPosition | undefined) => {
+      if (!positionKey || !next) return;
+      useStore.getState().setTabPosition(positionKey, next);
+    };
+
+    const flush = () => {
+      window.clearTimeout(positionSaveTimer.current);
+      positionSaveTimer.current = undefined;
+      if (restoring.current) return;
+      if (root.isConnected && root.clientHeight > 0 && !root.closest('[hidden], [aria-hidden="true"]')) {
+        pendingPosition.current = undefined;
+        writePosition(captureAgentPosition(root, bottom.current));
+      } else if (pendingPosition.current) {
+        const next = pendingPosition.current;
+        pendingPosition.current = undefined;
+        writePosition(next);
+      }
+    };
+
+    const stopRestore = () => {
+      if (!restoring.current) return;
+      restoring.current = false;
+      window.clearTimeout(settleTimer);
+      window.clearTimeout(maxTimer);
+      cancelAnimationFrame(frame);
+      resizeObserver?.disconnect();
+      mutationObserver?.disconnect();
+      resizeObserver = undefined;
+      mutationObserver = undefined;
+    };
+    cancelRestore.current = stopRestore;
+
+    const saved = positionKey ? useStore.getState().tabPositions[positionKey] : undefined;
+    const navId = context.navigationId ?? 'main';
+    const inMemoryTop = readingPositions.get(doc);
+    const shouldRestoreSaved = saved?.kind === 'agent' && !saved.atBottom && !hasPendingNavigation(navId, doc.id);
+
+    if (shouldRestoreSaved) {
       bottom.current = false;
-      root.scrollTop = top;
-      setScrolledUp(root.scrollHeight - root.clientHeight - top > 160);
+      restoring.current = true;
+      const apply = () => {
+        if (disposed || !restoring.current || hasPendingNavigation(navId, doc.id)) { stopRestore(); return; }
+        if (!root.isConnected || !root.clientHeight || root.closest('[hidden], [aria-hidden="true"]')) return;
+        const msgEl = saved.messageId
+          ? root.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(saved.messageId)}"]`)
+          : null;
+        if (msgEl) {
+          const cmEl = saved.charOffset !== undefined ? msgEl.querySelector<HTMLElement>('.agent-md .cm-editor') : null;
+          const cmView = cmEl && EditorView.findFromDOM(cmEl);
+          if (cmView && saved.charOffset !== undefined) {
+            const clamped = Math.max(0, Math.min(cmView.state.doc.length, saved.charOffset));
+            const block = cmView.lineBlockAt(clamped);
+            const desiredTop = cmView.contentDOM.getBoundingClientRect().top + block.top + (saved.offset ?? 0);
+            root.scrollTop += desiredTop - root.getBoundingClientRect().top;
+          } else {
+            root.scrollTop += msgEl.getBoundingClientRect().top + (saved.offset ?? 0) - root.getBoundingClientRect().top;
+          }
+        } else if (saved.scrollTop !== undefined) {
+          root.scrollTop = saved.scrollTop;
+        }
+        setScrolledUp(root.scrollHeight - root.scrollTop - root.clientHeight > 160);
+      };
+      const scheduleApply = () => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(apply);
+      };
+      const resetSettle = () => {
+        window.clearTimeout(settleTimer);
+        const waitingEditor = saved.messageId && saved.charOffset !== undefined
+          && !root.querySelector(`[data-message-id="${CSS.escape(saved.messageId)}"] .agent-md .cm-editor`);
+        const pendingRender = !!root.querySelector('.agent-md [data-render-pending]');
+        settleTimer = window.setTimeout(stopRestore, waitingEditor || pendingRender ? 1500 : 400);
+      };
+      if (column) {
+        resizeObserver = new ResizeObserver(() => {
+          if (!restoring.current) return;
+          scheduleApply();
+          resetSettle();
+        });
+        resizeObserver.observe(column);
+        resizeObserver.observe(root);
+        mutationObserver = new MutationObserver(() => {
+          if (!restoring.current) return;
+          scheduleApply();
+          resetSettle();
+        });
+        mutationObserver.observe(column, { childList: true, subtree: true });
+      }
+      maxTimer = window.setTimeout(stopRestore, 3000);
+      apply();
+      resetSettle();
+    } else if (inMemoryTop !== undefined) {
+      bottom.current = false;
+      root.scrollTop = inMemoryTop;
+      setScrolledUp(root.scrollHeight - root.clientHeight - inMemoryTop > 160);
     }
+
+    const onUserInput = (event: Event) => {
+      if (event instanceof KeyboardEvent && !['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) return;
+      stopRestore();
+    };
+    for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+      root.addEventListener(type, onUserInput, { passive: true });
+    }
+    const unregister = registerTabPositionFlusher(flush);
     return () => {
+      flush();
+      disposed = true;
+      stopRestore();
+      unregister();
+      for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+        root.removeEventListener(type, onUserInput);
+      }
       if (bottom.current) readingPositions.delete(doc);
       else readingPositions.set(doc, root.scrollTop);
     };
-  }, [doc]);
+  }, [doc, positionKey, context.navigationId]);
   useLayoutEffect(() => {
     if (!active) return;
     const root = log.current!;
@@ -392,8 +516,10 @@ export default function AgentPage({ doc, page, context, source, active = true }:
   const scrollToBottom = () => {
     const root = log.current;
     if (!root) return;
+    cancelRestore.current();
     bottom.current = true;
     setScrolledUp(false);
+    if (positionKey) useStore.getState().setTabPosition(positionKey, { kind: 'agent', atBottom: true });
     reader.focus();
     root.scrollTo({ top: root.scrollHeight, behavior: 'smooth' });
   };
@@ -407,8 +533,10 @@ export default function AgentPage({ doc, page, context, source, active = true }:
   const canRepeat = ready && !draft && !partial && last?.role === 'assistant';
   const submit = (action?: AnswerAction, question?: string) => {
     openSkills(false);
+    cancelRestore.current();
     bottom.current = true;
     setScrolledUp(false);
+    if (positionKey) useStore.getState().setTabPosition(positionKey, { kind: 'agent', atBottom: true });
     reader.focus();
     void chat.send(name, effort, currentModel?.verbosity ? state.verbosity : undefined, action, question);
   };
@@ -426,7 +554,7 @@ export default function AgentPage({ doc, page, context, source, active = true }:
       style={{ '--reader-light': reader.vimCursorLight || undefined, '--reader-dark': reader.vimCursorDark || undefined } as React.CSSProperties}
       onScroll={e => {
       const el = e.currentTarget;
-      if (!active || !el.clientHeight) return;
+      if (!active || !el.clientHeight || restoring.current) return;
       // Markdown and math can grow between a follow and its queued scroll
       // event. A larger gap at the same offset isn't a user scrolling up.
       // During an append, remounting the Markdown fragments can clamp the
@@ -436,6 +564,19 @@ export default function AgentPage({ doc, page, context, source, active = true }:
       const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
       bottom.current = gap < 64;
       setScrolledUp(gap > 160);
+      if (positionKey) {
+        pendingPosition.current = captureAgentPosition(el, bottom.current);
+        window.clearTimeout(positionSaveTimer.current);
+        positionSaveTimer.current = window.setTimeout(() => {
+          positionSaveTimer.current = undefined;
+          if (restoring.current) return;
+          const next = el.isConnected && el.clientHeight > 0 && !el.closest('[hidden], [aria-hidden="true"]')
+            ? captureAgentPosition(el, bottom.current)
+            : pendingPosition.current;
+          pendingPosition.current = undefined;
+          if (next) useStore.getState().setTabPosition(positionKey, next);
+        }, 300);
+      }
     }}><div className="agent-column agent-log-inner">
       {!page.messages.length && !page.error && !pending && !partial && <div className="agent-empty">
         <div className="agent-empty-badge" aria-hidden="true"><Icon name="sparkles" size={26} /></div>
@@ -482,7 +623,15 @@ export default function AgentPage({ doc, page, context, source, active = true }:
       </article>}
     </div></div>
 
-    <AgentTurnNav bookmarks={state.bookmarks} toggleBookmark={chat.bookmark} page={page} log={log} onNavigate={() => { bottom.current = false; reader.focus(); }} />
+    <AgentTurnNav bookmarks={state.bookmarks} toggleBookmark={chat.bookmark} page={page} log={log} onNavigate={() => {
+      cancelRestore.current();
+      bottom.current = false;
+      reader.focus();
+      if (positionKey && log.current) {
+        const next = captureAgentPosition(log.current, false);
+        if (next) useStore.getState().setTabPosition(positionKey, next);
+      }
+    }} />
     {active && <AgentTabNav path={doc.id} viewId={context.navigationId ?? 'main'} />}
     <div className="agent-dock">
       {scrolledUp && (page.messages.length > 0 || !!partial) && (

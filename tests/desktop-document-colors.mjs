@@ -163,10 +163,16 @@ try {
   await expect(canvas).toBeVisible({ timeout: 30000 });
   await expect(page.locator('.workspace .main-pane .pdf-page-surface').first()).toHaveClass(/is-ready/);
   await expect(page.locator('.workspace .main-pane .pdf-page-surface').first()).toHaveAttribute('data-pdf-dark', 'true');
-  await expect.poll(() => canvas.evaluate(el => getComputedStyle(el).filter)).toContain('url(');
+  // Under default dark page (#1e1e1e), .pdf-pages follows the page color rather than the purple theme surface.
+  await expect(page.locator('.workspace .main-pane .pdf-pages')).toHaveCSS('background-color', 'rgb(30, 30, 30)');
+  await expect.poll(() => canvas.evaluate(el => getComputedStyle(el).filter)).toContain('invert(');
   const pdfPaper = await page.locator('.workspace .main-pane .pdf-pages').evaluate(el => getComputedStyle(el).backgroundColor.match(/[\d.]+/g).slice(0,3).map(Number));
   // The PDF extends under the floating sidebars; sample its exposed center.
-  closePixel(await pixel(canvas, true), pdfPaper, 'PDF white');
+  closePixel(await pixel(canvas, true), pdfPaper, 'PDF default page white');
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('settings-changed', { detail: { ui: { pageColorDark: '#182028' } } })));
+  await expect(page.locator('.workspace .main-pane .pdf-pages')).toHaveCSS('background-color', 'rgb(24, 32, 40)');
+  await expect.poll(() => canvas.evaluate(el => getComputedStyle(el).filter)).toContain('url(');
+  closePixel(await pixel(canvas, true), [24, 32, 40], 'PDF custom page white');
   checks.push({ pdfPaper, pdfWhite: await pixel(canvas, true) });
   await fs.writeFile(path.join(output, 'checks-native.json'), JSON.stringify(checks, null, 2) + '\n');
   console.log(JSON.stringify({ ok: true, themes: 6, checks: checks.length, output }));

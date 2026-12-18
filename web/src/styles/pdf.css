@@ -15,7 +15,7 @@
 .pdf-search { order:-1; display:flex; flex:0 1 290px; align-items:center; gap:4px; min-width:0; max-width:100%; margin-right:12px; }
 .pdf-search input { flex:1; width:125px; min-width:40px; }
 .pdf-search [role=status] { min-width:28px; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.pdf-pages { flex:1; min-height:0; overflow:auto; padding:20px; position:relative; background:var(--background-secondary); overflow-anchor:none; }
+.pdf-pages { flex:1; min-height:0; overflow:auto; padding:20px; position:relative; background:var(--background-primary); overflow-anchor:none; }
 .pdf-page-slot { position:relative; margin:0 auto 20px; background:white; box-shadow:0 1px 5px #0003; }
 .pdf-page-surface { position:relative; background:white; color:#111; overflow:hidden; }
 .pdf-page-paint { position:absolute; inset:0; }

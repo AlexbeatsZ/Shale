@@ -465,3 +465,51 @@ describe('agent page navigation', () => {
     expect(get().markdownTabOrder).toEqual(['C.md','A.md','B.md']);
   });
 });
+
+describe('tab reading positions', () => {
+  it('persists open tab positions, flushes on save, transfers sidebar tabs and prunes closed tabs', async () => {
+    const { registerTabPositionFlusher } = await import('./tabPositions');
+    const get = workspace.useStore.getState, s = get();
+    await s.loadUiState();
+    await s.openFile('A.md');
+    await s.openSidebarTab('left', 'markdown', { file: 'B.md' }, 'side-b');
+    s.setTabPosition('A.md', { kind: 'text', scrollAnchor: 320, scrollOffset: 14 });
+    s.setTabPosition('sidebar:side-b', { kind: 'agent', messageId: 'msg-a-0123456789abcdef0123456789abcdef', charOffset: 88, offset: 6 });
+    // Closed tabs are ignored and never added.
+    s.setTabPosition('Closed.md', { kind: 'text', scrollAnchor: 10, scrollOffset: 0 });
+    expect(get().tabPositions['Closed.md']).toBeUndefined();
+
+    // Flushing captures live position right before saving uistate.
+    const stop = registerTabPositionFlusher(() => {
+      s.setTabPosition('A.md', { kind: 'text', scrollAnchor: 640, scrollOffset: 8 });
+    });
+    await workspace.flushWorkspaceState();
+    stop();
+    const persisted = host.putUiState.mock.calls.at(-1)![0] as Record<string, unknown>;
+    expect(persisted.tabPositions).toEqual({
+      'A.md': { kind: 'text', scrollAnchor: 640, scrollOffset: 8 },
+      'sidebar:side-b': { kind: 'agent', messageId: 'msg-a-0123456789abcdef0123456789abcdef', charOffset: 88, offset: 6 },
+    });
+
+    // Reloading restores open tab positions.
+    host.getUiState.mockResolvedValue(persisted);
+    await s.loadUiState();
+    expect(get().tabPositions).toEqual(persisted.tabPositions);
+
+    // Moving a sidebar tab to center transfers its saved position.
+    await s.moveSidebarToCenter('sidebar:side-b', 'right');
+    const movedKey = get().panes.split.tabId!;
+    expect(get().tabPositions['sidebar:side-b']).toBeUndefined();
+    expect(get().tabPositions[movedKey]).toEqual({
+      kind: 'agent',
+      messageId: 'msg-a-0123456789abcdef0123456789abcdef',
+      charOffset: 88,
+      offset: 6,
+    });
+
+    // Closing a tab prunes its position.
+    await s.closeTab(movedKey);
+    expect(get().tabPositions[movedKey]).toBeUndefined();
+    expect(get().tabPositions['A.md']).toEqual({ kind: 'text', scrollAnchor: 640, scrollOffset: 8 });
+  });
+});

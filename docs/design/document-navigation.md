@@ -66,3 +66,9 @@
 - 连续文档不再自行只发滚动事务；复用既有 `navigateTo` 的 foldedRanges/unfoldEffect、revealNavigation 和渲染恢复。高度复测仍复用来源范围，但不聚焦、不添加重复历史。
 - 已运行专项必须检查目标文字实际进入正文视口、源选区确为第二处，及前章延迟长高后的稳定位置；DOM已挂载不算定位成功。
 - 参考 CodeMirror [scrollIntoView](https://github.com/codemirror/view/blob/main/src/editorview.ts) 与 [Markdown foldService](https://github.com/codemirror/lang-markdown/blob/main/src/markdown.ts)，沿用已安装依赖及本项目导航，无新增依赖/复制实现。复用其他项目代码前必须重新审查本项目 `docs/design/`，不能直接复制设计。
+
+## PRD 1.170：已打开标签页阅读位置自动持久化（2026-12-18）
+
+- 工作区状态（`uistate.json`）的 `tabPositions` 按标签身份（中央 `tab.id ?? tab.path`，左右侧栏 `sidebar:<id>`）持久化当前已打开标签页的上次阅读位置；关闭标签即随 `tabs`/`rightTabs` 清理，不保留已关闭文件的历史，也不向文档或对话源码写入任何标记。
+- 按文档形态保存语义坐标而非纯像素：普通 Markdown/文本保存首行字符锚点、行内偏移与短文本指纹（编辑后仍可找回，无匹配静默回退）；学习对话保存 `atBottom` 或可见 `messageId`、消息内字符偏移与回退位置，恢复期间暂停底部跟随与重排锚定直到稳定或用户滚动；独立 PDF/PPT 保存页码、页内比例与缩放倍率，切页卸载与重启均可恢复；连续文档保存选中分组、缩放倍率及真实章节路径与章内页码/字符位置，复用既有 `VirtualReadingSession.go` 导航与前章高度补偿。
+- 切换标签、分屏换位、侧栏移回中央、退出及切后台前同步采集当前可见标签位置，避免隐蔽容器覆盖为 0；显式链接/大纲/片段跳转（`hasPendingNavigation`）优先于被动位置恢复。复用其他项目代码前重新审查本目录导航与工作区生命周期约定，不能直接复制。

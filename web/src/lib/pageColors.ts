@@ -43,6 +43,6 @@ export function pageColorsCss(light = pageDefaults.pageColorLight as string, dar
     const palette = pagePalette(key, mode === 'dark' ? dark : light);
     if (palette.base === pageDefaults[key]) return '';
     const declarations = Object.entries(palette.tokens).map(([k, v]) => k + ':' + v).join(';');
-    return '.theme-' + mode + ' :is(.markdown-source-view,.markdown-preview,.agent-page){' + declarations + '}';
+    return '.theme-' + mode + ' :is(.markdown-source-view,.markdown-preview,.agent-page,.pdf-pages,.virtual-document-scroll){' + declarations + '}';
   }).join('');
 }

@@ -1,5 +1,5 @@
 .virtual-document-view{position:relative;display:flex;flex-direction:column;min-height:0;height:100%;width:100%;overflow:hidden;background:var(--background-primary)}
-.virtual-document-scroll{flex:1;min-height:0;overflow:auto;overflow-anchor:none;scroll-padding-top:20px;box-sizing:border-box}
+.virtual-document-scroll{flex:1;min-height:0;overflow:auto;overflow-anchor:none;scroll-padding-top:20px;box-sizing:border-box;background:var(--background-primary)}
 .app:not(.mobile):has(> .dock-left.is-open) > .workspace .main-pane :is(.virtual-document-scroll,.virtual-configuration-editor){padding-inline-start:calc(var(--sidebar-width) + var(--ribbon-width))}
 .app:not(.mobile):has(> .dock-right.is-open) > .workspace .main-pane :is(.virtual-document-scroll,.virtual-configuration-editor){padding-inline-end:calc(var(--right-width) + var(--ribbon-width))}
 .virtual-document-cover,.virtual-source-body{box-sizing:border-box;max-width:var(--file-line-width,780px);margin:0 auto;padding:40px 24px}

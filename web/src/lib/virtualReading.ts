@@ -3,9 +3,15 @@ import type { VirtualDocument } from './virtualDocuments';
 import type { PdfOutlineEntry } from './pdf/types';
 import type { ViewMode } from './store';
 import { clampPdfZoom } from './pdf/zoom';
+import type { TextContext, VirtualTabPosition } from './tabPositions';
 
 export interface ReadingTarget {
   path: string; fragment?: string; page?: number; line?: number;
+  pageRatio?: number;
+  charOffset?: number;
+  scrollOffset?: number;
+  context?: TextContext;
+  scrollOnly?: boolean;
   /** Exact metadata label's zero-based occurrence, for explicit outline clicks. */
   headingOccurrence?: number;
 }
@@ -31,11 +37,16 @@ export class VirtualReadingSession {
   private state: VirtualReadingSnapshot;
   private pdfZooms = new Map<string, number>();
   readonly progressKey: string;
-  constructor(public document: VirtualDocument, readonly viewId: string, mode: ViewMode = 'live', tabId = viewId) {
+  readonly tabKey?: string;
+  constructor(public document: VirtualDocument, readonly viewId: string, mode: ViewMode = 'live', tabId = viewId, initialPosition?: VirtualTabPosition) {
     this.progressKey = key(document.path, tabId);
-    const selected = selectedStreams.get(this.progressKey);
-    this.state = { stream: document.streams.find(stream => stream.title === selected)?.title ?? document.streams[0].title,
-      serial: 0, pdfOutlines: {}, pdfZoom: 1, configuration: false, mode };
+    this.tabKey = tabId;
+    const selected = selectedStreams.get(this.progressKey) ?? initialPosition?.stream;
+    const stream = document.streams.find(stream => stream.title === selected)?.title ?? document.streams[0].title;
+    const initialZoom = initialPosition && initialPosition.stream === stream && initialPosition.pdfZoom !== undefined
+      ? clampPdfZoom(initialPosition.pdfZoom) : 1;
+    if (initialZoom !== 1) this.pdfZooms.set(stream, initialZoom);
+    this.state = { stream, serial: 0, pdfOutlines: {}, pdfZoom: initialZoom, configuration: false, mode };
   }
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   getSnapshot = () => this.state;

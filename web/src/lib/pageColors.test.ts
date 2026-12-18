@@ -8,6 +8,8 @@ it('keeps defaults and validates page colors independently of the accent', () =>
   expect(UiSettingsSchema.safeParse({ pageColorLight: '#fff' }).success).toBe(false);
   expect(pageColorsCss('red;}body{')).toBe('');
   expect(pageColorsCss(undefined, '#182028')).not.toContain('.theme-light');
+  expect(pageColorsCss(undefined, '#182028')).toContain('.pdf-pages');
+  expect(pageColorsCss(undefined, '#182028')).toContain('.virtual-document-scroll');
 });
 it('shifts each channel independently, clamping at the sRGB limits', () => {
   expect(pagePalette('pageColorDark', '#182028')).toMatchObject({ surface: '#1f272f', nested: '#262e36', border: '#414951' });

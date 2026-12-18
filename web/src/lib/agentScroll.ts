@@ -12,7 +12,7 @@ function blockAt(parent: Element, y: number): Element | undefined {
   return children[low];
 }
 
-export function preserveAgentScroll(log: HTMLElement, following: () => boolean) {
+export function preserveAgentScroll(log: HTMLElement, following: () => boolean, paused: () => boolean = () => false) {
   const column = log.firstElementChild!;
   let previousTop = log.scrollTop, upward = false;
   type Anchor = { node: Element; edge: 'top' | 'bottom'; offset: number };
@@ -21,7 +21,7 @@ export function preserveAgentScroll(log: HTMLElement, following: () => boolean) 
   function capture() {
     anchor = preceding = undefined;
     // The first upward scroll arrives before React turns off bottom follow.
-    if ((following() && !upward) || !log.scrollTop || !log.clientHeight) return;
+    if (paused() || (following() && !upward) || !log.scrollTop || !log.clientHeight) return;
     const viewport = log.getBoundingClientRect();
     // Favor text already on screen, away from the edge where new blocks
     // are entering. A placeholder may be well inside the viewport by now.
@@ -44,6 +44,7 @@ export function preserveAgentScroll(log: HTMLElement, following: () => boolean) 
   }
 
   function restore() {
+    if (paused()) { previousTop = log.scrollTop; anchor = preceding = undefined; return; }
     if (log.scrollTop !== previousTop) upward = log.scrollTop < previousTop;
     const target = anchor?.node.isConnected ? anchor : preceding;
     if (target && !following() && log.scrollTop && log.clientHeight &&

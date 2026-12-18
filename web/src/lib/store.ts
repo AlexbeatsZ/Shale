@@ -28,6 +28,7 @@ import { canOpenWorkspaceContent, GRAPH_PATH, isHomepagePath, isWebViewerPath, w
 export { GRAPH_PATH, isHomepagePath, isWebViewerPath } from './workspaceContent';
 export type { ViewMode } from './workspacePane';
 import { groupNeighbor, groupTabs, restoreTabGrouping, type TabGroupColor } from './tabGroups';
+import { flushTabPositions, remapTabPosition, restoreTabPositions, sanitizeTabPosition, tabPositionsEqual, type TabReadingPosition } from './tabPositions';
 const rightGenerations = new Map<string, number>();
 let rightGeneration = 0;
 const linkGenerations = new Map<string, number>();
@@ -141,6 +142,8 @@ interface AppState {
   switchAgentTab: (viewId: string, path: string) => Promise<void>;
   panes: Record<PaneId, Pane>;
   viewOptions: Record<string, { mode?: ViewMode; toolbarOpen?: boolean }>;
+  tabPositions: Record<string, TabReadingPosition>;
+  setTabPosition: (key: string, position: TabReadingPosition | undefined) => void;
   sidebarHistories: Record<string, NavigationHistory>;
   selectedTabs: string[];
   setSelectedTabs: (keys: string[]) => void;
@@ -337,6 +340,11 @@ function remapWorkspacePaths(state: AppState, from: string, to?: string): Partia
     viewOptions: Object.fromEntries(Object.entries(state.viewOptions).flatMap(([id, options]) => {
       const next = id.startsWith('sidebar:') ? id : remapId(id); return next === null ? [] : [[next, options]];
     })),
+    tabPositions: Object.fromEntries(Object.entries(state.tabPositions).flatMap(([id, position]) => {
+      const next = id.startsWith('sidebar:') ? id : remapId(id);
+      if (next === null) return [];
+      return [[next, remapTabPosition(position, map)]];
+    })),
     selectedTabs: state.selectedTabs.flatMap(id => id.startsWith('sidebar:') ? [id] : remapId(id) ?? []),
     rightActiveId: rightTabs.some(tab => tab.id === state.rightActiveId) ? state.rightActiveId : null,
     leftActiveId: rightTabs.some(tab => tab.id === state.leftActiveId) ? state.leftActiveId : null,
@@ -390,12 +398,15 @@ function swapAgentSlots(s: AppState, source: string, from: string, target: strin
       panes: group.panes && pair(group.panes) };
   });
   const viewOptions = { ...s.viewOptions };
-  for (const key of keys.keys()) delete viewOptions[key];
+  const tabPositions = { ...s.tabPositions };
+  for (const key of keys.keys()) { delete viewOptions[key]; delete tabPositions[key]; }
   for (const [key, path] of changes) {
     const incoming = path === to ? target : source;
-    viewOptions[keys.get(key) ?? key] = { ...s.viewOptions[incoming], ...(path === to ? { mode: 'live' as const } : {}) };
+    const nextKey = keys.get(key) ?? key;
+    viewOptions[nextKey] = { ...s.viewOptions[incoming], ...(path === to ? { mode: 'live' as const } : {}) };
+    if (s.tabPositions[incoming]) tabPositions[nextKey] = s.tabPositions[incoming];
   }
-  return { tabs, rightTabs, panes: pair(s.panes), parkedSplits, viewOptions, recent: recentFiles(s, to) };
+  return { tabs, rightTabs, panes: pair(s.panes), parkedSplits, viewOptions, tabPositions, recent: recentFiles(s, to) };
 }
 function detachSidebar(s: AppState, tab: SidebarTab) {
   const id = tab.id;
@@ -413,7 +424,7 @@ function visibleSplit(s: AppState): [string, string] | null {
 }
 
 const PERSIST_KEYS = [
-  'tabs', 'markdownTabOrder', 'defaultViewMode', 'viewOptions', 'expanded', 'splitDirection', 'parkedSplits',
+  'tabs', 'markdownTabOrder', 'defaultViewMode', 'viewOptions', 'tabPositions', 'expanded', 'splitDirection', 'parkedSplits',
   'recent', 'bookmarks', 'leftPanel', 'rightPanel', 'leftOpen', 'rightOpen', 'graphSettings',
   'treeSort', 'pdfDarkOverrides',
   'rightTabs', 'rightActiveId', 'leftActiveId',
@@ -475,14 +486,16 @@ function applyPersisted(s: any, set: (p: any) => void): void {
     parkedSplits.push({ main: group.main, side: group.side, mainId, sideId, direction: group.direction === 'down' ? 'down' : 'right' });
   }
   const viewOptions: AppState['viewOptions'] = Object.create(null);
-  for (const key of [...tabs.map(tabKey), ...rightTabs.map(sidebarTabKey)]) {
+  const openKeys = [...tabs.map(tabKey), ...rightTabs.map(sidebarTabKey)];
+  for (const key of openKeys) {
     const value = s.viewOptions && Object.hasOwn(s.viewOptions, key) ? s.viewOptions[key] : undefined;
     if (!value || typeof value !== 'object') continue;
     if (['live', 'source', 'reading'].includes(value.mode)) viewOptions[key] = { mode: value.mode };
     if (typeof value.toolbarOpen === 'boolean') viewOptions[key] = { ...viewOptions[key], toolbarOpen: value.toolbarOpen };
   }
+  const tabPositions = restoreTabPositions(s.tabPositions, openKeys);
   set({
-    tabs, panes, viewOptions, selectedTabs: [], markdownTabOrder: markdownOrder(s.markdownTabOrder, tabs, rightTabs),
+    tabs, panes, viewOptions, tabPositions, selectedTabs: [], markdownTabOrder: markdownOrder(s.markdownTabOrder, tabs, rightTabs),
     defaultViewMode: ['live', 'source', 'reading'].includes(s.viewMode) ? s.viewMode : 'live',
     pdfDarkOverrides: restorePdfDarkPreferences(s),
     expanded: Array.isArray(s.expanded) ? s.expanded : [],
@@ -563,6 +576,7 @@ export function workspaceHasUnsavedChanges(): boolean {
 }
 
 export async function flushWorkspaceState(): Promise<void> {
+  flushTabPositions();
   window.clearTimeout(saveTimer);
   saveTimer = undefined;
   if (!canSave) {
@@ -623,6 +637,7 @@ export const useStore = create<AppState>()(
       let dismissCurrentToast: (() => void) | undefined;
       type OpenOptions = NonNullable<Parameters<AppState['openFile']>[3]>;
       async function openPane(viewId: PaneId, incomingPath: string, record: boolean, options: OpenOptions = {}, direction?: 'right' | 'down', transfer?: { tab: SidebarTab; before?: string }) {
+        flushTabPositions();
         const initial = get(), origin = initial.panes[viewId].path;
         if (!canOpenWorkspaceContent(incomingPath) || (viewId === 'split' && !initial.panes.main.path)) return false;
         const requested = options.tabId ?? (origin === incomingPath ? paneTabKey(initial, viewId) : null) ?? incomingPath;
@@ -688,7 +703,9 @@ export const useStore = create<AppState>()(
             const key = sidebarTabKey(transfer.tab);
             const { [key]: previous, ...viewOptions } = s.viewOptions;
             if (previous) viewOptions[tabKey(target)] = previous;
-            moved = { ...detachSidebar(s, transfer.tab), viewOptions };
+            const { [key]: previousPosition, ...tabPositions } = s.tabPositions;
+            if (previousPosition) tabPositions[tabKey(target)] = previousPosition;
+            moved = { ...detachSidebar(s, transfer.tab), viewOptions, tabPositions };
           }
           return { ...moved, tabs, panes, recent: recentFiles(s, path), splitDirection: restoring?.direction ?? direction ?? s.splitDirection,
             parkedSplits };
@@ -797,10 +814,28 @@ export const useStore = create<AppState>()(
         set({ tree, filePaths: paths.length === prior.length && paths.every((path, i) => path === prior[i]) ? prior : paths });
       },
 
-      tabs: [], panes: { main: emptyPane, split: emptyPane }, viewOptions: {}, sidebarHistories: {},
+      tabs: [], panes: { main: emptyPane, split: emptyPane }, viewOptions: {}, tabPositions: {}, sidebarHistories: {},
+      setTabPosition: (key, position) => {
+        if (!key) return;
+        const clean = position ? sanitizeTabPosition(position) : undefined;
+        set(s => {
+          const open = key.startsWith('sidebar:')
+            ? s.rightTabs.some(tab => sidebarTabKey(tab) === key)
+            : s.tabs.some(tab => tabKey(tab) === key);
+          if (!open) return s;
+          const current = Object.hasOwn(s.tabPositions, key) ? s.tabPositions[key] : undefined;
+          if (tabPositionsEqual(current, clean)) return s;
+          if (!clean) {
+            const { [key]: _, ...rest } = s.tabPositions;
+            return { tabPositions: rest };
+          }
+          return { tabPositions: { ...s.tabPositions, [key]: clean } };
+        });
+      },
       markdownTabOrder: [],
       moveAgentTab: (from, to) => set(s => ({ markdownTabOrder: moveAgent(s.markdownTabOrder, from, to) })),
       switchAgentTab: async (viewId, path) => {
+        flushTabPositions();
         const s = get(), source = viewKey(s, viewId);
         if (!source) return;
         const strip = tabStripFor(s, source);
@@ -1105,11 +1140,14 @@ export const useStore = create<AppState>()(
         return tab.id;
       },
       updateRightTab: (id, patch) => set(s => ({ rightTabs: s.rightTabs.map(tab => tab.id === id ? { ...tab, ...patch } : tab) })),
-      selectRightTab: (id) => set(s => {
-        const tab = s.rightTabs.find(tab => tab.id === id);
-        if (tab) activateNavigation('sidebar:' + id);
-        return !tab ? {} : tab.side === 'left' ? { leftActiveId: id, leftOpen: true } : { rightActiveId: id, rightOpen: true };
-      }),
+      selectRightTab: (id) => {
+        flushTabPositions();
+        set(s => {
+          const tab = s.rightTabs.find(tab => tab.id === id);
+          if (tab) activateNavigation('sidebar:' + id);
+          return !tab ? {} : tab.side === 'left' ? { leftActiveId: id, leftOpen: true } : { rightActiveId: id, rightOpen: true };
+        });
+      },
       closeRightTab: async (id) => {
         const generation = ++rightGeneration;
         rightGenerations.set(id, generation);
@@ -1480,9 +1518,12 @@ useStore.subscribe((state, prev) => {
     const keys = new Set([...state.tabs.map(tabKey), ...state.rightTabs.map(tab => 'sidebar:' + tab.id)]);
     const selectedTabs = state.selectedTabs.filter(key => keys.has(key));
     const viewOptions = Object.fromEntries(Object.entries(state.viewOptions).filter(([key]) => keys.has(key)));
+    const tabPositions = Object.fromEntries(Object.entries(state.tabPositions).filter(([key]) => keys.has(key)));
     const markdownTabOrder = markdownOrder(state.markdownTabOrder, state.tabs, state.rightTabs);
-    if (markdownTabOrder !== state.markdownTabOrder || selectedTabs.length !== state.selectedTabs.length || Object.keys(viewOptions).length !== Object.keys(state.viewOptions).length) {
-      useStore.setState({ selectedTabs, viewOptions, markdownTabOrder });
+    if (markdownTabOrder !== state.markdownTabOrder || selectedTabs.length !== state.selectedTabs.length
+      || Object.keys(viewOptions).length !== Object.keys(state.viewOptions).length
+      || Object.keys(tabPositions).length !== Object.keys(state.tabPositions).length) {
+      useStore.setState({ selectedTabs, viewOptions, tabPositions, markdownTabOrder });
     }
   }
   if (suppressSave) return;

@@ -5,10 +5,12 @@ import type { PdfSession } from './session';
 /** A scroller's own `scroll-padding-top`: what `scrollIntoView({block:'start'})` used to leave above a target page. */
 export const scrollInset = (root: HTMLElement | null): number => root ? parseFloat(getComputedStyle(root).scrollPaddingTop) || 0 : 0;
 
-export function scrollToPdfPage(root: HTMLElement | null, pages: HTMLElement | null, page: number, inset: number) {
+export function scrollToPdfPage(root: HTMLElement | null, pages: HTMLElement | null, page: number, inset: number, ratio = 0) {
   const slot = pages?.querySelector<HTMLElement>(`[data-page-number="${page}"]`);
   if (!slot || !root) return false;
-  root.scrollTop += slot.getBoundingClientRect().top - root.getBoundingClientRect().top - inset;
+  const rect = slot.getBoundingClientRect();
+  const offset = ratio > 0 ? Math.min(rect.height, ratio * rect.height) : -inset;
+  root.scrollTop += rect.top - root.getBoundingClientRect().top + offset;
   return true;
 }
 

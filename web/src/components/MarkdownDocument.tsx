@@ -15,7 +15,8 @@ import { nativeReviewExtension, reviewExtension } from '../lib/review/view';
 import { syncReviewSource } from '../lib/review/sync';
 import { diskReviewSource } from '../lib/review/disk';
 import { propertyTypesSnapshot, subscribePropertyTypes } from '../lib/propertyTypes';
-import type { LinkIntent } from '../lib/fragmentNavigation';
+import { hasPendingNavigation, type LinkIntent } from '../lib/fragmentNavigation';
+import { bindEditorTabPosition } from '../lib/tabPositionBindings';
 import { BacklinksPanel, OutgoingPanel } from './NoteLinks';
 import LoadingIndicator from './LoadingIndicator';
 import type { EditorProps } from './Editor';
@@ -65,8 +66,14 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
     if (!editorView || !session) return;
     const stopEditor = registerEditor(editorView, { undo: () => session.undo(), redo: () => session.redo() });
     const stopPlugins = configuration ? undefined : bindPluginEditor(editorView, path);
-    return () => { stopPlugins?.(); stopEditor(); };
-  }, [editorView, session, path, configuration]);
+    const key = !aggregate && !embedded && !fragment ? (tabId ?? viewKey(useStore.getState(), navigationId) ?? undefined) : undefined;
+    const stopPosition = key ? bindEditorTabPosition(editorView, {
+      read: () => useStore.getState().tabPositions[key],
+      write: position => useStore.getState().setTabPosition(key, position),
+      hasPendingNavigation: () => hasPendingNavigation(navigationId, path),
+    }) : undefined;
+    return () => { stopPosition?.(); stopPlugins?.(); stopEditor(); };
+  }, [editorView, session, path, configuration, aggregate, embedded, fragment, tabId, navigationId]);
   const context = useMemo(() => ({ ...createVaultRenderContext(path ?? '', {
     bindEditor: registerEditor, openLink: (target, sourcePath, intent) => { void openLink(target, sourcePath ?? path ?? undefined, intent); }, openMenu, reportError: notify,
     files: () => [...files],
@@ -100,7 +107,7 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
   const displayed = range ? { ...snapshot, text: snapshot.text.slice(range.from, range.to), raw: snapshot.text.slice(range.from, range.to) } : snapshot;
   const agent = !aggregate && !reading && !embedded && !fragment && agentPage(analysis);
   if (agent && (explicit ?? modeOverride ?? 'live') === 'live' && !snapshot.conflict)
-    return <AgentPage doc={session} context={numberedContext} page={agent} active={active} source={() => setMode('source')} />;
+    return <AgentPage doc={session} context={numberedContext} page={agent} active={active} tabId={tabId} source={() => setMode('source')} />;
   const view = <MarkdownView snapshot={displayed} documentSession={session} analysis={range ? fragmentAnalysis(analysis, range.from, range.to) : analysis} mode={reading ? 'reading' : mode} context={numberedContext}
     footer={!aggregate && !embedded && !fragment && /\.(md|markdown)$/i.test(session.id)
       ? <div className="note-footer-body"><BacklinksPanel path={session.id} /><OutgoingPanel path={session.id} /></div> : undefined}

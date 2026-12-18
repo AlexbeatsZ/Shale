@@ -3,8 +3,10 @@ import type { PdfSession } from '../lib/pdf/session';
 import { activatePdfSession, usePagedSession, usePdfSnapshot } from '../lib/pdf/react';
 import PdfPage, { usePdfVisible } from './PdfPage';
 import { PagedToolbar, usePagedToolbar } from './PagedToolbar';
-import { usePagedNavigation } from '../lib/pdf/navigation';
-import { useStore } from '../lib/store';
+import { scrollToPdfPage, usePagedNavigation } from '../lib/pdf/navigation';
+import { useStore, viewKey } from '../lib/store';
+import { registerTabPositionFlusher, type PagedTabPosition } from '../lib/tabPositions';
+import { capturePagedPosition } from '../lib/tabPositionBindings';
 import { usePdfZoom } from '../lib/pdf/zoom';
 import { pagedDocumentLabel } from '../lib/pdf/documentResource';
 import { openPagedMenu } from '../lib/pdf/menu';
@@ -39,11 +41,112 @@ function Reader({ session, viewId, tabId, initiallyWaiting }: { session: PdfSess
   const viewport = useRef<HTMLDivElement>(null);
   const toolbar = usePagedToolbar(viewId, true, tabId);
   const [available, setAvailable] = useState(780);
+  const positionKey = tabId ?? viewKey(useStore.getState(), viewId) ?? undefined;
+  const restoring = useRef(false);
+  const restoredSession = useRef<PdfSession | null>(null);
+  const pendingPosition = useRef<PagedTabPosition | undefined>();
   useContentReveal(state.status === 'ready', viewport, initiallyWaiting);
   const zoom = state.zoom;
   const setZoom = usePdfZoom(viewport, { zoom, setZoom: session.setZoom });
   const width = Math.max(180, Math.min(available - 40, 900) * zoom);
   usePagedNavigation(session, viewport, viewport);
+  useEffect(() => {
+    if (!positionKey) return;
+    const saved = useStore.getState().tabPositions[positionKey];
+    if (saved?.kind === 'paged' && saved.zoom !== undefined) session.setZoom(saved.zoom);
+  }, [session, positionKey]);
+  useLayoutEffect(() => {
+    if (state.status !== 'ready' || !viewport.current || !positionKey) return;
+    if (restoredSession.current === session) return;
+    restoredSession.current = session;
+    const saved = useStore.getState().tabPositions[positionKey];
+    if (saved?.kind !== 'paged') return;
+    const root = viewport.current;
+    const targetPage = Math.max(1, Math.min(state.pageCount, saved.page));
+    if (targetPage === 1 && saved.pageRatio === 0 && !saved.scrollLeft) return;
+    restoring.current = true;
+    const initialNavigation = session.getSnapshot().navigation;
+    let settleTimer: number | undefined;
+    let resizeObserver: ResizeObserver | undefined;
+    let frame = 0;
+    const stopRestore = () => {
+      if (!restoring.current) return;
+      restoring.current = false;
+      window.clearTimeout(settleTimer);
+      cancelAnimationFrame(frame);
+      resizeObserver?.disconnect();
+      resizeObserver = undefined;
+    };
+    const apply = () => {
+      if (!restoring.current || !root.isConnected || session.getSnapshot().navigation !== initialNavigation) {
+        stopRestore();
+        return;
+      }
+      if (!root.clientHeight) return;
+      scrollToPdfPage(root, root, targetPage, 16, saved.pageRatio);
+      if (saved.scrollLeft) root.scrollLeft = saved.scrollLeft;
+      session.observePage(targetPage);
+    };
+    const slot = root.querySelector<HTMLElement>(`[data-page-number="${targetPage}"]`);
+    if (slot) {
+      resizeObserver = new ResizeObserver(() => {
+        if (!restoring.current) return;
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(apply);
+      });
+      resizeObserver.observe(slot);
+      resizeObserver.observe(root);
+    }
+    const stopSession = session.subscribe(() => {
+      if (session.getSnapshot().navigation !== initialNavigation) stopRestore();
+    });
+    const onUserInput = (event: Event) => {
+      if (event instanceof KeyboardEvent && !['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) return;
+      stopRestore();
+    };
+    for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) root.addEventListener(type, onUserInput, { passive: true });
+    settleTimer = window.setTimeout(stopRestore, 1200);
+    apply();
+    return () => {
+      stopRestore();
+      stopSession();
+      for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) root.removeEventListener(type, onUserInput);
+    };
+  }, [session, state.status, state.pageCount, positionKey]);
+  useEffect(() => {
+    const root = viewport.current;
+    if (!root || !positionKey || state.status !== 'ready') return;
+    let timer: number | undefined;
+    const capture = () => capturePagedPosition(root, root, session.getSnapshot().zoom);
+    const flush = () => {
+      window.clearTimeout(timer);
+      timer = undefined;
+      if (restoring.current) return;
+      const next = root.isConnected && root.clientHeight > 0 && !root.closest('[hidden], [aria-hidden="true"]')
+        ? capture() : pendingPosition.current;
+      pendingPosition.current = undefined;
+      if (next) useStore.getState().setTabPosition(positionKey, next);
+    };
+    const onScroll = () => {
+      if (restoring.current || !root.clientHeight || root.closest('[hidden], [aria-hidden="true"]')) return;
+      pendingPosition.current = capture();
+      window.clearTimeout(timer);
+      timer = window.setTimeout(flush, 300);
+    };
+    root.addEventListener('scroll', onScroll, { passive: true });
+    const unregister = registerTabPositionFlusher(flush);
+    return () => {
+      flush();
+      unregister();
+      root.removeEventListener('scroll', onScroll);
+    };
+  }, [session, state.status, positionKey]);
+  useEffect(() => {
+    const root = viewport.current;
+    if (!root || !positionKey || state.status !== 'ready' || restoring.current) return;
+    const next = capturePagedPosition(root, root, zoom);
+    if (next) useStore.getState().setTabPosition(positionKey, next);
+  }, [zoom, state.status, positionKey]);
   useEffect(() => {
     if (!viewport.current) return;
     const observer = new ResizeObserver(entries => setAvailable(entries[0].contentRect.width));

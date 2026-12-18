@@ -95,7 +95,7 @@
 
 /* Document neutrals and semantic colors come from shale.css. Interactive roles
    still use the same MCU foreground/background pairs as the application UI. */
-:is(.markdown-source-view, .markdown-preview) {
+:is(.markdown-source-view, .markdown-preview, .pdf-pages, .virtual-document-scroll) {
   --color-accent-1: var(--md-sys-color-primary);
   --color-accent-2: var(--md-sys-color-primary);
   --text-accent: var(--md-sys-color-primary);

@@ -186,6 +186,10 @@ export function cancelNavigation(viewId: string, exceptPath?: string) {
   if (!request || request.path === exceptPath) return;
   clearTimeout(request.timer); pending.delete(viewId); request.resolve({ status: 'cancelled' });
 }
+export function hasPendingNavigation(viewId: string, path?: string): boolean {
+  const request = pending.get(viewId);
+  return !!request && (!path || request.path === path);
+}
 function consume(view: EditorView, id: string) {
   const item = pending.get(id);
   if (!item || item.path !== contextOf(view).sourcePath || !available(view)) return;

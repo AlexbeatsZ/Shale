@@ -7,7 +7,9 @@ import { search, searchKeymap } from '@codemirror/search';
 import { indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { changesBetween, type SourceChange } from '@shale/markdown-core';
 import { useDocumentSession } from '../lib/useDocumentSession';
-import { useStore, viewModeFor } from '../lib/store';
+import { useStore, viewKey, viewModeFor } from '../lib/store';
+import { hasPendingNavigation } from '../lib/fragmentNavigation';
+import { bindEditorTabPosition } from '../lib/tabPositionBindings';
 import { bindEditorMode, getActiveNavigationId, registerEditor } from '../lib/activeEditor';
 import { fileLanguage, shaleHighlightStyle } from '../lib/highlight';
 import { nativeVimExtensions } from '../lib/nativeVim';
@@ -88,6 +90,12 @@ export default function TextDocument({ path, navigationId, tabId, onReady, activ
     }) });
     view.current = editor;
     const stop = registerEditor(editor, { undo: () => history(false), redo: () => history(true) });
+    const positionKey = tabId ?? viewKey(useStore.getState(), navigationId) ?? undefined;
+    const stopPosition = positionKey ? bindEditorTabPosition(editor, {
+      read: () => useStore.getState().tabPositions[positionKey],
+      write: position => useStore.getState().setTabPosition(positionKey, position),
+      hasPendingNavigation: () => hasPendingNavigation(navigationId, path),
+    }) : undefined;
     const stopMode = bindEditorMode(editor, mode => {
       if (/\.(html?|svg)$/i.test(path)) {
         const target = mode === 'toggle-preview' ? latest.current.preview ? 'source' : 'reading' : mode === 'reading' ? 'reading' : 'source';
@@ -100,7 +108,7 @@ export default function TextDocument({ path, navigationId, tabId, onReady, activ
       if (alive) editor.dispatch({ effects: language.reconfigure(support) });
     }).catch(cause => useStore.getState().notify(`语法高亮加载失败：${String(cause)}`));
     latest.current.onReady?.(editor);
-    return () => { alive = false; stopMode(); stop(); latest.current.onReady?.(null); view.current = undefined; editor.destroy(); };
+    return () => { alive = false; stopPosition?.(); stopMode(); stop(); latest.current.onReady?.(null); view.current = undefined; editor.destroy(); };
   }, [session, path, navigationId, tabId]);
   useEffect(() => {
     const editor = view.current;

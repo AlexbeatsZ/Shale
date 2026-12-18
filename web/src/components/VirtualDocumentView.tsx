@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { DocumentSession, extractMetadata, fragmentRange, resolveTarget } from '@shale/markdown-core';
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
-import { useStore, viewModeFor } from '../lib/store';
+import { useStore, viewKey, viewModeFor } from '../lib/store';
+import { captureTextContext, registerTabPositionFlusher, resolveTextAnchor, type VirtualTabPosition } from '../lib/tabPositions';
+import { capturePagedPosition } from '../lib/tabPositionBindings';
 import { createVaultRenderContext } from '../lib/vaultRenderContext';
 import { isPagedSource, readingWindow, type VirtualDocument, type VirtualSource } from '../lib/virtualDocuments';
 import { pagedDocumentLabel } from '../lib/pdf/documentResource';
@@ -125,8 +127,13 @@ function VirtualTextEditor({ path, reader, mode, target, layoutVersion = 0, conf
       return;
     }
     missingTarget.current = undefined;
+    if (target.scrollOnly && target.charOffset !== undefined) {
+      const pos = resolveTextAnchor(editor.state.doc.toString(), target.charOffset, target.context);
+      void navigateTo(path, { range: { from: pos, to: pos }, location: { path, viewId: reader.viewId, scrollAnchor: pos, scrollOffset: 0 }, viewId: reader.viewId, focus: false, history: false, scrollOnly: true }, editor);
+      return;
+    }
     const from = range?.from ?? (target.line !== undefined ? editor.state.doc.line(Math.min(editor.state.doc.lines, Math.max(1, target.line + 1))).from : undefined);
-    if (from !== undefined) void navigateTo(path, { range: range ?? { from, to: from }, viewId: reader.viewId, focus: false, history: false }, editor);
+    if (from !== undefined) void navigateTo(path, { range: range ?? { from, to: from }, viewId: reader.viewId, focus: false, history: false, scrollOnly: target.scrollOnly }, editor);
   }, [target, path, editor, snapshot.version, layoutVersion]);
   const setMode = (next: ViewMode) => useStore.getState().setViewMode(next, reader.viewId);
   const rename = useMemo(() => configuration ? undefined : renameSource(reader, path), [configuration, reader, path]);
@@ -156,7 +163,7 @@ function PdfChapterPages({ source, reader, root, width, target, layoutVersion, o
   useEffect(() => {
     if (state.status !== 'ready' || !target?.page) return;
     const frame = requestAnimationFrame(() => {
-      scrollToPdfPage(root.current, host.current, target.page!, scrollInset(root.current));
+      scrollToPdfPage(root.current, host.current, target.page!, scrollInset(root.current), target.pageRatio ?? 0);
       session.observePage(target.page!);
     });
     return () => cancelAnimationFrame(frame);
@@ -311,7 +318,7 @@ function ContinuousReader({ reader }: { reader: VirtualReadingSession }) {
       if (element && current && slot) {
         const target = reader.getSnapshot().target;
         const page = navigationIndex.current === current.index && target?.path === stream.files[current.index]?.path && target.page;
-        if (page && scrollToPdfPage(element, slot, page, scrollInset(element))) {
+        if (page && scrollToPdfPage(element, slot, page, scrollInset(element), target.pageRatio ?? 0)) {
           current.offset = element.getBoundingClientRect().top - slot.getBoundingClientRect().top;
         } else element.scrollTop += slot.getBoundingClientRect().top - element.getBoundingClientRect().top + current.offset;
         observedTop.current = element.scrollTop;
@@ -322,19 +329,122 @@ function ContinuousReader({ reader }: { reader: VirtualReadingSession }) {
       });
     });
   };
+  const positionKey = reader.tabKey;
+  const pendingPosition = useRef<VirtualTabPosition | undefined>();
+  const captureVirtualPosition = (): VirtualTabPosition | undefined => {
+    const element = root.current;
+    if (!element || !element.isConnected || !element.clientHeight || element.closest('[hidden], [aria-hidden="true"]')) return undefined;
+    const currentZoom = reader.getSnapshot().pdfZoom;
+    const pdfZoom = currentZoom !== 1 ? currentZoom : undefined;
+    const coverHeight = cover.current?.offsetHeight ?? 0;
+    if (element.scrollTop < coverHeight) {
+      return { kind: 'virtual', stream: stream.title, ...(pdfZoom !== undefined ? { pdfZoom } : {}), top: Math.max(0, Math.round(element.scrollTop)) };
+    }
+    const slots = element.querySelectorAll<HTMLElement>('[data-virtual-source]');
+    if (!slots.length) return { kind: 'virtual', stream: stream.title, ...(pdfZoom !== undefined ? { pdfZoom } : {}), top: Math.max(0, Math.round(element.scrollTop)) };
+    const viewTop = element.getBoundingClientRect().top;
+    const probe = viewTop + 16;
+    let low = 0, high = slots.length - 1;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (slots[middle].getBoundingClientRect().bottom <= probe) low = middle + 1;
+      else high = middle;
+    }
+    const slot = slots[low];
+    const source = stream.files[low];
+    if (!slot || !source) return undefined;
+    const slotOffset = Math.max(0, Math.round(viewTop - slot.getBoundingClientRect().top));
+    if (isPagedSource(source)) {
+      const paged = capturePagedPosition(element, slot, currentZoom);
+      if (paged) {
+        return {
+          kind: 'virtual',
+          stream: stream.title,
+          ...(pdfZoom !== undefined ? { pdfZoom } : {}),
+          sourcePath: source.path,
+          page: paged.page,
+          pageRatio: paged.pageRatio,
+          top: slotOffset,
+        };
+      }
+      return { kind: 'virtual', stream: stream.title, ...(pdfZoom !== undefined ? { pdfZoom } : {}), sourcePath: source.path, top: slotOffset };
+    }
+    const cmEl = slot.querySelector<HTMLElement>('.virtual-text-source .cm-editor');
+    const cmView = cmEl && EditorView.findFromDOM(cmEl);
+    if (cmView) {
+      const cmRect = cmView.contentDOM.getBoundingClientRect();
+      const yInCm = viewTop - cmRect.top;
+      if (yInCm >= 0 && yInCm <= cmRect.height) {
+        const block = cmView.lineBlockAtHeight(yInCm);
+        const line = cmView.state.doc.lineAt(block.from).number - 1;
+        const context = captureTextContext(cmView.state.doc, block.from);
+        return {
+          kind: 'virtual',
+          stream: stream.title,
+          ...(pdfZoom !== undefined ? { pdfZoom } : {}),
+          sourcePath: source.path,
+          line,
+          charOffset: block.from,
+          lineOffset: Math.max(0, Math.round(yInCm - block.top)),
+          ...(context ? { context } : {}),
+        };
+      }
+    }
+    return { kind: 'virtual', stream: stream.title, ...(pdfZoom !== undefined ? { pdfZoom } : {}), sourcePath: source.path, top: slotOffset };
+  };
   useLayoutEffect(() => {
     const element = root.current;
     if (!element) return;
-    if (progress?.stream === stream.title) element.scrollTop = progress.top;
+    if (progress?.stream === stream.title) {
+      element.scrollTop = progress.top;
+    } else if (!reader.getSnapshot().target && positionKey) {
+      const saved = useStore.getState().tabPositions[positionKey];
+      if (saved?.kind === 'virtual' && saved.stream === stream.title) {
+        if (!saved.sourcePath) {
+          if (saved.top) element.scrollTop = saved.top;
+        } else if (stream.files.some(file => file.path === saved.sourcePath)) {
+          reader.go({
+            path: saved.sourcePath,
+            page: saved.page,
+            pageRatio: saved.pageRatio,
+            line: saved.line,
+            charOffset: saved.charOffset,
+            scrollOffset: saved.lineOffset ?? saved.top,
+            context: saved.context,
+            scrollOnly: true,
+          });
+        }
+      }
+    }
     observedTop.current = element.scrollTop;
     captureAnchor();
     updateWindow();
     const observer = new ResizeObserver(entries => { setWidth(Math.max(180, Math.min(900, entries[0].contentRect.width - 48))); updateWindow(); });
     observer.observe(element);
     let frame = 0;
+    let saveTimer: ReturnType<typeof setTimeout> | undefined;
+    const flushPosition = () => {
+      globalThis.clearTimeout(saveTimer);
+      saveTimer = undefined;
+      if (!positionKey || navigating.current || correcting.current || pendingPredecessorCorrection.current) return;
+      if (reader.getSnapshot().target?.scrollOnly) return;
+      const next = captureVirtualPosition() ?? pendingPosition.current;
+      pendingPosition.current = undefined;
+      if (next) useStore.getState().setTabPosition(positionKey, next);
+    };
     const scroll = () => {
       noteScrollDelta();
-      cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { if (!correcting.current && !navigating.current) captureAnchor(); updateWindow(); });
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!correcting.current && !navigating.current) captureAnchor();
+        updateWindow();
+        if (positionKey && !correcting.current && !navigating.current && !pendingPredecessorCorrection.current && navigationIndex.current === null) {
+          const captured = captureVirtualPosition();
+          if (captured) pendingPosition.current = captured;
+          globalThis.clearTimeout(saveTimer);
+          saveTimer = globalThis.setTimeout(flushPosition, 300);
+        }
+      });
     };
     const userScroll = (event: Event) => {
       if (event instanceof KeyboardEvent && !['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) return;
@@ -349,8 +459,27 @@ function ContinuousReader({ reader }: { reader: VirtualReadingSession }) {
     };
     element.addEventListener('scroll', scroll, { passive: true });
     for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) element.addEventListener(event, userScroll, { passive: true });
-    return () => { reader.remember(stream.title, element.scrollTop, heightRef.current); observer.disconnect(); element.removeEventListener('scroll', scroll); for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) element.removeEventListener(event, userScroll); cancelAnimationFrame(frame); cancelAnimationFrame(correctionFrame.current); cancelAnimationFrame(releaseFrame.current); cancelAnimationFrame(navigationFrame.current); };
+    const unregister = registerTabPositionFlusher(flushPosition);
+    return () => {
+      flushPosition();
+      unregister();
+      globalThis.clearTimeout(saveTimer);
+      reader.remember(stream.title, element.scrollTop, heightRef.current);
+      observer.disconnect();
+      element.removeEventListener('scroll', scroll);
+      for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) element.removeEventListener(event, userScroll);
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(correctionFrame.current);
+      cancelAnimationFrame(releaseFrame.current);
+      cancelAnimationFrame(navigationFrame.current);
+    };
   }, [reader]);
+  useEffect(() => {
+    if (!positionKey || navigating.current || correcting.current || pendingPredecessorCorrection.current) return;
+    if (reader.getSnapshot().target?.scrollOnly) return;
+    const next = captureVirtualPosition();
+    if (next) useStore.getState().setTabPosition(positionKey, next);
+  }, [state.stream, state.pdfZoom, positionKey]);
   useLayoutEffect(() => {
     if (!state.target || !root.current) return;
     if (state.target.path === reader.document.path) {
@@ -364,13 +493,15 @@ function ContinuousReader({ reader }: { reader: VirtualReadingSession }) {
     if (index < 0) return;
     navigating.current = true;
     navigationIndex.current = index;
-    anchor.current = { index, offset: 0 };
+    const fallbackOffset = state.target.scrollOnly && state.target.page === undefined && state.target.charOffset === undefined
+      && state.target.line === undefined && state.target.scrollOffset ? state.target.scrollOffset : 0;
+    anchor.current = { index, offset: fallbackOffset };
     observedTop.current = root.current.scrollTop;
     setWindow({ first: Math.max(0, index - 1), last: Math.min(stream.files.length - 1, index + 1) });
     navigationFrame.current = requestAnimationFrame(() => {
       const slot = root.current?.querySelectorAll<HTMLElement>('[data-virtual-source]')[index];
       if (slot && root.current) {
-        root.current.scrollTop += slot.getBoundingClientRect().top - root.current.getBoundingClientRect().top;
+        root.current.scrollTop += slot.getBoundingClientRect().top - root.current.getBoundingClientRect().top + fallbackOffset;
         observedTop.current = root.current.scrollTop;
       }
       navigating.current = false;
@@ -469,7 +600,12 @@ function ContinuousReader({ reader }: { reader: VirtualReadingSession }) {
 
 export default function VirtualDocumentView({ document, viewId = 'main', tabId }: { document: VirtualDocument; viewId?: string; tabId?: string }) {
   const mode = useStore(state => viewModeFor(state, viewId, tabId));
-  const reader = useMemo(() => new VirtualReadingSession(document, viewId, viewModeFor(useStore.getState(), viewId, tabId), tabId), [document.path, viewId, tabId]);
+  const positionKey = tabId ?? viewKey(useStore.getState(), viewId) ?? undefined;
+  const reader = useMemo(() => {
+    const saved = positionKey ? useStore.getState().tabPositions[positionKey] : undefined;
+    return new VirtualReadingSession(document, viewId, viewModeFor(useStore.getState(), viewId, tabId), positionKey ?? viewId,
+      saved?.kind === 'virtual' ? saved : undefined);
+  }, [document.path, viewId, tabId, positionKey]);
   useLayoutEffect(() => reader.setMode(mode), [reader, mode]);
   useLayoutEffect(() => reader.replaceDocument(document), [reader, document]);
   useEffect(() => registerVirtualReading(reader), [reader]);
