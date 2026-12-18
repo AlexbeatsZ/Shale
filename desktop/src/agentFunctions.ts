@@ -5,6 +5,7 @@ export interface FunctionTool {
 }
 export interface Call { type: 'function_call'; name: string; arguments: string; call_id: string }
 export type Item = Call | { type: 'reasoning'; encrypted_content: string; summary: [] }
+  | { type: 'message'; role: 'assistant'; phase: 'commentary'; content: string }
   | { type: 'function_call_output'; call_id: string; output: string };
 export interface Functions { tools: FunctionTool[]; toolItems: Item[] }
 
@@ -14,11 +15,20 @@ export class FunctionStream {
   private chat = new Map<number, Call>();
   get hasChatCalls() { return this.chat.size > 0; }
   private seen = new Set<string>();
+  // Only text actually streamed to the UI can become a public progress message.
+  private publicText = '';
+  text(piece: string) { this.publicText += piece; }
+  private flushText() {
+    if (this.publicText.trim())
+      this.items.push({ type: 'message', role: 'assistant', phase: 'commentary', content: this.publicText });
+    this.publicText = '';
+  }
   private add(item: Item | undefined) {
     if (!item) return;
     if (item.type === 'function_call' && typeof item.call_id === 'string' && typeof item.name === 'string' &&
         typeof item.arguments === 'string' && !this.seen.has(item.call_id)) {
       this.seen.add(item.call_id);
+      this.flushText();
       this.items.push({ type: 'function_call', name: item.name, arguments: item.arguments, call_id: item.call_id });
     } else if (item.type === 'function_call') {
       // Some providers repeat the same completed item in the last event.
@@ -26,6 +36,7 @@ export class FunctionStream {
           i.name === item.name && i.arguments === item.arguments)) throw new ToolsUnavailable();
     } else if (item.type === 'reasoning' && typeof item.encrypted_content === 'string' && !this.seen.has(item.encrypted_content)) {
       this.seen.add(item.encrypted_content);
+      this.flushText();
       this.items.push({ type: 'reasoning', encrypted_content: item.encrypted_content, summary: [] });
     }
   }
@@ -52,8 +63,15 @@ export class FunctionStream {
   }
 }
 export function chatItems(items: Item[]) {
-  return items.flatMap((item): unknown[] => item.type === 'function_call'
-    ? [{ role: 'assistant', content: null, tool_calls: [{ id: item.call_id, type: 'function',
-      function: { name: item.name, arguments: item.arguments } }] }]
-    : item.type === 'function_call_output' ? [{ role: 'tool', tool_call_id: item.call_id, content: item.output }] : []);
+  let progress = '';
+  return items.flatMap((item): unknown[] => {
+    if (item.type === 'message') progress += item.content;
+    if (item.type === 'function_call') {
+      const content = progress || null;
+      progress = '';
+      return [{ role: 'assistant', content, tool_calls: [{ id: item.call_id, type: 'function',
+        function: { name: item.name, arguments: item.arguments } }] }];
+    }
+    return item.type === 'function_call_output' ? [{ role: 'tool', tool_call_id: item.call_id, content: item.output }] : [];
+  });
 }

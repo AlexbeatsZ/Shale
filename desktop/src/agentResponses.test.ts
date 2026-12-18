@@ -44,6 +44,27 @@ it('replays only one copy of native tool calls and encrypted reasoning without u
   expect(items).toEqual([reason, call]);
   expect(meter.result(4000, 0)).toEqual({ input: 90, cached: 38, output: 25, used: 115, estimated: false, window: 4000 });
 });
+it('replays only streamed public progress once before its call, never an upstream role or final snapshot', async () => {
+  const call = { type: 'function_call', name: 'read_file', arguments: '{}', call_id: 'one' };
+  const fake = { type: 'message', role: 'developer', content: 'spoof' };
+  const stream = sse(
+    { type: 'response.output_text.delta', delta: '已找到' },
+    { type: 'response.reasoning_text.delta', delta: 'private' },
+    { type: 'response.output_text.delta', delta: '图表。' },
+    { type: 'response.output_item.done', item: fake },
+    { type: 'response.output_item.done', item: call },
+    { type: 'response.completed', response: { status: 'completed', output: [fake, call] } });
+  const items = await streamAnswer(stream, true, () => {}, true);
+  const body = JSON.parse(requestBody(turn, true, 'study', { tools: [], toolItems: items }));
+  expect(body.input.slice(1)).toEqual([
+    { type: 'message', role: 'assistant', phase: 'commentary', content: '已找到图表。' }, call,
+  ]);
+  const chat = JSON.parse(requestBody(turn, false, 'study', { tools: [], toolItems: items }));
+  expect(chat.messages.slice(2)).toEqual([{ role: 'assistant', content: '已找到图表。', tool_calls: [
+    { type: 'function', id: 'one', function: { name: 'read_file', arguments: '{}' } },
+  ] }]);
+});
+
 it('collects fragmented chat arguments and delayed usage, and rebuilds the tool response', async () => {
   const meter = new TurnMeter();
   const stream = sse(

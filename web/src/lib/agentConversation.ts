@@ -320,7 +320,7 @@ class Conversation {
       if (recovery && partial) persist(partial);
       const reason = error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '请求失败';
       const activity: AgentActivity[] = this.state.activity.map(row =>
-        row.status === 'running' ? { status: 'notice', text: row.tool + ' · 已中断' } : row);
+        row.status === 'running' ? { ...row, status: 'interrupted' } : row);
       this.update({ activity, partial: appended ? '' : partial, error: this.stopped ? '已停止，可重新发送。' : reason,
         ...(!appended && !this.state.draft && { draft }),
         retry: submitted && !appended ? { version, draft } : undefined });

@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-18（表格导航与浮动侧栏）
+Cập nhật lần cuối: 2026-12-18（学习对话处理过程）
+
+- [x] PRD 1.162 保留工具间的公开进度，显示具体命令和目录。
 
 - [x] PRD 1.161 新建保持侧栏、对话浮层，表格删除、显示行、单元格和渲染图导航，Windows 按键归属。
 
@@ -1340,6 +1342,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-18 PRD 1.162 学习对话公开进度回传及命令详情在 Mac 0.2.51 签名包通过，已原位更新。见 tests/reports/agent-commands-20261218.md。
 
 - 2026-12-18 PRD 1.161 表格逐格导航、按整行整列删除、新建页面与浮动侧栏已验证。用户明确要求本次不安装。
 

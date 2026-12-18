@@ -97,6 +97,7 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
         if (typeof piece === 'string' && piece.length) {
           emitted += piece.length;
           if (emitted > 250000) throw Error('回答过长，已停止。');
+          if (enabled) calls.text(piece);
           delta(piece);
         }
         // Chat Completions may send usage in a separate frame after finish_reason.

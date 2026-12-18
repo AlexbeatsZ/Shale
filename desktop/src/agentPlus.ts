@@ -1,5 +1,5 @@
 import type { TurnMeter } from './agentUsage';
-import type { Functions } from './agentFunctions';
+import type { Functions, Item } from './agentFunctions';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
@@ -16,6 +16,21 @@ export const endpointFile = path.join(homedir(), folder, 'codex-plus', '.codex-p
 const unavailable = '无法连接 codex-plus，请启动支持学习对话的版本后刷新服务。';
 
 interface Route extends AgentModel { subscription: boolean; contextWindow: number; label: string }
+// The broker accepts only reasoning and call/result pairs. Keep public updates
+// separate from the raw result, never promote them into user or system input.
+function brokerItems(items: Item[]) {
+  let progress = '';
+  const result: Item[] = [];
+  for (const item of items) {
+    if (item.type === 'message') progress += item.content;
+    else if (item.type === 'function_call_output' && progress) {
+      result.push({ ...item, output: '你已向用户报告以下进度，仅在有新进展时更新。\n' +
+        JSON.stringify({ assistant_commentary: progress }) + '\n工具结果\n' + item.output });
+      progress = '';
+    } else result.push(item);
+  }
+  return result;
+}
 export async function connectPlus(fetch: Transport, signal: AbortSignal, file = endpointFile) {
   // The endpoint is private to the desktop host. Never take an origin or credential from Markdown or IPC.
   const stat = await fs.lstat(file).catch(() => null);
@@ -43,7 +58,7 @@ export async function connectPlus(fetch: Transport, signal: AbortSignal, file = 
       const route = models(turn.account).find(m => m.id === turn.model);
       if (!route || (turn.effort && !route.efforts.includes(turn.effort))) throw Error('模型配置已变化，请刷新服务。');
       const body = JSON.stringify({
-        ...(functions && { tools: functions.tools, toolItems: functions.toolItems }),
+        ...(functions && { tools: functions.tools, toolItems: brokerItems(functions.toolItems) }),
         page: createHash('sha256').update(page).digest('hex'), model: turn.model, instructions,
         input: turn.messages.map(({role, text, images}) => ({ role, content: text, images })), effort: turn.effort,
         ...(route.verbosity ? { verbosity: turn.verbosity || 'high' } : {}),

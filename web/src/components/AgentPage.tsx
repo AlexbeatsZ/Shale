@@ -33,24 +33,46 @@ const toolLabels: Record<string, string> = {
   save_artifact: '保存文件', tool_search: '查找工具',
 };
 
+const activityStatus = { running: '执行中', failed: '失败', done: '完成', interrupted: '已中断' };
+
 function Activity({ rows, live = false }: { rows?: AgentActivity[]; live?: boolean }) {
   const [expanded, toggle] = useState(live);
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = panel.current;
+    // The live controls unmount when the answer starts. Restore only their own reader.
+    return () => {
+      if (live && element?.contains(document.activeElement))
+        element.closest<HTMLElement>('.agent-log[data-vim-mode]')?.focus({ preventScroll: true });
+    };
+  }, [live]);
   if (!rows?.length) return null;
   const count = rows.filter(row => 'tool' in row).length;
-  return <div className="agent-activity">
+  return <div className="agent-activity" ref={panel}>
     <button type="button" aria-expanded={expanded} onClick={() => toggle(!expanded)}>
       <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={14} />
       处理过程{count > 0 && <span>· {count} 次工具调用</span>}
     </button>
     {expanded && <ol>{rows.map((row, i) => <li key={i} className={'is-' + row.status}>
       {'text' in row ? row.text : <>
-        <span className="agent-activity-status" title={row.status === 'running' ? '执行中' : row.status === 'failed' ? '失败' : '完成'}>
+        <span className="agent-activity-status" title={activityStatus[row.status]}>
           {row.status === 'running' ? <LoadingIndicator size="inline" label="执行中" />
-            : <Icon name={row.status === 'failed' ? 'triangle-alert' : 'check'} size={13} />}
+            : <Icon name={row.status === 'done' ? 'check' : 'triangle-alert'} size={13} />}
         </span>
-        <span>{toolLabels[row.tool] ?? '调用工具'}{row.file && ' ' + row.file}</span>
-        <code>{row.tool}</code>
-        {row.status === 'failed' && <span>失败</span>}
+        {row.command ? <details className="agent-command">
+          <summary>
+            <Icon name="chevron-right" size={13} />
+            <span>运行命令{(row.status === 'failed' || row.status === 'interrupted') && activityStatus[row.status]}</span>
+            <code>{row.command.cmd.trimStart().split(/\r?\n/, 1)[0]}{row.command.cmd.includes('\n') && ' …'}</code>
+          </summary>
+          <div>工作目录　{row.command.workdir === '@work' ? '对话工作目录' :
+            row.command.workdir === '.' ? '仓库根目录' : row.command.workdir}</div>
+          <pre>{row.command.cmd}</pre>
+        </details> : <>
+          <span>{toolLabels[row.tool] ?? '调用工具'}{row.file && ' ' + row.file}</span>
+          <code>{row.tool}</code>
+          {(row.status === 'failed' || row.status === 'interrupted') && <span>{activityStatus[row.status]}</span>}
+        </>}
       </>}
     </li>)}</ol>}
   </div>;

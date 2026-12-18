@@ -580,6 +580,8 @@ try {
     assert.match(request.messages[0].content, /^第二版学习提示词[\s\S]*本项目采用波数[\s\S]*偏好逐步演算/);
   }
   assert.ok(!JSON.stringify(lookups[0]).includes('Q73'));
+  for (const request of lookups.slice(1))
+    assert.equal(request.messages.filter(m => m.role === 'assistant' && m.content === '我先在笔记里搜索谱线。').length, 1);
   assert.ok(lookups[1].messages.at(-1).content.includes('未打开/讲义.md'));
   assert.ok(lookups[2].messages.at(-1).content.includes('JSON'));
   assert.ok(lookups[3].messages.at(-1).content.includes('谱线的编号是 Q73'));

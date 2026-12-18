@@ -33,6 +33,10 @@ const schemas = {
     timeout_ms: z.int().min(1).max(86400000).optional(), ...wait }),
   write_stdin: z.strictObject({ session_id: z.int().positive(), chars: body, ...wait }),
 };
+export function commandPreview(args: unknown) {
+  const parsed = schemas.exec_command.safeParse(args);
+  if (parsed.success) return { cmd: parsed.data.cmd, workdir: parsed.data.workdir ?? '@work' };
+}
 const descriptions: Record<keyof typeof schemas, string> = {
   list_dir: '列出目录，未指定 path 时从当前仓库开始。用 next 作为 offset 翻页。',
   search_files: '在目录中递归搜索文件名和 UTF-8 正文，不区分大小写，返回每个文件的首处命中。超过 4 MiB 的文件只搜索文件名。用 next 作为 offset 翻页。',

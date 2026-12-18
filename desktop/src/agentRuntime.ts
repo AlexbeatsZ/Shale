@@ -3,7 +3,7 @@ import { imageLimit } from './agentImages';
 import { executeVisual, type PdfClient } from './agentVisual';
 import { discover, parsePlan, parseQuestions } from './agentInteraction';
 import { executeWeb } from './agentWeb';
-import { executeTool, closeTerminals } from './agentTools';
+import { executeTool, closeTerminals, commandPreview } from './agentTools';
 import { toolPrompts } from './agentToolPrompts';
 import { connectMcpPacks } from './agentMcp';
 import { ToolsUnavailable, type Functions, type Item } from './agentFunctions';
@@ -62,16 +62,16 @@ export async function openRuntime(env: Environment, native: boolean) {
     // Reject the entire batch before any side effects if it cannot be replayed as valid pairs.
     const ids = new Set(seen);
     for (const item of items) {
-      if (item.type === 'reasoning') continue;
+      if (item.type === 'reasoning' || item.type === 'message') continue;
       if (item.type !== 'function_call' || !item.call_id.trim() || ids.has(item.call_id) || !tools.some(t => t.name === item.name))
         return disable('已拦截不可用或重复的工具请求');
       ids.add(item.call_id);
     }
     if (ids.size > 48) return disable('已达到工具调用上限');
     let successful = false;
-    const reasoning: Item[] = [];
+    const preceding: Item[] = [];
     for (const item of items) {
-      if (item.type === 'reasoning') { reasoning.push(item); continue; }
+      if (item.type === 'reasoning' || item.type === 'message') { preceding.push(item); continue; }
       if (item.type !== 'function_call') continue;
       await env.check();
       signal.throwIfAborted();
@@ -81,7 +81,7 @@ export async function openRuntime(env: Environment, native: boolean) {
       const target = ['read_file', 'view_image', 'view_document'].includes(item.name) ? args?.path
         : item.name === 'save_artifact' ? args?.name : undefined;
       const file = typeof target === 'string' ? target.split(/[\\/]/).pop()?.slice(0, 120) : undefined;
-      const row = { tool: item.name, file };
+      const row = { tool: item.name, file, command: item.name === 'exec_command' ? commandPreview(args) : undefined };
       env.progress({ ...row, status: 'running' });
       let result: unknown;
       try {
@@ -135,7 +135,7 @@ export async function openRuntime(env: Environment, native: boolean) {
       if (!failed) successful = true;
       const raw = JSON.stringify(result) ?? 'null';
       const output = raw.length <= budget ? raw : raw.slice(0, budget) + '\n' + prompts.note('Truncated');
-      history.push(...reasoning.splice(0), item, { type: 'function_call_output', call_id: item.call_id, output });
+      history.push(...preceding.splice(0), item, { type: 'function_call_output', call_id: item.call_id, output });
     }
     failures = successful ? 0 : failures + 1;
     if (failures >= 3) return disable('工具连续调用失败');

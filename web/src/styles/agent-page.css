@@ -747,6 +747,38 @@
 .agent-activity .is-running, .agent-activity .is-done .agent-activity-status { color: var(--md-sys-color-primary); }
 .agent-activity .is-failed { color: var(--md-sys-color-error); }
 .agent-activity-status { display: grid; place-items: center; width: 14px; }
+.agent-activity li:has(.agent-command) { align-items: flex-start; }
+.agent-activity li:has(.agent-command) .agent-activity-status { height: 1.55em; }
+.agent-command { flex: 1; min-width: 0; }
+.agent-command summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.agent-command summary::-webkit-details-marker { display: none; }
+.agent-command summary > :is(span, svg) { flex: none; }
+.agent-command[open] summary > svg { transform: rotate(90deg); }
+.agent-command summary code {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--md-sys-color-on-surface-variant);
+}
+.agent-command[open] summary code { display: none; }
+.agent-command > div { margin: 4px 0 0 19px; }
+.agent-command pre {
+  margin: 6px 0 4px 19px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  max-height: 18em;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 
 .agent-log[tabindex] { position: relative; outline: none; }
 :is(.agent-log:focus, .cm-scroller:focus-within)[data-reader-cursor]::after {

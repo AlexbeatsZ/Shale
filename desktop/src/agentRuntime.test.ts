@@ -62,6 +62,21 @@ it('passes permitted native tools, reasoning and actual file results into the ne
   expect(r.delta).toHaveBeenCalledWith('答案是 5');
 });
 
+it('shows only the validated command and directory on both terminal events and retains progress in this turn', async () => {
+  const r = await start(true, 'full');
+  const cmd = 'echo hello\necho world';
+  const progress = { type: 'message', phase: 'commentary', role: 'assistant', content: '找到两张图。' } as const;
+  const call: Call = { type: 'function_call', name: 'exec_command', call_id: 'cmd',
+    arguments: JSON.stringify({ cmd, workdir: '.', yield_time_ms: 5000 }) };
+  expect(await r.step(async () => [progress, call], r.delta, 2048)).toBe(true);
+  expect(r.progress.mock.calls).toEqual(['running', 'done'].map(status =>
+    [{ tool: 'exec_command', command: { cmd, workdir: '.' }, status }]));
+  await r.step(async (_, fn) => {
+    expect(fn?.toolItems).toEqual([progress, call, expect.objectContaining({ output: expect.stringContaining('world') })]);
+    return [];
+  }, r.delta, 2048);
+});
+
 it('never interprets model text as commands or requests MCP access without native functions', async () => {
   const env = environment();
   const r = await openRuntime({ ...env, mode: 'ask', enabled: ['demo'] }, false);
