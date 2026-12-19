@@ -187,8 +187,14 @@ async function setMode(page: Page, which: Pane, mode: 'live' | 'source' | 'readi
   await expect(host(page, which)).toHaveAttribute('data-mode', mode);
 }
 
+async function closeBuffer(page: Page, which: Pane) {
+  await expect(page.locator(`[data-view-id="${which}"] .workspace-launcher`)).toBeVisible();
+  await expect(host(page, which === 'main' ? 'split' : 'main')).toBeVisible();
+  await page.locator(`.tab-split-group [data-pane="${which}"]`).getByRole('button', { name: '关闭 主页' }).click();
+}
+
 async function leaveSplit(page: Page, exit: Exit) {
-  if (exit === 'close') await pane(page, 'split').getByRole('button', { name: '关闭分屏', exact: true }).click();
+  if (exit === 'close') await pane(page, 'split').locator(':scope > button.pane-close').click();
   else await page.evaluate(async () => {
     const storePath = '/src/lib/store.ts';
     await (await import(storePath)).useStore.getState().openToSide('replacement.md');
@@ -196,7 +202,10 @@ async function leaveSplit(page: Page, exit: Exit) {
 }
 
 async function expectExited(page: Page, exit: Exit) {
-  if (exit === 'close') await expect(pane(page, 'split')).toHaveCount(0);
+  if (exit === 'close') {
+    await closeBuffer(page, 'split');
+    await expect(pane(page, 'split')).toHaveCount(0);
+  }
   else await expect(host(page, 'split')).toHaveAttribute('data-document-id', 'replacement.md');
 }
 
@@ -551,7 +560,7 @@ for (const theme of ['light', 'dark'] as const) for (const mode of ['live', 'sou
       for (const which of ['main', 'split'] as const) {
         const close = pane(page, which).locator(':scope > button.pane-close');
         await expect(close).toHaveCount(1);
-        await expect(close).toHaveAttribute('title', which === 'main' ? '关闭标签页' : '关闭分屏');
+        await expect(close).toHaveAttribute('title', '关闭标签页');
       }
       await expect.poll(async () => {
         const before = await parityMetrics(page);
@@ -636,7 +645,7 @@ for (const mode of ['live', 'source', 'reading'] as const) {
         const pluginsPath = '/src/lib/plugins.ts';
         await (await import(pluginsPath)).sharedApp.commands.execute('workspace:close');
       });
-      // Panes are equal: closing either one leaves the other page filling the workspace.
+      await closeBuffer(page, target);
       const survivor = 'main';
       await expect(pane(page, 'split')).toHaveCount(0);
       await expect(host(page, survivor)).toHaveAttribute('data-document-id', 'main.md');
@@ -696,7 +705,7 @@ for (const target of ['main', 'split'] as const) {
     await expect.poll(() => workspacePaneBindings(page, other)).toMatchObject({ activeSlot: other, activeEditorMatches: true });
     await content(page, target).click();
     await chooseCommand('关闭当前标签页');
-    // The surviving page keeps its reading mode and fills the workspace.
+    await closeBuffer(page, target);
     await expect(pane(page, 'split')).toHaveCount(0);
     await expect(host(page, 'main')).toHaveAttribute('data-document-id', file);
     await expect(host(page, 'main')).toHaveAttribute('data-mode', 'reading');
@@ -818,7 +827,7 @@ test('a new tab during split shows a Homepage alone and keeps the split group', 
   await expect(page.locator('.tab-bar .tab-split-group.is-parked .tab')).toHaveText([/main/, /side/]);
   await groupTab(page, 'main.md').click();
   await expect(host(page, 'split')).toHaveAttribute('data-document-id', 'side.md');
-  await expect(page.locator('.tab-bar .tab-scroll > .tab')).toHaveText([/主页/]);
+  await expect(page.locator('.tab-bar .tab-scroll > .tab')).toHaveCount(0);
 });
 
 test('split group tab pairs both panes, focuses each pane and closes either pane', async ({ page, backend }, info) => {
@@ -837,14 +846,16 @@ test('split group tab pairs both panes, focuses each pane and closes either pane
   await expect.poll(() => focusedPane(page)).toBe('main');
   await expect(main).toHaveClass(/is-focused/);
   await page.locator('.tab-bar').screenshot({ path: info.outputPath('split-group-tab.png') });
-  // Closing the main tab keeps the side page, which now fills the workspace.
+  // Main and split use the same two-stage close.
   await main.getByRole('button', { name: '关闭 main.md' }).click();
+  await closeBuffer(page, 'main');
   await expect(pane(page, 'split')).toHaveCount(0);
   await expect(group).toHaveCount(0);
   await expect(host(page, 'main')).toHaveAttribute('data-document-id', 'side.md');
   await expect(page.locator('.tab-bar [data-tab-path="main.md"]')).toHaveCount(0);
   await openSplit(page, 'replacement.md');
   await groupTab(page, 'replacement.md').getByRole('button', { name: '关闭 replacement.md' }).click();
+  await closeBuffer(page, 'split');
   await expect(pane(page, 'split')).toHaveCount(0);
   await expect(page.locator('.tab-bar [data-tab-path="replacement.md"]')).toHaveCount(0);
   await expect(host(page, 'main')).toHaveAttribute('data-document-id', 'side.md');
@@ -1084,6 +1095,7 @@ test('focused page routing: new-tab leaves the split group, picker stays in focu
   await expect(host(page, 'split')).toHaveAttribute('data-document-id', 'replacement.md');
   await expect(host(page, 'main')).toHaveAttribute('data-document-id', 'main.md');
   await runPageCommand(page, 'workspace:close');
+  await closeBuffer(page, 'split');
   await expect(pane(page, 'split')).toHaveCount(0);
   await expect(host(page, 'main')).toHaveAttribute('data-document-id', 'main.md');
 });
@@ -1098,6 +1110,7 @@ test('focused page routing: same-file palette mode and close keep view identitie
   await expect(host(page, 'split')).toHaveAttribute('data-mode', 'source');
   await expect(host(page, 'main')).toHaveAttribute('data-mode', 'live');
   await runPageCommand(page, 'workspace:close');
+  await closeBuffer(page, 'split');
   await expect(pane(page, 'split')).toHaveCount(0);
   await runPageCommand(page, 'reading');
   await expect(host(page, 'main')).toHaveAttribute('data-mode', 'reading');

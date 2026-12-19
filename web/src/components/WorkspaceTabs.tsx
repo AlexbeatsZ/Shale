@@ -9,6 +9,7 @@ import { canOpenWorkspaceContent } from '../lib/workspaceContent';
 import { isTabMultiselect, openWorkspaceTabMenu } from '../lib/workspaceTabMenu';
 import DocumentTabIndicator from './DocumentTabIndicator';
 import Icon from './Icon';
+import { centralTabUnits } from '../lib/workspaceTabs';
 import { paneTabKey, tabKey } from '../lib/tabIdentity';
 import { groupColorValue, groupDescription } from '../lib/tabGroups';
 import { toggleTabSelection } from '../lib/tabMenu';
@@ -333,11 +334,8 @@ export default function WorkspaceTabs() {
   // Browser-style split group: the two visible pages read as one unit of equal tabs.
   const tabFor = (path: string): Tab => tabs.find(tab => tabKey(tab) === path)
     ?? { path, title: isHomepagePath(path) ? '主页' : path.split('/').pop() ?? path };
-  const groups = [
-    ...(activePath && splitPath ? [{ main: activePath, side: splitPath, direction: splitDirection, parked: false }] : []),
-    ...parkedSplits.map(group => ({ main: group.mainId, side: group.sideId, direction: group.direction, parked: true })),
-  ];
-  const splitGroup = (group: typeof groups[number], key: string) => (
+  const displayed = centralTabUnits(tabs, activePath, splitPath, splitDirection, parkedSplits);
+  const splitGroup = (group: NonNullable<typeof displayed[number]['group']>, key: string) => (
     <div {...unitDragProps(key)}
       className={`tab-split-group${group.direction === 'down' ? ' is-down' : ''}${group.parked ? ' is-parked' : ''}`
         + `${dragging?.key === key ? ' is-drag-source' : ''}`}
@@ -350,10 +348,9 @@ export default function WorkspaceTabs() {
 
   // Tab-bar units in display order; a split group sits at its main page's place.
   const units: { key: string; paths: string[]; node: () => ReactNode }[] = [];
-  for (const tab of tabs) {
-    const id = tabKey(tab), group = groups.find(group => group.main === id || group.side === id);
+  for (const { tab, id, group } of displayed) {
     if (!group) units.push({ key: id, paths: [id], node: () => tabNode(tab, undefined, id) });
-    else if (group.main === id) {
+    else {
       const key = GROUP_PREFIX + id;
       units.push({ key, paths: [group.main, group.side], node: () => splitGroup(group, key) });
     }
@@ -362,7 +359,7 @@ export default function WorkspaceTabs() {
   // The gap that opens where the hovered tab will be pushed aside, holding a ghost of the dragged tab.
   const gap = dragging && <div className={`tab tab-drop-gap${dragging.group ? ' is-group' : ''}`} aria-hidden="true"
     style={{ ['--gap-width' as string]: `${dragging.width}px` }}>
-    {dragging.group && <Icon name={groups.find(group => GROUP_PREFIX + group.main === dragging.key)?.direction === 'down' ? 'rows' : 'columns'} size={13} />}
+    {dragging.group && <Icon name={displayed.find(unit => GROUP_PREFIX + unit.id === dragging.key)?.group?.direction === 'down' ? 'rows' : 'columns'} size={13} />}
     <span className="title">{dragging.title}</span>
   </div>;
 
