@@ -18,6 +18,7 @@ import { writeJson } from './files';
 import { ServerProcess } from './serverProcess';
 import { type DesktopCommand } from './bridge';
 import { startupLoaderCss, startupLoaderMarkup } from './startupLoader';
+import { createAgentSecureStorage } from './agentSecureStorage';
 
 // ---------------------------------------------------------------------------
 // Paths & persisted desktop config
@@ -586,7 +587,10 @@ function registerDesktopRequests(): McpLauncher {
     performNativeEdit(window.webContents, action);
   });
 
-  installAgentHost(desktopWindow, DATA_DIR());
+  const keychainHelper = process.platform === 'darwin' && app.isPackaged && !(customProfile && app.commandLine.hasSwitch('use-mock-keychain'))
+    ? path.join(process.resourcesPath, 'mcp-tunnel', 'mcp-keychain') : undefined;
+  const agentSecureStorage = createAgentSecureStorage(keychainHelper);
+  installAgentHost(desktopWindow, DATA_DIR(), agentSecureStorage);
   const mcp = mcpLauncher = new McpLauncher({
     runtimeDir: path.join(app.getPath('userData'), 'mcp'),
     binary: path.join(app.isPackaged ? path.join(process.resourcesPath, 'mcp-tunnel')
@@ -594,8 +598,7 @@ function registerDesktopRequests(): McpLauncher {
     mcpEntry: path.join(path.dirname(serverEntry()), 'mcp.cjs'),
     executable: process.execPath, endpointFile: path.join(DATA_DIR(), 'operations-endpoint.json'),
     serverUrl: baseUrl(serverPort), secrets: safeStorage,
-    keychainHelper: process.platform === 'darwin' && app.isPackaged && !(customProfile && app.commandLine.hasSwitch('use-mock-keychain'))
-      ? path.join(process.resourcesPath, 'mcp-tunnel', 'mcp-keychain') : undefined,
+    keychainHelper,
     changed: () => mainWindow?.webContents.send('desktop:mcp-changed'),
     log: event => serverProcess?.record('mcp ' + event),
     resolveProxy: () => session.defaultSession.resolveProxy('https://api.openai.com/v1/tunnels/'),

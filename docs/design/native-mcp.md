@@ -342,6 +342,25 @@ empty-key saves retain the existing secret. Unavailable encryption (including
 Linux basic_text fallback) fails closed. There is no automatic import from
 retired companion credentials, identities or unrelated services.
 
+### Agent data encryption after PRD 1.174
+
+Packaged macOS uses the same separately signed `mcp-keychain` helper for every
+Shale-owned Agent secret, not only the MCP runtime key. Account grants and
+compatible-service keys in `agent/*/profile.json`, interrupted-answer recovery
+files, memory-job snapshots and compacted answer caches are stored with the
+`mac1:` AES-GCM envelope backed by the `Shale MCP` keychain item. The helper
+checks the parent identifier and certificate leaf before reading the key and
+disables keychain interaction for background opens.
+
+Existing Electron `safeStorage` values remain readable for one migration pass.
+The first successful read verifies the plaintext, atomically rewrites the same
+file with the `mac1:` envelope, and leaves the old file untouched if either
+decryption or verification fails. Development, test profiles, Windows and
+other platforms keep asynchronous Electron `safeStorage`. New code must use
+`agentSecureStorage.ts` instead of calling Electron `safeStorage` directly for
+Agent-owned persisted data. Chromium-managed WebViewer storage is outside this
+boundary and remains governed by Chromium's own storage implementation.
+
 `desktop:mcp-inspect`, `desktop:mcp-enabled`, `configure`, `copy-config`, and parameter-free `connect`
 all require the local top-level frame through `desktopWindow`. No process or
 Tunnel management command is exposed through HTTP/MCP. Component discovery,

@@ -1,10 +1,11 @@
-import { dialog, safeStorage, shell, type BrowserWindow } from 'electron';
+import { dialog, shell, type BrowserWindow } from 'electron';
 import { promises as fs } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { agentVault, projectName } from './agentPrompts';
 import { eligible, ensureFolder, maintain, type Exchange, type MemoryInfer } from './agentMemory';
 import type { AgentAccess, AgentTurn } from './agentTypes';
+import { createAgentSecureStorage, type AgentSecureStorage } from './agentSecureStorage';
 
 type Policy = Pick<AgentAccess, 'memory' | 'mode'>;
 type Job = Exchange & { page: string; folder: string; project?: string; model: string; account: string };
@@ -18,7 +19,15 @@ const writable = (p: Policy) => p.memory === 'auto' && (p.mode === 'full' || p.m
 const valid = /^msg-u-[a-f0-9]{32}$/;
 const idle = 90000;
 
-export function memoryQueue(root: string, dataDir: string, host: Host) {
+async function atomicWrite(file: string, data: string) {
+  const temp = file + '.' + randomUUID();
+  try {
+    await fs.writeFile(temp, data, { mode: 0o600, flag: 'wx' });
+    await fs.rename(temp, file);
+  } finally { await fs.rm(temp, { force: true }); }
+}
+
+export function memoryQueue(root: string, dataDir: string, host: Host, secureStorage: AgentSecureStorage = createAgentSecureStorage()) {
   const tickets = new Map<string, { owner: number; job: Job }>();
   const timers = new Map<string, NodeJS.Timeout>();
   const running = new Set<string>(), initialized = new Set<string>();
@@ -41,7 +50,7 @@ export function memoryQueue(root: string, dataDir: string, host: Host) {
     tickets.delete(turn);
     const job = { ...ticket.job, id }, key = job.page.split('.')[0], epoch = generation.get(key);
     try {
-      const data = await safeStorage.encryptStringAsync(JSON.stringify(job));
+      const data = await secureStorage.encrypt(JSON.stringify(job));
       await fs.mkdir(dir(key), { recursive: true, mode: 0o700 });
       if (generation.get(key) !== epoch || !writable(await host.read(key))) return;
       const target = path.join(dir(key), id);
@@ -96,7 +105,13 @@ export function memoryQueue(root: string, dataDir: string, host: Host) {
       if (!writable(policy) || !location.folder) return;
       const rows = await list(key), batch: Job[] = [];
       for (const row of rows) {
-        const job: Job = JSON.parse((await safeStorage.decryptStringAsync(await fs.readFile(row.file))).result);
+        const stored = await secureStorage.decrypt(await fs.readFile(row.file, 'utf8'));
+        if (stored.legacy) {
+          const migrated = await secureStorage.encrypt(stored.result);
+          if ((await secureStorage.decrypt(migrated)).result !== stored.result) throw Error('记忆记录迁移校验失败');
+          await atomicWrite(row.file, migrated);
+        }
+        const job: Job = JSON.parse(stored.result);
         if (job.id !== row.id || !job.page.startsWith(key + '.') || job.folder !== location.folder) {
           await fs.rm(row.file, { force: true }); continue;
         }

@@ -13,7 +13,7 @@ import type { Functions } from './agentFunctions';
 import { agentImages } from './agentImages';
 import { agentVault, listAgentSkills, readAgentPrompts, readTitlePrompt } from './agentPrompts';
 import { connectPlus, endpointFile, external, plus, shared } from './agentPlus';
-import { app, dialog, ipcMain, safeStorage, session, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { app, dialog, ipcMain, session, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -22,6 +22,7 @@ import { runCodex } from './agentCodex';
 import { pageContext, validWindow } from './agentContext';
 import { ContextExceeded, endpoint, openAI, permission, requestBody, streamAnswer, validateTurn, type Transport } from './agentResponses';
 import type { AgentActivity, AgentInput, AgentAccount, AgentModel, AgentTurn } from './agentTypes';
+import { createAgentSecureStorage, type AgentSecureStorage } from './agentSecureStorage';
 
 interface Profile extends Omit<AgentAccount, 'enabled'> {
   secret?: string;
@@ -36,7 +37,8 @@ async function atomic(file: string, data: string) {
     await fs.rename(temp, file);
   } finally { await fs.rm(temp, { force: true }); }
 }
-export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWindow | null | undefined, dataDir: string) {
+export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWindow | null | undefined, dataDir: string,
+  secureStorage: AgentSecureStorage = createAgentSecureStorage()) {
   const root = path.join(app.getPath('userData'), 'agent');
   const home = (id: string) => path.join(root, id);
   const file = (id: string) => path.join(home(id), 'profile.json');
@@ -60,11 +62,21 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     return profile;
   }
   async function save(p: Profile, secret?: string) {
-    if (secret !== undefined) p.secret = (await safeStorage.encryptStringAsync(secret)).toString('base64');
+    if (secret !== undefined) p.secret = await secureStorage.encrypt(secret);
     await fs.mkdir(home(p.id), { recursive: true, mode: 0o700 });
     await atomic(file(p.id), JSON.stringify(p));
   }
-  const decrypt = (p: Profile) => safeStorage.decryptStringAsync(Buffer.from(p.secret!, 'base64')).then(value => value.result);
+  async function decrypt(p: Profile) {
+    const stored = await secureStorage.decrypt(p.secret!);
+    if (stored.legacy) {
+      const migrated = await secureStorage.encrypt(stored.result);
+      if ((await secureStorage.decrypt(migrated)).result !== stored.result) throw Error('安全存储迁移校验失败');
+      p.secret = migrated;
+      await fs.mkdir(home(p.id), { recursive: true, mode: 0o700 });
+      await atomic(file(p.id), JSON.stringify(p));
+    }
+    return stored.result;
+  }
   async function grant(p: Profile): Promise<Grant> { return JSON.parse(await decrypt(p)); }
   const enabled = (g: Grant) => g.scope.split(/\s+/).includes(permission);
   async function auth(p: Profile) {
@@ -107,7 +119,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       if (!titles.has(key)) titles.set(key, entry);
       try { await done; } finally { if (titles.get(key) === entry) titles.delete(key); }
     },
-  });
+  }, secureStorage);
   handle('memory', memory.action);
   handle('memory-saved', memory.saved);
   handle('access', async (...args: Parameters<typeof permissions.access>) => {
@@ -166,13 +178,21 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     if (typeof key !== 'string' || !/^[\w-]{43}\.[\da-f-]{36}\.msg-u-[\da-f]{32}$/.test(key)) throw Error('对话恢复标识无效。');
     const dir = path.join(root, 'recovery'), target = path.join(dir, key);
     if (text === undefined) {
-      try { return (await safeStorage.decryptStringAsync(Buffer.from(await fs.readFile(target, 'utf8'), 'base64'))).result; }
+      try {
+        const stored = await secureStorage.decrypt(await fs.readFile(target, 'utf8'));
+        if (stored.legacy) {
+          const migrated = await secureStorage.encrypt(stored.result);
+          if ((await secureStorage.decrypt(migrated)).result !== stored.result) throw Error('恢复草稿迁移校验失败');
+          await atomic(target, migrated);
+        }
+        return stored.result;
+      }
       catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return ''; throw Error('无法恢复回答。'); }
     }
     if (typeof text !== 'string' || text.length > 250000) throw Error('恢复草稿过长。');
     if (text) {
       await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-      await atomic(target, (await safeStorage.encryptStringAsync(text)).toString('base64'));
+      await atomic(target, await secureStorage.encrypt(text));
     } else await fs.rm(target, { force: true });
     return '';
   });
@@ -467,12 +487,18 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
               read: async () => {
                 try {
                   const data = await fs.readFile(target, 'utf8');
-                  return JSON.parse((await safeStorage.decryptStringAsync(Buffer.from(data, 'base64'))).result);
+                  const stored = await secureStorage.decrypt(data);
+                  if (stored.legacy) {
+                    const migrated = await secureStorage.encrypt(stored.result);
+                    if ((await secureStorage.decrypt(migrated)).result !== stored.result) throw Error('压缩缓存迁移校验失败');
+                    await atomic(target, migrated);
+                  }
+                  return JSON.parse(stored.result);
                 } catch { return undefined; } // Cache misses or unusable keys rebuild from the page.
               },
               save: async cache => {
                 await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-                await atomic(target, (await safeStorage.encryptStringAsync(JSON.stringify(cache))).toString('base64'));
+                await atomic(target, await secureStorage.encrypt(JSON.stringify(cache)));
               },
               progress: () => { if (!win.isDestroyed()) win.webContents.send('agent:compacting', turn.id); },
               summarize: async (text, pictures) => {
