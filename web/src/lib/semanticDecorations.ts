@@ -137,7 +137,13 @@ function build(state: EditorState): DecorationSet {
     if (blockId && !readonly && (sourceIsOpen(state, span) || selections.some(range =>
       range.from <= span.to && range.to >= state.doc.lineAt(span.from).from)))
       decorations.push(blockIdSyntax.range(span.from, span.to));
-    else if (visible(span)) decorations.push(decoration.range(span.from, span.to));
+    else if (visible(span)) {
+      const line = blockId && state.doc.lineAt(span.from);
+      if (line && /^(?:[ \t]*>[ \t]*)*[ \t]*$/.test(local.text.slice(line.from, span.from)) &&
+          !local.text.slice(span.to, line.to).trim()) {
+        decorations.push(Decoration.replace({ block: true, sourceNavigation: true }).range(line.from, line.to));
+      } else decorations.push(decoration.range(span.from, span.to));
+    }
     else if (source && revealed(span)) faint('link', source);
   }
   const notes = footnotes(full), target = navigationHighlight(state);

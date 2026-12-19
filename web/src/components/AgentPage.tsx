@@ -106,9 +106,7 @@ function SentReference({ pin }: { pin: Pin }) {
       <span className="agent-preview-meta">{pin.selection ? '选段' : '全文'} · {pin.text.length.toLocaleString()} 字</span>
       <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
     </button>
-    {!open && <div style={{ font: 'var(--ui-type-body)', padding: '0 14px 10px', color: 'var(--md-sys-color-on-surface-variant)',
-      overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{pin.text.slice(0, 100)}</div>}
-    {open && <div style={{ maxHeight: 240, overflowY: 'auto', overflowWrap: 'anywhere', padding: '8px 14px 12px' }}>
+    {open && <div style={{ overflowWrap: 'anywhere', padding: '8px 14px 12px' }}>
       <div style={{ font: 'var(--ui-type-support)', color: 'var(--md-sys-color-primary)' }}>{pin.path}</div>
       {pin.ranges?.map(({ from, to, length }, index) => {
         const excerpt = pin.text.slice(offset, offset + length);
@@ -278,12 +276,13 @@ function StreamingAnswer({ id, source, context, prefix }: {
 }) {
   const numberingStart = useMemo(() => answerNumbering(prefix), [prefix]);
   const reading = useMemo(() => {
-    const targets = new Map<string, Promise<ContentTarget | undefined>>();
+    const targets = new Map<string, Promise<(ContentTarget & { sourcePath: string }) | undefined>>();
     async function lookup(target: string) {
       const resolved = await resolveContentLink(target, context.sourcePath);
       if (!resolved.path || resolved.status !== 'resolved') return;
       const session = await documents.open(resolved.path);
-      return contentTargets(session.analysis).targets.find(t => '^' + t.id === target);
+      const item = contentTargets(session.analysis).targets.find(t => '^' + t.id === target);
+      return item && { ...item, sourcePath: resolved.path };
     }
     return {
       ...nonExecutingContext(context), answerMode: 'preview' as const, sourceFragment: true, allowBlockEffects: false,

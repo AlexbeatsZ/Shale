@@ -1,6 +1,6 @@
 // @ts-nocheck -- adapted upstream rule implementation; native boundaries are type checked.
 import {shaleMultilineCommentRegex, tagWithLeadingWhitespaceRegex, wikiLinkRegex, yamlRegex, escapeDollarSigns, genericLinkRegex, urlRegex, anchorTagRegex, templaterCommandRegex, footnoteDefinitionIndicatorAtStartOfLine} from './regex';
-import {getAllCustomIgnoreSectionsInText, getAllTablesInText, getPositions, MDAstTypes} from './mdast';
+import {getAllCustomIgnoreSectionsInText, getAllTablesInText, getPositions, outerPositions, MDAstTypes} from './mdast';
 import type {Position} from 'unist';
 import {replaceTextBetweenStartAndEndWithNewValue} from './strings';
 
@@ -81,12 +81,8 @@ export function ignoreListOfTypes(ignoreTypes: IgnoreType[], text: string, func:
  * @return {string[]} The mdast nodes values replaced
  */
 function replaceMdastType(text: string, placeholder: string, type: MDAstTypes): [string[], string] {
-  let positions: Position[] = getPositions(type, text);
+  const positions = outerPositions(type, text);
   const replacedValues: string[] = [];
-
-  if (type === MDAstTypes.List) {
-    positions = removeOverlappingPositions(positions);
-  }
 
   for (const position of positions) {
     const valueToReplace = text.substring(position.start.offset, position.end.offset);
@@ -215,23 +211,4 @@ function replaceCustomIgnore(text: string, customIgnorePlaceholder: string): [st
   }
 
   return [replacedSections, text];
-}
-
-function removeOverlappingPositions(positions: Position[]): Position[] {
-  if (positions.length < 2) {
-    return positions;
-  }
-
-  let lastPosition: Position = positions.pop();
-  let currentPosition: Position = null;
-  const result: Position[] = [lastPosition];
-  while (positions.length > 0) {
-    currentPosition = positions.pop();
-    if (lastPosition.start.offset >= currentPosition.end.offset || currentPosition.start.offset >= lastPosition.end.offset) {
-      result.unshift(currentPosition);
-      lastPosition = currentPosition;
-    }
-  }
-
-  return result;
 }

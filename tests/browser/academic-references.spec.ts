@@ -1,4 +1,6 @@
 import { test, expect } from './test';
+import { resolve } from 'node:path';
+const core = '/@fs/' + resolve('packages/markdown-core/dist/index.js');
 const image='data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="80" height="40"%3E%3Crect width="80" height="40" fill="green"/%3E%3C/svg%3E';
 test.beforeEach(async ({page})=>{await page.goto('/__render-test');await page.waitForFunction(()=>!!window.renderHarness);});
 
@@ -11,28 +13,27 @@ test('renders approved Callout order, English captions and stable references thr
   await expect(page.locator('[data-slot="1"] caption')).toHaveText('Table 2-1 energy-balance');
   await page.evaluate(()=>window.renderHarness.reset('[[^proof-energy-balance]] / [[^fig-energy-balance]] / [[^table-energy-balance]]\n\n[[^fig-energy-balance|]] / [[^proof-energy-balance|~]]\n\nend'));
   const links=page.locator('[data-slot="1"] .cm-wikilink');
-  await expect(links).toHaveText(['Proof 2-1','Fig. 2-1','Table 2-1','energy-balance','energy-balance']);
+  await expect(links).toHaveText(['target/Proof 2-1','target/Fig. 2-1','target/Table 2-1','energy-balance','energy-balance']);
   await page.evaluate(()=>window.renderHarness.save(0));
   const raw=await page.evaluate(()=>window.renderHarness.source(0));
   await page.evaluate(raw=>window.renderHarness.reset(raw),raw);
-  await expect(page.locator('[data-slot="1"] .cm-wikilink')).toHaveText(['Proof 2-1','Fig. 2-1','Table 2-1','energy-balance','energy-balance']);
+  await expect(page.locator('[data-slot="1"] .cm-wikilink')).toHaveText(['target/Proof 2-1','target/Fig. 2-1','target/Table 2-1','energy-balance','energy-balance']);
 });
 
 test('range command keeps the exact selected word, hides markers and supports undo/save/reopen',async({page})=>{
   const source='Before **important words** after\n\nend',from=source.indexOf('important'),to=from+9;
   await page.evaluate(source=>window.renderHarness.reset(source),source);
   await expect(page.locator('[data-slot="0"] .cm-content')).toContainText('end');
-  const result=await page.evaluate(async({from,to})=>{
+  const result=await page.evaluate(async({from,to,core})=>{
     const copied:string[]=[];
     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async(value:string)=>{copied.push(value);}}});
     window.renderHarness.cursor(0,from,to);window.renderHarness.focus(0);
     const path='/src/lib/contentReferenceCommands.ts';const {contentReferenceCommands}=await import(path);
     await contentReferenceCommands.find((command:{id:string})=>command.id==='content-reference:range').run();
-    const core='/@fs/Users/meta/Developer/Shale/packages/markdown-core/dist/index.js';
     const {contentTargets,analyzeMarkdown}=await import(core);
     const raw=window.renderHarness.source(0), target=contentTargets(analyzeMarkdown(raw)).targets[0];
     return {raw,selected:raw.slice(target.from,target.to),copied};
-  },{from,to});
+  },{from,to,core});
   expect(result.selected).toBe('important');expect(result.copied[0]).toMatch(/^\[\[\^range-/);
   await page.evaluate(()=>window.renderHarness.cursor(0,window.renderHarness.source(0).length));
   await expect(page.locator('[data-slot="1"] .cm-content')).not.toContainText('%%');
@@ -61,8 +62,8 @@ for(const file of ['', 'target.md','~'])test(`search ${file||'global'} caret sco
 
 
 test('offscreen source action creates one identity, reuses it, saves through its Session and rejects stale models',async({page})=>{
-  const result=await page.evaluate(async()=>{
-    const load=(path:string)=>import(path), {DocumentSession}=await load('/@fs/Users/meta/Developer/Shale/packages/markdown-core/dist/index.js');
+  const result=await page.evaluate(async core=>{
+    const load=(path:string)=>import(path), {DocumentSession}=await load(core);
     const {copySourceContentReference}=await load('/src/lib/contentReferenceCommands.ts');
     const writes:string[]=[],copied:string[]=[];
     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async(text:string)=>{copied.push(text);}}});
@@ -72,7 +73,7 @@ test('offscreen source action creates one identity, reuses it, saves through its
     await copySourceContentReference({session,model:session.analysis,range:{from:0,to:0},kind:'equation'},false);
     let stale='';try{await copySourceContentReference({session,model:old,range:{from:0,to:0}},false);}catch(error){stale=String(error);}
     return {raw:session.snapshot.raw,writes,copied,stale,dirty:session.snapshot.dirty};
-  });
+  },core);
   expect(result.copied[0]).toBe('!'+result.copied[1]);
   expect(result.raw.match(/\^eq-/g)).toHaveLength(1);expect(result.writes).toHaveLength(1);expect(result.dirty).toBe(false);
   expect(result.stale).toContain('来源文档已变化');
@@ -121,12 +122,12 @@ for (const scope of ['~', 'target.md', '']) test(`number search includes unident
   await page.evaluate(() => { window.renderHarness.cursor(0, window.renderHarness.source(0).length); window.renderHarness.focus(0); });
   await page.locator('[data-slot="0"] .cm-content').press(process.platform === 'darwin' ? 'Meta+End' : 'Control+End');
   if (scope !== '~') {
-    const values = await page.evaluate(async () => {
+    const values = await page.evaluate(async core => {
       const { documents } = await import('/src/lib/documents.ts');
-      const { equations } = await import('/@fs/Users/meta/Developer/Shale/packages/markdown-core/dist/index.js');
+      const { equations } = await import(core);
       const session = await documents.open('target.md');
       return equations(session.analysis).map(value => [value.number, value.tex, value.referenceable]);
-    });
+    }, core);
     expect(values.at(-1)).toEqual(['8-27', 'x=27', true]);
   }
   await page.keyboard.type('[[' + scope + '^8-27');

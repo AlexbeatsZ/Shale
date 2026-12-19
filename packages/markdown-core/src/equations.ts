@@ -241,14 +241,14 @@ export function equationInstanceNumber(equation: Equation, occurrence: EquationO
 }
 /**
  * `[[^eq-ID]]` display. An alias wins; otherwise the nearest preceding explicit instance in the
- * referencing note; otherwise the original's number, prefixed with its note name when it lives elsewhere.
+ * referencing note; otherwise the original's number, prefixed with its note name.
  */
 export function equationReferenceText(equation: Equation, alias: string | null, local?: EquationOccurrence, sourceName?: string): string {
   const name = equation.id!.slice(3);
   if (alias !== null) return alias.trim() === '~' ? name : alias.trim() || name;
   const number = equationInstanceNumber(equation, local);
   const label = number === null ? name : `Eq. (${number})`;
-  return label;
+  return !local && sourceName ? sourceName + '/' + label : label;
 }
 export function equationTarget(context: EquationContext, fragment: string): Equation | undefined {
   const name = equationReferenceName(fragment);

@@ -539,6 +539,8 @@ test('Agent retains one-shot excerpts across failed, stopped and reloaded reques
   await page.reload();
   await expect(card).toHaveCount(1);
   await expect(fixed).toHaveCount(0);
+  await expect(card.locator(':scope > *')).toHaveCount(1);
+  await expect(card).not.toContainText('selected 😀');
   await card.getByRole('button').click();
   for (const text of ['context.md', '第 3 行第 7 列至第 3 行第 18 列（不含）', 'selected 😀']) await expect(card).toContainText(text);
   await expect(page.locator('.agent-message.user .agent-md').first()).toHaveText('这段是什么意思？');

@@ -11,6 +11,11 @@ function prose(text: string) {
     .replace(/(\*\*|==|__|(?<!\*)\*(?!\*))([^*\n]+?)\1([.!?]?)/g,
       (whole, mark, body, after) => {
         if (/^\s|\s$/.test(body)) return whole;
+        if (mark === '**' || mark === '__') {
+          const tail = body.match(/[,.;:!?，。；：！？、…]+$/u)?.[0];
+          if (!tail || tail.length === body.length) return whole;
+          return mark + body.slice(0, -tail.length).trimEnd() + mark + tail + after;
+        }
         if (/[,;:]$/.test(body)) return mark + body.slice(0, -1) + mark + body.slice(-1) + after;
         return after && sentence(body) ? mark + body + after + mark : whole;
       })
@@ -46,11 +51,13 @@ function cleanTex(body: string) {
 export function noteTypography(text: string) {
   const model = writingModel(text);
   const offset = model.frontmatter?.to ?? 0;
-  const spans: {from: number; to: number; block?: boolean; value?: string}[] = [
+  const spans: {from: number; to: number; block?: boolean; explicit?: boolean; image?: boolean; value?: string}[] = [
+    ...extractMetadata(model).linkOccurrences.map(link => ({
+      from: link.from, to: link.to, explicit: link.embed && link.kind === 'wiki', image: link.embed,
+    })),
     ...model.nodes.filter(n => /^(FencedCode|CodeBlock|InlineCode|Link|Image|Autolink|HTMLTag|LinkReference)$/.test(n.name))
       .map(n => ({ from: n.from, to: n.to, block: n.name === 'FencedCode' || n.name === 'CodeBlock' })),
     ...model.htmlBlocks.map(n => ({ ...n, block: true })),
-    ...extractMetadata(model).linkOccurrences,
   ];
   for (const r of mathRegions(model)) {
     if (r.kind !== 'dollar') continue;
@@ -67,7 +74,7 @@ export function noteTypography(text: string) {
   let at = offset, source = '';
   for (const span of spans.sort((a, b) => a.from - b.from || b.to - a.to)) {
     if (span.from < at) continue;
-    const token = key + (span.block ? 'B' : 'I') + values.size + '\uE001';
+    const token = key + (span.block ? 'B' : span.explicit ? 'E' : span.image ? 'M' : 'I') + values.size + '\uE001';
     const prefix = span.block ? text.slice(text.lastIndexOf('\n', span.from - 1) + 1, span.from) : '';
     const depth = prefix.match(quote)?.[0].match(/>/g)?.length ?? 0;
     let value = span.value ?? text.slice(span.from, span.to);
@@ -89,16 +96,37 @@ export function noteTypography(text: string) {
     tableRows.add(i - 1);
     while (i < rows.length && rows[i].includes('|')) tableRows.add(i++);
   }
+  // Adjacent transclusions stay on the same line, including image rows.
+  // Keep a trailing anchor attached. Never split table cells or list syntax.
+  const explicit = new RegExp(key + '[EM]\\d+\uE001(?:[ \\t]*' + key + '[EM]\\d+\uE001)*(?:[ \\t]+\\^[\\p{L}\\p{N}_-]+(?=[ \\t]*$))?', 'gu');
+  const anchor = /^\^[\p{L}\p{N}_-]+$/u;
+  const lines = rows.flatMap((line, index) => {
+    const prefix = line.match(quote)?.[0] ?? '', body = line.slice(prefix.length);
+    const table = tableRows.has(index) || /^\|.*\|$/.test(body.trim());
+    if (table || !body.includes(key + 'E') || marker.test(body.trim()) || /^#{1,7}\s/.test(body.trim()))
+      return [{ line, table, group: false }];
+    const parts: string[] = [];
+    let start = 0;
+    for (const match of body.matchAll(explicit)) {
+      if (!match[0].includes(key + 'E')) continue;
+      const before = body.slice(start, match.index).trimEnd();
+      if (before.trim()) parts.push(before);
+      parts.push(match[0]);
+      start = match.index + match[0].length;
+    }
+    if (body.slice(start).trim()) parts.push(body.slice(start).trimStart());
+    return parts.map(part => ({ line: prefix + part, table: false, group: part.includes(key + 'E') }));
+  });
   let prior = '', level = 0;
-  for (const [index, line] of rows.entries()) {
+  for (const { line, table, group } of lines) {
     const prefix = line.match(quote)?.[0] ?? '';
     const depth = prefix.match(/>/g)?.length ?? 0;
     let body = line.slice(prefix.length);
     const trimmed = body.trim();
-    const kind = !trimmed ? '' : trimmed.startsWith(key + 'B') ? 'block' : /^#{1,7}\s/.test(trimmed) ? 'heading'
-      : marker.test(trimmed) ? 'list' : tableRows.has(index) || /^\|.*\|$/.test(trimmed) ? 'table' : 'text';
+    const kind = !trimmed ? '' : group || trimmed.startsWith(key + 'B') ? 'block' : /^#{1,7}\s/.test(trimmed) ? 'heading'
+      : marker.test(trimmed) ? 'list' : table ? 'table' : 'text';
     const continuation = prior === 'list' && /^\s+/.test(body) && kind === 'text';
-    if (prior && kind && !continuation && !/^\^[\w-]+$/.test(trimmed) &&
+    if (prior && kind && !continuation && !anchor.test(trimmed) &&
         (depth !== level || kind !== prior || kind === 'block' || kind === 'heading'))
       output.push('> '.repeat(Math.min(level, depth)));
     if (kind === 'table') body = body.split(/(?<!\\)\|/).map(cell =>
@@ -106,8 +134,8 @@ export function noteTypography(text: string) {
     else if (kind === 'block' || kind === 'list') body = prose(body).replace(ending, '');
     else if (kind) body = prose(body);
     output.push('> '.repeat(depth) + body);
-    if (!/^\^[\w-]+$/.test(trimmed)) prior = continuation ? 'list' : kind;
+    if (!anchor.test(trimmed)) prior = continuation ? 'list' : kind;
     level = depth;
   }
-  return text.slice(0, offset) + output.join('\n').replace(new RegExp(key + '[BI]\\d+\uE001', 'g'), token => values.get(token)!);
+  return text.slice(0, offset) + output.join('\n').replace(new RegExp(key + '[BEMI]\\d+\uE001', 'g'), token => values.get(token)!);
 }

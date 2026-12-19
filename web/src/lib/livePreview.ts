@@ -1,4 +1,4 @@
-import { EmbedSections, fragmentHeadings, numbered, projectedNumbers, sections, type ProjectionContext } from './contentReferenceProjection';
+import { contentNumberBefore, EmbedSections, fragmentHeadings, numbered, projectedNumbers, sections, type ProjectionContext } from './contentReferenceProjection';
 import { headingOffset } from './embedProperties';
 import { originalMarkdown } from './embedProjection';
 import { embedHeadingRequest, rewriteEmbedHeading, fenceKind, fenceLabels } from '@shale/markdown-core';
@@ -118,11 +118,11 @@ class WikilinkWidget extends WidgetType {
   }
   /** `aria` = default display text, set when an alias overrides it (like Shale).
    * `local` = nearest preceding explicit formula instance in this note; it decides the shown number. */
-  constructor(readonly target: string, readonly label: string, readonly embed: boolean, readonly aria: string | undefined, readonly alias: string | null, readonly sourceLength: number, readonly sourcePath?: string, readonly local?: EquationOccurrence, readonly previewFrom?: number, readonly highlight: HighlightRole = '') {
+  constructor(readonly target: string, readonly label: string, readonly embed: boolean, readonly aria: string | undefined, readonly alias: string | null, readonly sourceLength: number, readonly sourcePath?: string, readonly local?: EquationOccurrence, readonly previewFrom?: number, readonly highlight: HighlightRole = '', readonly contentNumber?: string) {
     super();
   }
   eq(o: WikilinkWidget) {
-    return o.target === this.target && o.label === this.label && o.embed === this.embed && o.aria === this.aria && o.alias === this.alias && o.sourceLength === this.sourceLength && o.sourcePath === this.sourcePath
+    return o.contentNumber === this.contentNumber && o.target === this.target && o.label === this.label && o.embed === this.embed && o.aria === this.aria && o.alias === this.alias && o.sourceLength === this.sourceLength && o.sourcePath === this.sourcePath
       && o.previewFrom === this.previewFrom && o.highlight === this.highlight && !o.local === !this.local && o.local?.number === this.local?.number;
   }
   toDOM(view: EditorView) {
@@ -149,7 +149,11 @@ class WikilinkWidget extends WidgetType {
       if (context.answerMode === 'preview' && context.previewTarget) {
         void context.previewTarget(destination.fragment).then(target => {
           if (controller.signal.aborted) return;
-          if (target) a.textContent = contentReferenceLabel(target, this.alias, calloutConfigurationSnapshot().configuration);
+          if (target) {
+            const prefix = this.alias === null && target.number && target.sourcePath !== context.sourcePath
+              ? sourceName(target.sourcePath) + '/' : '';
+            a.textContent = prefix + contentReferenceLabel(target, this.alias, calloutConfigurationSnapshot().configuration);
+          }
           a.classList.toggle('is-unresolved', !target);
           view.requestMeasure();
         }).catch(() => { if (!controller.signal.aborted) a.classList.add('is-unresolved'); });
@@ -159,15 +163,16 @@ class WikilinkWidget extends WidgetType {
           if (controller.signal.aborted) return;
           const data = note?.read(), model = data?.mathSource?.model;
           const original = model && contentTargets(model).targets.find(candidate => '^' + candidate.id === destination.fragment);
-          const number = original && note?.path === context.sourcePath && projectedNumbers(view.state).local.get(original.focus.from);
-          const target = original && number ? { ...original, number } : original;
+          const target = original && this.contentNumber ? { ...original, number: this.contentNumber } : original;
+          const file = sourceName(note?.path ?? '');
+          const prefix = file && this.alias === null && target?.number && !this.contentNumber ? file + '/' : '';
           // A configured Callout may use an eq/fig/etc raw type. Resolve the
           // concrete structural kind before choosing equation presentation.
           const equation = target?.kind === 'equation' && data?.equations ? equationTarget(data.equations, destination.fragment) : undefined;
           mount.read = () => equation && model && note ? { equation, model, path: note.path, length: this.sourceLength } : undefined;
           a.toggleAttribute('data-equation-reference', !!equation);
-          a.textContent = equation ? equationReferenceText(equation, this.alias, this.local)
-            : target ? contentReferenceLabel(target, this.alias, calloutConfigurationSnapshot().configuration) : this.label;
+          a.textContent = equation ? equationReferenceText(equation, this.alias, this.local, file)
+            : target ? prefix + contentReferenceLabel(target, this.alias, calloutConfigurationSnapshot().configuration) : this.label;
           a.title = target?.label ?? this.target;
           a.classList.toggle('is-unresolved', !target);
           view.requestMeasure();
@@ -197,6 +202,7 @@ class HtmlAttachmentWidget extends WidgetType {
   private present(wrap: HTMLElement) {
     const embed = this.content.attachment!;
     const parameters = embed.parameters;
+    wrap.toggleAttribute('data-fixed-width', !!parameters.width);
     wrap.style.width = parameters.width ? `${parameters.width}px` : '100%';
     const content = wrap.querySelector<HTMLElement>(':scope > .cm-html-content');
     if (content) {
@@ -419,7 +425,7 @@ class CalloutHeadWidget extends WidgetType {
   ignoreEvent(event: Event) { return event.type === 'mousedown'; }
 }
 
-/** Trailing control, separate from the leading icon so it follows custom titles. */
+/** Flex order puts the button after the title without a widget at the IME insertion point. */
 class CalloutFoldWidget extends WidgetType {
   constructor(readonly folded: boolean, readonly titleFrom: number) { super(); }
   eq(o: CalloutFoldWidget) { return o.folded === this.folded && o.titleFrom === this.titleFrom; }
@@ -659,7 +665,9 @@ function embedNotFound(el: HTMLElement, target: string) {
   el.textContent = `"${target}" could not be found.`;
 }
 
-/** Note name shown before a formula number that belongs to another note. */
+function sourceName(path: string) {
+  return path.split(/[\\/]/).pop()!.replace(/\.(?:md|markdown)$/i, '');
+}
 
 const sameInstances = (a: readonly EquationOccurrence[], b: readonly EquationOccurrence[]) =>
   a.length === b.length && a.every((instance, index) => instance.number === b[index].number && instance.source === b[index].source && instance.id === b[index].id);
@@ -740,6 +748,7 @@ class NoteEmbedWidget extends WidgetType {
     controls.prepend(open);
     // Copying an embedded typed target yields the original object's references, never this embed's position.
     const destination = parseLinkTarget(this.target);
+    if (/^\^(?:svg|mermaid|html|fig)-/.test(destination.fragment)) box.classList.add('cm-visual-embed');
     if (destination.fragment.startsWith('^table-')) box.classList.add('cm-table-embed');
     if (isGlobalContentTarget(destination.fragment)) controls.prepend(...knownReferenceButtons(destination.fragment.slice(1)));
     const content = document.createElement('div');
@@ -1462,6 +1471,7 @@ class TableWidget extends WidgetType {
           const host = document.createElement('div'); content.appendChild(host);
           const source = sourceOf(view.state);
           const stop = context.mountFragment?.(host, raw, {
+            context: { ...context, cellNumbers: projectedNumbers(view.state) } as ProjectionContext,
             id: context.sourcePath + ':cell:' + ri + ':' + col, sourceFrom: token?.from ?? row.to,
             equations: { ...projectedNumbers(view.state).equations, from: projectedNumbers(view.state).equations.from + (token?.from ?? row.to) },
             mathSource: { model: source.model, from: source.from + (token?.from ?? row.to) },
@@ -2171,16 +2181,20 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
               widget: new CalloutHeadWidget(calloutStyle(header.type).icon, header.type, `${calloutStyle(header.type).label} ${numbered(view.state, academicBlocks(sourceOf(view.state).model).find(block => block.kind === 'callout' && block.from === sourceOf(view.state).from + header.from))?.number ?? ''}`.trim(), Boolean(header.title), quoteGap),
             }));
           }
+          // Without title text the trailing widget supplies the editable
+          // boundary after the replaced marker (including after Escape).
+          const controlAt = header.title ? line.from : line.to;
+          const side = header.title ? -1 : 1;
           all.push(Decoration.widget({
-            widget: new CalloutFoldWidget(folded, header.from), side: 1,
-          }).range(line.to));
+            widget: new CalloutFoldWidget(folded, header.from), side,
+          }).range(controlAt));
           const formulas = !readonly && !view.state.readOnly && !folded ? (view.state.field(blockModel).calloutMath.get(header.from) ?? []).filter(formula =>
             !blockEffectOwns(view.state, formula) && !mathSourceVisible(view.state, formula)) : [];
           const answer = contextOf(view).answerMode ? header : undefined;
           const reference = !!answer || !contextOf(view).sourceFragment;
           if (formulas.length || reference) {
             all.push(Decoration.line({ attributes: { style: `--callout-formula-controls:${formulas.length + (answer ? 3 : reference ? 2 : 0)}` } }).range(line.from));
-            all.push(Decoration.widget({ widget: new CalloutMathSourcesWidget(formulas, reference, answer), side: 1 }).range(line.to));
+            all.push(Decoration.widget({ widget: new CalloutMathSourcesWidget(formulas, reference, answer), side }).range(controlAt));
           }
           if (header.title && header.titleFrom < line.to) all.push(Decoration.mark({ class: 'cm-callout-title', inclusiveEnd: true }).range(header.titleFrom, line.to));
           bodyStart = header.titleFrom - line.from;
@@ -2383,6 +2397,7 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
           const widget = htmlWidget(href, s, e);
           if (widget) { hasRenderedImage = true; visualReplace(s, e, widget); }
         } else if (isEmbed && (/\.(?:md|markdown)$/i.test(href.split('#')[0]) || !/\.[a-z0-9]{1,5}$/i.test(href.split('#')[0]))) {
+          if (/^\^(?:svg|mermaid|html|fig)-/.test(destination.fragment)) hasRenderedImage = true;
           // `![[note]]` (no binary extension) → real transclusion like Shale.
           const formulas = projectedNumbers(view.state).equations;
           const instances = formulas.occurrences.filter(occurrence => occurrence.embed && occurrence.from === formulas.from + s);
@@ -2393,10 +2408,9 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
           const referenceName = equationReferenceName(destination.fragment);
           const formulas = referenceName !== undefined ? projectedNumbers(view.state).equations : undefined;
           const local = formulas && equationOccurrenceBefore(formulas, 'eq-' + referenceName, formulas.from + s);
-          const localNumber = !isEmbed && isGlobalContentTarget(href) && projectedNumbers(view.state).local.size
-            ? contentTargets(model).targets.find(t => '^' + t.id === href) : undefined;
-          const label = alias || (localNumber ? projectedNumbers(view.state).local.get(localNumber.focus.from) : undefined) ||
-            (alias === '' && referenceName !== undefined ? referenceName : href);
+          const localNumber = !isEmbed && isGlobalContentTarget(href) && alias === null
+            ? contentNumberBefore(view.state, destination.fragment.slice(1), s) : undefined;
+          const label = alias || (alias === '' && referenceName !== undefined ? referenceName : href);
           const live = !isEmbed && contextOf(view).answerMode === 'preview' && isGlobalContentTarget(href)
             ? answerTargetBefore(model, destination.fragment.slice(1), s) : undefined;
           const hlRole = highlightRoleFor(s, e);
@@ -2405,7 +2419,7 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
                 false, undefined, alias, e - s, undefined, undefined, live.focus.from, hlRole)
             : !isEmbed && isImageTarget(href)
             ? new ImageReferenceWidget(href, alias, e - s, source.model, source.from + s, hlRole)
-            : new WikilinkWidget(href, label, isEmbed, defaultDisplay !== label ? defaultDisplay : undefined, alias, e - s, referenceName !== undefined ? contextOf(view).sourcePath : undefined, local, undefined, hlRole);
+            : new WikilinkWidget(href, label, isEmbed, defaultDisplay !== label ? defaultDisplay : undefined, alias, e - s, referenceName !== undefined ? contextOf(view).sourcePath : undefined, local, undefined, hlRole, localNumber);
           pushReplace(s, e, Decoration.replace({ widget }));
         }
       }
@@ -2678,7 +2692,7 @@ function buildTables(state: EditorState): DecorationSet {
   // definitions and reference presentation, not unrelated paragraph edits.
   const referenceKey = tables.some(t => t.key.includes('[[')) ? JSON.stringify(
     [equations.equations.map(e => [e.id, e.number, e.ambiguous, e.tex]), equations.occurrences.map(o => [o.id, o.number, o.embed]),
-      imageEmbeds(model).map(image => [image.from, image.to, image.target, image.number, image.alias])]) : '';
+      [...projectedNumbers(state).references], imageEmbeds(model).map(image => [image.from, image.to, image.target, numbered(state, image).number, image.alias])]) : '';
   // Like Shale, tables are ALWAYS shown as the interactive widget (never as raw
   // pipes) — editing happens in-cell, so the selection no longer reveals raw.
   const ranges: Range<Decoration>[] = tables.map((t) => {

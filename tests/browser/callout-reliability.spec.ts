@@ -188,3 +188,23 @@ test('source recovery yields to composition and leaves explicit source mode unch
   await expect(content.locator('.cm-callout-head')).toHaveCount(0);
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
 });
+
+test('Chinese preedit at the title end stays before the fold arrow', async ({page}) => {
+  const title = '> [!warning]+ 这里是显示的';
+  await reset(page, title + '\n> body');
+  await select(page,title.length);
+  const session = await page.context().newCDPSession(page);
+  for (const text of ['s', 'sh', 'shi', 'sh']) {
+    await session.send('Input.imeSetComposition', {text,selectionStart:text.length,selectionEnd:text.length});
+    await expect(head(page,'warning').locator('.cm-callout-title')).toHaveText('这里是显示的'+text);
+    const beforeFold = await head(page,'warning').evaluate(el => {
+      const range = getSelection()!.getRangeAt(0).cloneRange();
+      range.collapse(false);
+      const caret = range.getBoundingClientRect();
+      return caret.height > 0 && caret.left < el.querySelector('.cm-callout-fold')!.getBoundingClientRect().left;
+    });
+    expect(beforeFold).toBe(true);
+  }
+  await session.send('Input.insertText', {text:'是'});
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(title+'是\n> body');
+});

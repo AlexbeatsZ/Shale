@@ -90,7 +90,7 @@ describe('native equations', () => {
     expect(ref('[[^eq-a|甲]]', ' ')).toBe('a');
     // No instance before the reference: the original's own number, prefixed when it lives in another note.
     const far = { ...a, id: 'eq-far', number: '2-5' };
-    expect(equationReferenceText(far, null, equationOccurrenceBefore(context, 'eq-far', at('[[^eq-far]] 前')), '其他')).toBe('Eq. (2-5)');
+    expect(equationReferenceText(far, null, equationOccurrenceBefore(context, 'eq-far', at('[[^eq-far]] 前')), '其他')).toBe('其他/Eq. (2-5)');
     expect(equationReferenceText(far, null, equationOccurrenceBefore(context, 'eq-far', at('[[^eq-far]] 后')), '其他')).toBe('Eq. (1-3)');
     expect(equationReferenceText(a, null, undefined)).toBe('Eq. (1-1)');
     // The source's explicit tag or exemption is kept by every instance.

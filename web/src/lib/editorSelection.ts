@@ -54,16 +54,17 @@ const recoverComposition = ViewPlugin.define(view => {
   view.contentDOM.addEventListener('blur', blur, options);
   return { destroy: () => controller.abort() };
 });
-// At the end of a rendered title the DOM caret may be between the two
-// trailing controls. Anchor it to the same source offset in editable text.
+// Chromium can park the first preedit caret on a widget buffer. Repair
+// only a collapsed element boundary at the very same document position.
 const anchorTitle = EditorView.updateListener.of(({ view, docChanged, selectionSet, focusChanged }) => {
-  if (!(docChanged || selectionSet || focusChanged) || !view.hasFocus || view.compositionStarted) return;
+  if (!(docChanged || selectionSet || focusChanged) || !view.hasFocus) return;
   const selection = view.dom.ownerDocument.getSelection(), range = view.state.selection.main;
   if (!range.empty || !selection?.isCollapsed || !(selection.anchorNode instanceof Element)) return;
   const container = selection.anchorNode.closest('.md-callout-title');
   if (!container || !view.contentDOM.contains(container) || range.head !== view.state.doc.lineAt(range.head).to) return;
   const text = container.querySelector('.cm-callout-heading > .cm-callout-title')?.lastChild;
-  if (text instanceof Text && view.posAtDOM(text, text.length) === range.head) selection.collapse(text, text.length);
+  if (text instanceof Text && view.posAtDOM(selection.anchorNode, selection.anchorOffset) === range.head &&
+      view.posAtDOM(text, text.length) === range.head) selection.collapse(text, text.length);
 });
 export const compositionEvents = [recoverComposition, anchorTitle, EditorView.domEventHandlers({
   compositionstart(_event, view) {

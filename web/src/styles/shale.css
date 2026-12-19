@@ -837,7 +837,7 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
   background: var(--interactive-accent); color: var(--text-on-accent); }
 .cm-html-render-btn:hover { background: var(--interactive-accent-hover); }
 /* Callout fold chevron */
-.cm-callout-fold { display: inline-flex; align-items: center; height: 1lh; vertical-align: top; margin-left: 6px; padding: 0; border: 0; background: transparent; cursor: pointer;
+.cm-callout-fold { order: 1; display: inline-flex; align-items: center; height: 1lh; vertical-align: top; margin-left: 6px; padding: 0; border: 0; background: transparent; cursor: pointer;
   color: rgb(var(--callout-color, var(--callout-default))); transition: transform var(--transition); }
 .cm-callout-fold svg { width: 16px; height: 16px; }
 .cm-callout-fold.is-folded { transform: rotate(-90deg); }
@@ -1918,6 +1918,16 @@ html[data-desktop-titlebar] .app.mobile::after { top: 32px; }
 .cm-editor .cm-line.cm-image-row { display: flex; flex-wrap: wrap; align-items: flex-end; width: fit-content; }
 .cm-image-row > .cm-blockid { flex: 0 0 100%; white-space: nowrap; }
 .cm-image-row > .cm-image-wrap { flex: none; }
+/* A group shares the host width. Single embeds keep their intrinsic layout. */
+.cm-editor .cm-line.cm-image-row:has(> :is(.cm-visual-embed, .cm-html-attachment)):has(> :is(.cm-image-wrap, .cm-visual-embed) ~ :is(.cm-image-wrap, .cm-visual-embed)) {
+  width: 100%; align-items: flex-start;
+  > :is(.cm-visual-embed, .cm-html-attachment:not([data-fixed-width])) {
+    flex: 1 1 min(100%, 190px); min-width: 0; max-width: 100%; margin-block: 0;
+  }
+  > .cm-visual-embed { padding-inline: 4px; box-sizing: border-box; }
+  > .cm-visual-embed .cm-html-block { width: 100%; min-width: 0; }
+  > .cm-visual-embed .cm-image-row { margin-inline: auto; }
+}
 .cm-editor .cm-line.cm-image-row:has(> .cm-html-attachment) { align-items: flex-start; }
 .cm-image-wrap { position: relative; display: inline-block; max-width: 100%; line-height: 0; vertical-align: bottom; }
 .cm-image-caption { display: block; margin: 0.5rem 0 0; font-size: 0.65rem; line-height: 1.2; color: var(--text-muted); text-align: center; overflow-wrap: anywhere; white-space: normal; }

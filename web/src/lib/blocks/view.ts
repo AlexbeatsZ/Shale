@@ -1,7 +1,8 @@
 import { RangeSet, StateField, type Range, type EditorState, type Transaction } from '@codemirror/state';
 import { BlockWrapper, Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet } from '@codemirror/view';
 import { academicBlocks, contentTargets, contentCaption, blockEffectList, imageEmbeds, tableModels, type SourceSpan, type MarkdownModel } from '@shale/markdown-core';
-import { equationsOf, sourceOf, syntaxModel } from '../syntaxModel';
+import { numbered, projectedNumbers } from '../contentReferenceProjection';
+import { sourceOf, syntaxModel } from '../syntaxModel';
 import { imageMenuItems } from '../imageMenu';
 import { bindFragmentImageResize } from '../imageResize';
 import { contextOf, renderContext, nonExecutingContext } from '../renderContext';
@@ -63,7 +64,7 @@ class EffectWidget extends WidgetType {
       }, measure); run = current; host.dataset.renderPending = 'true';
       current.register(() => { pending.remove(); stage.remove(); });
       try {
-        const model = this.identity.model, target = this.identity.target, origin = sourceOf(view.state), equations = equationsOf(view.state);
+        const model = this.identity.model, target = this.identity.target, origin = sourceOf(view.state), equations = projectedNumbers(view.state).equations;
         const raw = model.text.slice(target.target.from, target.to);
         const quoteDepth = (target.prefix.match(/>/g) ?? []).length;
         const source = quoteDepth ? raw.split('\n').map(line => { for (let n = 0; n < quoteDepth; n++) line = line.replace(/^\s*> ?/, ''); return line; }).join('\n') : raw;
@@ -95,11 +96,11 @@ class EffectWidget extends WidgetType {
         else if (typeof result === 'function') current.onCleanup(result as () => void);
         current.assertActive();
         if(target.kind==='Table'){
-          const absolute=origin.from+target.target.from, academic=academicBlocks(origin.model).find(block=>block.kind==='table'&&block.from===absolute);
+          const absolute=origin.from+target.target.from, academic=numbered(view.state, academicBlocks(origin.model).find(block=>block.kind==='table'&&block.from===absolute));
           const identified=contentTargets(origin.model).targets.find(block=>block.kind==='table'&&block.focus.from===absolute);
           if(academic){const caption=doc.createElement('div');caption.className='cm-table-caption';
             const title=academic.caption?.trim()==='~'?'':academic.caption?.trim()??'';
-            caption.textContent=identified?contentCaption(identified):`Table ${academic.number}${title?' '+title:''}`;stage.prepend(caption);}
+            caption.textContent=identified?contentCaption({ ...identified, number: academic.number }):`Table ${academic.number}${title?' '+title:''}`;stage.prepend(caption);}
         }
         complete?.unload(); complete = current;
         stage.style.visibility = ''; stage.style.height = ''; stage.style.overflow = '';
@@ -123,7 +124,7 @@ class EffectWidget extends WidgetType {
 function build(state: EditorState, previous?: DecorationSet, tr?: Transaction): DecorationSet {
   if (!state.field(livePreviewState) || !state.facet(renderContext).allowBlockEffects) return Decoration.none;
   const model = state.field(syntaxModel), replacements = activeBlockReplacements(state);
-  const imageReferences = JSON.stringify([imageEmbeds(sourceOf(state).model).map(image => [image.target, image.number, image.alias]), academicBlocks(sourceOf(state).model).filter(block=>block.kind==='table').map(block=>[block.from,block.number,block.caption]),contentTargets(sourceOf(state).model).targets.filter(target=>target.kind==='table').map(target=>target.id)]);
+  const imageReferences = JSON.stringify([imageEmbeds(sourceOf(state).model).map(image => [image.target, numbered(state, image).number, image.alias]), academicBlocks(sourceOf(state).model).filter(block=>block.kind==='table').map(block=>[block.from,numbered(state, block).number,block.caption]),contentTargets(sourceOf(state).model).targets.filter(target=>target.kind==='table').map(target=>target.id)]);
   const prior = new Map<string, EffectWidget>();
   previous?.between(0, tr?.startState.doc.length ?? state.doc.length, (from, to, d) => {
     if (d.spec.widget instanceof EffectWidget) prior.set(`${tr?.changes.mapPos(from, 1) ?? from}:${tr?.changes.mapPos(to, -1) ?? to}`, d.spec.widget);

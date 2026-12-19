@@ -298,7 +298,11 @@ try {
   assert.equal(excerpt.question, '为什么整体相位不改变概率？');
   assert.ok(excerpt.answer.includes('复共轭') && !JSON.stringify(titles).includes('二能级体系'));
   await expect(page.locator('.agent-chip.fixed')).toHaveCount(0);
-  await expect(page.locator('.agent-message.user .agent-reference')).toContainText('第 2 段');
+  const sentCard = page.locator('.agent-message.user .agent-reference');
+  await expect(sentCard.locator(':scope > *')).toHaveCount(1);
+  await sentCard.getByRole('button').click();
+  await expect(sentCard).toContainText('第 2 段');
+  await sentCard.getByRole('button').click();
   console.log('PASS automatic title, collision, saved one-shot reference and isolated excerpts');
   assert.ok(requests[0].messages[0].content.startsWith('第一版学习提示词') && requests[0].messages[0].content.includes('当前 Shale 仓库'));
   await fs.writeFile(path.join(prompts, 'System.md'), '第二版学习提示词');

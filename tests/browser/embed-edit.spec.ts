@@ -207,7 +207,7 @@ test('formula embeds are numbered as host instances; references follow the neare
   await expect(pane.locator('[data-render-pending]')).toHaveCount(0);
   await expect(pane.locator('.cm-equation-number')).toHaveText(['(1-1)', '(1-2)', '(1-3)']);
   const reference = (text: string) => pane.locator('.cm-line', { hasText: text }).locator('.cm-wikilink');
-  await expect(reference('R1')).toHaveText('Eq. (1-1)');
+  await expect(reference('R1')).toHaveText('phys/Eq. (1-1)');
   await expect(reference('R2')).toHaveText('Eq. (1-2)');
   await expect(reference('R3')).toHaveText('别名');
   await expect(reference('R4')).toHaveText('Eq. (1-1)');
@@ -241,7 +241,7 @@ test('formulas inside heading and range embeds are numbered as host instances', 
   // a, x, z (y is \notag), u, v, b — one counter in host order.
   await expect(pane.locator('.cm-equation-number')).toHaveText(['(1-1)', '(2-1)', '(2-2)', '(2-3)', '(2-4)', '(2-5)']);
   const reference = (text: string) => pane.locator('.cm-line', { hasText: text }).locator('.cm-wikilink');
-  await expect(reference('R0')).toHaveText('Eq. (1-1)');
+  await expect(reference('R0')).toHaveText('phys/Eq. (1-1)');
   await expect(reference('R1')).toHaveText('Eq. (2-1)');
   await expect(reference('R2')).toHaveText('Eq. (2-4)');
   // A new formula in the embedded source renumbers the host after it.
@@ -289,4 +289,25 @@ test('SVG and Mermaid source entry keeps one rendered diagram below the fence', 
     await expect(line).toBeVisible();
     expect((await pane.locator(selector).boundingBox())!.y).toBeGreaterThan((await line.boundingBox())!.y);
   }
+});
+
+test('typed objects count each host occurrence and resolve only backward by ID', async ({page}) => {
+  const svg = '~~~svg\n<svg viewBox="0 0 20 10"><circle r="3"/></svg>\n~~~';
+  const notes = { 'folder/图谱.md': ['# A', '# B', svg, '^svg-source', '','<div>html</div>','','^html-source',
+    '', '> [!tip] T', '> body', '^tip-source', '', '| a |','|---|','| b |','','^table-source'].join('\n') };
+  const host = ['# Host','[[^svg-source]] [[^html-source]] [[^table-source]] [[^tip-source]]',svg, '^svg-local',
+    '![[^svg-source]]','[[^svg-source]]','![[^html-source]]','[[^html-source]]','![[^svg-source]]',
+    '[[^svg-source]] [[^svg-local]] [[^svg-source|别名]]','![[^table-source]]','[[^table-source]]',
+    '![[^tip-source]]','[[^tip-source]]','end'].join('\n\n').replace('~~~\n\n^svg-local','~~~\n^svg-local');
+  await page.evaluate(({notes,host}) => {window.renderHarness.notes(notes); window.renderHarness.reset(host);}, {notes,host});
+  const pane = page.locator('[data-slot="1"]');
+  await expect(pane.locator('.cm-wikilink')).toHaveText(['图谱/SVG 2-1','图谱/HTML 2-1','图谱/Table 2-1','图谱/Tip 2-1',
+    'SVG 1-2','HTML 1-1','SVG 1-3','SVG 1-1','别名','Table 1-1','Tip 1-1']);
+  await expect(pane.locator('.cm-image-caption')).toHaveText(['SVG 1-1','SVG 1-2','SVG 1-3']);
+  await expect(pane.locator('.cm-html-caption')).toHaveText('HTML 1-1');
+  await expect(pane.locator('.cm-callout-type')).toHaveText('Tip 1-1');
+  const at = host.indexOf('![[^svg-source]]');
+  await page.evaluate(at => window.renderHarness.edit(0,[{from:at,to:at+'![[^svg-source]]'.length,insert:''}]),at);
+  await expect(pane.locator('.cm-wikilink').nth(4)).toHaveText('图谱/SVG 2-1');
+  await expect(pane.locator('.cm-wikilink').nth(6)).toHaveText('SVG 1-2');
 });

@@ -45,7 +45,7 @@ export interface RenderContext {
   sourceFragment?: boolean;
   /** Top-level answer controls only. Previews have no persistent identity. */
   answerMode?: 'saved' | 'preview';
-  previewTarget?: (target: string) => Promise<ContentTarget | undefined>;
+  previewTarget?: (target: string) => Promise<(ContentTarget & { sourcePath: string }) | undefined>;
   openLink: (target: string, intent?: LinkIntent) => void;
   navigationId?: string;
   recordNavigation?: (before: NavigationLocation, after: NavigationLocation) => void;

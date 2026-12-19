@@ -463,3 +463,15 @@ test('rendered line break inside a cell precedes the next row', async ({page}) =
   await page.keyboard.press('k'); await readerAt(page,0,1,0);
   await page.keyboard.press('k'); await readerAt(page,0,0,0);
 });
+
+test('standalone block IDs consume zero height until the caret enters the line', async ({page}) => {
+  const source = 'above\n^block-id\nbelow';
+  await open(page, source);
+  const height = (slot:number) => page.evaluate(slot => window.renderHarness.view(slot)!.lineBlockAt(7).height, slot);
+  for (const slot of [0,1]) await expect.poll(() => height(slot)).toBe(0);
+  await page.evaluate(() => window.renderHarness.cursor(0, 8));
+  await expect.poll(() => height(0)).toBeGreaterThan(0);
+  await expect(page.locator('[data-slot="0"] .cm-blockid')).toHaveText('^block-id');
+  await page.evaluate(() => window.renderHarness.cursor(0, 0));
+  await expect.poll(() => height(0)).toBe(0);
+});

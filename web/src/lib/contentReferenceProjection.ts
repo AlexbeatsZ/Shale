@@ -1,16 +1,17 @@
 import { StateEffect, StateField, type EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { academicBlocks, htmlContents, imageEmbeds, embeddedFormulas, embedHeadingRequest, extractMetadata, parseLinkTarget, wikiLinkParts,
+import { contentTargets, academicBlocks, htmlContents, imageEmbeds, embeddedFormulas, embedHeadingRequest, extractMetadata, parseLinkTarget, wikiLinkParts,
   type Heading, type EquationContext, type MarkdownModel } from '@shale/markdown-core';
 import { headingOffset } from './embedProperties';
 import { contextOf, renderContext, type EmbeddedNote, type RenderContext } from './renderContext';
-import { equationsOf, setEmbeddedFormulas, syntaxModel } from './syntaxModel';
+import { sourceOf, equationsOf, setEmbeddedFormulas, syntaxModel } from './syntaxModel';
 
 export type ProjectedHeading = Heading & { source: number };
 type Fragment = NonNullable<ReturnType<EmbeddedNote['read']>>;
 type Sections = ReadonlyMap<string, Fragment>;
 export interface ProjectionContext extends RenderContext {
   headingRequest?: number;
+  cellNumbers?: Numbers;
   instanceNumbers?: ReadonlyMap<number, string>;
 }
 const setSections = StateEffect.define<Sections>();
@@ -32,9 +33,8 @@ export function fragmentHeadings(fragment: Fragment) {
 export function noteLinks(model: MarkdownModel) {
   return extractMetadata(model).linkOccurrences.filter(link => {
     if (link.kind !== 'wiki' || !link.embed) return false;
-    const { path, fragment } = parseLinkTarget(link.target);
-    return (!path || /\.(?:md|markdown)$/i.test(path) || !/\.[a-z0-9]{1,5}$/i.test(path)) &&
-      (!fragment.startsWith('^') || !/^\^(?:eq|svg|mermaid|code|html|fig|table)-/.test(fragment));
+    const { path } = parseLinkTarget(link.target);
+    return !path || /\.(?:md|markdown)$/i.test(path) || !/\.[a-z0-9]{1,5}$/i.test(path);
   });
 }
 export function projectedHeadings(model: MarkdownModel, resolved: Sections) {
@@ -110,14 +110,38 @@ interface Numbers {
   equations: EquationContext;
   local: ReadonlyMap<number, string>;
   instances: Map<number, Map<number, string>>;
+  references: Map<string, { from: number; number: string }[]>;
 }
 const cache = new WeakMap<EditorState, Numbers>();
+const objectCache = new WeakMap<MarkdownModel, ReturnType<typeof collectObjects>>();
 function objects(model: MarkdownModel) {
+  let items = objectCache.get(model);
+  if (!items) objectCache.set(model, items = collectObjects(model));
+  return items;
+}
+function collectObjects(model: MarkdownModel) {
+  const ids = new Map(contentTargets(model).targets.filter(t => t.number && t.kind !== 'equation').map(t => [t.focus.from, t.id]));
   return [
     ...academicBlocks(model).map(b => ({ from: b.from, group: b.kind + ':' + b.type })),
     ...htmlContents(model).map(b => ({ from: b.from, group: 'html' })),
     ...imageEmbeds(model).map(b => ({ from: b.from, group: 'figure' })),
-  ];
+  ].map(item => ({ ...item, id: ids.get(item.from) }));
+}
+
+export function contentNumberBefore(state: EditorState, id: string, position: number) {
+  const projection = projectedNumbers(state), source = sourceOf(state), at = source.from + position;
+  const occurrences = projection.references.get(id);
+  if (occurrences) {
+    for (let i = occurrences.length - 1; i >= 0; i--)
+      if (occurrences[i].from < at) return occurrences[i].number;
+    return;
+  }
+  // A fragment uses absolute positions in the original model. Only the
+  // objects actually included in a projected embed belong to this instance.
+  const original = contentTargets(source.model).targets.find(t => t.id === id && t.focus.from < at);
+  if (!original) return;
+  const inherited = (state.facet(renderContext) as ProjectionContext).instanceNumbers;
+  return inherited ? inherited.get(original.focus.from) : original.number ?? undefined;
 }
 
 export function numbered<T extends { from: number; number: string } | undefined>(state: EditorState, item: T): T {
@@ -133,9 +157,10 @@ export function projectedNumbers(state: EditorState): Numbers {
   const h1 = resolved?.size ? projectedHeadings(model, resolved).filter(h => h.level === 1) : [];
   const local = new Map<number, string>(), instances = new Map<number, Map<number, string>>();
   const inherited = (state.facet(renderContext) as ProjectionContext).instanceNumbers;
-  const result: Numbers = { equations: base, local: inherited ?? local, instances };
+  const cell = (state.facet(renderContext) as ProjectionContext).cellNumbers;
+  const result: Numbers = { equations: base, local: cell?.local ?? inherited ?? local, instances, references: cell?.references ?? new Map() };
   cache.set(state, result);
-  if (!resolved?.size || inherited) return result;
+  if (!resolved?.size || inherited || cell) return result;
   const chapters = [...extractMetadata(model).headings.filter(h => h.level === 1), ...h1].sort((a,b) => a.from - b.from);
   const chapterOf = (from: number, source = -1) => {
     let low = 0, high = chapters.length;
@@ -150,12 +175,14 @@ export function projectedNumbers(state: EditorState): Numbers {
   const entries = objects(model).map(item => ({ ...item, source: -1, output: local }));
   for (const link of noteLinks(model)) {
     const fragment = resolved.get(link.target);
-    if (!fragment?.mathSource || !fragmentHeadings(fragment).length) continue;
+    if (!fragment?.mathSource) continue;
     const output = new Map<number, string>();
-    instances.set(link.from, output);
+    const start = fragment.from, end = start + fragment.source.length;
     for (const item of objects(fragment.mathSource.model)) {
-      if (item.from >= fragment.from && item.from < fragment.from + fragment.source.length)
-        entries.push({ group: item.group, from: link.from, source: item.from, output });
+      if (item.from >= start && item.from < end) {
+        instances.set(link.from, output);
+        entries.push({ ...item, from: link.from, source: item.from, output });
+      }
     }
   }
   const counts = new Map<string, number>();
@@ -163,7 +190,13 @@ export function projectedNumbers(state: EditorState): Numbers {
     const chapter = chapterOf(entry.from, entry.source), key = chapter + ':' + entry.group;
     const count = (counts.get(key) ?? 0) + 1;
     counts.set(key, count);
-    entry.output.set(entry.source < 0 ? entry.from : entry.source, chapter + '-' + count);
+    const number = chapter + '-' + count;
+    entry.output.set(entry.source < 0 ? entry.from : entry.source, number);
+    if (entry.id) {
+      const list = result.references.get(entry.id) ?? [];
+      list.push({ from: entry.from, number });
+      result.references.set(entry.id, list);
+    }
   }
   if (!h1.length) return result;
   let previous = -1, count = 0;

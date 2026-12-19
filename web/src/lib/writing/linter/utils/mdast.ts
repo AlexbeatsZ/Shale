@@ -587,8 +587,20 @@ export function removeSpacesInLinkText(text: string): string {
   return text;
 }
 
+// Replacing nested nodes at their original offsets can cut an earlier
+// replacement in half. One pass over the outer spans covers their children.
+export function outerPositions(type: MDAstTypes, text: string): Position[] {
+  const positions = getPositions(type, text).reverse();
+  let end = -1;
+  return positions.filter(position => {
+    if (position.start.offset < end) return false;
+    end = position.end.offset;
+    return true;
+  }).reverse();
+}
+
 export function updateItalicsText(text: string, func:(text: string) => string): string {
-  const positions: Position[] = getPositions(MDAstTypes.Italics, text);
+  const positions: Position[] = outerPositions(MDAstTypes.Italics, text);
 
   for (const position of positions) {
     let italicText = text.substring(position.start.offset+1, position.end.offset-1);
@@ -602,7 +614,7 @@ export function updateItalicsText(text: string, func:(text: string) => string): 
 }
 
 export function updateBoldText(text: string, func:(text: string) => string): string {
-  const positions: Position[] = getPositions(MDAstTypes.Bold, text);
+  const positions: Position[] = outerPositions(MDAstTypes.Bold, text);
 
   for (const position of positions) {
     let boldText = text.substring(position.start.offset+2, position.end.offset-2);

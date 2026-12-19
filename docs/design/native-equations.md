@@ -148,8 +148,8 @@ Three concepts are separate:
    formulas of the host, never with the original's number.
 3. Implicit reference `[[^eq-ID]]`: owns no number. Display order: `|` alias;
    else the nearest explicit instance of that ID that starts before the reference
-   in the same note; else the original's number, `(1-1)` in the same note and
-   `笔记名 (1-1)` when the original lives in another note.
+   in the same note; else the original's number prefixed by its file stem,
+   e.g. `笔记名/Eq. (1-1)`. This includes forward references in the original note.
 
 `equations.ts` computes formulas and occurrences in one cached pass
 (`equationOccurrences`, `EquationContext.occurrences`); `equationOccurrenceBefore`
