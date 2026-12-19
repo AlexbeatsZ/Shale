@@ -11,3 +11,7 @@
 - desktop-agent-stream-end 覆盖长回答、命令过程、流末尾与未完整结束，从原文件恢复且无新恢复文件。desktop-agent-reading、desktop-agent-outline 通过。
 - desktop-agent-message-headers 深色实包切换对话、阅读和源码，目视检查源码中名称、参数和 ID 同正文，无彩色背景和侧线，公式高亮不受影响。阅读标题和原文件保持。
 - desktop-quit-recovery、desktop-webviewer、desktop-webviewer-lifecycle 后台通过。未覆盖实体焦点、全屏、强制断电、跨设备同时写入和真实旧片段导入。仅交付 Mac arm64。
+
+## 原位更新
+
+Mac 从 0.2.68 正常退出后换入发布包。启动 healthz 200，签名和运行版本通过。退出前、退出后与启动后的 11 个标签、活动页、分屏、侧栏、视图、设置和桌面配置均一致。旧恢复目录内的一份文件在本机学习目录未找到匹配问题，保持原样。
