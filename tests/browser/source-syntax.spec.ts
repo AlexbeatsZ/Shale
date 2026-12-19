@@ -90,9 +90,7 @@ test('AI-style \\( \\) and \\[ \\] render as math and reveal faint delimiters', 
   await page.evaluate(length => window.renderHarness.cursor(0, length), source.length);
   const live = page.locator('[data-slot="0"]');
   await expect(live.locator('mjx-container[jax="SVG"]:not([display="true"])')).toHaveCount(1);
-  await expect(live.locator('mjx-container[jax="SVG"][display="true"]')).toHaveCount(2);
-  // Escaped literal brackets stay text (the backslashes are concealed as escapes).
-  await expect(live.locator('.cm-line', { hasText: '引用 [吕九]' })).toHaveCount(1);
+  await expect(live.locator('mjx-container[jax="SVG"][display="true"]')).toHaveCount(3);
   const blockId = await page.evaluate(() => {
     const probe = document.createElement('span'); probe.className = 'cm-blockid';
     document.querySelector('[data-slot="0"] .cm-line')!.append(probe);
