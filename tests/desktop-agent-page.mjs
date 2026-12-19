@@ -74,13 +74,15 @@ const server = createServer(async (req, res) => {
   const last = input.messages.at(-1).content;
   const question = input.messages.findLast(m => m.role === 'user' && typeof m.content === 'string')?.content ?? '';
   const system = input.messages[0].content;
-  if (/记忆提取|记忆整合/.test(system) || question.endsWith(remember) || question.endsWith(recall)) {
+  if (/记忆提取|记忆整合|记忆整理/.test(system) || question.endsWith(remember) || question.endsWith(recall)) {
     let content;
-    if (/记忆提取|记忆整合/.test(system)) {
+    if (/记忆提取|记忆整合|记忆整理/.test(system)) {
       memoryTasks.push(input);
       if (system.includes('记忆提取')) {
         const turn = JSON.parse(last).turns.find(t => t.question === remember);
-        content = JSON.stringify({ candidates: turn ? [{ source: turn.id, topic: 'progress', fact }] : [] });
+        content = JSON.stringify({ candidates: turn ? [{ source: turn.id, topic: 'raman-study', title: '拉曼散射', fact }] : [] });
+      } else if (system.includes('记忆整理')) {
+        content = JSON.stringify({ summary: fact, sections: [{ title: '光谱学习', text: fact, refs: [0] }] });
       } else {
         content = JSON.stringify({ changes: [{ candidate: 0, action: 'add' }] });
       }
@@ -741,7 +743,7 @@ try {
   await settings();
   await expect(organize).toBeEnabled({ timeout: 10000 });
   await organize.click();
-  const topic = '06 Agents/光谱/Memory/Topics/progress.md';
+  const topic = '06 Agents/光谱/Memory/Topics/raman-study.md';
   const readProgress = () => fs.readFile(path.join(vault, topic), 'utf8').catch(error => {
     if (error.code === 'ENOENT') return '';
     throw error;
@@ -749,9 +751,14 @@ try {
   await expect.poll(readProgress, { timeout: 15000 }).toContain(fact);
   assert.ok((await readProgress()).includes('[[^' + source + ']]'));
   await expect(page.locator('[data-setting-name="整理状态"]')).toContainText('待整理 0 项', { timeout: 10000 });
-  assert.equal(memoryTasks.length, 2);
+  assert.equal(memoryTasks.length, 3);
   assert.match(memoryTasks[0].messages[0].content, /记忆提取/);
   assert.match(memoryTasks[1].messages[0].content, /记忆整合/);
+  assert.match(memoryTasks[2].messages[0].content, /记忆整理/);
+  const folderPath = path.join(vault, folder, '光谱/Memory');
+  assert.ok((await fs.readFile(path.join(folderPath, 'memory_summary.md'), 'utf8')).includes(fact));
+  const archive = await fs.readFile(path.join(folderPath, 'MEMORY.md'), 'utf8');
+  assert.ok(archive.includes('[[^' + source + ']]') && archive.includes('Topics/raman-study.md'));
   for (const request of memoryTasks) {
     assert.equal(request.model, memoryTurns[0].model);
     assert.equal(request.tools?.length ?? 0, 0);
@@ -821,12 +828,12 @@ try {
   assert.ok(recalled[0].content.includes(fact));
   assert.doesNotMatch(recalled[1].content, /拉曼散射/);
   await review.locator('.agent-context-button').click();
-  await expect(sourceLinks().getByRole('link', { name: 'Topics/progress.md', exact: true })).toHaveAttribute('href', topic);
+  await expect(sourceLinks().getByRole('link', { name: 'Topics/raman-study.md', exact: true })).toHaveAttribute('href', topic);
   await page.keyboard.press('Escape');
   await settings();
   await expect(memoryMode).toHaveValue('read');
   await expect(page.locator('[data-setting-name="整理状态"]')).toContainText('待整理 0 项');
-  assert.equal(memoryTasks.length, 2);
+  assert.equal(memoryTasks.length, 3);
   console.log('PASS same-project memory in an empty conversation, source panel and read-only maintenance');
   const panel = page.locator('.setting-group[data-setting-name="提示词"]');
   await panel.getByRole('button', { name: '查看提示词', exact: true }).click();

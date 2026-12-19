@@ -1,10 +1,10 @@
+import { core, readDraft, topicNames, topicVersion } from './agentMemoryFiles';
 import { constants, promises as fs } from 'node:fs';
 import path from 'node:path';
 
 interface MemoryData { source: string; content: string }
 interface Passage extends MemoryData { score: number; date: string; order: number; project: boolean }
-const core = ['memory_summary.md', 'MEMORY.md'];
-const topics = ['preferences', 'profile', 'progress', 'decisions', 'pitfalls'].map(name => 'Topics/' + name + '.md');
+
 const stop = new Set('这个 那个 什么 如何 之前 现在 可以 我们 我的 帮我 一下 还是 了吗 关于 有没有 有没 没有 的是 需要 一个 what when where which that this the how did does can for are and you our with please'.split(' '));
 
 // Overlapping Han pairs avoid relying on system word segmentation for technical terms.
@@ -60,6 +60,8 @@ async function collect(home: string, folder: string, query: Set<string>, project
     throw error;
   }
   let remaining = 2 * 1024 * 1024;
+  const topics = (await topicNames(path.join(directory, 'Topics'))).map(key => 'Topics/' + key + '.md');
+  const texts = new Map<string, string>(), sources = new Map<string, string>();
   for (const name of [...core, ...topics, ...manual]) {
     if (!remaining) break;
     let text: string;
@@ -70,10 +72,16 @@ async function collect(home: string, folder: string, query: Set<string>, project
       throw error;
     }
     remaining -= Buffer.byteLength(text);
-    text = text.trim();
+    texts.set(name, text);
+    if (name.startsWith('Topics/')) sources.set(name.slice(7, -3), text);
+  }
+  const version = topicVersion(sources);
+  for (const [name, raw] of texts) {
+    const draft = core.some(file => file === name) ? readDraft(raw, version) : undefined;
+    const text = (draft?.content ?? raw).trim();
     if (!text) continue;
     const source = folder + '/Memory/' + name;
-    const resident = core.includes(name);
+    const resident = !!draft && (name === core[0] || !draft.current);
     if (resident && Buffer.byteLength(text) <= 1024) {
       pinned.push({ source, content: text, project, date: '', order: 0, score: 0 });
       continue;
@@ -87,7 +95,7 @@ async function collect(home: string, folder: string, query: Set<string>, project
       for (const word of terms(value)) if (query.has(word)) count++;
       return count;
     };
-    const title = resident ? 0 : overlap(path.basename(name, '.md'));
+    const title = resident ? 0 : overlap(path.basename(name, '.md') + ' ' + (text.match(/^# (.+)/)?.[1] ?? ''));
     let order = 0;
     for (const line of text.split(/\r?\n/)) {
       if (!line.trim() || /^#\s/.test(line)) continue;
@@ -98,7 +106,7 @@ async function collect(home: string, folder: string, query: Set<string>, project
         if (order && order % 1024 === 0) await new Promise(resolve => setImmediate(resolve));
         const score = query.size ? overlap(part) * 2 + title : 0;
         const entry = { source, content: part + (citation?.[0] ?? ''), score, project, order: order++, date: citation?.[1] ?? '' };
-        if (resident && entry.order < 2) highlights.push(entry);
+        if (resident && (name === core[0] || entry.order < 2)) highlights.push(entry);
         if (latest) {
           highlights.push(entry);
           highlights.sort((a, b) => b.date.localeCompare(a.date) || b.order - a.order);

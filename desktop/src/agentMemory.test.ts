@@ -25,7 +25,8 @@ async function write(name: string, content: string) {
 }
 function model(candidates: unknown[] = [candidate], changes: unknown[] = [addition]) {
   const infer = vi.fn(async (stage: string, _instructions: string, _input: string) =>
-    JSON.stringify(stage === '记忆提取' ? { candidates } : { changes }));
+    JSON.stringify(stage === '记忆提取' ? { candidates } : stage === '记忆整合' ? { changes } :
+      { summary: '最近学过第二章', sections: [{ title: '进度', text: '已读第二章', refs: [0] }] }));
   const approve = vi.fn(async (_detail: string) => true);
   const check = vi.fn(async () => {});
   const run = (project?: string, turns: Exchange[] = [turn]) =>
@@ -41,7 +42,7 @@ it('uses the current project only, loads task prompts separately and retains sou
   await write(path.join(root, folder, 'Prompts/Tasks/MemoryConsolidation.md'), '整合模板');
   const m = model([candidate], [{ candidate: 0, action: 'replace', target: 0 }]);
   await m.run('甲');
-  expect(m.infer.mock.calls.map(([stage, prompt]) => [stage, prompt])).toEqual([['记忆提取', '提取模板'], ['记忆整合', '整合模板']]);
+  expect(m.infer.mock.calls.slice(0, 2).map(([stage, prompt]) => [stage, prompt])).toEqual([['记忆提取', '提取模板'], ['记忆整合', '整合模板']]);
   expect(JSON.parse(m.infer.mock.calls[1][2]).existing).toEqual([{ topic: 'progress', date: '2026-12-16', fact: '学完第一章' }]);
   expect(m.approve).toHaveBeenCalledTimes(1);
   expect(m.approve).toHaveBeenCalledWith(expect.stringContaining('学完第一章 → 已学完第二章'));
@@ -133,4 +134,65 @@ it('rejects linked files before the model receives existing records', async () =
   await expect(m.run('甲')).rejects.toThrow();
   expect(m.infer).toHaveBeenCalledTimes(1);
   expect(m.approve).not.toHaveBeenCalled();
+});
+
+it('creates, retrieves and reorganizes dynamic topics without moving manual notes or losing sources', async () => {
+  const { readAgentMemory } = await import('./agentMemoryRead');
+  await write(file('甲'), hand + old + '\r\n');
+  const memory = path.dirname(path.dirname(file('甲')));
+  const summary = path.join(memory, 'memory_summary.md'), archive = path.join(memory, 'MEMORY.md');
+  await write(summary, '手写重点');
+  const m = model([{ ...candidate, topic: 'open-questions', title: '待解问题', fact: '需要复习波函数' }]);
+  const plan = { summary: '重点复习波函数', sections: [{ title: '复习', text: '研究波函数', refs: [0, 1] }],
+    moves: [{ index: 1, topic: 'open-questions', title: '待解问题' }] };
+  m.infer.mockImplementationOnce(async () => JSON.stringify({ candidates: [
+    { ...candidate, topic: 'open-questions', title: '待解问题', fact: '需要复习波函数' }] }))
+    .mockImplementationOnce(async () => JSON.stringify({ changes: [addition] }))
+    .mockImplementationOnce(async () => JSON.stringify(plan));
+  await m.run('甲');
+  const topic = path.join(memory, 'Topics/open-questions.md');
+  expect(await fs.readFile(topic, 'utf8')).toContain(old);
+  expect(await fs.readFile(file('甲'), 'utf8')).toBe(hand);
+  expect(await fs.readFile(archive, 'utf8')).toContain('[待解问题](Topics/open-questions.md)');
+  expect(await fs.readFile(summary, 'utf8')).toContain('手写重点');
+  const read = () => readAgentMemory(path.join(root, folder), folder, '甲', '波函数');
+  expect(await read()).toContainEqual(expect.objectContaining({ source: folder + '/甲/Memory/Topics/open-questions.md' }));
+  expect(JSON.stringify(await read())).toContain(plan.summary);
+  expect(JSON.stringify(await read())).not.toContain('shale-memory');
+  expect(await readAgentMemory(path.join(root, folder), folder, '乙', '波函数')).toEqual([]);
+  await fs.unlink(topic);
+  expect(JSON.stringify(await read())).not.toContain('波函数');
+  await model([]).run('甲');
+  expect(await fs.readFile(summary, 'utf8')).not.toContain('波函数');
+  expect(await fs.readFile(archive, 'utf8')).not.toContain('波函数');
+});
+
+it('builds missing drafts without new facts, avoids reorganization on idle repeats and preserves hand edits', async () => {
+  await write(file(), old + '\n');
+  const m = model([]);
+  await m.run();
+  expect(m.infer.mock.calls.map(([stage]) => stage)).toEqual(['记忆提取', '记忆整理']);
+  const summary = path.join(root, folder, 'Memory/memory_summary.md');
+  const edited = (await fs.readFile(summary, 'utf8')).replace('最近学过第二章', '手改摘要');
+  await fs.writeFile(summary, edited);
+  await m.run();
+  expect(m.infer).toHaveBeenCalledTimes(3);
+  await model().run();
+  expect(await fs.readFile(summary, 'utf8')).toBe(edited);
+});
+
+it('rejects paths, hidden scratch names, fabricated archive references and concurrent archive changes', async () => {
+  for (const topic of ['../project', 'a/b', 'a\\b', 'con', 'NUL', 'raw', 'candidates', 'profiles.md', 'a'.repeat(65)]) {
+    await expect(model([{ ...candidate, topic }]).run()).rejects.toThrow();
+  }
+  const m = model();
+  m.infer.mockImplementationOnce(async () => JSON.stringify({ candidates: [candidate] }))
+    .mockImplementationOnce(async () => JSON.stringify({ changes: [addition] }))
+    .mockImplementationOnce(async () => JSON.stringify({ summary: '甲', sections: [{ title: '甲', text: '乙', refs: [9] }] }));
+  await expect(m.run()).rejects.toThrow('引用无效');
+  const archive = path.join(root, folder, 'Memory/MEMORY.md');
+  m.approve.mockImplementationOnce(async () => { await write(archive, '手写'); return true; });
+  await expect(m.run()).rejects.toThrow('已变化');
+  expect(await fs.readFile(archive, 'utf8')).toBe('手写');
+  await expect(fs.stat(file())).rejects.toMatchObject({ code: 'ENOENT' });
 });

@@ -95,7 +95,7 @@ function MemorySettings({ access, busy, change }: {
     off: '不读取或整理长期记忆，保留已有文件。',
     read: '回答时按需读取已有记忆，不自动整理。',
     auto: !canRun ? '当前权限为只读，仅使用已有记忆。'
-      : '空闲时会额外请求同一模型 1–2 次，占用额度。独立 Codex CLI 不支持自动整理。'
+      : '空闲时自动归类并更新摘要和档案。每批额外请求同一模型 1–3 次，占用额度。独立 Codex CLI 不支持自动整理。'
         + (access.mode === 'ask' ? '每批写入前确认一次。' : '完全访问下自动写入。'),
   };
   const summary = status && [status.running ? '正在整理' : '', `待整理 ${status.pending} 项`, status.message].filter(Boolean).join(' · ');

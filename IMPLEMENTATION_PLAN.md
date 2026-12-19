@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-19（列表续行和图表尺寸）
+Cập nhật lần cuối: 2026-12-19（学习记忆）
+
+- [x] 1.180 动态主题与自动维护记忆摘要、档案。
 
 - [x] 1.179 列表跨段格式化与独占行图表尺寸，学习对话格式化。
 
@@ -1385,6 +1387,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-19 按实际学习内容组织主题和可查阅的记忆档案，完成单元与签名包跨对话验收。
 
 - 2026-12-19 PRD 1.179 列表续行、独占行图表与学习对话格式 3。Mac 0.2.65 原位更新，7 篇对话已转换并回读引用。
 
