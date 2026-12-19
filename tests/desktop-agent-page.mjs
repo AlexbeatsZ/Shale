@@ -297,13 +297,13 @@ try {
   const excerpt = JSON.parse(titles[0].messages[1].content);
   assert.equal(excerpt.question, '为什么整体相位不改变概率？');
   assert.ok(excerpt.answer.includes('复共轭') && !JSON.stringify(titles).includes('二能级体系'));
-  await expect(page.locator('.agent-chip.fixed')).toHaveCount(1);
-  console.log('PASS automatic title, collision, preserved pin and isolated excerpts');
+  await expect(page.locator('.agent-chip.fixed')).toHaveCount(0);
+  await expect(page.locator('.agent-message.user .agent-reference')).toContainText('第 2 段');
+  console.log('PASS automatic title, collision, saved one-shot reference and isolated excerpts');
   assert.ok(requests[0].messages[0].content.startsWith('第一版学习提示词') && requests[0].messages[0].content.includes('当前 Shale 仓库'));
   await fs.writeFile(path.join(prompts, 'System.md'), '第二版学习提示词');
   assert.ok(requests[0].messages.at(-1).content.includes('二能级体系'));
   assert.ok(!requests[0].messages.at(-1).content.includes('能量零点'));
-  await page.getByTitle('移除上下文').click();
   await pick(page, 'study-b');
   // Simulate a delayed IPC notification. Saving must use the host's complete result.
   await app.evaluate(({ BrowserWindow }) => {

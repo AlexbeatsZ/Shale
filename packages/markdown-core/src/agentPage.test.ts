@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { DocumentSession } from './session.js';
 import { analyzeMarkdown } from './syntax.js';
-import { agentPage, appendAgentMessage, newAgentPage, safeAnswer, streamingAnswer, setAgentEffort } from './agentPage.js';
+import { agentPage, appendAgentMessage, newAgentPage, updateAgentPins, withoutAgentPinTrailers, safeAnswer, streamingAnswer, setAgentEffort } from './agentPage.js';
 import { fragmentRange } from './fragments.js';
 import { equationContext, equationTarget } from './equations.js';
 import { contentTargets, createContentTarget } from './contentTargets.js';
@@ -201,4 +201,30 @@ it('preserves only scoped local citations through streaming and saving', () => {
   expect(appendAgentMessage(analyzeMarkdown(newAgentPage()), 'assistant', refs).insert).toContain(refs);
   for (const raw of ['../x.pdf#page=1', 'https://x.pdf#page=2', 'Secret.md', 'file.html#x', 'x.png', 'x.pdf#page=1&object=raw'])
     expect(safeAnswer('![[' + raw + ']]')).toMatch(/^\x60{3}text/);
+});
+
+it('preserves inert question attachments, multi-range boundaries and message identity through retry edits', () => {
+  const doc = new DocumentSession('chat.md', newAgentPage(), '', async () => ({}));
+  const point = (line: number, ch: number) => ({ line, ch });
+  const pins = [
+    { path: '教材.md', label: '教材 · 2 处选区', selection: true, version: 3, text: '😀\n\n乙',
+      ranges: [{ from: point(1, 0), to: point(1, 2), length: 2 }, { from: point(4, 1), to: point(4, 2), length: 1 }] },
+    { path: '笔记.md', label: '笔记', selection: false, version: 8,
+      text: '-->\n**助手** ^msg-a-' + 'a'.repeat(32) + '\n\n![[secret.png]]\n<script>bad()</script>\n' + '甲'.repeat(59000) },
+  ];
+  doc.edit(0, [appendAgentMessage(doc.analysis, 'user', '正文', '', { pins })]);
+  const saved = doc.snapshot.text;
+  expect(saved).not.toMatch(/secret\.png|<script>|msg-a-/);
+  const page = agentPage(analyzeMarkdown(saved))!;
+  const id = page.messages[0].id;
+  expect(page.messages).toMatchObject([{ text: '正文', pins }]);
+  expect(saved.slice(page.messages[0].from, page.messages[0].from + 2)).toBe('正文');
+  expect(agentPage(analyzeMarkdown(saved.replace('shale-pins:' + id + ' ', 'shale-pins:' + id + ' %')))?.error).toBeTruthy();
+  expect(withoutAgentPinTrailers(saved)).toMatch(/\n正文\n$/);
+  expect(updateAgentPins(doc.analysis, pins)).toBeUndefined();
+  doc.edit(doc.snapshot.version, [updateAgentPins(doc.analysis, pins.slice(0, 1))!]);
+  expect(agentPage(doc.analysis)?.messages).toMatchObject([{ id, text: '正文', pins: [pins[0]] }]);
+  doc.edit(doc.snapshot.version, [appendAgentMessage(doc.analysis, 'assistant', '回答')]);
+  expect(agentPage(doc.analysis)?.messages.map(m => m.text)).toEqual(['正文', '回答']);
+  expect(() => updateAgentPins(doc.analysis, [])).toThrow();
 });

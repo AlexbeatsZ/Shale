@@ -83,6 +83,7 @@ function fixture(platform = 'win32', switches: string[] = []) {
   const electron = { app: application, BrowserWindow: FakeWindow, ipcMain: ipc, dialog: { showErrorBox, showMessageBox }, shell: { openExternal },
     webContents: { getFocusedWebContents: () => window.webContents } };
   const agentExports = {};
+  const agentStorage = { createAgentSecureStorage: () => ({ encrypt: vi.fn(), decrypt: vi.fn() }) };
   const agentSource = fileURLToPath(new URL('../../../desktop/src/agentHost.ts', import.meta.url));
   runInNewContext(transpileModule(readFileSync(agentSource, 'utf8'), { compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022, esModuleInterop: true } }).outputText, {
     exports: agentExports, require: (id: string) => id === 'electron' ? electron : id === './agentAccess' ? { accessStore: () => ({ access: vi.fn() }) }
@@ -97,7 +98,7 @@ function fixture(platform = 'win32', switches: string[] = []) {
   });
   runInNewContext(compiled + '\nexports.fixture = { startServer, createWindow, requestWindowClose, initialize: (launcher, server) => { serverPort = 8787; serverProcess = server; registerDesktopRequests(); mcpLauncher = launcher; } };', {
     exports: moduleExports,
-    require: (id: string) => id === './vimShortcuts' ? { karabinerVim } : id === './agentHost' ? agentExports : id === './imeMonitor' ? { ImeHistory } : id === './startupLoader' ? startupLoader : id === './editShortcuts' ? { performNativeEdit } : id === 'electron' ? electron : id === './inputMethod' ? { InputMethodService, inputMethodBackend: () => inputBackend } : id === './nativeActions' ? actionExports : id === './mcpLauncher' ? { McpLauncher } : id === './paths' ? {} : id === './files' ? { writeJson } : id === './serverProcess' ? { ServerProcess: class { start = server.start; stop = server.stop; } } : id === './userscripts/service' ? {} : id === './webViewer' ? { configureWebViewer: () => {} } : nativeRequire(id),
+    require: (id: string) => id === './agentSecureStorage' ? agentStorage : id === './vimShortcuts' ? { karabinerVim } : id === './agentHost' ? agentExports : id === './imeMonitor' ? { ImeHistory } : id === './startupLoader' ? startupLoader : id === './editShortcuts' ? { performNativeEdit } : id === 'electron' ? electron : id === './inputMethod' ? { InputMethodService, inputMethodBackend: () => inputBackend } : id === './nativeActions' ? actionExports : id === './mcpLauncher' ? { McpLauncher } : id === './paths' ? {} : id === './files' ? { writeJson } : id === './serverProcess' ? { ServerProcess: class { start = server.start; stop = server.stop; } } : id === './userscripts/service' ? {} : id === './webViewer' ? { configureWebViewer: () => {} } : nativeRequire(id),
     process: { platform, arch: 'x64', execPath: 'Shale', env: {} },
     __dirname: fileURLToPath(new URL('../../../desktop/src', import.meta.url)),
     URL, Buffer, setTimeout, clearTimeout, console,
@@ -214,6 +215,7 @@ describe('desktop close coordinator against the production main implementation',
       await expect(host.invoke(channel, event, 'Start')).rejects.toThrow('Local application frame');
     }
     frame.url = 'https://untrusted.example/';
+    await expect(host.invoke('agent:start', { sender: host.window.webContents, senderFrame: frame })).rejects.toThrow('Local application frame');
     await expect(host.invoke('desktop:mcp-connect', { sender: host.window.webContents, senderFrame: frame })).rejects.toThrow('Local application frame');
   });
   it('intercepts the native close, ignores stale or guest replies and stops the server after renderer and Tunnel acknowledgements', async () => {

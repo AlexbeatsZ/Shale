@@ -12,6 +12,7 @@ interface Environment {
   pageId: string; mode: AgentMode; root: string; signal: AbortSignal; packs: string; enabled: string[];
   pdf?: PdfClient;
   canSee?: boolean;
+  operationsUrl?: string;
   toolPrompts?: Record<string, string>;
   pinnedBytes?: number;
   updatePlan(data: AgentChecklist): void;

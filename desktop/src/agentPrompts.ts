@@ -24,7 +24,18 @@ async function promptDirectory(dataDir: string, expectedVault: string) {
   return folder ? path.join(root, folder, 'Prompts') : undefined;
 }
 
+// Prompt bodies and configuration share the same file guards, but only the
+// configuration readers should see a leading YAML block.
 export async function prompt(directory: string, name: string, limitKiB = 32) {
+  const raw = await readFileText(directory, name, limitKiB);
+  if (raw === undefined) return;
+  const header = /^---[ \t]*\r?\n(?:[^\n]*\n)*?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(raw);
+  const body = raw.slice(header?.[0].length ?? 0).trim();
+  if (!body) throw Error(name + ' 正文为空，请填写提示词或移除文件以使用默认值。');
+  return body;
+}
+
+async function readFileText(directory: string, name: string, limitKiB = 32) {
   const file = path.join(directory, name);
   try {
     const stat = await fs.lstat(file);
@@ -34,8 +45,8 @@ export async function prompt(directory: string, name: string, limitKiB = 32) {
     if (stat.size > limitKiB * 1024) throw tooLarge();
     const data = await fs.readFile(file);
     if (data.length > limitKiB * 1024) throw tooLarge();
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(data).trim();
-    if (!text) throw Error(name + ' 为空，请填写提示词或移除文件以使用默认值。');
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(data);
+    if (!text.trim()) throw Error(name + ' 为空，请填写提示词或移除文件以使用默认值。');
     return text;
   } catch (error: any) {
     if (error.code === 'ENOENT') return undefined;
@@ -46,7 +57,7 @@ export async function prompt(directory: string, name: string, limitKiB = 32) {
 async function projectSkills(home: string, project?: string) {
   if (!project) return;
   const file = project + '/Prompts/Skills.md';
-  const text = await prompt(home, file);
+  const text = (await readFileText(home, file))?.trim();
   if (!text) return;
   const header = /^---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m.exec(text);
   const error = () => Error(file + ' 请在 YAML 前置区的 automatic 下按技能 ID 填写 true 或 false。');
@@ -64,7 +75,7 @@ async function projectSkills(home: string, project?: string) {
 }
 
 async function skill(directory: string, id: string, overrides?: Map<string, boolean>) {
-  const text = await prompt(directory, 'Skills/' + id + '/SKILL.md');
+  const text = (await readFileText(directory, 'Skills/' + id + '/SKILL.md'))?.trim();
   if (!text) return;
   const header = /^---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m.exec(text);
   let meta: Record<string, unknown> | undefined;
@@ -77,7 +88,7 @@ async function skill(directory: string, id: string, overrides?: Map<string, bool
   if (!body) throw Error(id + ' 的技能正文为空。');
   const name = typeof meta?.name === 'string' && meta.name.trim() || id;
   const description = typeof meta?.description === 'string' ? meta.description.trim().slice(0, 1024) : '';
-  const policyText = await prompt(directory, 'Skills/' + id + '/agents/openai.yaml');
+  const policyText = (await readFileText(directory, 'Skills/' + id + '/agents/openai.yaml'))?.trim();
   let config: { policy?: { allow_implicit_invocation?: boolean }; interface?: { display_name?: string } } | undefined;
   try { config = policyText ? parse(policyText, { maxAliasCount: 0 }) : undefined; }
   catch { throw Error(id + ' 的 agents/openai.yaml 格式错误。'); }

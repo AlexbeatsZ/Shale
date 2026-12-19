@@ -1,13 +1,13 @@
 import { clipboardImage } from './attachmentImages';
 import { api, vaultRequestIdentity } from './api';
-import { answerReferencePlan, contentTargets, agentPage, analyzeMarkdown, imageEmbeds, appendAgentMessage, setAgentEffort, type DocumentSession } from '@shale/markdown-core';
+import { answerReferencePlan, contentTargets, agentPage, analyzeMarkdown, imageEmbeds, appendAgentMessage, updateAgentPins, withoutAgentPinTrailers, setAgentEffort, type DocumentSession } from '@shale/markdown-core';
 import type { AgentActivity, AgentChecklist, AgentInquiry, AgentInput, AgentTurn, AgentUsage } from '../../../desktop/src/agentTypes';
 import { addUsage } from '../../../desktop/src/agentUsage';
 import { needsAgentTitle, titledPath, titleInput } from './agentTitle';
 import { findNode } from './tree';
 import { documents } from './documents';
 import { useStore } from './store';
-import type { Pin } from './agentPins';
+import { samePin, type Pin } from './agentPins';
 
 // Keep simultaneous completions on different pages from claiming the same
 // name between the catalog lookup and the document edit.
@@ -82,6 +82,13 @@ class Conversation {
   snapshot = () => this.state;
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   update = (change: Partial<State>) => {
+    if (change.pins) {
+      change = { ...change, pins: change.pins.map(pin => {
+        if (!pin.agentId || pin.selection) return pin;
+        const text = withoutAgentPinTrailers(pin.text);
+        return text === pin.text ? pin : { ...pin, text };
+      }) };
+    }
     this.state = { ...this.state, ...change };
     this.listeners.forEach(fn => fn());
   };
@@ -188,8 +195,11 @@ class Conversation {
     if (!key) return;
     const partial = await host.recovery(key);
     if (this.state.pending || this.state.draft || this.doc.snapshot.version !== version) return;
-    const draft = agentPage(this.doc.analysis)?.messages.at(-1)?.text;
-    if (draft) this.update({ retry: { version, draft },
+    const message = page?.messages.at(-1);
+    if (message?.role !== 'user' || this.state.retry?.version === version) return;
+    const draft = message.text;
+    this.update({ retry: { version, draft },
+      ...(!this.state.pins.length && message.pins && { pins: message.pins }),
       ...(partial && { partial, draft, error: '已找回未完成的回答，可继续写或重新回答。' }) });
   }
   async paste(files: File[], from: number, to: number) {
@@ -238,8 +248,11 @@ class Conversation {
     const next = titledPath(from, result.answer, (folder?.children ?? []).map(node => node.name), allowCustom);
     if (next) await state.renamePath(from, next, revision);
   }
-  async send(name: string, effort: string, verbosity?: string, action?: AnswerAction, question?: string) {
-    const { pending, pins, account, model, retry, compactNext } = this.state;
+  async send(name: string, effort: string, verbosity?: string, action?: AnswerAction, question?: string, originalPins?: Pin[]) {
+    const { pending, account, model, retry, compactNext } = this.state;
+    const pins = originalPins?.length
+      ? [...originalPins, ...this.state.pins.filter(pin => !originalPins.some(p => samePin(p, pin)))]
+      : this.state.pins;
     const host = window.shaleDesktop?.agent;
     const doc = this.doc, page = agentPage(doc.analysis);
     const draft = question ?? this.state.draft;
@@ -262,7 +275,7 @@ class Conversation {
         .catch(() => { this.update({ error: '恢复草稿写入失败，请保留此窗口。' }); });
     };
     let version = doc.snapshot.version, submitted = false, appended = false;
-    this.update({ pending: id, final: false, activity: [], draft: '', error: '', partial, compacting: false, compactNext: false, plan: undefined, inquiry: undefined });
+    this.update({ pending: id, pins, final: false, activity: [], draft: '', error: '', partial, compacting: false, compactNext: false, plan: undefined, inquiry: undefined });
     const offInteraction = host.onInteraction((key, event) => {
       if (key !== id || this.stopped) return;
       if (event.type === 'activity') {
@@ -284,9 +297,9 @@ class Conversation {
         continuation: prefix || undefined, regenerate: action === 'regenerate', messages: [
         ...prior.map(({ role, text }) => agentInput(role, text)), agentInput('user', draft, pins),
       ] };
-      if (!reuse) {
-        doc.edit(version, [appendAgentMessage(doc.analysis, 'user', draft)], 'agent-question');
-      }
+      const change = reuse ? updateAgentPins(doc.analysis, pins)
+        : appendAgentMessage(doc.analysis, 'user', draft, '', { pins });
+      if (change) doc.edit(version, [change], 'agent-question');
       submitted = true;
       version = doc.snapshot.version;
       await doc.save();
@@ -326,8 +339,10 @@ class Conversation {
       }
       this.update({ compressed, usedSkills, skillWarning, retry: undefined });
       await doc.save();
-      if (!doc.snapshot.dirty && !doc.snapshot.conflict && doc.id === originalPath)
+      if (!this.stopped && !doc.snapshot.dirty && !doc.snapshot.conflict && doc.id === originalPath) {
+        this.update({ pins: this.state.pins.filter(pin => !pins.includes(pin)) });
         void host.memorySaved(id, recovery.slice(recovery.lastIndexOf('.') + 1)).catch(() => {});
+      }
       persist('');
       this.update({ partial: '' });
       nameAfterSave = () => this.namePage(originalPath, pageKey, turn, partial);

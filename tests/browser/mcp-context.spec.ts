@@ -440,3 +440,114 @@ test('the open connection panel follows automatic recovery without overwriting e
   await expect(panel.locator('.section-head')).toContainText('已连接');
   await expect(input).toHaveValue('tunnel_edited123');
 });
+
+test('Agent shell submits a diff through the current local endpoint without writing the note', async ({ page, backend }) => {
+  const { executeTool } = await import('../../desktop/src/agentTools');
+  const { toolTemplates } = await import('../../desktop/src/agentToolPrompts');
+  const { prepareFolder } = await import('../../desktop/src/agentWorkspace');
+  const ctx = { root: await fs.realpath(backend.vault), pageId: randomUUID(), mode: 'full' as const, signal: new AbortController().signal,
+    operationsUrl: backend.url + '/api/operations/call', approve: async () => false };
+  const work = await prepareFolder(ctx, 'work');
+  const instructions = toolTemplates()['Tools/Review.md'].split('\n');
+  const curl = instructions.find(line => line.startsWith('curl '))!.split('（')[0];
+  const call = async (body: object) => {
+    await fs.writeFile(path.join(work, 'request.json'), JSON.stringify(body));
+    const result = await executeTool('exec_command', {
+      cmd: process.platform === 'win32' ? curl.replace('curl ', 'curl.exe ').replace('$SHALE_', '$env:SHALE_') : curl,
+      yield_time_ms: 10000,
+    }, ctx) as { exit_code: number; output: string };
+    expect(result.exit_code, result.output).toBe(0);
+    return JSON.parse(result.output);
+  };
+  const read = await call({ name: 'shale_read_file', arguments: { path: 'context.md' } });
+  expect(read.content).toContain('Alpha selected');
+  const proposal = JSON.parse(instructions.find(line => line.startsWith('{"name":"shale_propose_changes"'))!);
+  const edit = proposal.arguments.operations[0];
+  edit.path = 'context.md';
+  edit.base_revision = read.revision;
+  edit.edits[0] = { from: { line: 3, ch: 6 }, to: { line: 3, ch: 17 }, expected_text: 'selected 😀', replacement: 'proposed' };
+  const result = await call(proposal);
+  expect(result.status).toBe('awaiting_user_review');
+  expect((await call(proposal)).proposal_id).toBe(result.proposal_id);
+  await page.getByRole('button', { name: /修订首行.*context/ }).click();
+  await expect(page.locator('.review-hunk-body')).toContainText('Alpha proposed text.');
+  await expect(page.locator('.review-hunk-actions').getByRole('button', { name: '接受' })).toBeVisible();
+  expect(await fs.readFile(path.join(backend.vault, 'context.md'), 'utf8')).toBe(source);
+});
+
+test('Agent retains one-shot excerpts across failed, stopped and reloaded requests and omits them from later history', async ({ page }) => {
+  function mockAgent() {
+    const host = window as any;
+    host.turns = [];
+    const off = () => () => {};
+    host.shaleDesktop = { onBeforeClose: off, agent: {
+      onAccessChange: off, onInteraction: off, onCompacting: off, subscribe: off,
+      access: async () => ({ mode: 'vault' }), pageInfo: async () => ({ bookmarks: [] }),
+      accounts: async () => [{ id: 'local', enabled: true, label: 'Local', kind: 'compatible' }],
+      models: async () => [{ id: 'study', efforts: [] }],
+      recovery: async () => '', memorySaved: async () => {}, stop: async () => host.cancel(),
+      start: async (turn: any) => {
+        if (turn.purpose === 'title') return { answer: 'NONE' };
+        host.turns.push(turn.messages);
+        if (host.fail) throw Error('模拟失败');
+        if (host.hold) return new Promise((_, reject) => { host.cancel = () => reject(Error('停止')); });
+        return { answer: '已回答', compressed: 0, usedSkills: [] };
+      },
+    } };
+  }
+  await page.addInitScript(mockAgent);
+  await page.evaluate(mockAgent);
+  await page.locator('.main-pane .cm-content').click();
+  await page.evaluate(async () => {
+    const { getActiveEditor } = await import('/src/lib/activeEditor.ts');
+    const { capturePin } = await import('/src/lib/agentPins.ts');
+    const { useStore } = await import('/src/lib/store.ts');
+    const view = getActiveEditor()!, from = view.state.doc.toString().indexOf('selected');
+    view.dispatch({ selection: { anchor: from, head: from + 'selected 😀'.length } });
+    (window as any).fail = true;
+    await useStore.getState().newNote(undefined, 'main', { ask: capturePin(view)! });
+  });
+  const fixed = page.locator('.agent-chip.fixed');
+  const card = page.locator('.agent-message.user .agent-reference');
+  const send = async (question: string) => {
+    await page.locator('.agent-draft .cm-content').click();
+    await page.keyboard.insertText(question);
+    await page.getByTitle('发送', { exact: true }).click();
+  };
+  await expect(fixed).toHaveCount(1);
+  await send('这段是什么意思？');
+  await expect(page.locator('.agent-bottom')).toContainText('模拟失败');
+  await expect(fixed).toHaveCount(1);
+  await expect(card).toHaveCount(1);
+  await page.evaluate(() => { (window as any).fail = false; (window as any).hold = true; });
+  await page.getByTitle('从头重试这个问题').click();
+  await page.waitForFunction(() => Boolean((window as any).cancel));
+  await page.getByTitle('停止生成').click();
+  await expect(page.locator('.agent-bottom')).toContainText('已停止');
+  await expect(fixed).toHaveCount(1);
+  await page.evaluate(async () => (await import('/src/lib/store.ts')).saveWorkspaceBeforeExit());
+  await page.reload();
+  await expect(fixed).toHaveCount(1);
+  await page.getByTitle('从头重试这个问题').click();
+  await expect(page.locator('.agent-message.assistant')).toHaveCount(1);
+  await expect(fixed).toHaveCount(0);
+  await expect(page.locator('.agent-message.user')).toHaveCount(1);
+  expect(await page.evaluate(() => (window as any).turns[0][0].text)).toContain('selected 😀');
+  await send('下一问');
+  await expect(page.locator('.agent-message.assistant')).toHaveCount(2);
+  expect(await page.evaluate(() => (window as any).turns[1].map((m: any) => m.text))).toEqual(['这段是什么意思？', '已回答', '下一问']);
+  await page.reload();
+  await expect(card).toHaveCount(1);
+  await expect(fixed).toHaveCount(0);
+  await card.getByRole('button').click();
+  for (const text of ['context.md', '第 3 行第 7 列至第 3 行第 18 列（不含）', 'selected 😀']) await expect(card).toContainText(text);
+  await expect(page.locator('.agent-message.user .agent-md').first()).toHaveText('这段是什么意思？');
+  await expect(card).toBeInViewport({ ratio: 0.99 });
+  await page.screenshot({ path: test.info().outputPath('agent-sent-reference.png'), animations: 'disabled' });
+  await page.locator('.agent-message.assistant').first().hover();
+  await page.getByTitle('用当前模型重新回答，保留原回答').first().click();
+  await expect(card).toHaveCount(2);
+  await expect(page.locator('.agent-message.assistant')).toHaveCount(3);
+  await expect(fixed).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).turns[0].at(-1).text)).toContain('selected 😀');
+});

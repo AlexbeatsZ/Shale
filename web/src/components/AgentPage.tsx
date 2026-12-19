@@ -14,7 +14,7 @@ import { resolveContentLink } from '../lib/contentReferences';
 import { agentPage, answerNumbering, contentTargets, type ContentTarget, type MarkdownModel, streamingAnswer, analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
 import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
 import { type AnswerAction, conversation } from '../lib/agentConversation';
-import { capturePin, pinLimit, type Pin } from '../lib/agentPins';
+import { capturePin, pinLimit, samePin as same, type Pin } from '../lib/agentPins';
 import { EditorView } from '@codemirror/view';
 import { bindPageNavigation, hasPendingNavigation, revealMessageRange } from '../lib/fragmentNavigation';
 import { registerTabPositionFlusher, type AgentTabPosition } from '../lib/tabPositions';
@@ -85,6 +85,44 @@ function Activity({ rows, live = false }: { rows?: AgentActivity[]; live?: boole
   </div>;
 }
 
+function SentReference({ pin }: { pin: Pin }) {
+  const [open, toggle] = useState(false);
+  const card = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    // The log may follow its bottom or compensate for a resized message.
+    let frame = requestAnimationFrame(() => {
+      // Wait for the log's ResizeObserver before revealing the full card.
+      frame = requestAnimationFrame(() => card.current?.scrollIntoView({ block: 'nearest' }));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+  let offset = 0;
+  return <div ref={card} className="agent-preview agent-reference" style={{ scrollMarginBlock: 12, marginBottom: 8, boxShadow: 'none' }}>
+    <button type="button" className="agent-preview-head" aria-expanded={open} title={pin.path}
+      onClick={() => toggle(!open)} style={{ width: '100%', textAlign: 'left', cursor: 'pointer', background: 'transparent',
+        border: 0, borderBottom: open ? '1px solid var(--md-sys-color-outline-variant)' : undefined }}>
+      <Icon name={pin.selection ? 'align-left' : 'file-text'} size={15} />
+      <strong>{pin.label}</strong>
+      <span className="agent-preview-meta">{pin.selection ? '选段' : '全文'} · {pin.text.length.toLocaleString()} 字</span>
+      <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
+    </button>
+    {!open && <div style={{ font: 'var(--ui-type-body)', padding: '0 14px 10px', color: 'var(--md-sys-color-on-surface-variant)',
+      overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{pin.text.slice(0, 100)}</div>}
+    {open && <div style={{ maxHeight: 240, overflowY: 'auto', overflowWrap: 'anywhere', padding: '8px 14px 12px' }}>
+      <div style={{ font: 'var(--ui-type-support)', color: 'var(--md-sys-color-primary)' }}>{pin.path}</div>
+      {pin.ranges?.map(({ from, to, length }, index) => {
+        const excerpt = pin.text.slice(offset, offset + length);
+        offset += length + 2;
+        return <div key={index} style={{ marginTop: 8 }}>
+          <span style={{ font: 'var(--ui-type-support)' }}>第 {from.line} 行第 {from.ch + 1} 列至第 {to.line} 行第 {to.ch + 1} 列（不含）</span>
+          <div style={{ whiteSpace: 'pre-wrap' }}>{excerpt}</div>
+        </div>;
+      }) ?? <div style={{ whiteSpace: 'pre-wrap' }}>{pin.text}</div>}
+    </div>}
+  </div>;
+}
+
 function Message({ message, context, doc, pageId, activity, regenerate, extend }: { regenerate?: () => void; extend?: () => void; activity?: AgentActivity[]; pageId: string; message: AgentMessage; context: RenderContext; doc: DocumentSession }) {
   const host = useRef<HTMLDivElement>(null);
   const bridge = window.shaleDesktop?.agent;
@@ -133,7 +171,10 @@ function Message({ message, context, doc, pageId, activity, regenerate, extend }
   const isUser = message.role === 'user';
   return <article className={'agent-message ' + message.role} data-message-id={message.id}>
     {isUser ? (
-      <div className="agent-bubble"><div ref={host} className="agent-md" /></div>
+      <div className="agent-bubble">
+        {message.pins?.map((pin, i) => <SentReference key={i} pin={pin} />)}
+        <div ref={host} className="agent-md" />
+      </div>
     ) : (
       <>
         <div className="agent-byline">
@@ -211,7 +252,6 @@ function useCandidate(doc: DocumentSession) {
   return candidate;
 }
 
-const same = (a: Pin, b: Pin) => a.path === b.path && a.text === b.text && a.selection === b.selection && a.label === b.label;
 const reason = (e: unknown) => e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '操作失败';
 
 function StreamingAnswer({ id, source, context, prefix }: {
@@ -303,7 +343,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
     if (focused.agentId) return;
     const note = documents.get(focused.path);
     if (!note || note.snapshot.version !== focused.version) return;
-    return { ...focused, selection: false, text: note.snapshot.text, label: focused.path.split('/').at(-1)! };
+    return { ...focused, selection: false, ranges: undefined, text: note.snapshot.text, label: focused.path.split('/').at(-1)! };
   }, [focused, pins]);
   const selected = groups.find(g => g.account.id === account);
   const currentModel = selected?.models.find(m => m.id === model);
@@ -534,8 +574,9 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   const retry = ready && last?.role === 'user' && state.retry?.version === doc.snapshot.version &&
     (!draft || draft === state.retry.draft) ? state.retry.draft : undefined;
   const canRepeat = ready && !draft && !partial && last?.role === 'assistant';
-  const submit = (action?: AnswerAction, question?: string) => {
+  const submit = (action?: AnswerAction, question?: string, originalPins?: Pin[]) => {
     openSkills(false);
+    show(undefined);
     cancelRestore.current();
     // Preserve the reader's current position when a new turn is submitted.
     // A user who is reading an earlier message should not be sent to the end
@@ -548,7 +589,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
       if (positionKey) useStore.getState().setTabPosition(positionKey, { kind: 'agent', atBottom: true });
     }
     reader.focus();
-    void chat.send(name, effort, currentModel?.verbosity ? state.verbosity : undefined, action, question);
+    void chat.send(name, effort, currentModel?.verbosity ? state.verbosity : undefined, action, question, originalPins);
   };
   const send = () => {
     if (!canSend) return;
@@ -637,7 +678,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
         const previous = page.messages[index - 1];
         return <Message key={message.id} activity={state.records[message.id]} message={message} pageId={page.id} doc={doc} context={context}
           regenerate={canRepeat && message.role === 'assistant' && previous?.role === 'user'
-            ? () => submit('regenerate', previous.text) : undefined}
+            ? () => submit('regenerate', previous.text, previous.pins) : undefined}
           extend={canRepeat && message === last ? () => submit('extend', '请从上一条回答的末尾继续写，不要重复已有内容。') : undefined} />;
       })}
       {!partial && retryButton && <div className="agent-msg-actions is-visible">{retryButton}</div>}

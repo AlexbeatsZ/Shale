@@ -10,6 +10,7 @@ export { closeTerminals } from './agentTerminal';
 type Mode = 'vault' | 'machine' | 'ask' | 'full';
 export interface Context {
   mode: Mode;
+  operationsUrl?: string;
   root: string;
   pageId: string;
   signal: AbortSignal;
