@@ -5,8 +5,8 @@ export function needsAgentTitle(path: string) {
 }
 
 // Treat model output as a single filename stem, never as a path.
-export function titledPath(from: string, raw: string, siblings: string[]): string | undefined {
-  if (!needsAgentTitle(from)) return;
+export function titledPath(from: string, raw: string, siblings: string[], explicit = false): string | undefined {
+  if (!explicit && !needsAgentTitle(from)) return;
   const stem = raw.trim().normalize('NFC')
     .replace(/^(?:标题|title)\s*[：:]\s*/i, '')
     .replace(/^[「“"'《`]+|[」”"'》`]+$/gu, '')
@@ -19,6 +19,7 @@ export function titledPath(from: string, raw: string, siblings: string[]): strin
   const key = (value: string) => value.normalize('NFC').toLowerCase();
   const taken = new Set(siblings.map(key));
   let name = stem + '.md';
+  if (explicit && key(name) === key(from.split('/').at(-1)!)) return;
   for (let n = 1; taken.has(key(name)); n++) name = stem + ' ' + n + '.md';
   return from.slice(0, from.lastIndexOf('/') + 1) + name;
 }

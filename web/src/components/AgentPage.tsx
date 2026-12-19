@@ -528,7 +528,8 @@ export default function AgentPage({ doc, page, context, source, active = true, t
 
   const available = groups.some(g => g.models.length);
   const ready = host && currentModel && !page.error && !loading && !pending && !state.uploading;
-  const canSend = ready && draft.trim();
+  const instruction = /^\/(compact|dive|rename)(?:[ \t]+([^\r\n]+))?$/i.exec(draft.trim());
+  const canSend = instruction ? !pending && !state.uploading : ready && draft.trim();
   const last = page.messages.at(-1);
   const retry = ready && last?.role === 'user' && state.retry?.version === doc.snapshot.version &&
     (!draft || draft === state.retry.draft) ? state.retry.draft : undefined;
@@ -549,10 +550,18 @@ export default function AgentPage({ doc, page, context, source, active = true, t
     reader.focus();
     void chat.send(name, effort, currentModel?.verbosity ? state.verbosity : undefined, action, question);
   };
-  const send = () => { if (canSend) submit(); };
+  const send = () => {
+    if (!canSend) return;
+    if (instruction) void command(instruction[1].toLowerCase(), instruction[2]?.trim() ?? '');
+    else submit();
+  };
   const command = async (name: string, argument: string) => {
     if (pending) return;
-    chat.update({ draft: '' });
+    if (argument && name !== 'rename') {
+      update({ error: '该指令不接受参数。' });
+      return;
+    }
+    chat.update({ draft: '', error: '' });
     if (name === 'compact') {
       chat.requestCompaction();
       return;
@@ -567,7 +576,10 @@ export default function AgentPage({ doc, page, context, source, active = true, t
       try {
         const current = documents.get(doc.id);
         if (!current) throw Error('当前对话已关闭。');
-        await useStore.getState().renamePath(doc.id, next.endsWith('.md') ? next : next + '.md', current.snapshot.revision);
+        const title = next.trim().replace(/\.md$/i, '');
+        if (!title || /[\/\\\r\n]/.test(title)) throw Error('请输入本目录内的对话标题。');
+        const folder = doc.id.slice(0, doc.id.lastIndexOf('/') + 1);
+        await useStore.getState().renamePath(doc.id, folder + title + '.md', current.snapshot.revision);
       } catch (error) { update({ error: reason(error) }); }
       return;
     }
@@ -736,7 +748,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
               })()}
             </div>}
             <AgentDraft ref={input} doc={doc} context={context} draft={draft} locked={!!pending || !!state.uploading}
-              skills={skillsRef} skillsOpen={skillsOpen} openSkills={openSkills} send={send} command={command} />
+              skills={skillsRef} skillsOpen={skillsOpen} openSkills={openSkills} send={send} />
             {state.inquiry ? <AgentInquiryForm key={state.inquiry.token} data={state.inquiry}
               answer={chat.answer} respond={chat.respond} stop={chat.stop} /> : <div className="agent-tools">
               <button type="button" className="agent-icon-btn" title="选择学习技能" aria-expanded={skillsOpen}

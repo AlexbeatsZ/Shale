@@ -2,6 +2,9 @@ import { expect, it } from 'vitest';
 import { needsAgentTitle, titledPath, titleInput } from './agentTitle';
 
 it('limits automatic naming to generated defaults and disambiguates siblings', () => {
+  expect(titledPath('课/已命名.md', '波函数', [], true)).toBe('课/波函数.md');
+  expect(titledPath('课/波函数.md', '波函数', ['波函数.md'], true)).toBeUndefined();
+  expect(titledPath('课/已命名.md', '../x', [], true)).toBeUndefined();
   expect(needsAgentTitle('学习对话.md')).toBe(true);
   expect(needsAgentTitle('课/学习对话 1.md')).toBe(true);
   expect(titledPath('课/我的学习对话.md', '波函数', [])).toBeUndefined();

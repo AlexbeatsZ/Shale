@@ -156,7 +156,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
     // Option/Alt is the explicit background-open gesture. Keep ordinary
     // clicks focused on replacing the current page and leave folders to their
     // normal expand/collapse behavior.
-    if (e.altKey && !isFolder) {
+    if (e.altKey && (!isFolder || node.virtualDocument)) {
       setSelected([node.path]);
       setSelectAnchor(node.path);
       void useStore.getState().navigate(node.path, { disposition: 'background' });
@@ -185,7 +185,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
     setSelected([node.path]);
     setSelectAnchor(node.path);
     if (isFolder && !node.virtualDocument) toggleFolder(node.path);
-    else openFile(node.path);
+    else void openFile(node.path, true, undefined, { replaceCurrent: true });
   };
 
   const doRename = () => setRenamingPath(node.path);

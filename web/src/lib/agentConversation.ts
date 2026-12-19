@@ -235,7 +235,7 @@ class Conversation {
         doc.snapshot.dirty || doc.snapshot.locked || doc.snapshot.conflict || this.state.pending || this.state.uploading) return;
     const dir = from.split('/').slice(0, -1).join('/');
     const folder = dir ? findNode(state.tree, dir) : state.tree;
-    const next = titledPath(from, result.answer, (folder?.children ?? []).map(node => node.name));
+    const next = titledPath(from, result.answer, (folder?.children ?? []).map(node => node.name), allowCustom);
     if (next) await state.renamePath(from, next, revision);
   }
   async send(name: string, effort: string, verbosity?: string, action?: AnswerAction, question?: string) {

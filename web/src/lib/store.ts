@@ -275,7 +275,7 @@ interface AppState {
   notify: (msg: string, ms?: number, options?: { busy?: boolean }) => () => void;
   dismissToast: () => void;
 
-  openFile: (path: string, recordHistory?: boolean, viewId?: string, options?: { preserveHomepage?: boolean; tabId?: string; parkSplit?: boolean }) => Promise<void>;
+  openFile: (path: string, recordHistory?: boolean, viewId?: string, options?: { replaceCurrent?: boolean; preserveHomepage?: boolean; tabId?: string; parkSplit?: boolean }) => Promise<void>;
   openHomepage: (viewId?: string) => Promise<void>;
   openWikilink: (target: string, sourcePath?: string, intent?: LinkIntent) => Promise<void>;
   closeTab: (path: string) => Promise<void>;
@@ -667,7 +667,7 @@ export const useStore = create<AppState>()(
         set(s => {
           const previousKey = paneTabKey(s, viewId);
           const tabs = [...s.tabs];
-          const at = !options.preserveHomepage && !isHomepagePath(path) && isHomepagePath(origin)
+          const at = options.replaceCurrent || (!options.preserveHomepage && !isHomepagePath(path) && isHomepagePath(origin))
             ? tabs.findIndex(tab => tabKey(tab) === previousKey) : -1;
           const targetId = restoring ? restoring.mainId : options.tabId ?? (origin === path ? previousKey : null);
           const oppositeKey = paneTabKey(s, otherPane(viewId));
@@ -730,14 +730,20 @@ export const useStore = create<AppState>()(
         if (!current() || get().panes[viewId].path !== pane.path || paneTabKey(get(), viewId) !== paneTabKey(initial, viewId)) return;
         const survivor = get().panes[otherPane(viewId)];
         const key = paneTabKey(initial, viewId)!;
-        // Keep split mode alive while a real page is being closed. The first
-        // close replaces that page with a Homepage buffer. Closing the buffer
-        // itself is the explicit second action that exits the split.
-        if (initial.panes.split.path && survivor.path && !isHomepagePath(pane.path)) {
-          const closed = remove ? removeCentralTab(get(), key) : undefined;
-          if (closed) set({ tabs: closed.tabs, parkedSplits: closed.parkedSplits });
-          const homepage = `home://${crypto.randomUUID()}`;
-          await get().openFile(homepage, true, viewId);
+        if (remove && survivor.path && !isHomepagePath(pane.path)) {
+          // Leave the opposite pane and parked splits intact. Commit the
+          // replacement and removal together, only after opening succeeds.
+          const reserved = new Set([...get().parkedSplits.flatMap(splitMembers), paneTabKey(get(), otherPane(viewId))]);
+          const available = get().tabs.filter(tab => !reserved.has(tabKey(tab)));
+          const closing = available.find(tab => tabKey(tab) === key);
+          const isChat = (path: string) => {
+            const doc = documents.get(path);
+            return doc?.snapshot.text.startsWith('---') && agentPage(doc.analysis);
+          };
+          const chat = isChat(pane.path) && available.find(tab => tab.path !== pane.path && isChat(tab.path));
+          const target = chat || groupNeighbor(available, closing, 1);
+          await openPane(viewId, target?.path ?? 'home://' + crypto.randomUUID(), true,
+            { replaceCurrent: true, tabId: target && tabKey(target) });
           return;
         }
         let next: string | null = null;
@@ -1353,7 +1359,7 @@ export const useStore = create<AppState>()(
         const active = get().currentPath(viewId) ?? '';
         const pin = typeof pageKind === 'object' ? pageKind.ask : undefined;
         const sourceKey = viewKey(get(), viewId);
-        if (pin && (!pin.selection || !pin.text.trim() || pin.text.length > pinLimit))
+        if (pin && (!pin.text.trim() || pin.text.length > pinLimit))
           throw Error('请选择非空且不超过 60000 字符的内容。');
         const kind = workspaceContent(get().tree, active);
         const source = kind === 'folder' || kind === 'virtual' ? `${active}/_` : active;
@@ -1374,6 +1380,11 @@ export const useStore = create<AppState>()(
           body = newAgentPage(effort);
         }
         if (pin) {
+          if (!pin.selection) {
+            const sourceDoc = documents.get(active);
+            if (!sourceDoc || !pin.agentId || agentPage(sourceDoc.analysis)?.id !== pin.agentId || sourceDoc.snapshot.text !== pin.text)
+              throw Error('来源对话已改变，请重新执行 /dive。');
+          }
           const current = () => !get().vaultSessionStale && get().currentPath(viewId) === pin.path
             && viewKey(get(), viewId) === sourceKey && documents.get(pin.path)?.snapshot.version === pin.version;
           const { sharedApp } = await import('./plugins');

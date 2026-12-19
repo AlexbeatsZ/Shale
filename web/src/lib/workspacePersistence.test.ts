@@ -86,8 +86,37 @@ describe('workspace persistence acknowledgements', () => {
     await s.swapTabs('A.md', copy);
     expect(workspace.useStore.getState()).toMatchObject({ panes: { main: { path: 'A.md', tabId: copy }, split: { path: 'A.md', tabId: 'A.md' } } });
     await s.closePane('split');
+    const buffered = workspace.useStore.getState();
+    expect(buffered.panes.main.tabId).toBe(copy);
+    expect(buffered.panes.split.path).toMatch(/^home:/);
+    expect(buffered.tabs.map(tab => tab.id ?? tab.path)).toEqual(expect.arrayContaining([copy, buffered.panes.split.path]));
+    await s.closePane('split');
+    expect(workspace.useStore.getState().panes.split.path).toBeNull();
     expect(workspace.useStore.getState().tabs.map(tab => tab.id ?? tab.path)).toEqual([copy]);
     expect(workspace.useStore.getState().panes.main.tabId).toBe(copy);
+  });
+
+  it('reuses an eligible group member and lets the explicit exit bypass the buffer', async () => {
+    const s = workspace.useStore.getState();
+    for (const path of ['A.md', 'B.md', 'C.md']) await s.openFile(path);
+    s.setTabGroup(['A.md', 'B.md', 'C.md'], 'blue');
+    await s.showTab('A.md');
+    await s.openToSide('B.md');
+    await s.closePane('main');
+    expect(workspace.useStore.getState().panes).toMatchObject({main:{path:'C.md'},split:{path:'B.md'}});
+    await s.closeSplit();
+    expect(workspace.useStore.getState().panes.split.path).toBeNull();
+    expect(workspace.useStore.getState().tabs.map(t=>t.path)).toEqual(['B.md','C.md']);
+  });
+
+  it('replaces the active tab and keeps a background open separate', async () => {
+    const s = workspace.useStore.getState();
+    await s.openHomepage();
+    await s.openFile('A.md', true, 'main', {replaceCurrent:true});
+    await s.navigate('B.md',{disposition:'background'});
+    expect(workspace.useStore.getState().panes.main.path).toBe('A.md');
+    await s.openFile('C.md', true, 'main', {replaceCurrent:true});
+    expect(workspace.useStore.getState().tabs.map(t=>t.path)).toEqual(['C.md','B.md']);
   });
 
   it('displays the next single page and cycles from that page without changing join order', async () => {
