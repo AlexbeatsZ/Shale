@@ -16,7 +16,10 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/vault-identity' || url.pathname === '/api/writing') return route.fallback();
-    if (url.pathname === '/api/settings/hotkeys') return route.fulfill({ json: { version: 1, vault: 'browser-fixture', bindings: { 'editor:focus-left': [{modifiers:['Alt','Shift'],key:'Z'}], 'editor:focus-right': [{modifiers:['Alt','Shift'],key:'X'}] }, platforms: { windows: { 'workspace:swap-group-previous': [], 'workspace:swap-group-next': [] }, mac: { 'workspace:swap-group-previous': [{modifiers:['PhysicalCtrl','Shift'],key:'Z'}], 'workspace:swap-group-next': [{modifiers:['PhysicalCtrl','Shift'],key:'X'}] } } } });
+    if (url.pathname === '/api/settings/hotkeys') return route.fulfill({ json: { version: 1, vault: 'browser-fixture', bindings: {
+      'workspace:central-tab-left': [{ modifiers: ['Alt'], key: 'F7' }],
+      'workspace:central-tab-right': [{ modifiers: ['Alt'], key: 'F8' }],
+      'editor:focus-left': [{modifiers:['Alt','Shift'],key:'Z'}], 'editor:focus-right': [{modifiers:['Alt','Shift'],key:'X'}] }, platforms: { windows: { 'workspace:swap-group-previous': [], 'workspace:swap-group-next': [] }, mac: { 'workspace:swap-group-previous': [{modifiers:['PhysicalCtrl','Shift'],key:'Z'}], 'workspace:swap-group-next': [{modifiers:['PhysicalCtrl','Shift'],key:'X'}] } } } });
     if (url.pathname === '/api/uistate/') {
       if (route.request().method() === 'PUT') persisted = route.request().postDataJSON();
       return route.fulfill({ json: persisted });
@@ -525,4 +528,64 @@ test('physical Control group shortcut works in actual Vim Normal Visual and Inse
   await expect(editor).toHaveAttribute('data-vim-mode','insert');
   await groupStep(page,'X'); await expect(editor.locator('.cm-content')).toContainText('Draft A');
   await groupStep(page,'Z'); await expect(editor.locator('.cm-content')).toContainText('# C');
+});
+
+test('leaving 打开关联视图 keeps the parent menu, focus and entrance animation stable', async ({ page }) => {
+  await page.locator('.tab[data-tab-id="c.md"]').click({ button: 'right' });
+  const menu = page.locator('.context-menu:not(.submenu)');
+  const trigger = menu.getByText('打开关联视图', { exact: true });
+  await expect(trigger).toBeVisible();
+  const snapshot = await menu.evaluateHandle(async root => {
+    await Promise.all(root.getAnimations().map(a => a.finished));
+    const starts: string[] = [];
+    root.addEventListener('animationstart', event => {
+      if (event.target === root) starts.push(event.animationName);
+    });
+    return { root, first: root.firstElementChild, focus: document.activeElement, starts };
+  });
+  for (let i = 0; i < 2; i++) {
+    await trigger.hover();
+    await expect(menu.locator('.submenu')).toBeVisible();
+    await menu.getByText('在文件列表中显示', { exact: true }).hover();
+    await expect(menu.locator('.submenu')).toHaveCount(0);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  }
+  expect(await menu.evaluate((root, before) => ({
+    sameRoot: root === before.root, sameRow: root.firstElementChild === before.first,
+    sameFocus: document.activeElement === before.focus, starts: before.starts,
+  }), snapshot)).toEqual({ sameRoot: true, sameRow: true, sameFocus: true, starts: [] });
+  await trigger.hover();
+  await menu.locator('.submenu').getByText('大纲', { exact: true }).click();
+  await expect(menu).toHaveCount(0);
+});
+
+test('configured central shortcuts follow visible units even with sidebar focus and unrelated colors', async ({ page }) => {
+  const defaults = await page.evaluate(async () => {
+    const { store, sharedApp } = (window as any).groupFixture;
+    const s = store.getState();
+    await s.openFile('long-a.md');
+    await s.showTab('c.md');
+    s.setTabGroup(['c.md', 'a.md'], 'blue');
+    await s.openToSide('a.md', 'down');
+    await s.openSidebarTab('left', 'markdown', { file: 'a.md' }, 'left');
+    await s.openSidebarTab('right', 'markdown', { file: 'b.md' }, 'right');
+    return ['left', 'right'].map(direction => sharedApp.commands.getDefaultHotkeys('workspace:central-tab-' + direction));
+  });
+  expect(defaults).toEqual([[], []]);
+  const visible = (pane: string) => page.locator('.workspace .' + pane + '-pane [data-document-id]');
+  await expect(visible('split')).toHaveAttribute('data-document-id', 'a.md');
+  for (const [key, expected, back] of [['Alt+F8', 'long-a.md', 'Alt+F7'], ['Alt+F7', 'b.md', 'Alt+F8']]) {
+    await page.keyboard.press(key);
+    await expect(visible('main')).toHaveAttribute('data-document-id', expected);
+    await expect(visible('split')).toHaveCount(0);
+    await expect(page.locator('.tab-split-group.is-parked .tab')).toHaveText([/c/, /a/]);
+    await page.keyboard.press(back);
+    await expect(visible('main')).toHaveAttribute('data-document-id', 'c.md');
+    await expect(visible('split')).toHaveAttribute('data-document-id', 'a.md');
+    await expect(page.locator('.tab-split-group.is-down:not(.is-parked)')).toHaveCount(1);
+  }
+  expect(await page.evaluate(() => {
+    const s = (window as any).groupFixture.store.getState();
+    return [s.leftActiveId, s.rightActiveId, s.leftOpen, s.rightOpen, s.rightTabs.map((t: {id: string}) => t.id)];
+  })).toEqual(['left', 'right', true, true, ['left', 'right']]);
 });

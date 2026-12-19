@@ -61,6 +61,10 @@ export function MenuList({ items, onClose }: { items: ConfiguredMenuItem[]; onCl
             {it.submenu && !it.disabled && openSub === i && (
               <div className="context-menu submenu" role="menu" ref={element => {
                 if (!element) return;
+                // :has(.submenu) cancels the ancestor's transform. Keep it cancelled
+                // after this child unmounts, or the parent replays its entrance.
+                const parent = element.parentElement!.closest<HTMLElement>('.context-menu');
+                if (parent && !parent.dataset.motion) parent.style.animationName = 'none';
                 const row = element.parentElement!.getBoundingClientRect();
                 // Enter motion scales the painted menu; placement uses its full layout box.
                 const width = element.offsetWidth, height = element.offsetHeight;
@@ -140,7 +144,7 @@ export default function ContextMenu() {
   const exiting = !menu;
 
   return (
-    <div ref={host} className="context-menu" role="menu" style={{ left: x, top: y, transformOrigin }} onClick={(e) => e.stopPropagation()}
+    <div ref={host} className="context-menu" role="menu" style={{ left: x, top: y, transformOrigin, animationName: exiting ? 'md-menu-exit' : undefined }} onClick={(e) => e.stopPropagation()}
       data-motion={exiting ? 'exit' : undefined} aria-hidden={exiting || undefined} {...(exiting ? { inert: '' } : {})}>
       <MenuList key={revision} items={items} onClose={close} />
     </div>

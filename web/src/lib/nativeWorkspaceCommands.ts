@@ -11,7 +11,7 @@ import { openWebViewer } from './openWebViewer';
 import { hasWebViewer } from './platform';
 import { userscriptBridge } from './userscripts/client';
 import { userscriptCommands } from './userscripts/commands';
-import { tabStrip, tabStripFor } from './workspaceTabs';
+import { centralTabUnits, tabStrip, tabStripFor } from './workspaceTabs';
 import { isPaneId, otherPane } from './workspacePane';
 import { currentWorkspaceTarget, focusAdjacentWorkspaceView, focusWorkspaceGuest, visibleWorkspacePane } from './workspaceTarget';
 import { paneTabKey } from './tabIdentity';
@@ -56,9 +56,18 @@ function tabTargets() {
     if (!entry) return;
     if (!isPaneId(viewId) || !state.panes.split.path || paneTabKey(state, otherPane(viewId)) === entry.key) return switchTab(() => state.showTab(entry.key));
     const path = entry.path;
-    if (path) return switchTab(() => state.openFile(path, true, viewId, { preserveHomepage: true, tabId: entry.key }));
+    if (path) return switchTab(() => state.openFile(path, true, viewId, { tabId: entry.key }));
   } };
 }
+function moveCentralTab(direction: -1 | 1) {
+  const state = useStore.getState(), main = paneTabKey(state);
+  const units = centralTabUnits(state.tabs, main, paneTabKey(state, 'split'), state.splitDirection, state.parkedSplits);
+  const index = units.findIndex(unit => unit.id === main);
+  if (index < 0 || units.length < 2) return;
+  const target = units[(index + direction + units.length) % units.length];
+  return switchTab(() => state.showTab(target.id));
+}
+
 const selectTab = (index: number) => tabTargets().select(index);
 function moveTab(direction: number) { const tabs = tabTargets(); if (tabs.length) return tabs.select((tabs.index + direction + tabs.length) % tabs.length); }
 
@@ -76,6 +85,8 @@ export const nativeWorkspaceCommands: NativeCommand[] = [
     const state = useStore.getState(), viewId = state.currentViewId();
     return isPaneId(viewId) ? state.closePane(viewId) : state.closeTab(viewId);
   } },
+  { id: 'workspace:central-tab-left', title: '中央主区域：切换到左侧标签页', hotkeyScope: 'workspace', run: () => moveCentralTab(-1) },
+  { id: 'workspace:central-tab-right', title: '中央主区域：切换到右侧标签页', hotkeyScope: 'workspace', run: () => moveCentralTab(1) },
   { id: 'workspace:next-tab', title: '转到下一个标签页', run: () => moveTab(1) },
   { id: 'workspace:previous-tab', title: '转到上一个标签页', run: () => moveTab(-1) },
   { id: 'workspace:swap-group-previous', title: '显示分组内上一个标签页', hotkeyScope: 'workspace', run: () => switchTab(() => useStore.getState().swapGroupedTab(-1)) },

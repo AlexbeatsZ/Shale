@@ -1,6 +1,19 @@
 import type { TabGrouping } from './tabGroups';
 import type { SidebarTab } from './sidebarTabs';
 import { tabKey } from './tabIdentity';
+import type { Tab, SplitGroup } from './store';
+
+/** Each split occupies its main member's position, even if the side tab comes first. */
+export function centralTabUnits(tabs: readonly Tab[], main: string | null, side: string | null,
+  direction: SplitGroup['direction'], parked: readonly SplitGroup[]) {
+  const groups = [
+    ...(main && side ? [{ main, side, direction, parked: false }] : []),
+    ...parked.map(group => ({ main: group.mainId, side: group.sideId, direction: group.direction, parked: true })),
+  ];
+  const byMember = new Map(groups.flatMap(group => [[group.main, group], [group.side, group]] as const));
+  return tabs.map(tab => ({ tab, id: tabKey(tab), group: byMember.get(tabKey(tab)) }))
+    .filter(({ id, group }) => !group || group.main === id);
+}
 
 export interface TabProperties extends TabGrouping {
   id?: string;

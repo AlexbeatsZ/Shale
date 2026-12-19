@@ -109,6 +109,93 @@ describe('workspace persistence acknowledgements', () => {
     expect(workspace.useStore.getState().tabs.map(t=>t.path)).toEqual(['B.md','C.md']);
   });
 
+  it('consumes the active launcher on selection, split replacement and sidebar transfer, but not on background open', async () => {
+    const get = workspace.useStore.getState, s = get();
+    await s.openFile('A.md');
+    await s.openHomepage();
+    const home = get().panes.main.path;
+    await s.navigate('B.md', { disposition: 'background' });
+    expect(get().panes.main.path).toBe(home);
+    await s.showTab('A.md');
+    expect(get().tabs.map(t => t.path)).toEqual(['A.md', 'B.md']);
+    expect(get().panes.main.history.map(item => item.path)).not.toContain(home);
+    await s.openHomepage('split');
+    await s.replacePane('split', get().tabs.find(t => t.path === 'B.md')!.id!);
+    expect(get().panes.split.path).toBe('B.md');
+    expect(get().tabs.map(t => t.path)).toEqual(['A.md', 'B.md']);
+    await s.closePane('main');
+    expect(get().panes.main.path).toMatch(/^home:/);
+    await s.openSidebarTab('left', 'markdown', { file: 'C.md' }, 'c');
+    await s.moveSidebarToCenter('sidebar:c', 'main');
+    expect(get().tabs.map(t => t.path)).toEqual(['C.md', 'B.md']);
+    expect(get().rightTabs).toHaveLength(0);
+  });
+
+  it('parks the whole split including its main launcher, then consumes only the standalone launcher', async () => {
+    const get = workspace.useStore.getState, s = get();
+    await s.openHomepage();
+    const main = get().panes.main.path!;
+    await s.openToSide('B.md', 'down');
+    await s.showTab('A.md');
+    expect(get().tabs.map(t => t.path)).toEqual([main, 'B.md', 'A.md']);
+    await s.openHomepage('main');
+    await s.showTab('B.md');
+    expect(get().panes).toMatchObject({ main: { path: main }, split: { path: 'B.md' } });
+    expect(get().tabs.map(t => t.path)).toEqual([main, 'B.md', 'A.md']);
+  });
+
+  it('keeps a launcher after failed preparation and consumes it when opening the opposite document as a second view', async () => {
+    const get = workspace.useStore.getState, s = get();
+    await s.openFile('A.md');
+    await s.openHomepage('split');
+    const home = get().panes.split.path;
+    host.read.mockRejectedValueOnce(new Error('unavailable'));
+    await s.openToSide('B.md');
+    expect(get().panes.split.path).toBe(home);
+    await s.openToSide('A.md');
+    expect(get().tabs.map(t => t.path)).toEqual(['A.md', 'A.md']);
+    expect(get().panes.main.tabId).not.toBe(get().panes.split.tabId);
+  });
+
+  it('prefers another Agent Page over a group neighbor, including when the conversation is still unloaded', async () => {
+    const { newAgentPage } = await import('@shale/markdown-core');
+    const get = workspace.useStore.getState, s = get();
+    await s.openFile('neighbor.md');
+    await s.openFile('other.pdf');
+    host.read.mockImplementation(async () => ({ content: newAgentPage(), revision: 'base', vault: 'fixture' }));
+    await s.openToSide('chat.md');
+    await s.navigate('background.md', { disposition: 'background' });
+    const background = get().tabs.at(-1)!.id;
+    expect(documents.get('background.md')).toBeUndefined();
+    s.setTabGroup(['chat.md', 'neighbor.md'], 'blue');
+    await s.closeTab('chat.md');
+    expect(get().panes).toMatchObject({ main: { path: 'other.pdf' }, split: { path: 'background.md', tabId: background } });
+    expect(get().tabs.map(t => t.path)).toEqual(['neighbor.md', 'other.pdf', 'background.md']);
+  });
+
+  it('keeps parked chats and the opposite pane reserved, and uses group order for ordinary files', async () => {
+    const { newAgentPage } = await import('@shale/markdown-core');
+    const get = workspace.useStore.getState, s = get();
+    host.read.mockImplementation(async () => ({ content: newAgentPage(), revision: 'base', vault: 'fixture' }));
+    await s.openFile('parked.md');
+    await s.openToSide('parked-side.md');
+    await s.showTab('chat.md');
+    await s.openToSide('opposite.md');
+    await s.navigate('group.pdf', { disposition: 'background' });
+    const group = get().tabs.at(-1)!.id!;
+    s.setTabGroup(['chat.md', 'parked.md', 'opposite.md', group], 'red');
+    await s.closePane('main');
+    expect(get().panes.main.tabId).toBe(group);
+    await s.navigate('other.md', { disposition: 'background' });
+    await documents.open('other.md');
+    await s.navigate('group.pptx', { disposition: 'background' });
+    const next = get().tabs.at(-1)!.id!;
+    s.setTabGroup([next], 'red');
+    await s.closePane('main');
+    expect(get().panes).toMatchObject({ main: { tabId: next }, split: { path: 'opposite.md' } });
+    expect(get().parkedSplits).toMatchObject([{ main: 'parked.md', side: 'parked-side.md' }]);
+  });
+
   it('replaces the active tab and keeps a background open separate', async () => {
     const s = workspace.useStore.getState();
     await s.openHomepage();
