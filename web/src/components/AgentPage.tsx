@@ -533,9 +533,16 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   const submit = (action?: AnswerAction, question?: string) => {
     openSkills(false);
     cancelRestore.current();
-    bottom.current = true;
-    setScrolledUp(false);
-    if (positionKey) useStore.getState().setTabPosition(positionKey, { kind: 'agent', atBottom: true });
+    // Preserve the reader's current position when a new turn is submitted.
+    // A user who is reading an earlier message should not be sent to the end
+    // merely because the request adds a live turn below the viewport. Existing
+    // bottom-follow behavior remains active only when the reader was already
+    // following the bottom before submission.
+    const wasAtBottom = bottom.current;
+    if (wasAtBottom) {
+      setScrolledUp(false);
+      if (positionKey) useStore.getState().setTabPosition(positionKey, { kind: 'agent', atBottom: true });
+    }
     reader.focus();
     void chat.send(name, effort, currentModel?.verbosity ? state.verbosity : undefined, action, question);
   };
