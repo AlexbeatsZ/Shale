@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import { ensureVimSettings, useVimSettings, type VimSettings } from '../lib/vimSettings';
+import { ensureVimSettings, useVimSettings, useVimFiles, refreshVimSnippets, toggleVimSnippet, type VimSettings } from '../lib/vimSettings';
 import { formatUserError } from '../lib/userError';
-import { SettingError, SettingGroup, SettingRow } from './SettingRow';
+import { SettingEmpty, SettingError, SettingGroup, SettingRow } from './SettingRow';
 import type { InputSource } from '../../../desktop/src/inputMethodTypes';
 
 export default function NativeVimSettings() {
-  const settings = useVimSettings();
+  const settings = useVimSettings(), files = useVimFiles();
   const [sources, setSources] = useState<InputSource[]>([]), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const [fileError, setFileError] = useState('');
   const bridge = window.shaleDesktop?.inputMethod;
   useEffect(() => {
     void ensureVimSettings();
+    void refreshVimSnippets();
     let alive = true;
     if (bridge?.supported) void bridge.list().then(value => { if (alive) setSources(value.filter(source => source.english)); })
       .catch(cause => { if (alive) setError(formatUserError(cause)); });
@@ -21,7 +23,13 @@ export default function NativeVimSettings() {
     try { await api.putSettings({ ui: patch }); } catch (cause) { setError(`保存失败：${formatUserError(cause)}`); }
     finally { setBusy(false); }
   };
-  return <SettingGroup title="Vim">
+  const toggle = async (name: string, enabled: boolean) => {
+    setFileError(''); setBusy(true);
+    try { await toggleVimSnippet(name, enabled); }
+    catch (cause) { setFileError(formatUserError(cause)); await refreshVimSnippets(); }
+    finally { setBusy(false); }
+  };
+  return <><SettingGroup title="Vim">
     <SettingRow name="启用 Vim" desc="在编辑器中使用 Vim 键位（Esc 返回普通模式）。">
       <input aria-label="启用 Vim" type="checkbox" checked={settings.vimEnabled} disabled={busy}
         onChange={event => void save({ vimEnabled: event.target.checked })} />
@@ -55,5 +63,19 @@ export default function NativeVimSettings() {
       </select>
     </SettingRow>}
     <SettingError>{error}</SettingError>
-  </SettingGroup>;
+  </SettingGroup>
+  <SettingGroup title="Vim 配置片段" desc="将 .vimrc 文件放入笔记库的 .shale/snippets/。按文件名顺序加载，后面的映射优先。">
+    <button type="button" disabled={busy} onClick={() => { setFileError(''); void refreshVimSnippets(); }}>刷新片段</button>
+    <details>
+      <summary>映射示例</summary>
+      <pre>{['inoremap jk <Esc>', 'exmap bold obcommand editor:toggle-bold', 'vnoremap gb :bold<CR>'].join('\n')}</pre>
+    </details>
+    {!files.snippets.length && !files.errors.length && <SettingEmpty>未找到 .vimrc 文件</SettingEmpty>}
+    {files.snippets.map(file => <SettingRow key={file.name} name={file.name}>
+      <input type="checkbox" aria-label={file.name} checked={file.enabled} disabled={busy}
+        onChange={event => void toggle(file.name, event.target.checked)} />
+    </SettingRow>)}
+    {files.errors.map(message => <SettingError key={message}>{message}</SettingError>)}
+    <SettingError>{fileError}</SettingError>
+  </SettingGroup></>;
 }

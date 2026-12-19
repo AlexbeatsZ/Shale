@@ -2,7 +2,7 @@ import { Compartment, EditorSelection, Facet, Prec, type Extension } from '@code
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 import { CodeMirror, Vim, getCM, vim } from '@replit/codemirror-vim';
 import { contextOf } from './renderContext';
-import { ensureVimSettings, subscribeVimSettings, vimSettings } from './vimSettings';
+import { ensureVimSettings, subscribeVimFiles, subscribeVimSettings, vimFiles, vimSettings } from './vimSettings';
 import { nativeVimStates, vimAllowsInsert } from './vimState';
 import { moveNavigationLines, sourceBlockCursor } from './sourceNavigation';
 
@@ -12,6 +12,44 @@ const originalUndo = CodeMirror.commands.undo, originalRedo = CodeMirror.command
 CodeMirror.commands.undo = cm => { const action = actions.get(cm); if (action) action.undo(); else originalUndo(cm); };
 CodeMirror.commands.redo = cm => { const action = actions.get(cm); if (action) action.redo(); else originalRedo(cm); };
 Vim.defineEx('write', 'w', cm => { actions.get(cm as CodeMirror)?.save(); });
+
+Vim.defineAction('shaleJoinPrevious', cm => {
+  const view = (cm as CodeMirror).cm6;
+  if (view.state.readOnly || view.composing || nativeVimStates.get(view)?.mode !== 'normal') return;
+  const line = view.state.doc.lineAt(view.state.selection.main.head);
+  if (!line.from) return;
+  // Map the caret with the change. Keep both indentation and trailing spaces.
+  view.dispatch({ changes: { from: line.from - 1, to: line.from }, scrollIntoView: true, userEvent: 'input.join-line' });
+});
+Vim.mapCommand('K', 'action', 'shaleJoinPrevious', {}, { context: 'normal', isEdit: true });
+
+for (const name of ['obcommand', 'shale']) {
+  Vim.defineEx(name, undefined, (cm, params) => {
+    const view = (cm as CodeMirror).cm6, id = params.argString?.trim();
+    const report = (error: unknown) => contextOf(view).reportError?.(String(error));
+    void import('./plugins').then(({ sharedApp }) => {
+      if (!actions.has(cm as CodeMirror) || !view.hasFocus || view.state.readOnly) return;
+      if (!id || !sharedApp.commands.executeCommandById(id)) report('找不到命令或当前不可用：' + (id || '请填写命令 ID'));
+    }).catch(report);
+  });
+}
+
+// The adapter shares one keymap across editable views. Replace only the
+// entries installed by these files, never clear unrelated Vim commands.
+let installed: ReturnType<typeof vimFiles>['mappings'] = [];
+function applyMappings() {
+  for (const { lhs, mode } of installed) Vim.unmap(lhs, mode);
+  installed = vimFiles().mappings;
+  for (const { lhs, rhs, mode, noremap } of installed) {
+    const ex = /^(?::|<cmd>)(.+?)<CR>$/i.exec(rhs);
+    if (mode && ex && !ex[1].includes('<CR>')) {
+      Vim.mapCommand(lhs, 'keyToEx', '', {}, { context: mode, exArgs: { input: ex[1] } });
+    } else if (noremap) Vim.noremap(lhs, rhs, mode);
+    else Vim.map(lhs, rhs, mode);
+  }
+}
+subscribeVimFiles(applyMappings);
+applyMappings();
 
 /** Embedded source fragments (table cells, footnotes) edit like Insert without a second Vim engine. */
 export const nativeVimDisabled = Facet.define<boolean, boolean>({ combine: values => values.some(Boolean) });

@@ -130,10 +130,10 @@ test('selection wraps with == on = and $ on $, keeping literal input outside pro
   await page.keyboard.type('$');
   await expect.poll(() => source(page)).toBe('见 $$x^2$$ 处');
 
-  // Selecting strictly inside a math body or fenced code replaces normally instead of wrapping.
+  // Formula bodies wrap. Fenced code remains literal.
   await reset(page, '$a + b$', 3, 4);
   await page.keyboard.type('=');
-  await expect.poll(() => source(page)).toBe('$a = b$');
+  await expect.poll(() => source(page)).toBe('$a ==+== b$');
 
   await reset(page, '```js\nlet a + 1\n```', 12, 13);
   await page.keyboard.type('=');
@@ -198,5 +198,28 @@ test('boxed highlight renders one continuous border across bold, italic, code, m
     await expect(mixedMath).toHaveCSS('border-left-width', '0px');
 
     await page.locator('[data-slot="0"]').screenshot({ path: test.info().outputPath(`boxed-highlight-${theme}.png`) });
+  }
+});
+
+for (const raw of ['文字', '$a文字b$', '$$a文字b$$', '\\(a文字b\\)', '\\[a文字b\\]']) {
+  test('selection wrapping and repeated dollars in ' + raw, async ({ page }) => {
+    const at = raw.indexOf('文字');
+    for (const [key, wrapped] of [['=', '==文字=='], ['(', '(文字)'], ['[', '[文字]'], ['$', '$文字$']]) {
+      await reset(page, raw, at, at + 2);
+      await page.keyboard.type(key);
+      await expect.poll(() => source(page)).toBe(raw.replace('文字', () => wrapped));
+    }
+    expect(await page.evaluate(() => window.renderHarness.location(0))).toMatchObject({ anchor: at + 1, head: at + 3 });
+    await page.keyboard.type('$');
+    await expect.poll(() => source(page)).toBe(raw.replace('文字', () => '$$文字$$'));
+    expect(await page.evaluate(() => window.renderHarness.location(0))).toMatchObject({ anchor: at + 2, head: at + 4 });
+  });
+}
+
+test('ordinary code selection remains literal for dollars and open brackets', async ({ page }) => {
+  for (const key of ['$', '(']) {
+    await reset(page, '```js\nabc\n```', 6, 9);
+    await page.keyboard.type(key);
+    await expect.poll(() => source(page)).toBe('```js\n' + key + '\n```');
   }
 });

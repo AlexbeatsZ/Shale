@@ -59,6 +59,25 @@ export function indentMarkdown(view: EditorView, outdent: boolean): boolean {
 function continueMarkdown(view: EditorView): boolean {
   const { state } = view;
   if (state.readOnly || view.composing) return false;
+  // CodeMirror waits for two empty quoted lines. Exit on the first one,
+  // preserving the outer quote on both lines and leaving following text alone.
+  const exits = state.selection.ranges.map(range => {
+    const line = state.doc.lineAt(range.head);
+    if (!range.empty || range.head !== line.to || !/^(?: {0,3}>[ \t]?)+[ \t]*$/.test(line.text)) return;
+    const marker = line.from + line.text.lastIndexOf('>');
+    if (state.field(syntaxModel).tree.resolveInner(marker, 1).name !== 'QuoteMark') return;
+    const outer = line.text.slice(0, marker - line.from);
+    return { line, prefix: outer.includes('>') ? outer : '' };
+  });
+  if (exits.every(Boolean)) {
+    let index = 0;
+    view.dispatch(state.changeByRange(() => {
+      const { line, prefix } = exits[index++]!;
+      return { changes: { from: line.from, to: line.to, insert: prefix + state.lineBreak + prefix },
+        range: EditorSelection.cursor(line.from + 2 * prefix.length + 1) };
+    }), { scrollIntoView: true, userEvent: 'input' });
+    return true;
+  }
   const lines = state.selection.ranges.map(range => {
     const line = state.doc.lineAt(range.from), context = markdownListLine(state, line);
     return range.empty && context?.paragraph && !context.header && line.text.slice(context.indentTo).trim() && range.from >= line.from + context.indentTo

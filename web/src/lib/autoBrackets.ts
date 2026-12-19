@@ -9,6 +9,7 @@ import { vimAllowsInsert } from './vimState';
 export const autoBracketPairs = ['()', '[]', '{}', '（）', '【】', '「」', '『』', '《》', '〈〉', '〔〕', '［］', '｛｝'];
 export const autoBracketOpeners = autoBracketPairs.map(pair => pair[0]);
 const selectionWrapPairs: Readonly<Record<string, readonly [string, string]>> = {
+  ...Object.fromEntries(autoBracketPairs.map(pair => [pair[0], [pair[0], pair[1]] as const])),
   '=': ['==', '=='],
   '$': ['$', '$'],
 };
@@ -16,24 +17,21 @@ const selectionWrapPairs: Readonly<Record<string, readonly [string, string]>> = 
 function canWrapSelection(state: EditorState, from: number, to: number): boolean {
   const model = state.field(syntaxModel, false);
   if (!model) return true;
-  if (model.nodes.some(node => (node.name === 'FencedCode' || node.name === 'CodeBlock') && from >= node.from && to <= node.to))
-    return false;
-  if (mathRegions(model).some(region => region.closed && from >= region.bodyFrom && to <= region.bodyTo))
-    return false;
-  return true;
+  if (!model.nodes.some(node => (node.name === 'FencedCode' || node.name === 'CodeBlock') &&
+    from >= node.from && to <= node.to)) return true;
+  return mathRegions(model).some(region => region.kind === 'code' && from >= region.bodyFrom && to <= region.bodyTo);
 }
 
 const selectionWrapExtension = EditorView.inputHandler.of((view, from, to, text) => {
-  const pair = selectionWrapPairs[text];
+  const pair = text.length === 1 && selectionWrapPairs[text];
   if (!pair || from === to || view.composing || view.state.readOnly || !vimAllowsInsert(view)) return false;
   const ranges = view.state.selection.ranges;
   if (ranges.every(range => range.empty)) return false;
-  if (!ranges.some(range => !range.empty && canWrapSelection(view.state, range.from, range.to))) return false;
   const [open, close] = pair;
   view.dispatch(view.state.changeByRange(range => !range.empty && canWrapSelection(view.state, range.from, range.to)
     ? {
         changes: [{ from: range.from, insert: open }, { from: range.to, insert: close }],
-        range: EditorSelection.range(range.from + open.length, range.to + open.length),
+        range: EditorSelection.range(range.anchor + open.length, range.head + open.length),
       }
     : {
         changes: { from: range.from, to: range.to, insert: text },
@@ -43,8 +41,8 @@ const selectionWrapExtension = EditorView.inputHandler.of((view, from, to, text)
 });
 
 export const autoBracketExtensions = [
-  closeBrackets(),
   selectionWrapExtension,
+  closeBrackets(),
   EditorState.languageData.of((state, pos) => {
     // An escaped Markdown bracket (including a TeX math delimiter) remains
     // literal input. TeX snippets still get the first opportunity to handle it.

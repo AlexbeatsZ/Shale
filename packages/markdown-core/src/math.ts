@@ -155,11 +155,11 @@ export function mathRegions(model: MarkdownModel, languages: readonly string[] =
   excluded.sort((a, b) => a.from - b.from);
 
   let blocked = 0, closedAt = -1;
-  /**
-   * `\( … \)` (inline) and `\[ … \]` (display), as pasted from AI output. Only a
-   * closed pair is math. Brackets embedded in prose still need TeX-looking
-   * content so existing escaped citations continue to display as text.
-   */
+  const standaloneDisplay = (from: number, bodyFrom: number, end: number) =>
+    /^(?: {0,3}> ?)*\s*$/.test(text.slice(text.lastIndexOf('\n', from - 1) + 1, from)) &&
+    /^\s*(?:\n|$)/.test(text.slice(bodyFrom)) && text.slice(bodyFrom, end).includes('\n');
+  // A closed TeX pair owns its contents, including single symbols, numbers
+  // and multiline display bodies. Do not guess math from the operators used.
   // Link destinations escape parentheses (`[a](file\(x\).md)`): never TeX delimiters.
   const urls = model.nodes.filter((node) => node.name === 'URL' || node.name === 'LinkLabel');
   const texDelimited = (from: number): number | undefined => {
@@ -168,24 +168,13 @@ export function mathRegions(model: MarkdownModel, languages: readonly string[] =
     const bodyFrom = from + 2;
     let end = bodyFrom;
     for (; end < text.length; end++) {
-      if (text[end] === '\n') {
-        if (!display && !options.multilineInline) return;
-        const blankLine = text.slice(end).match(/^\n(?: {0,3}> ?)*[ \t]*\n/);
-        // The display snippet has one empty input line before its closing marker.
-        if (display && blankLine && (!/^[ \t]*$/.test(text.slice(bodyFrom, end)) ||
-          !/^(?: {0,3}> ?)*[ \t]*\\\]/.test(text.slice(end + blankLine[0].length)))) return;
-      }
+      if (text[end] === '\n' && !display && !options.multilineInline) return;
       if (text.startsWith(closer, end) && !isEscaped(text, end)) break;
     }
     if (end >= text.length) return;
     if (options.multilineInline && excluded.some(range => range.from > from && range.from < end)) return;
-    const body = text.slice(bodyFrom, end);
     const to = end + 2, lineFrom = text.lastIndexOf('\n', from - 1) + 1;
-    const lineEnd = text.indexOf('\n', to);
-    const ownLine = display && /^(?: {0,3}> ?)*[ \t]*$/.test(text.slice(lineFrom, from)) &&
-      /^[ \t]*(?:\^[\p{L}\p{N}-]+[ \t]*)?$/u.test(text.slice(to, lineEnd < 0 ? text.length : lineEnd));
-    const standalone = ownLine && /^[ \t]*\n/.test(body);
-    if (display && !ownLine && !/[\n\\^_{}=]/.test(body)) return;
+    const standalone = display && standaloneDisplay(from, bodyFrom, end);
     add(standalone ? lineFrom : from, to, bodyFrom, end, display, true, 'dollar', standalone, from, display ? 'bracket' : 'paren');
     closedAt = to;
     return to;
@@ -267,11 +256,7 @@ export function mathRegions(model: MarkdownModel, languages: readonly string[] =
     }
     const to = closed ? end + width : end;
     const lineFrom = text.lastIndexOf('\n', from - 1) + 1;
-    const standalone =
-      display &&
-      /^(?: {0,3}> ?)*\s*$/.test(text.slice(lineFrom, from)) &&
-      /^\s*(?:\n|$)/.test(text.slice(bodyFrom)) &&
-      text.slice(bodyFrom, end).includes('\n');
+    const standalone = display && standaloneDisplay(from, bodyFrom, end);
     add(standalone ? lineFrom : from, to, bodyFrom, end, display, closed, 'dollar', standalone, from);
     if (closed) closedAt = to;
     p = Math.max(to, bodyFrom);

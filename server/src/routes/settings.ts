@@ -10,6 +10,7 @@ import { withVaultMaintenance } from '../services/vaultMaintenance.js';
 import { drainFileUpdates } from '../services/fileupdates.js';
 import { selectVaultWorkspace } from '../services/uistate.js';
 import { z } from 'zod';
+import { readVimSnippets, setVimSnippetEnabled } from '../services/vimSnippets.js';
 import { readCssSnippets, readCssSnippet, setCssSnippetEnabled } from '../services/cssSnippets.js';
 import { MCP_CONFIGURATION_PATH, readMcpPreferences, saveMcpPreferences } from '../services/mcpPreferences.js';
 import { readHotkeys, patchHotkeys, HOTKEY_CONFIGURATION_PATH } from '../services/hotkeySettings.js';
@@ -35,6 +36,13 @@ settingsRouter.post('/debug', asyncHandler(async (req, res) => {
 }));
 settingsRouter.get('/debug', asyncHandler(async (_req, res) => { res.json({ text: await debugLog.read() }); }));
 settingsRouter.delete('/debug', asyncHandler(async (_req, res) => { await debugLog.clear(); res.json({ ok: true }); }));
+settingsRouter.get('/vim-snippets', asyncHandler(async (_req, res) => { res.json(await readVimSnippets()); }));
+settingsRouter.put('/vim-snippets', asyncHandler(async (req, res) => {
+  const input = z.object({ vault: z.string(), revision: z.string().optional(), name: z.string(), enabled: z.boolean() }).strict().parse(req.body);
+  const value = await setVimSnippetEnabled(input);
+  broadcast({ type: 'vault-configuration-changed', path: '.shale/vim.jsonc', event: 'change' });
+  res.json(value);
+}));
 settingsRouter.get('/css-snippets', asyncHandler(async (_req, res) => { res.json(await readCssSnippets()); }));
 settingsRouter.get('/embed-properties', asyncHandler(async (_req, res) => { res.json(await readVaultConfiguration('embeds.css', undefined, ['.css'])); }));
 settingsRouter.put('/css-snippets', asyncHandler(async (req, res) => {
