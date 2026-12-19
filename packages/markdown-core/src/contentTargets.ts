@@ -319,7 +319,8 @@ export function createContentTarget(model: MarkdownModel, selection: SourceSpan,
   if (owner) {
     const to = owner.to + changes.filter(change => change.from < owner!.to || (extendOwner && change.from === owner!.to))
       .reduce((length, change) => length + change.insert.length - (change.to - change.from), 0);
-    if (created.focus.from !== owner.from || created.focus.to !== to) throw new Error('Anchor attached to a different structural target');
+    const ownerFocusFrom = 'openFrom' in owner && typeof owner.openFrom === 'number' ? owner.openFrom : owner.from;
+    if (created.focus.from !== ownerFocusFrom || created.focus.to !== to) throw new Error('Anchor attached to a different structural target');
   }
   return { id: name, changes };
 }

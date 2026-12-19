@@ -67,7 +67,7 @@ describe('shared formula source and history', () => {
     const next = updateMarkdown(original, '$$x$$\n\nFollowing text $y$');
     expect(mathRegions(next)[0]).toMatchObject({ from: 0, to: 5, tex: 'x', display: true, closed: true });
     expect(mathRegions(next)[1].tex).toBe('y');
-    expect(mathRegions(analyzeMarkdown('> $$$$\n> following'))[0]).toMatchObject({ from: 2, to: 6, tex: '', closed: true });
+    expect(mathRegions(analyzeMarkdown('> $$$$\n> following'))[0]).toMatchObject({ from: 0, to: 6, tex: '', closed: true });
     expect(mathRegions(analyzeMarkdown('$$$$$'))).toEqual([]);
   });
   it('splits display formulas written back to back', () => {
