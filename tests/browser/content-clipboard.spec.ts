@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './test';
 
 const source = '# Title ^heading-original\n\n[[^heading-original|Alias]]\n\n```md\n[[^heading-original]]\n```\n\n';
-const mime = 'application/x-shale-content+json';
+const mime = 'application/x-shale-reference';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/__render-test');
@@ -110,4 +110,24 @@ test('native read-only mutations are blocked and image paste is owned by the sha
   expect(image.files).toBe(0);
   expect(image.prevented).toBe(true);
   expect(image.source).toBe(source);
+});
+
+test('trusted copy survives an external plain paste and supports both Shale paste actions', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await clear(page, 1);
+  await page.evaluate(() => { window.renderHarness.cursor(0, 0, window.renderHarness.source(0).length); window.renderHarness.focus(0); });
+  await page.keyboard.press('ControlOrMeta+c');
+  await expect.poll(() => page.evaluate(async () => (await navigator.clipboard.read())[0].types)).toContain('web application/x-shale-reference');
+  await page.evaluate(() => document.body.appendChild(document.createElement('textarea')).focus());
+  await page.keyboard.press('ControlOrMeta+v');
+  expect(await page.evaluate(() => (document.activeElement as HTMLTextAreaElement).value)).toBe(source);
+  await page.evaluate(() => window.renderHarness.focus(1));
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(1))).toMatch(/^# Title \^heading-[a-f0-9]+/);
+  await clear(page, 1);
+  await page.evaluate(async () => {
+    const load = (path:string) => import(path);
+    await (await load('/src/lib/contentClipboard.ts')).pasteAsReference(window.renderHarness.view(1));
+  });
+  expect(await page.evaluate(() => window.renderHarness.source(1))).toBe('![[^heading-original]]');
 });

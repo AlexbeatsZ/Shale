@@ -1,7 +1,8 @@
 import type { EditorView } from '@codemirror/view';
-import { contentTargets, type ContentTarget, type SourceSpan } from '@shale/markdown-core';
+import { fenceKind, contentTargets, type ContentTarget, type SourceSpan } from '@shale/markdown-core';
 import { useStore } from './store';
 import { setIcon } from './icons';
+import { blockModel } from './syntaxModel';
 import { contextOf } from './renderContext';
 import { copyContentReference, copyKnownReference } from './contentReferenceCommands';
 
@@ -52,12 +53,17 @@ const answerLabels: Partial<Record<ContentTarget['kind'], string>> = {
 /** Explicit (embed) and implicit (link) copy buttons; fragments do not own the source identity. */
 export function referenceButtons(view: EditorView, target: ReferenceTarget): HTMLButtonElement[] {
   const context = contextOf(view);
+  if (target.kind === 'code' && context.answerMode) {
+    const { from } = target.range();
+    const block = view.state.field(blockModel).containers.find(block => block.kind === 'code' && block.from === from);
+    if (block?.kind === 'code') target = { ...target, kind: fenceKind(block.language) };
+  }
   if (context.answerMode && view.state.readOnly) {
     const source = context.mathSource;
     const { from, to } = target.range();
     const block = source && context.answerMode === 'saved' && contentTargets(source.model).targets.find(t =>
       t.kind === target.kind && t.focus.from === source.from + from && t.focus.to === source.from + to);
-    const title = target.kind === 'code' && /^\s*(?:`{3,}|~{3,})\s*(?:mermaid|svg)\b/i.test(view.state.doc.lineAt(from).text)
+    const title = target.kind === 'svg' || target.kind === 'mermaid'
       ? '复制图表' : answerLabels[target.kind] ?? '复制内容';
     const copy = answerCopyButton(view, () => ({ from: block && block.captionRange && source ? block.captionRange.from - source.from : from, to }), title);
     if (!block) return [copy];
@@ -71,6 +77,10 @@ export function referenceButtons(view: EditorView, target: ReferenceTarget): HTM
 export function blockControls(view: EditorView, reference?: ReferenceTarget, source?: HTMLButtonElement): HTMLElement {
   const controls = document.createElement('span');
   controls.className = 'cm-block-controls';
+  if (reference?.kind === 'code') {
+    const block = view.state.field(blockModel).containers.find(b => b.kind === 'code' && b.from === reference!.range().from);
+    if (block?.kind === 'code') reference = { ...reference, kind: fenceKind(block.language) };
+  }
   if (reference) controls.append(...referenceButtons(view, reference));
   if (source) controls.append(source);
   return controls;

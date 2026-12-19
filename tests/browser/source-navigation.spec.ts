@@ -55,7 +55,7 @@ for (const [name, block, rendered] of blocks) {
     const selection = await position(page);
     expect(selection.anchor).toBe(3); expect(selection.line).toBe(2);
     await expect(page.locator('[data-slot="0"] .cm-content')).toContainText(block.split('\n')[0]);
-    await expect(page.locator(`[data-slot="0"] ${rendered}`)).toHaveCount(0);
+    await expect(page.locator(`[data-slot="0"] ${rendered}`)).toHaveCount(name === 'Mermaid' || name === 'HTML' ? 1 : 0);
     const from = source.indexOf(block) + 1;
     await page.evaluate(from => window.renderHarness.cursor(0, from, from + 1), from);
     expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(source.slice(from, from + 1));

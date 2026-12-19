@@ -54,3 +54,7 @@
 ## PRD 1.85 缩放实现参考
 
 只参考成熟实现的预览/提交分离及事件清理结构：[Tiptap ResizableNodeView](https://github.com/ueberdosis/tiptap/blob/main/packages/core/src/lib/ResizableNodeView.ts)（MIT）。未复制其源码或引入依赖；Shale 源位置、只读片段授权、正式属性与 DocumentSession/history 仍按本项目设计实现。今后复用其他项目代码时，需重新审查本项目 `docs/design/` 的来源与属性契约，不能直接复制。
+
+## 2026-12-19 嵌入标题投影属性
+
+嵌入别名中的 `#heading=+n` 和 `#heading=-n` 是当前笔记投影属性。右键菜单可以提升、降低或恢复原始标题级别。实现按片段内 H1–H6 的最小和最大级别计算可移动边界，保持相对层级，H7 永远不参与移动。属性编辑只写宿主嵌入语法，不写入来源笔记。

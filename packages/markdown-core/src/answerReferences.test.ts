@@ -8,8 +8,8 @@ import { agentPage, appendAgentMessage, newAgentPage, streamingAnswer } from './
 const table = '|键|值|\n|---|---|\n|x|1|';
 const samples = [
   ['eq-energy', '\\[E=mc^2\\] ^eq-energy'],
-  ['code-flow', '~~~mermaid\nflowchart LR\n A-->B\n~~~\n^code-flow'],
-  ['code-svg', '~~~svg\n<svg/>\n~~~\n^code-svg'],
+  ['mermaid-flow', '~~~mermaid\nflowchart LR\n A-->B\n~~~\n^mermaid-flow'],
+  ['svg-svg', '~~~svg\n<svg/>\n~~~\n^svg-svg'],
   ['code-python', '~~~python\nprint(42)\n~~~\n^code-python'],
   ['html-demo', '~~~html\n<button>go</button>\n~~~\n^html-demo'],
   ['table-data', table + '\n\n^table-data'],
@@ -57,7 +57,7 @@ it('continues each counter from the whole page and agrees with final saved targe
   const preview = analyzeMarkdown(streamingAnswer(text));
   preview.numberingStart = answerNumbering(prefix);
   const expected = contentTargets(preview).targets.map(t => contentReferenceLabel(t, null));
-  expect(expected).toEqual(['Eq. (1-3)','mermaid','svg','python','HTML 1-2','Table 1-2','Note 1-2','Eq. (2-1)']);
+  expect(expected).toEqual(['Eq. (1-3)','Mermaid 1-2','SVG 1-2','Code 1-2','HTML 1-2','Table 1-2','Note 1-2','Eq. (2-1)']);
   append('assistant',answerReferencePlan(text)!.resolve(samples.map(x => x[0])));
   const model = analyzeMarkdown(doc), from = agentPage(model)!.messages.at(-1)!.from;
   expect(contentTargets(model).targets.filter(t => t.focus.from >= from && t.kind !== 'message')

@@ -48,3 +48,12 @@ export function initializeEmbedProperties(reportError: (error: string) => void) 
   void refresh();
   return dispose;
 }
+
+/** One offset per occurrence. H7 never participates in the bounds. */
+export function headingOffset(requested: number, headings: readonly { level: number }[]) {
+  let min = 7, max = 0;
+  for (const { level } of headings) if (level >= 1 && level <= 6) {
+    min = Math.min(min, level); max = Math.max(max, level);
+  }
+  return max ? Math.max(1 - min, Math.min(6 - max, requested)) : 0;
+}

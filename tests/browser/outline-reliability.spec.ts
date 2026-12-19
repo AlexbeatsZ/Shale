@@ -40,6 +40,8 @@ async function fixture(page: Page, content: Record<string, string>, options: { m
       if (path === options.delay) await delayed;
       return route.fulfill({ json: { path, content: content[path] ?? '', revision: 'initial', vault: 'browser-fixture' } });
     }
+    if (url.pathname === '/api/resolve' && url.searchParams.get('target') === 'child')
+      return route.fulfill({ json: { path: 'child.md', status: 'resolved' } });
     if (url.pathname === '/api/property-types') return route.fulfill({ json: { types: {} } });
     return route.fulfill({ json: { hits: [], matches: [], backlinks: [], outgoing: [], enabled: false } });
   });

@@ -1,3 +1,5 @@
+import { writeClipboardText } from './clipboard';
+import { pasteAsReference } from './contentClipboard';
 import { createContentTarget, type DocumentSession, type MarkdownModel, type ContentTarget, type SourceSpan } from '@shale/markdown-core';
 import type { EditorView } from '@codemirror/view';
 import { getActiveEditor } from './activeEditor';
@@ -15,7 +17,7 @@ export async function copyContentReference(view: EditorView, range: SourceSpan, 
       if (view.state.readOnly) throw new Error('只读视图不能新建引用，请在编辑视图中复制');
       view.dispatch({ changes: prepared.changes, userEvent: 'input.content-reference' });
     }
-    await navigator.clipboard.writeText(`${embed ? '!' : ''}[[^${prepared.id}]]`);
+    await writeClipboardText(`${embed ? '!' : ''}[[^${prepared.id}]]`, { kind: 'reference', id: prepared.id, embed });
     useStore.getState().notify(embed ? '已复制显式引用' : '已复制隐式引用');
   } catch (error) { useStore.getState().notify('创建内容引用失败：' + (error instanceof Error ? error.message : String(error))); }
 }
@@ -35,14 +37,14 @@ export async function copySourceContentReference(source: SourceContentReference,
   if (prepared.changes.length) session.edit(session.snapshot.version, prepared.changes, 'input.content-reference');
   const reference = `${embed ? '!' : ''}[[^${prepared.id}]]`;
   await session.save();
-  await navigator.clipboard.writeText(reference);
+  await writeClipboardText(reference, { kind: 'reference', id: prepared.id, embed });
   return reference;
 }
 
 /** Copies references to an existing identity without touching any note. */
 export async function copyKnownReference(id: string, embed: boolean) {
   try {
-    await navigator.clipboard.writeText(`${embed ? '!' : ''}[[^${id}]]`);
+    await writeClipboardText(`${embed ? '!' : ''}[[^${id}]]`, { kind: 'reference', id, embed });
     useStore.getState().notify(embed ? '已复制显式引用' : '已复制隐式引用');
   } catch (error) { useStore.getState().notify('复制内容引用失败：' + (error instanceof Error ? error.message : String(error))); }
 }
@@ -55,6 +57,12 @@ function copySelection(embed: boolean, kind?: ContentTarget['kind']) {
 }
 
 export const contentReferenceCommands: NativeCommand[] = [
+  { id: 'content-reference:paste', title: '粘贴为引用', hotkeys: [{ modifiers: ['Ctrl', 'Shift'], key: 'V' }], run: async () => {
+    const view = getActiveEditor();
+    if (!view) return;
+    try { await pasteAsReference(view); }
+    catch (error) { useStore.getState().notify(error instanceof Error ? error.message : String(error)); }
+  } },
   { id: 'content-reference:copy', title: '复制稳定内容引用', run: () => copySelection(false) },
   { id: 'content-reference:copy-embed', title: '复制可编辑内容嵌入', run: () => copySelection(true) },
   { id: 'content-reference:range', title: '复制选中文字的范围引用', run: () => copySelection(false, 'range') },

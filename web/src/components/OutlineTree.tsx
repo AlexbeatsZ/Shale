@@ -1,4 +1,7 @@
-import { useState, type KeyboardEvent } from 'react';
+import { embeddedOutline, noteLinks, subscribeOutline, scrollToEmbeddedHeading, type ProjectedHeading } from '../lib/contentReferenceProjection';
+import { documents } from '../lib/documents';
+import { extractMetadata } from '@shale/markdown-core';
+import { useSyncExternalStore, useState, type KeyboardEvent } from 'react';
 import type { AgentPage, Heading, SourceSpan } from '@shale/markdown-core';
 import { agentExcerpt } from '../lib/agentTabs';
 import type { PdfOutlineEntry } from '../lib/pdf/types';
@@ -13,19 +16,37 @@ export interface OutlineNode<T> {
   children: OutlineNode<T>[];
   page?: number;
   current?: boolean;
+  embedded?: ProjectedHeading;
   source?: string;
   cover?: boolean;
   level?: number;
 }
 
+// Keep the outline subscribed while a note with no own headings awaits its embeds.
+const outlines = new WeakMap<object, { path: string; build: (headings: ProjectedHeading[]) => OutlineNode<unknown>[] }>();
+
 export function markdownOutline<H extends { text: string; level: number }, T>(headings: readonly H[], prefix: string,
+  target: (heading: H, occurrence: number) => T): OutlineNode<T>[] {
+  const model = documents.get(prefix)?.analysis;
+  const host = model && Object.is(extractMetadata(model).headings, headings) && noteLinks(model).length;
+  const roots = buildOutline(headings, prefix, target);
+  if (host) {
+    outlines.set(roots, { path: prefix, build: embedded => buildOutline(
+      [...headings as readonly (H & Heading)[], ...embedded].sort((a,b) => a.from - b.from), prefix,
+      (heading, occurrence) => target(heading as H, occurrence)) });
+    if (!roots.length) roots.push({ id: prefix, title: '', children: [] });
+  }
+  return roots;
+}
+
+function buildOutline<H extends { text: string; level: number }, T>(headings: readonly H[], prefix: string,
   target: (heading: H, occurrence: number) => T): OutlineNode<T>[] {
   const roots: OutlineNode<T>[] = [], stack: { node: OutlineNode<T>; level: number }[] = [];
   const occurrences = new Map<string, number>();
   headings.forEach((heading, index) => {
     const occurrence = occurrences.get(heading.text) ?? 0;
     occurrences.set(heading.text, occurrence + 1);
-    const node = { id: prefix + ':' + index, title: heading.text, level: heading.level, target: target(heading, occurrence), children: [] };
+    const node = { id: prefix + ':' + index, title: heading.text, embedded: 'source' in heading ? heading as unknown as ProjectedHeading : undefined, level: heading.level, target: target(heading, occurrence), children: [] };
     while (stack.length && stack.at(-1)!.level >= heading.level) stack.pop();
     (stack.at(-1)?.node.children ?? roots).push(node);
     stack.push({ node, level: heading.level });
@@ -68,6 +89,9 @@ const folds = new WeakMap<object, ReadonlySet<string>>();
 export default function OutlineTree<T>({ nodes, label, onNavigate, owner, className = '', heading }: {
   nodes: OutlineNode<T>[]; label: string; onNavigate: (target: T) => void; owner?: object; className?: string; heading?: string;
 }) {
+  const projection = outlines.get(nodes);
+  const embedded = useSyncExternalStore(subscribeOutline, () => projection && embeddedOutline(projection.path));
+  if (projection) nodes = projection.build(embedded ?? []) as OutlineNode<T>[];
   const [collapsed, setCollapsed] = useSidebarValue<ReadonlySet<string>>(`outline:${label}:collapsed`, () => (owner && folds.get(owner)) ?? new Set());
   const [selected, setSelected] = useSidebarValue<string | undefined>(`outline:${label}:selected`, () => undefined);
   const toggle = (id: string) => setCollapsed(previous => {
@@ -112,12 +136,15 @@ export default function OutlineTree<T>({ nodes, label, onNavigate, owner, classN
       <button type="button" data-outline-action className={node.source || node.cover ? 'outline-item outline-source' : 'outline-item'}
         aria-label={node.title} disabled={node.target === undefined} aria-current={node.current || selected === node.id ? 'location' : undefined}
         title={node.page === undefined ? undefined : `第 ${node.page} 页`} onClick={() => {
-          if (node.target !== undefined) { setSelected(node.id); onNavigate(node.target); }
+          if (node.target !== undefined) { setSelected(node.id); onNavigate(node.target);
+            if (node.embedded && projection) scrollToEmbeddedHeading(projection.path, node.embedded);
+          }
         }}>{node.cover && <Icon name="list" size={14} />}<span>{node.title}</span>{node.page !== undefined && <small>{node.page}</small>}</button>
     </div>;
     const contents = <>{row}{open && renderNodes(node.children)}</>;
     return <li key={node.id}>{node.source ? <section data-outline-source={node.source}>{contents}</section> : contents}</li>;
   })}</ul>;
+  if (projection && !nodes.length) return <div className="panel-empty">无标题</div>;
   return <nav className={`outline-tree sidebar-body ${className}`} aria-label={label} onKeyDown={keyDown}>
     {heading && <div className="nav-header"><span className="nav-title">{heading}</span></div>}
     {renderNodes(nodes)}
