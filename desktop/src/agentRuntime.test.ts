@@ -270,3 +270,14 @@ it('loads edits from Prompts/Tools on the next turn and never overwrites a user 
     }, env.delta, 1024);
   }
 });
+
+it('explains opt-in native diff review only when shell commands are available', async () => {
+  const prompts = toolPrompts({ 'Tools/Workspace.md': '旧版工作区说明' });
+  for (const mode of ['ask', 'full', 'vault', 'machine'] as const) {
+    const shell = mode === 'ask' || mode === 'full';
+    expect(prompts.instructions(mode, []).includes('SHALE_OPERATIONS_URL')).toBe(shell);
+    expect(prompts.instructions(mode, []).includes('shale_propose_changes')).toBe(shell);
+    expect(prompts.functions(mode, false).some(tool => tool.name === 'shale_propose_changes')).toBe(false);
+  }
+  expect((await start(false, 'full')).instructions).not.toContain('SHALE_OPERATIONS_URL');
+});

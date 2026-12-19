@@ -17,6 +17,10 @@ function start(ctx: Context, cwd: string, local: boolean, { cmd, timeout_ms }: C
   const argv = windows ? ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', cmd] : ['-c', cmd];
   const { work, outputs } = workspacePaths(ctx);
   const env: NodeJS.ProcessEnv = { ...process.env, SHALE_VAULT: ctx.root, SHALE_WORK: work, SHALE_OUTPUTS: outputs };
+  // Never inherit another instance's address from a parent shell.
+  delete env.SHALE_OPERATIONS_URL;
+  if (ctx.operationsUrl && /^http:\/\/127\.0\.0\.1:\d+\/api\/operations\/call$/.test(ctx.operationsUrl))
+    env.SHALE_OPERATIONS_URL = ctx.operationsUrl;
   if (local) Object.assign(env, {
     TMPDIR: cwd, TMP: cwd, TEMP: cwd, UV_PROJECT_ENVIRONMENT: path.join(cwd, '.venv'),
     MPLCONFIGDIR: path.join(cwd, '.cache', 'matplotlib'), PYTHONPYCACHEPREFIX: path.join(cwd, '.cache', 'pycache'),

@@ -420,6 +420,8 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       };
       const packs = native && policy.enabled.length ? await packsDirectory(dataDir, vault) : undefined;
       runtime = await openRuntime({
+        // desktopWindow admitted only the main frame of this instance.
+        operationsUrl: new URL('/api/operations/call', win.webContents.getURL()).href,
         toolPrompts: await runtimeTemplates(location, turn.messages.at(-1)!, question, turn),
         ...policy, pageId: page.split('.')[1], packs: packs ?? '', enabled: packs ? policy.enabled : [], root: location.root, signal, check,
         pdf: pdfClient(win.webContents), canSee: !connection || connection.imageInput,

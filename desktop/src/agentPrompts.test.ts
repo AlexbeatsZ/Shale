@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { listAgentSkills, promptTemplates, readAgentPrompts, readTitlePrompt, selectionInstructions } from './agentPrompts';
+import { prompt, listAgentSkills, promptTemplates, readAgentPrompts, readTitlePrompt, selectionInstructions } from './agentPrompts';
 import { studyInstructions } from './agentTypes';
 import { compactionInstructions } from './agentContext';
 
@@ -331,4 +331,30 @@ it('applies a project automatic map in both directions to the menu, chooser and 
     await expect(ask('热力学')).rejects.toThrow('Skills.md');
     await write(file, '---\nautomatic:\n  chem: false\n---');
     expect(await autoIds(page)).toEqual(['math']);
+  }));
+
+it('strips only leading prompt frontmatter, retaining separators and skill configuration', () =>
+  withProjects(async ({ root, id, home, write }) => {
+    const yaml = '\ufeff---\r\ntags: [private]\r\n--- \r\n';
+    await write('Prompts/System.md', yaml + 'GLOBAL\n---\nExample\n---');
+    await write('甲/Prompts/Agent.md', yaml + 'PROJECT');
+    await write('Prompts/Tasks/Title.md', '---\nkey: value\n...\nTITLE');
+    await write('Prompts/Tasks/Compaction.md', yaml + 'SUMMARY');
+    await write('Prompts/Instructions/Project.md', yaml + 'HEADER');
+    await write('Prompts/Tools/Review.md', yaml + 'REVIEW');
+    await write('甲/Prompts/Skills.md', '---\nautomatic:\n  demo: true\n---\nprivate');
+    await write('Prompts/Skills/demo/SKILL.md', '---\ndescription: skill\ndisable-model-invocation: true\n---\nBODY');
+    const result = await readAgentPrompts(root, id, { question: 'Q', auto: true, contextWindow: 8192,
+      choose: async () => 'demo' }, '学习/Agents/甲/q.md');
+    expect(result.instructions).toContain('GLOBAL\n---\nExample\n---\n\nHEADER\nPROJECT');
+    expect(result.instructions).toContain('BODY');
+    expect(result.instructions).not.toMatch(/private|disable-model/);
+    expect(result.compaction).toBe('SUMMARY');
+    expect(await readTitlePrompt(root, id)).toBe('TITLE');
+    expect(await prompt(await fs.realpath(home), 'Prompts/Tools/Review.md')).toBe('REVIEW');
+    await write('Prompts/System.md', '---\nno closing delimiter');
+    expect((await readAgentPrompts(root, id)).instructions).toBe('---\nno closing delimiter');
+    await write('Prompts/System.md', yaml);
+    await expect(readAgentPrompts(root, id)).rejects.toThrow('正文为空');
+    for (const kind of ['svg', 'mermaid', 'html', 'code']) expect(studyInstructions).toContain('^' + kind + '-demo');
   }));

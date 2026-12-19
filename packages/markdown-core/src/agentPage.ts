@@ -7,7 +7,20 @@ import { parseYamlSource } from './properties.js';
 import { analyzeMarkdown, type MarkdownModel } from './syntax.js';
 import { changesBetween, type SourceChange } from './source.js';
 
+export const agentPinLimit = 60000;
+type Point = { line: number; ch: number };
+export interface AgentPin {
+  path: string;
+  label: string;
+  selection: boolean;
+  text: string;
+  version: number;
+  agentId?: string;
+  ranges?: { from: Point; to: Point; length: number }[];
+}
+
 export interface AgentMessage {
+  pins?: AgentPin[];
   id: string;
   role: 'user' | 'assistant';
   model?: string;
@@ -18,7 +31,7 @@ export interface AgentMessage {
   from: number;
 }
 export interface AgentPage { id: string; messages: AgentMessage[]; effort?: string; error?: string }
-export interface AgentMessageOptions { modelId?: string; effort?: string; verbosity?: string }
+export interface AgentMessageOptions { pins?: AgentPin[]; modelId?: string; effort?: string; verbosity?: string }
 const effortPattern = /^[\w-]{0,32}$/;
 const optionKeys = ['modelId', 'effort', 'verbosity'] as const;
 function messageOptions(options?: AgentMessageOptions) {
@@ -56,6 +69,67 @@ export function setAgentEffort(model: MarkdownModel, effort: string): SourceChan
   const next = doc.toString().replace(/\n?$/, '\n');
   return changesBetween(model.text, model.text.slice(0, model.frontmatter!.from + 4) + next + '---\n' + model.text.slice(model.frontmatter!.to));
 }
+// Keep arbitrary excerpts (including message headers, HTML and embeds) inert.
+// Bind the trailer to its question so quoted examples cannot become attachments.
+function pinTrailer(id: string, pins?: AgentPin[]) {
+  if (!pins?.length) return '';
+  const bytes = new TextEncoder().encode(JSON.stringify(pins));
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return '\n\n<!--shale-pins:' + id + ' ' + btoa(binary) + '-->';
+}
+
+// /dive validates the entire source first. Its new question must not
+// recursively carry the previous questions' encoded attachments.
+export function withoutAgentPinTrailers(text: string) {
+  return text.replace(/\n\n<!--shale-pins:msg-u-[a-f0-9]{32} [A-Za-z0-9+/=]+-->/g, '');
+}
+
+function validPoint(p: Point) {
+  return p && Number.isSafeInteger(p.line) && p.line > 0 && Number.isSafeInteger(p.ch) && p.ch >= 0;
+}
+function validPin(pin: AgentPin) {
+  if (!pin || typeof pin.path !== 'string' || !pin.path || typeof pin.label !== 'string' ||
+      typeof pin.selection !== 'boolean' || !Number.isSafeInteger(pin.version) ||
+      (pin.agentId !== undefined && typeof pin.agentId !== 'string') ||
+      typeof pin.text !== 'string' || !pin.text.trim() || pin.text.length > agentPinLimit) return false;
+  if (pin.ranges === undefined) return true;
+  if (!pin.selection || !Array.isArray(pin.ranges) || !pin.ranges.length) return false;
+  let offset = 0;
+  for (const range of pin.ranges) {
+    if (!range || !validPoint(range.from) || !validPoint(range.to) ||
+        !Number.isSafeInteger(range.length) || range.length <= 0) return false;
+    if (offset && pin.text.slice(offset, offset + 2) !== '\n\n') return false;
+    offset += range.length + (offset ? 2 : 0);
+  }
+  return offset === pin.text.length;
+}
+
+function readQuestion(message: AgentMessage) {
+  const marker = '\n\n<!--shale-pins:' + message.id + ' ';
+  const at = message.text.lastIndexOf(marker);
+  if (at < 0) return true;
+  try {
+    if (!message.text.endsWith('-->') || !message.text.slice(0, at).trim()) return false;
+    const bytes = Uint8Array.from(atob(message.text.slice(at + marker.length, -3)), ch => ch.charCodeAt(0));
+    const pins = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    if (!Array.isArray(pins) || !pins.length || !pins.every(validPin)) return false;
+    message.pins = pins;
+    message.text = message.text.slice(0, at);
+    return true;
+  } catch { return false; }
+}
+
+// An explicit pin change before retry replaces only the unanswered question's trailer.
+export function updateAgentPins(model: MarkdownModel, pins: AgentPin[]): SourceChange | undefined {
+  const last = agentPage(model)?.messages.at(-1);
+  if (last?.role !== 'user' || !pins.every(validPin)) throw Error('请检查末条问题与引用。');
+  const from = last.from + last.text.length;
+  const to = contentTargets(model).targets.find(target => target.id === last.id)!.to;
+  const insert = pinTrailer(last.id, pins);
+  if (model.text.slice(from, to) !== insert) return { from, to, insert };
+}
+
 const pages = new WeakMap<MarkdownModel, AgentPage | null>();
 export function agentPage(model: MarkdownModel): AgentPage | null {
   if (!model.frontmatter) return null;
@@ -83,6 +157,8 @@ function readPage(model: MarkdownModel): AgentPage | null {
       id: t.id, role: t.id.startsWith('msg-u-') ? 'user' : 'assistant', from: t.from, text: model.text.slice(t.from, t.to),
     };
   });
+  if (messages.some(message => message.role === 'user' && !readQuestion(message)))
+    return { id, messages: [], error: '问题引用损坏，请在源码模式中检查。' };
   return { id, messages, ...(typeof defaultEffort === 'string' && effortPattern.test(defaultEffort) ? { effort: defaultEffort } : {}) };
 }
 
@@ -188,11 +264,12 @@ export function appendAgentMessage(model: MarkdownModel, role: AgentMessage['rol
   const author = user ? '我' : label && label !== '我' ? label : '助手';
   const comment = user ? '' : messageOptions(metadata);
   const id = 'msg-' + (user ? 'u-' : 'a-') + crypto.randomUUID().replaceAll('-', '');
+  const trailer = user ? pinTrailer(id, metadata?.pins) : '';
   const raw = input.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
   const from = model.text.length;
   for (const body of [user ? raw : safeAnswer(raw), literalAnswer(raw)]) {
     const insert = (model.text.endsWith('\n') ? '\n' : '\n\n') + '**' + author + '**' + comment +
-      ' ^' + id + '\n\n' + body + '\n';
+      ' ^' + id + '\n\n' + body + trailer + '\n';
     // Probe the next header too: an unclosed code fence or formula would swallow it.
     const probe = 'msg-u-' + crypto.randomUUID().replaceAll('-', '');
     const next = agentPage(analyzeMarkdown(model.text + insert + '\n**我** ^' + probe + '\n\nprobe\n'));
