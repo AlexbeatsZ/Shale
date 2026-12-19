@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-19（0.2.59 / 0.2.24 发布）
+Cập nhật lần cuối: 2026-12-19（行内代码与组合输入）
+
+- [x] 修正行内代码尾部中文组字时的内容丢失，验证预编辑与撤销。
 
 - [x] 0.2.59 桌面 / 0.2.24 Android 已构建、发布并完成现有桌面与 Android 设备原位更新。平板唤醒后版本、进程和健康响应均已复查。
 
@@ -1372,6 +1374,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-19 PRD 1.175 行内结束标记后中文组字，已用 Chromium 和 Mac 签名实包验证。
 
 - 2026-12-18 PRD 1.171 已完成分页原文引用、图片并显及 Agent 工具与提示词。见 tests/reports/paged-references-20261218.md。
 

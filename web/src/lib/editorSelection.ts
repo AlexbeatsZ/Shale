@@ -11,15 +11,21 @@ export function selectDocumentBody(view: EditorView): boolean {
 
 const composition = StateEffect.define<boolean>();
 /** All source reveal decisions use the same selection while IME owns the text. */
-export const compositionSelection = StateField.define<{ active: boolean; selection: EditorSelection }>({
-  create: (state) => ({ active: false, selection: state.selection }),
+export const compositionSelection = StateField.define<{ active: boolean; selection: EditorSelection; left: EditorSelection }>({
+  create: (state) => ({ active: false, selection: state.selection, left: state.selection }),
   update(value, transaction) {
     const change = transaction.effects.find((effect) => effect.is(composition));
     const active = change ? change.value : value.active;
     // Keep a frozen caret attached to the source on its right. Otherwise
     // preedit text before a formula shifts its delimiter past the caret and
     // replaces the composing text node with a widget during the same update.
-    return { active, selection: active ? value.selection.map(transaction.changes, 1) : transaction.newSelection };
+    // Chromium may append preedit to a closing delimiter on the left.
+    // Keep that original boundary too, even as the candidate grows/shrinks.
+    return {
+      active,
+      selection: active ? value.selection.map(transaction.changes, 1) : transaction.newSelection,
+      left: active ? value.left.map(transaction.changes, -1) : transaction.newSelection,
+    };
   },
 });
 // A missing compositionend leaves CodeMirror ignoring every subsequent

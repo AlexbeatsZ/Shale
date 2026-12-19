@@ -71,3 +71,45 @@ for (const side of ['before', 'after'] as const) {
     await expect.poll(source).toBe(raw);
   });
 }
+
+for (const [prefix, suffix, cancel] of [
+  ['`内容`', '', false],
+  ['`内容`', '后文', false],
+  ['`内容`', '', true],
+  ['前文``内`容``', '后文', false],
+  ['**内容**', '', false],
+  ['~~内容~~', '', false],
+] as const) {
+  test(`IME ${cancel ? 'cancel' : 'commit'} after ${prefix} before "${suffix}" preserves source and visible text`, async ({ page }) => {
+    await page.goto('/__render-test');
+    await page.waitForFunction(() => !!window.renderHarness);
+    await page.evaluate(raw => window.renderHarness.reset(raw), prefix + suffix);
+    const source = () => page.evaluate(() => window.renderHarness.view(0)?.state.doc.toString());
+    await expect.poll(source).toBe(prefix + suffix);
+    await page.evaluate(pos => { window.renderHarness.cursor(0, pos); window.renderHarness.focus(0); }, prefix.length);
+    const dev = await page.context().newCDPSession(page);
+    const line = page.locator('[data-slot="0"] .cm-content .cm-line').first();
+    for (const text of ['n', 'ni', 'n', 'nihao']) {
+      await dev.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+      await afterMeasure(page);
+      // The first candidate used to lose the DOM text, the second lost the source.
+      expect(await source()).toBe(prefix + text + suffix);
+      await expect(line).toHaveText(prefix + text + suffix);
+    }
+    if (cancel) {
+      await dev.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 });
+      await afterMeasure(page);
+      expect(await source()).toBe(prefix + suffix);
+      await expect(line).toHaveText(prefix + suffix);
+      return;
+    }
+    await dev.send('Input.insertText', { text: '你好' });
+    await afterMeasure(page);
+    expect(await source()).toBe(prefix + '你好' + suffix);
+    await expect(line).toHaveText((prefix.startsWith('前文') ? '前文内`容' : '内容') + '你好' + suffix);
+    await page.keyboard.press(primary + '+z');
+    await expect.poll(source).toBe(prefix + suffix);
+    await page.keyboard.press(primary + '+Shift+Z');
+    await expect.poll(source).toBe(prefix + '你好' + suffix);
+  });
+}

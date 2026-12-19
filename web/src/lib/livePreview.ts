@@ -1727,7 +1727,8 @@ function attachmentUrl(target: string, view: EditorView): string {
 
 function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: ChangeDesc): DecorationSet {
   const all: Range<Decoration>[] = [];
-  const sel = view.state.field(compositionSelection).selection;
+  const composition = view.state.field(compositionSelection);
+  const sel = composition.selection;
   const doc = view.state.doc;
   const htmlPrior = new Map<string, HtmlAttachmentWidget>();
   previous?.between(0, changes?.length ?? doc.length, (from, to, decoration) => {
@@ -1756,9 +1757,10 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
   // selection overlaps [from,to] (inclusive) → reveal raw syntax for that span.
   // In reading mode (readonly) nothing is ever revealed — same render, no edit.
   const readonly = view.state.field(livePreviewReadonly, false) ?? false;
-  const touches = (from: number, to: number) => {
+  const touches = (from: number, to: number, keepClosingMark = false) => {
     if (readonly || forceRendered(view.state, { from, to })) return false;
-    return selectionTouches({ from, to }, sel.ranges);
+    return selectionTouches({ from, to }, sel.ranges) ||
+      (keepClosingMark && composition.active && composition.left.ranges.some(range => range.empty && range.head === to));
   };
   const visualReplace = (from: number, to: number, widget: WidgetType) => {
     if (touches(from, to)) all.push(Decoration.widget({ widget, side: 1 }).range(to));
@@ -1945,9 +1947,9 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
           if (marks.some(mark => mathRanges.some(formula => formula.kind === 'dollar' &&
             mark.from < formula.to && mark.to > formula.from))) return;
           all.push(Decoration.mark({ class: EMPHASIS_CLASS[name] }).range(node.from, node.to));
-          const ownsCaret = touches(node.from, node.to) && !model.nodes.some((child) =>
+          const ownsCaret = touches(node.from, node.to, true) && !model.nodes.some((child) =>
             EMPHASIS_CLASS[child.name] && child.from >= node.from && child.to <= node.to &&
-            (child.from !== node.from || child.to !== node.to) && touches(child.from, child.to));
+            (child.from !== node.from || child.to !== node.to) && touches(child.from, child.to, true));
           if (!ownsCaret) {
             for (const mark of marks) pushReplace(mark.from, mark.to, hidden);
           } else {
@@ -2619,8 +2621,10 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
         this.decorations = Decoration.none;
         return;
       }
-      if (u.viewportChanged || u.transactions.some((tr) => decorationInputsChanged(tr) ||
-        tr.effects.some(effect => effect.is(toggleCalloutFold) || effect.is(requestHtmlRender))) ||
+      const ended = u.startState.field(compositionSelection).active && !u.state.field(compositionSelection).active;
+      if (u.viewportChanged || ended ||
+        u.transactions.some((tr) => decorationInputsChanged(tr) ||
+          tr.effects.some(effect => effect.is(toggleCalloutFold) || effect.is(requestHtmlRender))) ||
         foldedRanges(u.startState) !== foldedRanges(u.state)) {
         this.decorations = buildDecorations(u.view, this.decorations, u.changes);
       }

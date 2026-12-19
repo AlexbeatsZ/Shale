@@ -12,7 +12,7 @@ const cases: [string, string, number, string[], string[]][] = [
   ['task', '- [ ] task', 3, ['- '], ['task']],
   ['list', '- item', 0, ['-'], ['item']],
   ['escape', 'a \\* z', 3, ['\\'], []],
-  ['callout', '> [!tip] 标题', 4, ['> ', '[!tip] '], ['标题']],
+  ['callout', '> [!tip] 标题', 4, ['>', '[!tip] '], [' ', '标题']],
 ];
 
 async function colours(page: Page, source: string, caret: number) {
@@ -28,7 +28,7 @@ async function colours(page: Page, source: string, caret: number) {
     const parts: [string, boolean][] = [];
     const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode())
-      if (n.textContent!.trim()) parts.push([n.textContent!, getComputedStyle(n.parentElement!).color === faintRgb]);
+      if (n.textContent!.trim() || n.parentElement!.matches('.cm-quote-space')) parts.push([n.textContent!, getComputedStyle(n.parentElement!).color === faintRgb]);
     return parts;
   });
 }
