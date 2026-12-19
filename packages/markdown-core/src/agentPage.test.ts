@@ -228,3 +228,14 @@ it('preserves inert question attachments, multi-range boundaries and message ide
   expect(agentPage(doc.analysis)?.messages.map(m => m.text)).toEqual(['正文', '回答']);
   expect(() => updateAgentPins(doc.analysis, [])).toThrow();
 });
+
+it('keeps completed prose rendered at every split of a paged citation', () => {
+  const prefix = '# Dexter\n\n**讲解**\n\n> 对应课件\n\n';
+  const citation = '![[资料/物理化学 课件.pdf#page=36]]';
+  for (let i = 1; i <= citation.length; i++) {
+    const live = streamingAnswer(prefix + citation.slice(0, i));
+    expect(live.trimStart().startsWith(prefix)).toBe(true);
+    expect(safeAnswer(live)).toBe(live);
+  }
+  expect(streamingAnswer(prefix + citation).trim()).toBe(prefix + citation);
+});

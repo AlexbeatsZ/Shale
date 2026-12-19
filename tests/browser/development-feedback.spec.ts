@@ -64,6 +64,8 @@ test('HTML height and custom-element fonts follow document presets while a full-
   const font = await page.locator('[data-slot="0"] .cm-content').evaluate(node => getComputedStyle(node).fontSize);
   await expect(wrap.frameLocator('iframe').locator('d-text')).toHaveCSS('font-size', font);
   const id = page.locator('[data-slot="0"] .cm-blockid');
+  await expect(id).toHaveCount(0);
+  await page.evaluate(pos => window.renderHarness.cursor(0, pos), htmlSource.indexOf('^html'));
   await expect(id).toHaveText('^html-full-width-example');
   const bounds = await id.boundingBox(); expect(bounds!.width).toBeGreaterThan(100); expect(bounds!.height).toBeLessThan(40);
   await expect(wrap.locator('.cm-image-resize')).toHaveCount(8);

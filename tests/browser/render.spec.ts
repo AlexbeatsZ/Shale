@@ -191,8 +191,7 @@ test('live block IDs stay selectable while reading hides them; tags and referenc
   for (const slot of [0, 1]) {
     const content = page.locator(`[data-slot="${slot}"] .cm-content`).first();
     await expect(content).not.toContainText('hidden');
-    if (slot === 0) await expect(content.locator('.cm-blockid')).toHaveText('^block-id');
-    else await expect(content).not.toContainText('^block-id');
+    await expect(content).not.toContainText('^block-id');
     await expect(content.locator('.cm-hashtag-end')).toHaveText('中文标签');
     await expect(content.locator('.cm-md-link')).toHaveText('reference');
     await expect(content.locator('.cm-footnote-reference')).toHaveText('1');
@@ -297,7 +296,7 @@ test('display formula supports source entry without losing multiline source', as
   expect(await page.evaluate(() => (window as unknown as { renderHarness: RenderHarnessApi }).renderHarness.source(0))).toBe(raw);
 });
 
-test('MathJax 4.1.3 renders inline, display, chemistry and dynamic glyphs with local assets', async ({ page }) => {
+test('MathJax 4.1.3 renders inline, display, chemistry and extension glyphs with local assets', async ({ page }) => {
   const assets: string[] = [];
   const external: string[] = [];
   page.on('request', request => {
@@ -323,7 +322,9 @@ test('MathJax 4.1.3 renders inline, display, chemistry and dynamic glyphs with l
   }
   expect(assets.some(url => url.endsWith('/startup.js'))).toBe(true);
   expect(assets.some(url => url.endsWith('/mhchem.js'))).toBe(true);
-  expect(assets.some(url => url.includes('/svg/dynamic/'))).toBe(true);
+  // The TeX bundle ships the base glyphs together. Extensions load standalone SVG tables.
+  for (const font of ['bbm', 'bboldx', 'dsfont'])
+    expect(assets.some(url => url.endsWith('/mathjax-' + font + '-font-extension/svg.js')), font).toBe(true);
   expect(assets.every(url => new URL(url).origin === new URL(page.url()).origin)).toBe(true);
   expect(external).toEqual([]);
   expect(await page.evaluate(() => document.querySelectorAll('script[src$="/startup.js"]').length)).toBe(1);

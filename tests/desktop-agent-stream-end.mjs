@@ -17,7 +17,7 @@ const state = path.join(root, folder, 'codex-plus', '.codex-plus');
 const file = '课程.md', secret = randomBytes(32).toString('hex');
 const read = () => fs.readFile(path.join(vault, file), 'utf8');
 const lesson = '光穿过溶液。'.repeat(6000) + '第一讲结束。';
-const partial = '第二讲未完。';
+const partial = '第二讲未完。'.repeat(2500);
 let app, requests = 0;
 const progress = '找到了六张图。';
 const update = '正在检查标签。';

@@ -31,7 +31,7 @@ import { autoBracketExtensions } from '../lib/autoBrackets';
 import { nativeWritingExtensions } from '../lib/writing/extensions';
 import { mathEditingExtensions } from '../lib/writing/latex/editor_extensions/math_tooltip';
 import { captureWritingState, restoreWritingState, snippetChangeEffects, writingOperation, snippetGroup, type WritingViewState } from '../lib/writing/editing';
-import { formatPaste, formatMathPaste } from '../lib/writing/format';
+import { formatPaste } from '../lib/writing/format';
 import { mathClipboardText } from '../lib/mathClipboard';
 import { editorLineNumbers } from '../lib/editorLineNumbers';
 import { contentClipboard } from '../lib/contentClipboard';
@@ -123,25 +123,17 @@ export default function MarkdownView(props: MarkdownViewProps) {
     pasteImages: (files, current) => latest.current.onPasteImages?.(files, current) ?? insertImageFiles(current, files, true),
     source: () => {
       const current = view.current;
-      const session = latest.current.documentSession;
-      const path = latest.current.context.sourcePath;
-      const registered = !!session && documents.get(path) === session;
       const source = current ? sourceOf(current.state) : { model: latest.current.analysis ?? analyzeMarkdown(latest.current.snapshot.text), from: 0 };
-      return { identity: path, model: source.model, offset: source.from,
-        read: () => current && current === view.current && latest.current.documentSession === session &&
-          latest.current.context.sourcePath === path && (!registered || documents.get(path) === session)
-          ? session?.analysis ?? sourceOf(current.state).model : undefined };
+      return { model: source.model, offset: source.from };
     },
     writable: () => latest.current.mode !== 'reading' && !latest.current.snapshot.locked && !latest.current.documentSession?.snapshot.locked,
-    projection: () => !!latest.current.context.sourceFragment,
-    format: (text, current, internal, html, range) => {
+    format: (text, current, html, range) => {
       const selection = range ?? current.state.selection.main;
       const model = current.state.field(syntaxModel);
       const literal = [...model.literal, ...model.htmlBlocks, ...model.html, ...(model.frontmatter ? [model.frontmatter] : [])];
       if (literal.some(range => selection.from >= range.from && selection.to <= range.to)) return text;
       const line = current.state.doc.lineAt(selection.from);
       const before = current.state.sliceDoc(line.from, selection.from);
-      if (internal) return formatMathPaste(text, latest.current.context.sourcePath, before);
       return formatPaste(mathClipboardText(text, html), latest.current.context.sourcePath, line.text, current.state.sliceDoc(selection.from, selection.to), before);
     },
     reportError: error => latest.current.context.reportError?.(String(error)),
@@ -178,9 +170,9 @@ export default function MarkdownView(props: MarkdownViewProps) {
     const v = view.current;
     if (v) await clipboard.copy(v, true, { focus: menuFocus.current, menu: true });
   };
-  const paste = async (asReference = false) => {
+  const paste = async () => {
     const v = view.current;
-    if (v) await clipboard.paste(v, { focus: menuFocus.current, menu: true, asReference });
+    if (v) await clipboard.paste(v, { focus: menuFocus.current, menu: true });
   };
   const selectAll = () => {
     const v = view.current;
@@ -334,7 +326,6 @@ export default function MarkdownView(props: MarkdownViewProps) {
         ...sel ? [{ id: 'editor:cut', label: "剪切", onClick: cut },
         { id: 'editor:copy', label: "复制", onClick: copy }] : [],
         { id: 'editor:paste', label: "粘贴", onClick: () => paste() },
-        { id: 'content-reference:paste', label: "粘贴为引用", onClick: () => paste(true) },
         { id: 'editor:select-all', label: "全选", onClick: selectAll },
         { label: '', separator: true },
         mcpItem,

@@ -427,3 +427,18 @@ test('changing only a shared prefix keeps equal content and matches fresh geomet
   await writeFile(info.outputPath('prefix-equality-geometry.json'), JSON.stringify({ before, updated, fresh, samples }, null, 2));
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(edited);
 });
+
+test('photon index renders and typing before a display retains the mounted formula', async ({page}) => {
+  await page.goto('/__render-test');
+  await page.waitForFunction(() => !!window.renderHarness);
+  const raw = 'intro\n\n\\[\\ce{S^* -> S + h\\nu_{\\mathrm F}}\\] ^eq-sample\n\nend';
+  await page.evaluate(s => window.renderHarness.reset(s), raw);
+  const live = page.locator('[data-slot="0"]');
+  await expect(live.locator('.math-block mjx-container > svg')).toHaveCount(1);
+  await expect(live.locator('[data-mjx-error]')).toHaveCount(0);
+  await expect(live.locator('.cm-content')).not.toContainText('^eq-sample');
+  const svg = await live.locator('.math-block mjx-container > svg').elementHandle();
+  await page.evaluate(() => window.renderHarness.edit(0, [{ from: 2, to: 2, insert: '输入' }]));
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(raw.replace('intro', 'in输入tro'));
+  expect(await svg!.evaluate(node => node.isConnected)).toBe(true);
+});

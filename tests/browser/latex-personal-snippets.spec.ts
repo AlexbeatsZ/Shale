@@ -4,6 +4,9 @@ import type { Page } from '@playwright/test';
 // Rules mirror the STEM personal snippet file: selection (visual) rules and the
 // frac auto-expansion with tabstops.
 const SNIPPETS = String.raw`[
+{trigger: "dm", replacement: "\\[\n$0\n\\]", options: "tA"},
+{trigger: "align", replacement: "\\begin{align}\n\n$0\n\n\\end{align}", options: "mA"},
+{trigger: "& ", replacement: "\\\\\n\n", options: "mA"},
 {trigger: /(?<![A-Za-z\\])dd/, replacement: "\\dd", options: "mA"},
 {trigger: "ff", replacement: "\\frac{$0}{$1}$2", options: "m", description: "分式"},
 {trigger: "mk", replacement: "\\($0\\)", options: "tA"},
@@ -204,4 +207,15 @@ test('real Vim engine keeps automatic expansion separate and preserves Insert af
   await expect(view).toHaveAttribute('data-vim-mode', 'insert');
   await page.keyboard.press('Escape');
   await expect(view).toHaveAttribute('data-vim-mode', 'normal');
+});
+
+test('nested quote keeps every display, align and row prefix', async ({ page }) => {
+  await editor(page, '');
+  await page.keyboard.type('> > ');
+  await page.keyboard.type('dm');
+  await expect.poll(() => source(page)).toBe('> > \\[\n> > \n> > \\]');
+  await page.keyboard.type('align');
+  await expect.poll(() => source(page)).toBe('> > \\[\n> > \\begin{align}\n> > \n> > \n> > \n> > \\end{align}\n> > \\]');
+  await page.keyboard.type('x& y');
+  await expect.poll(() => source(page)).toContain('> > x\\\\\n> > \n> > y');
 });

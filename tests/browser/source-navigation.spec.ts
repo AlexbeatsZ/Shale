@@ -113,14 +113,14 @@ test('mouse selection inside a rendered heading reveals its hashes without chang
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
 });
 
-test('block IDs remain visible/selectable in live preview and hidden in reading', async ({ page }) => {
+test('block IDs reveal on the active line in live preview and hidden in reading', async ({ page }) => {
   await page.route('**/pixel.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24"/></svg>' }));
   const ids = ['^heading-sample', '^eq-sample', '^fig-sample', '^table-sample', '^proof-sample', '^code-sample'];
   const source = `Above abc\n\n# Heading ${ids[0]}\n\n$$\nx+1\n$$ ${ids[1]}\n\n![Picture](http://render.test/pixel.svg) ${ids[2]}\n\n| Head |\n| --- |\n| row |\n\n${ids[3]}\n\n> [!proof] Title\n> body ${ids[4]}\n\n\`\`\`text\nbody\n\`\`\`\n${ids[5]}\n\nBelow xyz`;
   await open(page, source);
   const live = page.locator('[data-slot="0"]'), reading = page.locator('[data-slot="1"]');
   for (const id of ids) {
-    await expect(live.locator('.cm-blockid', { hasText: id })).toHaveCount(1);
+    await expect(live.locator('.cm-blockid', { hasText: id })).toHaveCount(0);
     await expect(reading.locator('.cm-content').first()).not.toContainText(id);
     const from = source.indexOf(id);
     await page.evaluate(from => { window.renderHarness.cursor(0, from); window.renderHarness.focus(0); }, from);
@@ -140,7 +140,7 @@ test('block IDs remain visible/selectable in live preview and hidden in reading'
   await page.evaluate(() => window.renderHarness.save(0));
   expect(await page.evaluate(() => window.renderHarness.writes.at(-1))).toBe(source);
   await page.evaluate(source => window.renderHarness.reset(source), source);
-  for (const id of ids) await expect(live.locator('.cm-blockid', { hasText: id })).toHaveCount(1);
+  for (const id of ids) await expect(live.locator('.cm-blockid', { hasText: id })).toHaveCount(0);
 });
 
 test('selecting inline hidden syntax keeps it visible and copies the same source', async ({ page }) => {
@@ -165,6 +165,7 @@ test('mouse dragging selects visible block ID text without concealing it', async
   const source = 'Above abc\n\nContent ^eq-example\n\nBelow xyz';
   await open(page, source);
   const id = page.locator('[data-slot="0"] .cm-blockid');
+  await page.evaluate(pos => window.renderHarness.cursor(0, pos), source.indexOf('Content'));
   const box = await id.boundingBox(); expect(box).not.toBeNull();
   await page.mouse.move(box!.x + 1, box!.y + box!.height / 2);
   await page.mouse.down(); await page.mouse.move(box!.x + box!.width - 1, box!.y + box!.height / 2, { steps: 10 }); await page.mouse.up();

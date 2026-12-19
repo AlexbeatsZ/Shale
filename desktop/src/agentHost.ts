@@ -189,7 +189,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       }
       catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return ''; throw Error('无法恢复回答。'); }
     }
-    if (typeof text !== 'string' || text.length > 250000) throw Error('恢复草稿过长。');
+    if (typeof text !== 'string') throw Error('恢复草稿格式无效。');
     if (text) {
       await fs.mkdir(dir, { recursive: true, mode: 0o700 });
       await atomic(target, await secureStorage.encrypt(text));
@@ -322,7 +322,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     active.set(turn.id, { controller, owner: win.id, vault });
     win.once('closed', stop);
     // Completion via invoke can overtake the last webContents.send. Return the full committed text.
-    let answer = '', total = turn.continuation?.length ?? 0;
+    let answer = '';
     const activity: AgentActivity[] = [];
     const transition = (row?: AgentActivity) => {
       deadline.progress();
@@ -336,8 +336,6 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
         win.webContents.send('agent:interaction', turn.id, { type: 'activity', data: activity, final: !row });
     };
     const delta = (s: string) => {
-      total += s.length;
-      if (total > 250000) throw Error('回答过长，已停止。');
       answer += s;
       if (!win.isDestroyed() && !signal.aborted) win.webContents.send('agent:delta', turn.id, s);
     };
@@ -520,7 +518,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           }
           if (!answer.trim()) throw Error('模型未返回回答。');
           const references = webReferences(answer, runtime.sources, runtime.results);
-          if (references && total + references.length <= 250000) delta(references);
+          if (references) delta(references);
           const usage = meter.result(windows.get(modelKey) ?? contextWindow, estimate + tokens(answer));
           usage.sources = prompts.sources;
           if (p.kind !== 'codex' && policy.memory === 'auto' && (policy.mode === 'ask' || policy.mode === 'full') && !signal.aborted)

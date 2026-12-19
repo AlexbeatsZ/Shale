@@ -522,7 +522,7 @@ class MathWidget extends WidgetType {
   }
   updateDOM(dom: HTMLElement, _view: EditorView, previous: MathWidget) {
     const mount = mathMounts.get(dom);
-    if (!mount || this.display !== previous.display || !this.range || this.range.from !== previous.range?.from) return false;
+    if (!mount || this.display !== previous.display || !this.range || !previous.range || (this.range.from !== previous.range.from && this.tex !== previous.tex)) return false;
     mount.update(this);
     return true;
   }
@@ -708,7 +708,8 @@ class NoteEmbedWidget extends WidgetType {
   /** Renumbering keeps the mounted fragment (and any active edit); only the label changes. */
   updateDOM(dom: HTMLElement, _view: EditorView, from: WidgetType) {
     const mount = noteEmbedMounts.get(dom);
-    if (!mount || !(from instanceof NoteEmbedWidget) || from.target !== this.target || from.length !== this.length || from.numberingKey !== this.numberingKey || from.requested !== this.requested || from.revealed !== this.revealed) return false;
+    if (!mount || !(from instanceof NoteEmbedWidget) || from.target !== this.target || from.length !== this.length || from.numberingKey !== this.numberingKey || from.requested !== this.requested) return false;
+    dom.dataset.sourceLength = String(this.revealed ? this.length : 0);
     mount.setInstances(this.instances); return true;
   }
   ignoreEvent() {
@@ -881,7 +882,7 @@ class NoteEmbedWidget extends WidgetType {
         }
         if (editing && active && box.dataset.embedEditing === 'true' && previous !== undefined) return;
         const equations = fragment.equations && embedEquationContext(fragment.equations, instances, destination.fragment);
-        if (fragment.source === previous && equations?.revision === revision) return;
+        if (fragment.source === previous && (equations?.revision === revision || /^\^(?:svg|mermaid)-/.test(destination.fragment))) return;
         previous = fragment.source; revision = equations?.revision; pending?.unload();
         const render = new RenderLifetime(); void render.load(); pending = render;
         box.dataset.renderPending = 'true';
@@ -1816,6 +1817,31 @@ function attachmentUrl(target: string, view: EditorView): string {
   return contextOf(view).rawUrl(target);
 }
 
+// Retain only standalone diagram references already resolved in this view.
+// Their normal lifetimes still end on removal, source mode or editor teardown.
+const diagramLines = StateField.define<readonly number[]>({
+  create: () => [],
+  update(lines, tr) {
+    if (!tr.state.field(livePreviewState)) return [];
+    const resolved = tr.state.field(embeddedFormulasField);
+    if (!tr.docChanged && resolved === tr.startState.field(embeddedFormulasField) &&
+        tr.startState.field(livePreviewState)) return lines;
+    const positions: number[] = [];
+    for (const link of tr.state.field(documentMetadata).linkOccurrences) {
+      if (!link.embed || !/^\^(?:svg|mermaid)-/.test(link.target) || !resolved.has(link.target)) continue;
+      const line = tr.state.doc.lineAt(link.from);
+      if (line.from === link.from && line.to === link.to) positions.push(line.from);
+    }
+    return positions;
+  },
+  provide: field => EditorView.decorations.compute([field], state => {
+    const shaleDiagramLines = state.field(field);
+    // Never attach view-specific data to CodeMirror's shared empty set.
+    return shaleDiagramLines.length ? Object.assign(Decoration.set(shaleDiagramLines.map(pos =>
+      Decoration.line({}).range(pos))), { shaleDiagramLines }) : Decoration.none;
+  }),
+});
+
 function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: ChangeDesc): DecorationSet {
   const all: Range<Decoration>[] = [];
   const composition = view.state.field(compositionSelection);
@@ -2056,7 +2082,15 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
   }
 
   // Regex passes (links, images, wikilinks, tasks, bullets, blockquotes, tags).
-  for (const { from, to } of view.visibleRanges) {
+  const ranges = [...view.visibleRanges];
+  for (const from of view.state.field(diagramLines)) {
+    const fold = foldedRanges(view.state).iter(from);
+    if (!view.visibleRanges.some(r => r.from <= from && from <= r.to) &&
+        !(fold.value && fold.from <= from && fold.to > from)) {
+      ranges.push(doc.lineAt(from));
+    }
+  }
+  for (const { from, to } of ranges) {
     const startLine = doc.lineAt(from).number;
     const endLine = doc.lineAt(to).number;
     for (let ln = startLine; ln <= endLine; ln++) {
@@ -2731,7 +2765,7 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
     }
     docViewUpdate(view: EditorView) { scheduleMathMeasure(view); scheduleTableCaptionMeasure(view); }
   },
-  { decorations: (v) => v.decorations, provide: () => [sections, EditorState.transactionFilter.of(tr => {
+  { decorations: (v) => v.decorations, provide: () => [sections, diagramLines, EditorState.transactionFilter.of(tr => {
     const state = tr.startState;
     if (tr.docChanged || !tr.selection || !tr.isUserEvent('select.pointer') || state.readOnly ||
       !state.field(livePreviewState, false) || state.field(livePreviewReadonly, false) ||

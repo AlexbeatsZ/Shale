@@ -182,11 +182,16 @@ try {
   await centralNewTab.click();
   await centralNewTab.click();
   await expect(centralHomepages).toHaveCount(2);
-  const firstHomepage = await centralHomepages.first().getAttribute('data-tab-path');
-  const lastHomepage = await centralHomepages.last().getAttribute('data-tab-path');
+  const replacedHomepage = await centralHomepages.first().getAttribute('data-tab-path');
   await centralHomepages.first().click();
   await mainTabs.getByRole('tab', { name: /Fixture \/central/ }).locator('.title').click();
+  // Returning to an existing tab consumes just the active launcher.
+  await expect(centralHomepages).toHaveCount(1);
+  await expect(mainTabs.locator(`[data-tab-path="${replacedHomepage}"]`)).toHaveCount(0);
+  await centralNewTab.click();
   await expect(centralHomepages).toHaveCount(2);
+  const firstHomepage = await centralHomepages.first().getAttribute('data-tab-path');
+  const lastHomepage = await centralHomepages.last().getAttribute('data-tab-path');
   await centralHomepages.first().click();
   await expect(browserButton(page.locator('.workspace'))).toBeVisible();
   await command('打开网页浏览器');

@@ -42,6 +42,12 @@ export default function WorkspaceTabs() {
   const togglePdfToolbar = useStore((s) => s.togglePdfToolbar);
   const pdf = useCurrentPdf(focusedPath, viewId);
   const splitPath = useStore(s => paneTabKey(s, 'split'));
+  const focusedKey = viewId === 'split' ? splitPath : viewId === 'main' ? activePath : null;
+  const focusedTitle = tabs.find(tab => tabKey(tab) === focusedKey)?.title ?? focusedPath?.split('/').pop();
+  useEffect(() => {
+    const label = focusedTitle?.replace(/\.(md|markdown)$/i, '');
+    document.title = label ? label + ' - Shale' : 'Shale';
+  }, [focusedTitle]);
   const splitDirection = useStore((s) => s.splitDirection);
   const closeSplit = useStore((s) => s.closeSplit);
   const closePane = useStore((s) => s.closePane);

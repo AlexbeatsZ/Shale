@@ -2,7 +2,6 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './test';
 
 const source = '# Title ^heading-original\n\n[[^heading-original|Alias]]\n\n```md\n[[^heading-original]]\n```\n\n';
-const mime = 'application/x-shale-reference';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/__render-test');
@@ -41,47 +40,12 @@ async function paste(page: Page, slot: number, content: Record<string, string>) 
   }, { slot, content });
 }
 
-test('native copy and repeated paste clone IDs and semantic references while retaining code literals', async ({ page }) => {
+for (const mode of ['copy', 'cut'] as const) test(mode + ' writes plain Markdown only and preserves IDs on repeated paste', async ({ page }) => {
   await clear(page, 1);
-  const clipboard = await capture(page, 0, 'copy');
-  expect(clipboard.prevented).toBe(true);
-  expect(JSON.parse(clipboard.data[mime]).source).toBe('a.md');
-  expect(clipboard.data['text/plain']).toBe(source);
-  const first = await paste(page, 1, clipboard.data);
-  expect(first.prevented).toBe(true);
-  const id = first.source.match(/^# Title \^(heading-[\w-]+)/m)![1];
-  expect(id).not.toBe('heading-original');
-  expect(first.source).toContain(`[[^${id}|Alias]]`);
-  expect(first.source).toContain('```md\n[[^heading-original]]\n```');
-  const second = await paste(page, 1, clipboard.data);
-  const ids = [...second.source.matchAll(/^# Title \^(heading-[\w-]+)/gm)].map(match => match[1]);
-  expect(ids).toHaveLength(2);
-  expect(new Set(ids).size).toBe(2);
-  expect(ids).not.toContain('heading-original');
-  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
-});
-
-test('native cut moves an identity once and subsequent paste clones it', async ({ page }) => {
-  await clear(page, 1);
-  const clipboard = await capture(page, 0, 'cut');
-  expect(clipboard.prevented).toBe(true);
-  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe('');
+  const clipboard = await capture(page, 0, mode);
+  expect(clipboard.data).toEqual({ 'text/plain': source });
   expect((await paste(page, 1, clipboard.data)).source).toBe(source);
-  const repeated = await paste(page, 1, clipboard.data);
-  const ids = [...repeated.source.matchAll(/^# Title \^(heading-[\w-]+)/gm)].map(match => match[1]);
-  expect(ids[0]).toBe('heading-original');
-  expect(ids[1]).not.toBe('heading-original');
-});
-
-test('a cut from a closed source view clones instead of trusting its stale source snapshot', async ({ page }) => {
-  await clear(page, 0);
-  const clipboard = await capture(page, 1, 'cut');
-  expect(await page.evaluate(() => window.renderHarness.source(1))).toBe('');
-  await page.evaluate(() => window.renderHarness.closeSecondary());
-  await expect(page.locator('[data-slot="1"]')).toHaveCount(0);
-  const result = await paste(page, 0, clipboard.data);
-  expect(result.source).not.toBe(source);
-  expect(result.source.match(/^# Title \^(heading-[\w-]+)/m)![1]).not.toBe('heading-original');
+  expect((await paste(page, 1, clipboard.data)).source).toBe(source.repeat(2));
 });
 
 test('native read-only mutations are blocked and image paste is owned by the shared attachment handler', async ({ page }) => {
@@ -112,22 +76,16 @@ test('native read-only mutations are blocked and image paste is owned by the sha
   expect(image.source).toBe(source);
 });
 
-test('trusted copy survives an external plain paste and supports both Shale paste actions', async ({ page, context }) => {
+test('trusted copy survives an external plain paste and round trips in Shale', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await clear(page, 1);
   await page.evaluate(() => { window.renderHarness.cursor(0, 0, window.renderHarness.source(0).length); window.renderHarness.focus(0); });
   await page.keyboard.press('ControlOrMeta+c');
-  await expect.poll(() => page.evaluate(async () => (await navigator.clipboard.read())[0].types)).toContain('web application/x-shale-reference');
+  await expect.poll(() => page.evaluate(async () => (await navigator.clipboard.read())[0].types)).toEqual(['text/plain']);
   await page.evaluate(() => document.body.appendChild(document.createElement('textarea')).focus());
   await page.keyboard.press('ControlOrMeta+v');
   expect(await page.evaluate(() => (document.activeElement as HTMLTextAreaElement).value)).toBe(source);
   await page.evaluate(() => window.renderHarness.focus(1));
   await page.keyboard.press('ControlOrMeta+v');
-  await expect.poll(() => page.evaluate(() => window.renderHarness.source(1))).toMatch(/^# Title \^heading-[a-f0-9]+/);
-  await clear(page, 1);
-  await page.evaluate(async () => {
-    const load = (path:string) => import(path);
-    await (await load('/src/lib/contentClipboard.ts')).pasteAsReference(window.renderHarness.view(1));
-  });
-  expect(await page.evaluate(() => window.renderHarness.source(1))).toBe('![[^heading-original]]');
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(1))).toBe(source);
 });

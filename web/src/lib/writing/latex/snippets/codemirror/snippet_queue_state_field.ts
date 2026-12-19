@@ -42,7 +42,7 @@ export function queueSnippet(view: EditorView, from: number, to: number, insert:
 const keepIndentAndCallout = (state: EditorState, _from: number, to: number, replacement: ResultInsert): ResultInsert => {
 	const line = state.doc.lineAt(to);
 	const lineText = line.text;
-	const calloutAndIndent = lineText.match(/^(>*)(\s*)/);
+	const calloutAndIndent = lineText.match(/^((?:> ?)*)([ \t]*)/);
 	if (!calloutAndIndent) return replacement;
 	const callouts = calloutAndIndent[1]!;
 	const indentation = calloutAndIndent[2]!;

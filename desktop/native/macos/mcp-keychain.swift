@@ -56,7 +56,7 @@ if action == "background" {
     guard SecKeychainSetUserInteractionAllowed(false) == errSecSuccess else { exit(3) }
 }
 let input = FileHandle.standardInput.readDataToEndOfFile()
-guard !input.isEmpty, input.count <= 32768, let key = wrappingKey(create: action == "seal") else { exit(4) }
+guard !input.isEmpty, let key = wrappingKey(create: action == "seal") else { exit(4) }
 do {
     let output: Data
     switch action {

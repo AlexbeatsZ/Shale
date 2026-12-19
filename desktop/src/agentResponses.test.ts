@@ -145,3 +145,12 @@ it('accepts a final chat sentinel but rejects unconfirmed chat text', async () =
   await streamAnswer(new Response(text + '\n\ndata: [DONE]'), false, () => {});
   await expect(streamAnswer(new Response(text), false, () => {})).rejects.toThrow('中断');
 });
+
+it('continues long answers and consumes the complete stream including trailing events', async () => {
+  const continuation = '汉'.repeat(250001);
+  validateTurn({ ...turn, continuation });
+  const frame = 'data: ' + JSON.stringify({ choices: [{ delta: { content: continuation } }] }) + '\n\n';
+  let count = 0;
+  await streamAnswer(new Response(frame.repeat(22) + 'data: [DONE]\n\n'), false, text => count += text.length);
+  expect(count).toBe(22 * continuation.length);
+});

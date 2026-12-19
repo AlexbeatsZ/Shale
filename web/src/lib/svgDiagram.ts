@@ -117,7 +117,10 @@ function staticSvg(code: string) {
   }
   if (root.querySelector('use') && root.querySelector('text')) expandMathUses(root);
   const xml = new XMLSerializer().serializeToString(root);
-  return { labels: !!root.querySelector('text'), xml: root.namespaceURI ? xml : xml.replace(/^<svg\b/, '<svg xmlns="' + namespace + '"') };
+  const bounds = root.getAttribute('viewBox')?.trim().split(/[ ,]+/).map(Number);
+  const ratio = bounds?.length === 4 && bounds[2] > 0 && bounds[3] > 0 && (!root.hasAttribute('width') || root.getAttribute('width') === '100%')
+    ? bounds[2] / bounds[3] : undefined;
+  return { ratio, labels: !!root.querySelector('text'), xml: root.namespaceURI ? xml : xml.replace(/^<svg\b/, '<svg xmlns="' + namespace + '"') };
 }
 
 /** Only opt in local drawings with TeX or an explicit Shale marker. The
@@ -154,7 +157,7 @@ export class SvgDiagramWidget extends WidgetType {
     };
     const projection = staticSvg(this.code);
     if (projection?.labels) {
-      cleanup.set(host, mountSvgFrame(host, projection.xml, () => view.requestMeasure()));
+      cleanup.set(host, mountSvgFrame(host, projection.xml, () => view.requestMeasure(), undefined, projection.ratio));
     } else if (projection) {
       const image = doc.createElement('img');
       image.alt = 'SVG';

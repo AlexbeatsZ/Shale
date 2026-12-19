@@ -25,6 +25,7 @@ import YamlTitle from './rules/yaml-title';
 import YamlTitleAlias from './rules/yaml-title-alias';
 import BlockquoteStyle from './rules/blockquote-style';
 import {IgnoreTypes, ignoreListOfTypes} from './utils/ignore-types';
+import {noteTypography} from '../noteTypography';
 import {protectFormulaDollars} from '../analysis';
 import CollapseDisplayMath from './rules/collapse-display-math';
 import CollapseInlineMath from './rules/collapse-inline-math';
@@ -193,6 +194,8 @@ export class RulesRunner {
       [newText] = AddBlankLineAfterYAML.applyIfEnabled(newText, runOptions.settings, this.disabledRules);
     }
 
+    if (runOptions.settings.noteTypography && !this.disabledRules.includes('note-typography'))
+      newText = noteTypography(newText);
     let currentTime = runOptions.getCurrentTime();
     // run YAML timestamp at the end to help determine if something has changed
     let isYamlTimestampEnabled;

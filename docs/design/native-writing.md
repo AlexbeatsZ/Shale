@@ -457,3 +457,9 @@ must have unique aliases, including dedupe, format and sort array rules.
 ## PRD1.114 多行行内公式（2026-12-04）
 
 默认开启独立的collapse-inline-math规则，格式化/粘贴共用现有mathRegions的multilineInline候选模式，合并已闭合行内公式中的换行与空行。普通实时解析仍按原单行边界，避免未完成公式吞入后文；格式化候选不能越过代码/HTML/注释/YAML保护区。保留定界符家族、TeX显式换行与分组；注释/verb保留物理行，显式禁用与文档排除仍生效。引用前缀由共享segments剔除。复用其他项目代码前重新审查docs/design，不直接复制格式化规则。
+
+## 2026-12-19 结构排版
+
+linter.noteTypography 可按库启用，遵从文件禁用与 note-typography 排除项。配合上游中日韩与英文间距、展示公式独占行和库内半角替换。格式化时将 Markdown 模型识别的代码、公式、链接等独立处理，按引用深度补块间空行和前缀，不把引用符号带进公式或代码。列表项间不强加空行，保留锚点，省略结构性尾标点。区分词与完整句的强调范围时使用启发式判断。该规则不处理 Agent 消息的段落。宏中每次换行保留嵌套引用前缀，显示公式和 align 在个人片段文件中设置。
+
+跨项目复用前重新审查 docs/design/ 中的相关约定，不直接复制实现。

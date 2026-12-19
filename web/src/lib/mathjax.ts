@@ -275,7 +275,18 @@ async function convertFormula(tex: string, options: MathOptions, signal: AbortSi
       engine.resetPackageState();
       // Match the mathematical em to the surrounding em. SVG uses CSS ex units;
       // its container scale and inherited-text metrics must agree on that ex.
-      const output = await engine.convert('\\begingroupSandbox ' + tex, options);
+      let output = await engine.convert('\\begingroupSandbox ' + tex, options);
+      // mhchem treats a bare photon subscript as chemistry. Retry only failed
+      // reactions, leaving valid TeX, existing math escapes and source intact.
+      if (output.querySelector('[data-mml-node="merror"]') && tex.includes('\\ce{')) {
+        const repaired = tex.replace(/(\\ce\{(?:[^{}$]|\{[^{}$]*\})*?\+\s*)(h\\nu_\{\\mathrm(?:\s+[A-Za-z]+|\{[A-Za-z]+\})\})(?=\s*(?:\}|\+))/g,
+          (_, start, photon) => start + '$' + photon + '$');
+        if (repaired !== tex) {
+          engine.resetPackageState();
+          const retry = await engine.convert('\\begingroupSandbox ' + repaired, options);
+          if (!retry.querySelector('[data-mml-node="merror"]')) output = retry;
+        }
+      }
       if (generation !== revision) return null;
       outputStyles.set(output, engine.stylesheet());
       if (!definition && !render.transient) {

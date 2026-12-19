@@ -270,9 +270,17 @@ class Conversation {
     const fallback = reuse ? this.state.partial : '';
     let partial = prefix, timer: number | undefined, release: (() => void) | undefined;
     let recovery = '', checkpoint = Promise.resolve(), last = 0;
+    const recoveryError = '恢复草稿写入失败，请保留此窗口。';
     const persist = (text: string) => {
-      checkpoint = checkpoint.then(async () => { await host.recovery(recovery, text); })
-        .catch(() => { this.update({ error: '恢复草稿写入失败，请保留此窗口。' }); });
+      checkpoint = checkpoint.then(async () => {
+        try {
+          await host.recovery(recovery, text);
+          if (this.state.error === recoveryError) this.update({ error: '' });
+        } catch {
+          if (!this.state.error || this.state.error === recoveryError)
+            this.update({ error: text ? recoveryError : '恢复草稿清理失败。' });
+        }
+      });
     };
     let version = doc.snapshot.version, submitted = false, appended = false;
     this.update({ pending: id, pins, final: false, activity: [], draft: '', error: '', partial, compacting: false, compactNext: false, plan: undefined, inquiry: undefined });

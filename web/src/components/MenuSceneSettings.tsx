@@ -33,7 +33,7 @@ function menuEntries({ kind, selection, split }: Scene) {
     ...selected ? [{ id: 'editor:ask-agent', label: '问 Agent' }, { id: 'content-reference:range', label: '复制选中文字的范围引用' }] : [],
     { id: 'editor:format', label: '格式' }, { id: 'editor:paragraph', label: '段落' }, { id: 'editor:insert', label: '插入' },
     ...selected ? [{ id: 'editor:cut', label: '剪切' }, { id: 'editor:copy', label: '复制' }] : [],
-    { id: 'editor:paste', label: '粘贴' }, { id: 'content-reference:paste', label: '粘贴为引用' }, { id: 'editor:select-all', label: '全选' },
+    { id: 'editor:paste', label: '粘贴' }, { id: 'editor:select-all', label: '全选' },
     { id: 'editor:add-mcp-context', label: selected ? '添加选中内容到 MCP 上下文' : '添加当前页面到 MCP 上下文' },
   ];
 }

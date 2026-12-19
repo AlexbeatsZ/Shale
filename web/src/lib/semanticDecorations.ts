@@ -134,7 +134,9 @@ function build(state: EditorState): DecorationSet {
     for (const part of spans) if (part.to > part.from) decorations.push(sourceSyntax(kind).range(part.from, part.to));
   };
   for (const { span, decoration, source, blockId } of items(local)) {
-    if (blockId && !readonly) decorations.push(blockIdSyntax.range(span.from, span.to));
+    if (blockId && !readonly && (sourceIsOpen(state, span) || selections.some(range =>
+      range.from <= span.to && range.to >= state.doc.lineAt(span.from).from)))
+      decorations.push(blockIdSyntax.range(span.from, span.to));
     else if (visible(span)) decorations.push(decoration.range(span.from, span.to));
     else if (source && revealed(span)) faint('link', source);
   }

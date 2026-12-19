@@ -153,7 +153,7 @@ if (relay) {
   if (svg.hasAttribute('viewBox')) svg.style.height = 'auto';
   if (fit) { svg.style.width = '100vw'; svg.style.height = '100vh'; }
   document.body.append(svg);
-  installFramePresentation(token);
+  installFramePresentation(token, true);
 } else if (htmlBootstrap) {
   try {
     const { token, agent, scripts, handlers } = JSON.parse(htmlBootstrap.textContent || '{}');

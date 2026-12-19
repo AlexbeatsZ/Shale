@@ -82,12 +82,17 @@ export function mountHtmlAttachment(host: HTMLElement, url: string, title: strin
 
 /** Text-bearing, already filtered SVG. XML is data for the fixed runtime,
  * never HTML, and this frame has neither eval nor an author script path. */
-export function mountSvgFrame(host: HTMLElement, xml: string, measure: () => void, image?: HTMLImageElement) {
+export function mountSvgFrame(host: HTMLElement, xml: string, measure: () => void, image?: HTMLImageElement, ratio?: number) {
   const doc = host.ownerDocument, win = doc.defaultView!, token = crypto.randomUUID();
   const frame = doc.createElement('iframe');
+  frame.dataset.renderPending = 'true';
   frame.title = 'SVG'; frame.setAttribute('sandbox', 'allow-scripts');
   frame.referrerPolicy = 'no-referrer';
-  frame.style.cssText = 'display:block;width:100%;height:1px;border:0;pointer-events:none';
+  frame.style.cssText = 'display:block;width:100%;height:1px;border:0;pointer-events:none;opacity:0';
+  if (ratio && Number.isFinite(ratio)) {
+    frame.style.height = 'auto';
+    frame.style.aspectRatio = String(ratio);
+  }
   const runtime = new URL(scriptPath, doc.location.href).href;
   const policy = doc.createElement('meta');
   policy.httpEquiv = 'Content-Security-Policy';
@@ -99,6 +104,9 @@ export function mountSvgFrame(host: HTMLElement, xml: string, measure: () => voi
   const resize = (event: MessageEvent) => {
     const value = event.data;
     if (event.source !== frame.contentWindow || value?.token !== token || value.type !== 'shale-html-height' || !Number.isFinite(value.height)) return;
+    if (value.height <= 0) return;
+    delete frame.dataset.renderPending;
+    frame.style.opacity = '1';
     if (image) { image.style.opacity = '0'; return; }
     const height = Math.min(30000, Math.max(1, value.height)) + 'px';
     if (frame.style.height !== height) { frame.style.height = height; measure(); }

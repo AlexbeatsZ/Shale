@@ -16,10 +16,23 @@ const after = `        // Shale: do not reorder old caret buffers across retaine
 // anchor their combined layout, even when the pointer is in the gutter.
 const anchorBefore = 'if ((diff > 1 || diff < -1) &&';
 const anchorAfter = 'if (!scroll?.hasAttribute("data-agent-scroll-anchor") && (diff > 1 || diff < -1) &&';
+// Like a selection outside the viewport, a mounted diagram needs only its
+// own line. Replacing that line with a gap tears down its sandboxed SVG frame.
+const viewportBefore = '        this.viewports = viewports.sort((a, b) => a.from - b.from);';
+const viewportAfter = `        for (let set of this.stateDeco) {
+            if (!set.shaleDiagramLines) continue;
+            for (let pos of set.shaleDiagramLines) {
+                if (viewports.some(({from, to}) => pos >= from && pos <= to)) continue;
+                let block = this.lineBlockAt(pos);
+                if (block.from === pos && block.to === this.state.doc.lineAt(pos).to)
+                    viewports.push(new Viewport(block.from, block.to));
+            }
+        }
+` + viewportBefore;
 for (const name of ['dist/index.js', 'dist/index.cjs']) {
   const path = new URL(name, root), source = await readFile(path, 'utf8');
   let updated = source;
-  for (const [from, to] of [[before, after], [anchorBefore, anchorAfter]]) {
+  for (const [from, to] of [[before, after], [anchorBefore, anchorAfter], [viewportBefore, viewportAfter]]) {
     if (updated.includes(to)) continue;
     if (updated.split(from).length !== 2) throw new Error(`CodeMirror patch does not match ${name}`);
     updated = updated.replace(from, to);

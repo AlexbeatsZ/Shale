@@ -11,7 +11,7 @@ import { preserveAgentScroll } from '../lib/agentScroll';
 import { useAgentVim } from '../lib/agentVim';
 import { nativeVimDisabled } from '../lib/nativeVim';
 import { resolveContentLink } from '../lib/contentReferences';
-import { agentPage, answerNumbering, contentTargets, type ContentTarget, type MarkdownModel, streamingAnswer, analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
+import { agentPage, forkAgentPage, answerNumbering, contentTargets, type ContentTarget, type MarkdownModel, streamingAnswer, analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
 import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
 import { type AnswerAction, conversation } from '../lib/agentConversation';
 import { capturePin, pinLimit, samePin as same, type Pin } from '../lib/agentPins';
@@ -30,7 +30,6 @@ import Icon from './Icon';
 import LoadingIndicator from './LoadingIndicator';
 import { AgentSkills, type AgentSkillsHandle } from './AgentSkills';
 import { promptInput } from '../lib/shale/ui';
-import { writeClipboardText } from '../lib/clipboard';
 import '../styles/agent-page.css';
 
 const toolLabels: Record<string, string> = {
@@ -132,6 +131,22 @@ function Message({ message, context, doc, pageId, activity, regenerate, extend }
       .filter(b => b.kind === 'code' && b.closed && /^(svg|mermaid|html)$/i.test(b.language) && b.body.trim())
       .map(b => ({ language: b.language.toLowerCase(), body: b.body }));
   }, [bridge, message.role, message.text]);
+  const [forking, setForking] = useState(false);
+  const fork = async () => {
+    if (forking) return;
+    setForking(true);
+    try {
+      const state = useStore.getState();
+      const stem = doc.id.slice(0, doc.id.lastIndexOf('/') + 1) + agentTitle(doc.id) + ' 分支';
+      const key = (name: string) => name.normalize('NFC').toLowerCase();
+      const taken = new Set(state.filePaths.map(key));
+      let path = stem + '.md';
+      for (let i = 1; taken.has(key(path)); i++) path = stem + ' ' + i + '.md';
+      const body = forkAgentPage(doc.analysis, doc.id, message.id);
+      await state.createNote(path, body, false, context.navigationId ?? 'main');
+    } catch (error) { conversation(doc).update({ error: reason(error) }); }
+    finally { setForking(false); }
+  };
   const [saving, setSaving] = useState(false);
   const saveFigures = async () => {
     if (!bridge || saving) return;
@@ -161,8 +176,7 @@ function Message({ message, context, doc, pageId, activity, regenerate, extend }
   }, [message.id, message.from, message.text, context, doc]);
 
   const copy = async (kind: 'embed' | 'ref' | 'text', text: string) => {
-    await writeClipboardText(text, kind === 'embed' || kind === 'ref'
-      ? { kind: 'reference', id: message.id, embed: kind === 'embed' } : undefined);
+    await navigator.clipboard.writeText(text);
     setCopied(kind);
     window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => setCopied(''), 1400);
@@ -202,6 +216,10 @@ function Message({ message, context, doc, pageId, activity, regenerate, extend }
       {!isUser && <button type="button" className="agent-action-btn" title="复制回答正文" onClick={() => void copy('text', message.text)}>
         <Icon name={copied === 'text' ? 'check' : 'copy'} size={13} />
         <span>{copied === 'text' ? '已复制' : '复制'}</span>
+      </button>}
+      {!isUser && <button type="button" className="agent-action-btn" title="从这条回答创建分支对话"
+        disabled={forking} onClick={() => void fork()}>
+        <Icon name="git-branch" size={13} /><span>分支</span>
       </button>}
       {regenerate && <button type="button" className="agent-action-btn" title="用当前模型重新回答，保留原回答" onClick={regenerate}>
         <Icon name="refresh-cw" size={13} /><span>重新回答</span>
@@ -254,6 +272,7 @@ function useCandidate(doc: DocumentSession) {
 
 const reason = (e: unknown) => e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '操作失败';
 
+const streamExtensions = nativeVimDisabled.of(true);
 function StreamingAnswer({ id, source, context, prefix }: {
   id: string; source: string; context: RenderContext; prefix: MarkdownModel;
 }) {
@@ -286,7 +305,7 @@ function StreamingAnswer({ id, source, context, prefix }: {
     return { snapshot, analysis };
   }, [id, source, numberingStart]);
   return <div className="agent-md"><MarkdownView snapshot={snapshot} analysis={analysis} context={reading} mode="reading"
-    layout="embedded" showTitle={false} extensions={nativeVimDisabled.of(true)} /></div>;
+    layout="embedded" showTitle={false} extensions={streamExtensions} /></div>;
 }
 
 const readingPositions = new WeakMap<DocumentSession, number>();

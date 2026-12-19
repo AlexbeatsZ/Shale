@@ -475,3 +475,9 @@ pretend the unscanned remainder has no matches. Existing Mac/Windows GPT entries
 are refreshed in place, preserving Tunnel IDs and credentials. Local tools/list,
 packaged execution, Tunnel reachability and GPT catalog refresh are validated
 separately.
+
+## 2026-12-19 共享的钥匙串助手
+
+Agent 本地恢复文件与凭据共用签名助手。助手的输入不再用凭据大小限制恢复草稿，输出缓冲按实际输入及封装开销确定。固定签名、父进程校验和本机密文存储继续生效。
+
+跨项目复用前重新审查 docs/design/ 中的相关约定，不直接复制实现。

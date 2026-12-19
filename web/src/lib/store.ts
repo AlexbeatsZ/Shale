@@ -992,7 +992,11 @@ export const useStore = create<AppState>()(
         const origin = source ? contextOf(source).sourcePath : get().currentPath(viewId) ?? path;
         const before = captureLocation(origin, viewId, source);
         if (request.disposition === 'side') viewId = viewId === 'split' || !get().panes.main.path ? 'main' : 'split';
-        if (isPaneId(viewId) && request.disposition !== 'sidebar') {
+        // A range in the current note already has a mounted destination. Reopening
+        // it would save dirty edits and start a competing position restoration.
+        if (request.range && !request.disposition && get().currentPath(viewId) === path) {
+          activateNavigation(viewId);
+        } else if (isPaneId(viewId) && request.disposition !== 'sidebar') {
           if (!await openPane(viewId, path, false)) return;
         } else {
           const tab = get().rightTabs.find(tab => 'sidebar:' + tab.id === viewId);

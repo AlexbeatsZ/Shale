@@ -89,7 +89,6 @@ export async function runCodex(home: string, signal: AbortSignal, turn?: AgentTu
       }
       if (method === 'item/agentMessage/delta' && typeof params.delta === 'string') {
         length += params.delta.length;
-        if (length > 250000) throw Error('回答过长，已停止。');
         delta?.(params.delta);
       }
       if (method === 'turn/completed') {

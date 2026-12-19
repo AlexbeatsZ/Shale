@@ -18,6 +18,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-19 PRD 1.177 / Mac arm64 0.2.63 已安装，恢复草稿支持长回答，普通大纲原位跳转，系统标题跟随所选页。已保存回答可以分支。普通剪贴板只写文本，重复粘贴保留 ID。STEM 启用 linter.noteTypography 和多行宏。升级 CodeMirror 时复查 scripts/patch-codemirror-view.mjs 的独占行图表保留补丁。见 docs/design/agent-page.md、native-writing.md、content-references.md。
 - 2026-12-19 Mac STEM 已补做 0.2.62 图表迁移，旧记录中的预演状态已结束。离线 migrateDiagramAnchors 处理显式定义和回答自动目标，迁移后须检查后续公式等相对位置。见 docs/design/content-references.md。仅离线工具变更，桌面继续使用 0.2.62。
 - 2026-12-19 PRD 1.175 / Mac arm64 0.2.62。行内代码、强调、删除线结束后输入中文时保留左侧结束标记，组字结束重新计算装饰。隔离签名实包用鼠须管实测保存及撤销通过。见 docs/design/source-reveal.md。四项并行功能未包含在这个修复包中。
 - 2026-12-19 PRD 1.174 / 桌面 0.2.60（Mac 已原位更新）/ Android 0.2.24。学习账号、回答恢复草稿、长期记忆队列和压缩缓存的 macOS Agent 密文已统一迁移到固定签名 `mcp-keychain` 助手，旧 Electron `safeStorage` 只在首次成功读取且重新解密校验通过后原子迁移。0.2.60 Mac arm64 包和助手的固定证书、identifier、deep/strict 签名验证通过，启动 healthz 200，未出现新的 `Shale Safe Storage` 提示。日用数据没有可迁移的 Agent `profile.json`，真实账号迁移尚未在本轮发生。设计和日志见 `docs/design/native-mcp.md` 与 `docs/log/2026-12.md`。

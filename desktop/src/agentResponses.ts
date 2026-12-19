@@ -19,13 +19,12 @@ export function validateTurn(request: AgentTurn) {
       (request.verbosity !== undefined && !['low', 'medium', 'high'].includes(request.verbosity)) ||
       !/^[\w-]{0,32}$/.test(request.effort) || !Array.isArray(request.messages) || !request.messages.length ||
       (request.continuation !== undefined && (typeof request.continuation !== 'string' || !request.continuation ||
-        request.continuation.length > 250000 || request.regenerate || request.purpose)) ||
+        request.regenerate || request.purpose)) ||
       (request.regenerate !== undefined && typeof request.regenerate !== 'boolean') ||
       request.messages.at(-1)?.role !== 'user' ||
       request.messages.some(x => !['user', 'assistant'].includes(x.role) || typeof x.text !== 'string' ||
         (x.images !== undefined && (x.role !== 'user' || !Array.isArray(x.images) ||
-          x.images.some(name => typeof name !== 'string' || !name || name.length > 4096 || name.includes(':'))))) ||
-      request.messages.reduce((sum, x) => sum + x.text.length, 0) > 16000000)
+          x.images.some(name => typeof name !== 'string' || !name || name.length > 4096 || name.includes(':'))))))
     throw Error('请检查模型、消息和上下文长度。');
 }
 export class ContextExceeded extends Error {
@@ -53,7 +52,7 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
     throw Error('模型请求失败（HTTP ' + response.status + '）');
   }
   const reader = response.body.getReader(), decoder = new TextDecoder();
-  let rest = '', total = 0, emitted = 0, finished = false;
+  let rest = '', emitted = 0, finished = false;
   try {
     while (true) {
       const { done, value } = await reader.read();
@@ -62,8 +61,6 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
       if (done) {
         rest += decoder.decode() + '\n\n';
       } else {
-        total += value.length;
-        if (total > 16000000) throw Error('回答超出大小限制。');
         rest += decoder.decode(value, { stream: true });
       }
       for (;;) {
@@ -96,7 +93,6 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
         const piece = plan ? event.type === 'response.output_text.delta' ? event.delta : null : event.choices?.[0]?.delta?.content;
         if (typeof piece === 'string' && piece.length) {
           emitted += piece.length;
-          if (emitted > 250000) throw Error('回答过长，已停止。');
           if (enabled) calls.text(piece);
           delta(piece);
         }

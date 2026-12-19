@@ -215,7 +215,30 @@ export function streamingAnswer(input: string) {
     from = block.to;
   }
   const preview = result + text.slice(from);
-  return safeAnswer(preview);
+  const checked = safeAnswer(preview);
+  if (checked === preview) return preview;
+  // While ![[...]] is arriving the embed guard cannot yet validate the target.
+  // Isolate the unfinished line, then validate the complete composition again.
+  // Never pass raw fragments around the final answer guard.
+  const partial = /!\[\[?[^\[\]\n]*\]?$/.exec(preview);
+  if (partial) {
+    const waiting = preview.slice(0, partial.index) + '…';
+    if (safeAnswer(waiting) === waiting) return waiting;
+  }
+  let start = preview.lastIndexOf('\n') + 1;
+  const isolated = () => preview.slice(0, start) + '\n' + literalAnswer(preview.slice(start), '');
+  if (preview.slice(0, start).trim()) {
+    const line = isolated();
+    if (safeAnswer(line) === line) return line;
+  }
+  // A malformed embed can remain in the middle as later paragraphs arrive.
+  // Retain the lesson above it without repeatedly scanning every prefix.
+  const first = preview.search(unsafeProse);
+  if (first < 0) return checked;
+  start = preview.lastIndexOf('\n', first) + 1;
+  if (!preview.slice(0, start).trim()) return checked;
+  const tail = isolated();
+  return safeAnswer(tail) === tail ? tail : checked;
 }
 
 // Only explicit local citations may pass the answer embed guard. Never

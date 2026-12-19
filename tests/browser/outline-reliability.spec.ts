@@ -165,3 +165,30 @@ test('continuous outline reaches the second identical H7 through folds and late 
   expect(writes).toEqual([]);
   await page.screenshot({ path: info.outputPath('continuous-outline.png') });
 });
+
+test('dirty ordinary split jumps without saving or replacing the pane', async ({page}) => {
+  const raw = '# Start\n\n' + 'ordinary paragraph\n\n'.repeat(160) + '## Last section\n\nend';
+  const { host, writes } = await fixture(page, { 'note.md': raw, 'other.md': '# Intro' }, { mode: 'live', open: 'other.md' });
+  await page.evaluate(async () => { await (window as any).outlineFixture.useStore.getState().openToSide('note.md', 'right'); });
+  const row = host.getByRole('button', { name: 'Last section', exact: true });
+  await expect(row).toBeVisible();
+  await page.evaluate(() => {
+    const view = (window as any).outlineFixture.navigation.navigationView('note.md', 'split');
+    view.dispatch({ changes: { from: 0, insert: 'dirty\n\n' } });
+  });
+  await row.click();
+  await expect(host.locator('.pane .cm-line').filter({ hasText: 'Last section' })).toBeInViewport();
+  expect(writes).toEqual([]);
+});
+
+test('body headings and horizontal rules share one document border', async ({ page }) => {
+  await page.goto('/__render-test');
+  await page.waitForFunction(() => Boolean(window.renderHarness));
+  await page.evaluate(() => window.renderHarness.reset('intro\n\n####### Title\n\n---\n\ntext'));
+  for (const index of [0, 1]) {
+    const slot = page.locator('[data-slot="' + index + '"]');
+    const heading = await slot.locator('.cm-body-heading').evaluate(el => getComputedStyle(el, '::after').borderBottom);
+    expect(heading).toMatch(/^1px solid/);
+    await expect(slot.locator('.cm-hr-widget hr')).toHaveCSS('border-bottom', heading);
+  }
+});

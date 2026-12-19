@@ -13,7 +13,6 @@ import {
   changesBetween,
   compileReplacement,
   replacementCallback,
-  removeMathTags,
   type DocumentSession,
 } from '@shale/markdown-core';
 import { documents } from '../documents';
@@ -123,13 +122,6 @@ export function formatPaste(text: string, path: string, line: string, selected: 
   const settings = formatterSettings();
   if (ignoresFormatting(path, settings)) return text;
   const formatted = new RulesRunner().runPasteLint(line, selected, runOptions(text, path, {}, settings));
-  return formatIncomingMathLayout(formatted, before, settings.ruleConfigs);
-}
-/** Internal content transfers retain identity handling and skip unrelated paste rules. */
-export function formatMathPaste(text: string, path: string, before = '') {
-  const settings = formatterSettings();
-  if (ignoresFormatting(path, settings)) return text;
-  const formatted = settings.ruleConfigs['remove-math-tags-on-paste'].enabled ? removeMathTags(text) : text;
   return formatIncomingMathLayout(formatted, before, settings.ruleConfigs);
 }
 function formatIncomingMathLayout(text: string, before: string, rules: Record<string, { enabled: boolean }>) {

@@ -1,0 +1,32 @@
+import { expect, it } from 'vitest';
+import { agentPage, appendAgentMessage, newAgentPage } from './agentPage.js';
+import { forkAgentPage } from './agentFork.js';
+import { analyzeMarkdown } from './syntax.js';
+import { contentTargets } from './contentTargets.js';
+
+it('forks through an earlier assistant turn with independent pins, headers, diagrams and equation links', () => {
+  const pins = [{ text: 'source', label: 'book', path: 'book.md', version: 1, selection: false }];
+  let text = newAgentPage('high');
+  text += appendAgentMessage(analyzeMarkdown(text), 'user', 'why?', '', { pins }).insert;
+  text += appendAgentMessage(analyzeMarkdown(text), 'assistant', '~~~svg\n<svg/>\n~~~\n^svg-first\n\n[[^svg-first|diagram]]\n\n$$x$$', 'Model', { modelId: 'abc' }).insert;
+  const eq = contentTargets(analyzeMarkdown(text)).targets.find(t => t.kind === 'equation')!;
+  text += appendAgentMessage(analyzeMarkdown(text), 'user', '![[^' + eq.id + ']]').insert;
+  text += appendAgentMessage(analyzeMarkdown(text), 'assistant', 'second').insert;
+  text += appendAgentMessage(analyzeMarkdown(text), 'user', 'excluded').insert;
+  const model = analyzeMarkdown(text), page = agentPage(model)!;
+  const fork = analyzeMarkdown(forkAgentPage(model, 'chat.md', page.messages[3].id));
+  const branch = agentPage(fork)!;
+  expect(branch.id).not.toEqual(page.id);
+  expect(branch.effort).toBe('high');
+  expect(branch.messages).toHaveLength(4);
+  expect(branch.messages[0]).toMatchObject({ text: 'why?', pins });
+  expect(branch.messages[1].modelId).toBe('abc');
+  const targets = contentTargets(fork).targets;
+  expect(targets.some(t => contentTargets(model).targets.some(o => o.id === t.id))).toBe(false);
+  expect(branch.messages[1].text).toContain('[[^' + targets.find(t => t.kind === 'svg')!.id + '|diagram]]');
+  expect(branch.messages[2].text).toBe('![[^' + targets.find(t => t.kind === 'equation')!.id + ']]');
+  expect(branch.messages[3].text).toBe('second');
+  expect(model.text).toBe(text);
+  expect(() => forkAgentPage(model, 'chat.md', page.messages[0].id)).toThrow();
+  expect(agentPage(analyzeMarkdown(forkAgentPage(model, 'chat.md', page.messages[1].id)))?.messages).toHaveLength(2);
+});
