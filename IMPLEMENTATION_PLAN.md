@@ -4,7 +4,7 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-19（四分支集成）
+Cập nhật lần cuối: 2026-12-19（统一集成，待构建安装）
 
 - [~] 合并学习对话、工作区、Vim 与公式、嵌入与剪贴板，核对组合输入和跨模块命令。四个对话结束后统一构建安装。
 
