@@ -19,10 +19,10 @@ const other = '$$y=2$$ ^eq-energy\n\n$$z=3$$ ^eq-energy-2\n\n' + table + '\n\n^t
 const blocks = ['引用笔记 [[^eq-energy]]。',
   '\\[G=H-TS\\] ^eq-energy','由 [[^eq-energy]] 可得。',table+'\n\n^table-data','见 [[^table-data]]。',
   html+'\n^html-demo','见 [[^html-demo]]。','> [!note] 温度\n> 保持恒温。 ^note-temp','见 [[^note-temp]]。',
-  '~~~svg\n<svg width="40" height="24"><circle cx="12" cy="12" r="10"/></svg>\n~~~\n^code-fig','见 [[^code-fig]]。',
+  '~~~svg\n<svg width="40" height="24"><circle cx="12" cy="12" r="10"/></svg>\n~~~\n^svg-fig','见 [[^svg-fig]]。',
   '~~~python\nprint("[[^eq-energy]]")\n~~~\n^code-demo','见 [[^code-demo]]。',
   '$$F=ma$$ ^eq-energy','再用 [[^eq-energy]]。'];
-const expected = ['Eq. (0-1)','Eq. (1-2)','Table 1-2','HTML 1-2','Note 1-2','svg','python','Eq. (1-3)'];
+const expected = ['外部/Eq. (0-1)','Eq. (1-2)','Table 1-2','HTML 1-2','Note 1-2','SVG 1-1','Code 1-1','Eq. (1-3)'];
 let app, page, resume, finish;
 const requests = [];
 const server = createServer(async (req,res) => {
@@ -94,7 +94,16 @@ try {
   await expect(live.locator('.cm-wikilink')).toHaveText(expected);
   await expect(live.locator('.cm-equation-number')).toHaveText(['(1-2)','(1-3)']);
   await expect(live.locator('.cm-html-preview iframe')).toHaveCount(0);
-  assert.ok(!(await read()).includes('eq-energy-3'));
+  await expect.poll(read).toContain('eq-energy-3');
+  await expect.poll(read).toContain('state=streaming');
+  const liveId = (await read()).match(/state=streaming[^}]*\} \^(msg-a-\w+)/)[1];
+  const figure = live.locator('.cm-svg-diagram');
+  await expect(figure.getByTitle('复制显式引用')).toHaveCount(1);
+  await page.evaluate(() => { navigator.clipboard.writeText = async text => { window.lastCopy = text; }; });
+  await figure.getByTitle('复制显式引用').evaluate(el=>el.click());
+  await expect.poll(()=>page.evaluate(()=>window.lastCopy)).toBe('![[^svg-fig]]');
+  await figure.getByTitle('复制隐式引用').evaluate(el=>el.click());
+  await expect.poll(()=>page.evaluate(()=>window.lastCopy)).toBe('[[^svg-fig]]');
   if (process.env.SHALE_REFERENCE_PREVIEW) await page.screenshot({path:process.env.SHALE_REFERENCE_PREVIEW});
   await page.evaluate(()=>{
     window.slow=[];
@@ -114,6 +123,7 @@ try {
   await expect.poll(read).toContain('[[^eq-energy-4]]');
   const source = await read();
   assert.ok(source.startsWith(prefix.trimEnd()));
+  assert.ok(source.includes(liveId) && !source.includes('state=streaming'));
   for (const s of ['笔记 [[^eq-energy]]','^eq-energy-3','由 [[^eq-energy-3]]','^table-data-2','[[^table-data-2]]','print("[[^eq-energy]]")']) assert.ok(source.includes(s),s);
   assert.equal(await fs.readFile(path.join(vault,'外部.md'),'utf8'),other);
   await expect(saved.locator('[data-render-pending]')).toHaveCount(0);
@@ -136,12 +146,14 @@ try {
     await expect(page.getByTitle('从中断处继续写')).toBeVisible();
   };
   await interrupt('模拟中断');
+  const interruptedId = (await read()).match(/state=streaming[^}]*\} \^(msg-a-\w+)/)[1];
   await page.reload();
   await expect(page.locator('.agent-bottom [role=alert]')).toContainText('已找回',{timeout:15000});
   if (process.env.SHALE_REFERENCE_PREVIEW) await page.screenshot({path:process.env.SHALE_REFERENCE_PREVIEW.replace('.png','-retry.png')});
   await page.getByTitle('从中断处继续写').click();
   await expect.poll(read,{timeout:15000}).toContain('续写完成，见 [[^eq-energy-5]]');
   const joined = await read();
+  assert.ok(joined.includes(interruptedId) && !joined.includes('state=streaming'));
   assert.ok(joined.includes('$$G=H-TS$$ ^eq-energy-5'));
   assert.equal(joined.split('模拟中断').length,2);
   assert.equal(joined.split('半截公式').length,2);
@@ -159,7 +171,7 @@ try {
   await interrupt('再次中断');
   await page.getByTitle('从头重试这个问题').click();
   await expect.poll(read,{timeout:15000}).toContain('重新开始。');
-  assert.equal((await read()).split('再次中断').length,2);
+  assert.equal((await read()).split('再次中断').length,3);
   assert.equal(requests[7].messages.at(-1).content,'再次中断');
   console.log('PASS interrupted reload, resume across math, retry, preserve old answers and continue saved answer');
   const selectExcerpt = async (from, to) => {

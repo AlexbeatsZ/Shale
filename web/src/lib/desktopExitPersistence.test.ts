@@ -211,7 +211,7 @@ describe('desktop close coordinator against the production main implementation',
       { sender: host.window.webContents, senderFrame: null },
     ];
     for (const event of denied) for (const channel of ['desktop:mcp-inspect', 'desktop:mcp-enabled', 'desktop:mcp-connect', 'desktop:mcp-configure', 'desktop:mcp-copy-config',
-      'agent:access', 'agent:outputs', 'agent:page-info', 'agent:quotas', 'agent:skills', 'agent:login', 'agent:accounts', 'agent:import', 'agent:models', 'agent:start', 'agent:stop', 'agent:recovery', 'agent:remove']) {
+      'agent:access', 'agent:outputs', 'agent:page-info', 'agent:quotas', 'agent:skills', 'agent:login', 'agent:accounts', 'agent:import', 'agent:models', 'agent:start', 'agent:stop', 'agent:importFragment', 'agent:remove']) {
       await expect(host.invoke(channel, event, 'Start')).rejects.toThrow('Local application frame');
     }
     frame.url = 'https://untrusted.example/';

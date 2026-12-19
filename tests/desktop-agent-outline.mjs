@@ -78,7 +78,7 @@ try {
     await expect(action('第 3 轮 · 还有问题')).toBeVisible();
   }
   await page.locator('.agent-page:visible').getByRole('button',{name:'源码模式'}).click();
-  await expect(page.locator('.cm-agent-header[data-shale-no-format="true"] .cm-agent-author').first()).toBeVisible();
+  await expect(page.locator('.cm-line').filter({hasText:'@我{}'}).first()).toBeVisible();
   await expect(action('第 3 轮 · 还有问题')).toHaveCount(0);
   await expect(action('归属')).toHaveCount(3);
   assert.equal(await fs.readFile(path.join(vault,chat),'utf8'),original);

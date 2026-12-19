@@ -50,6 +50,29 @@ const answerLabels: Partial<Record<ContentTarget['kind'], string>> = {
   equation: '复制公式', table: '复制表格', code: '复制代码块', html: '复制 HTML', callout: '复制 Callout',
 };
 
+// CodeMirror keeps existing chart DOM when later paragraphs arrive. Attach
+// references to those controls too, without reloading iframes or losing selection.
+export function refreshAnswerButtons(root: HTMLElement, source: NonNullable<ReturnType<typeof contextOf>['mathSource']>) {
+  const targets = new Map(contentTargets(source.model).targets.map(t => [t.kind + ':' + t.focus.from, t]));
+  for (const button of root.querySelectorAll<HTMLButtonElement>('button[data-stream-kind]')) {
+    const from = Number(button.dataset.streamStart) + source.from;
+    const to = Number(button.dataset.streamEnd) + source.from;
+    const block = targets.get(button.dataset.streamKind + ':' + from);
+    const id = block && block.focus.to === to && source.model.text.slice(from, to) === liveText.get(button)
+      ? block.id : undefined;
+    if (id === button.dataset.answerTarget) continue;
+    for (const action of liveActions.get(button) ?? []) action.remove();
+    delete button.dataset.answerTarget;
+    if (!id) continue;
+    button.dataset.answerTarget = id;
+    const actions = knownReferenceButtons(id);
+    button.after(...actions);
+    liveActions.set(button, actions);
+  }
+}
+const liveText = new WeakMap<HTMLButtonElement, string>();
+const liveActions = new WeakMap<HTMLButtonElement, HTMLButtonElement[]>();
+
 /** Explicit (embed) and implicit (link) copy buttons; fragments do not own the source identity. */
 export function referenceButtons(view: EditorView, target: ReferenceTarget): HTMLButtonElement[] {
   const context = contextOf(view);
@@ -66,6 +89,12 @@ export function referenceButtons(view: EditorView, target: ReferenceTarget): HTM
     const title = target.kind === 'svg' || target.kind === 'mermaid'
       ? '复制图表' : answerLabels[target.kind] ?? '复制内容';
     const copy = answerCopyButton(view, () => ({ from: block && block.captionRange && source ? block.captionRange.from - source.from : from, to }), title);
+    if (context.answerMode === 'preview') {
+      copy.dataset.streamKind = target.kind;
+      copy.dataset.streamStart = String(from);
+      copy.dataset.streamEnd = String(to);
+      liveText.set(copy, view.state.sliceDoc(from, to));
+    }
     if (!block) return [copy];
     copy.dataset.answerTarget = block.id;
     return [copy, ...knownReferenceButtons(block.id)];

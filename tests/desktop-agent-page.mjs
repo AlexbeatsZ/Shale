@@ -397,15 +397,15 @@ try {
   await expect(live.locator('mjx-container')).toHaveCount(2);
   await expect(live.locator('.cm-table')).toContainText('光化学');
   assert.ok(await editor.evaluate(el => el.isConnected));
-  assert.ok(!(await read()).includes('讲解安排总览'));
+  await expect.poll(read).toContain('讲解安排总览');
   const diagram = '.cm-mermaid:not([data-render-pending]) > div > svg';
   await expect(live.locator(diagram)).toContainText('光物理过程', { timeout: 15000 });
   await expect(live.locator('.pele-math')).toHaveCount(3);
   await expect(live.frameLocator('.cm-svg-diagram iframe').locator('[data-shale-label] mjx-container')).toHaveAttribute('aria-label', 'S_1');
   await expect(live).not.toContainText('```mermaid');
   await expect(live.getByTitle('复制图表')).toHaveCount(2);
-  await expect(live.getByTitle('复制显式引用')).toHaveCount(0);
-  await expect(live.getByTitle('复制隐式引用')).toHaveCount(0);
+  await expect(live.locator('.cm-mermaid, .cm-svg-diagram').getByTitle('复制显式引用')).toHaveCount(2);
+  await expect(live.locator('.cm-mermaid, .cm-svg-diagram').getByTitle('复制隐式引用')).toHaveCount(2);
   for (const mode of ['dark', 'light']) {
     await page.evaluate(mode => window.dispatchEvent(new CustomEvent('settings-changed', { detail: { ui: {
       theme: 'shale-' + mode, themeColorSource: 'custom', themeSeed: '#385398', fontTextSize: 21,
@@ -421,6 +421,23 @@ try {
       await page.screenshot({ path: process.env.SHALE_AGENT_STREAM, scale: 'css' });
     }
   }
+  const copied = await live.locator('.cm-mermaid, .cm-svg-diagram').getByTitle('复制显式引用').evaluateAll(async buttons => {
+    const result = [];
+    const write = navigator.clipboard.writeText;
+    navigator.clipboard.writeText = async text => { result.push(text); };
+    try { for (const button of buttons) button.click(); }
+    finally { navigator.clipboard.writeText = write; }
+    return result;
+  });
+  assert.equal(copied.length, 2);
+  await note.evaluate((el, text) => {
+    const view = el.cmTile.root.view;
+    view.dispatch({changes:{from:view.state.doc.length,insert:text}});
+  }, '\n\n' + copied.join('\n\n') + '\n\n结束');
+  const embedded = page.locator('[data-document-id="教材.md"] .cm-note-embed');
+  await expect(embedded.locator('.cm-mermaid svg').first()).toBeAttached();
+  await expect(embedded.locator('.cm-svg-diagram')).toBeAttached();
+  console.log('PASS split note embeds live Mermaid and SVG');
   console.log('PASS live table, math, checked Mermaid and SVG, note colors in light/dark');
   await expect.poll(question.value).toBe('');
   assert.equal(await live.locator('.cm-content').first().evaluate(fontSize), size);
@@ -433,6 +450,7 @@ try {
   await expect(page.locator('.agent-bottom [role=alert]')).toContainText('已停止');
   await expect(page.getByTitle('发送')).toBeVisible();
   await expect.poll(question.value).toBe(pendingText);
+  await expect(embedded.locator('.cm-svg-diagram')).toBeAttached();
   console.log('PASS pending draft, failure recovery, single-question retry, stop and cache usage');
   await app.close();
   await launch();
@@ -446,7 +464,7 @@ try {
   await expect(page.getByRole('button', { name: '生成文件', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '源码模式', exact: true }).click();
   await expect(page.locator('[data-document-id="06 Agents/整体相位与概率 1.md"][data-mode="source"]')).toBeVisible();
-  assert.equal(((await read()).match(/^@(?:我|study-[ab])\{[^}\n]*\} \^msg-[ua]-/gm) || []).length, 5);
+  assert.equal(((await read()).match(/^@(?:我|study-[ab])\{[^}\n]*\} \^msg-[ua]-/gm) || []).length, 6);
   await page.evaluate(() => window.app.workspace.getLeaf('split').openFile(window.app.vault.getAbstractFileByPath('长对话.md')));
   const long = page.locator('.agent-page').last();
   await expect(long.locator('.agent-message')).toHaveCount(52);

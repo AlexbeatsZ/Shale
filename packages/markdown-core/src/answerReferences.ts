@@ -1,6 +1,6 @@
-import { safeAnswer } from './agentPage.js';
+import { safeAnswer, agentPage } from './agentPage.js';
 import { equationCounter } from './equations.js';
-import { answerDefinitions, type ContentTarget } from './contentTargets.js';
+import { answerDefinitions, contentTargets, type ContentTarget } from './contentTargets.js';
 import { academicBlocks } from './academicBlocks.js';
 import { htmlContents } from './htmlContent.js';
 import type { MarkdownModel, NumberingStart } from './syntax.js';
@@ -10,12 +10,12 @@ import { analyzeMarkdown } from './syntax.js';
 
 // Treat the answer as a message body, including when it starts with "---".
 // Literalized answers and Markdown examples have no live definitions.
-export function answerReferencePlan(answer: string) {
+export function answerReferencePlan(answer: string, previous?: MarkdownModel) {
   if (!answer.includes('^')) return;
   const text = answer.replace(/\r\n?/g, '\n').trimEnd();
   if (safeAnswer(text) !== text) return;
   const model = analyzeMarkdown('\n' + text);
-  const definitions = answerDefinitions(model).map(t => ({ id: t.id, anchor: t.anchor! }));
+  const definitions = answerDefinitions(model).map(t => ({ id: t.id, anchor: t.anchor!, start: t.focus.from - 1, kind: t.kind }));
   if (!definitions.length) return;
   const names = new Set(definitions.map(e => e.id));
   const meta = extractMetadata(model);
@@ -25,6 +25,16 @@ export function answerReferencePlan(answer: string) {
     resolve(occupied: Iterable<string>) {
       const used = new Set(occupied);
       for (const block of meta.blockIds) if (!anchors.has(block.from)) used.add(block.id);
+      // Offsets are relative to this message, adjusted for names already
+      // rewritten in this pass. A late explicit label inherits the ID that
+      // readers could already copy when the closing fence arrived.
+      const last = previous && agentPage(previous)?.messages.at(-1);
+      const published = new Map<number, ContentTarget>();
+      if (previous && last?.state === 'streaming') {
+        for (const t of contentTargets(previous).targets)
+          if (t.kind !== 'message' && t.focus.from >= last.from) published.set(t.focus.from - last.from, t);
+      }
+      let shift = 0;
       const edits: SourceChange[] = [];
       const next = new Map<string, number>();
       const local = new Map<string, string>();
@@ -33,12 +43,17 @@ export function answerReferencePlan(answer: string) {
       // shadows its predecessor only for links that follow that definition.
       function advance(until: number) {
         while (index < definitions.length && definitions[index].anchor.to <= until) {
-          const { id, anchor } = definitions[index++];
-          let assigned = id;
-          if (used.has(id)) {
+          const { id, anchor, start, kind } = definitions[index++];
+          const old = published.get(start + shift);
+          const fixed = old?.kind === kind ? old.id : undefined;
+          let assigned = fixed ?? id;
+          if (!fixed && used.has(id)) {
             let suffix = next.get(id) ?? 2;
             do { assigned = id + '-' + suffix++; } while (used.has(assigned) || names.has(assigned));
             next.set(id, suffix);
+          }
+          if (assigned !== id) {
+            shift += assigned.length - id.length;
             edits.push({ ...anchor, insert: '^' + assigned });
           }
           used.add(assigned);
@@ -46,7 +61,7 @@ export function answerReferencePlan(answer: string) {
         }
       }
       for (const link of meta.linkOccurrences) {
-        if (link.kind !== 'wiki' || link.embed || !link.target.startsWith('^')) continue;
+        if (link.kind !== 'wiki' || !link.target.startsWith('^')) continue;
         advance(link.from);
         const id = link.target.slice(1), assigned = local.get(id);
         if (!assigned || assigned === id) continue;
@@ -54,6 +69,7 @@ export function answerReferencePlan(answer: string) {
         const offset = raw.indexOf(link.target);
         if (offset < 0) continue;
         const from = link.from + offset;
+        shift += assigned.length - id.length;
         edits.push({ from, to: from + link.target.length, insert: '^' + assigned });
       }
       advance(Infinity);

@@ -346,11 +346,14 @@ retired companion credentials, identities or unrelated services.
 
 Packaged macOS uses the same separately signed `mcp-keychain` helper for every
 Shale-owned Agent secret, not only the MCP runtime key. Account grants and
-compatible-service keys in `agent/*/profile.json`, interrupted-answer recovery
-files, memory-job snapshots and compacted answer caches are stored with the
+compatible-service keys in `agent/*/profile.json`, memory-job snapshots and compacted answer caches are stored with the
 `mac1:` AES-GCM envelope backed by the `Shale MCP` keychain item. The helper
 checks the parent identifier and certificate leaf before reading the key and
 disables keychain interaction for background opens.
+
+From PRD 1.183, unfinished answers are in the conversation Markdown. Import a
+matching old encrypted fragment only for its unanswered question. Remove it
+only after the document saves. Review docs/design/ before reusing this code.
 
 Existing Electron `safeStorage` values remain readable for one migration pass.
 The first successful read verifies the plaintext, atomically rewrites the same

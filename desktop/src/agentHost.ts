@@ -174,27 +174,16 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     if (!service.functionTools && !service.quotas.length) return [{ label: '请启动支持额度查询的新版 codex-plus', windows: [] }];
     return service.quotas;
   });
-  handle('recovery', async (_win, key: string, text?: string) => {
+  // One-time import of a pre-0.2.69 fragment. No new recovery files.
+  handle('importFragment', async (_win, key: string, consumed?: boolean) => {
     if (typeof key !== 'string' || !/^[\w-]{43}\.[\da-f-]{36}\.msg-u-[\da-f]{32}$/.test(key)) throw Error('对话恢复标识无效。');
-    const dir = path.join(root, 'recovery'), target = path.join(dir, key);
-    if (text === undefined) {
-      try {
-        const stored = await secureStorage.decrypt(await fs.readFile(target, 'utf8'));
-        if (stored.legacy) {
-          const migrated = await secureStorage.encrypt(stored.result);
-          if ((await secureStorage.decrypt(migrated)).result !== stored.result) throw Error('恢复草稿迁移校验失败');
-          await atomic(target, migrated);
-        }
-        return stored.result;
-      }
-      catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return ''; throw Error('无法恢复回答。'); }
+    const target = path.join(root, 'recovery', key);
+    if (consumed === true) {
+      await fs.rm(target, { force: true });
+      return '';
     }
-    if (typeof text !== 'string') throw Error('恢复草稿格式无效。');
-    if (text) {
-      await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-      await atomic(target, await secureStorage.encrypt(text));
-    } else await fs.rm(target, { force: true });
-    return '';
+    try { return (await secureStorage.decrypt(await fs.readFile(target, 'utf8'))).result; }
+    catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return ''; throw Error('无法迁移未完成的回答。'); }
   });
   handle('skills', async (_win, vault: string, pagePath?: string) => listAgentSkills(dataDir, vault, pagePath));
   handle('accounts', async () => {
@@ -324,7 +313,9 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     // Completion via invoke can overtake the last webContents.send. Return the full committed text.
     let answer = '';
     const activity: AgentActivity[] = [];
+    let commentary = false;
     const transition = (row?: AgentActivity) => {
+      commentary = false;
       deadline.progress();
       if (answer.trim()) activity.push({ status: 'comment', text: answer.trim() });
       answer = '';
@@ -337,7 +328,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     };
     const delta = (s: string) => {
       answer += s;
-      if (!win.isDestroyed() && !signal.aborted) win.webContents.send('agent:delta', turn.id, s);
+      if (!commentary && !win.isDestroyed() && !signal.aborted) win.webContents.send('agent:delta', turn.id, s);
     };
     try {
       const connection = shared(turn.account) ? await connectPlus(fetch, signal) : undefined;
@@ -358,7 +349,10 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           request.effort = route?.efforts.includes('low') ? 'low' : '';
         }
         library.capture(vault, stage ?? (naming ? '自动取名' : selecting ? '技能选择' : stream === delta || functions ? '正式回答' : '历史压缩'), instructions, request.messages, functions);
-        const final = stream === delta ? () => transition() : undefined;
+        const final = stream === delta ? (isFinal: boolean) => {
+          if (isFinal) transition();
+          else commentary = true;
+        } : undefined;
         deadline.progress();
         const receive = (text: string) => {
           if (text) deadline.progress();
@@ -516,7 +510,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           }, delta, Math.min(32000, Math.floor(contextWindow * .2)))) {
             // Tool events already moved any preceding public text into the activity log.
           }
-          if (!answer.trim()) throw Error('模型未返回回答。');
+          if (commentary || !answer.trim()) throw Error('模型未返回回答。');
           const references = webReferences(answer, runtime.sources, runtime.results);
           if (references) delta(references);
           const usage = meter.result(windows.get(modelKey) ?? contextWindow, estimate + tokens(answer));

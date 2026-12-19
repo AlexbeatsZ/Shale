@@ -331,6 +331,8 @@ export default function App() {
       if (root) root.inert = true;
       releaseClose = () => { if (root) root.inert = previousInert; };
       try {
+        const { flushAgentAnswers } = await import('./lib/agentConversation');
+        await flushAgentAnswers();
         await saveWorkspaceBeforeExit();
         if (generation !== closeGeneration) throw new Error('关闭请求已取消');
       } catch (error) {

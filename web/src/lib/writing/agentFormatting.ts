@@ -25,7 +25,7 @@ export function formatWithMessageProtection(text: string, format: (source: strin
     const message = page.messages[i];
     const start = text.lastIndexOf('\n', target.anchor!.from) + 1;
     const end = text.indexOf('\n', target.anchor!.to);
-    if (automatic.some(t => t.from >= target.from && t.to <= target.to)) {
+    if (message.state === 'streaming' || automatic.some(t => t.from >= target.from && t.to <= target.to)) {
       protect(start, target.to);
     } else {
       protect(start, end);

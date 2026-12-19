@@ -54,7 +54,7 @@ export async function connectPlus(fetch: Transport, signal: AbortSignal, file = 
   const models = (id: string) => routes.filter(m => m.subscription === (id === plus.id));
   return {
     models, quotas: Array.isArray(data.quotas) ? data.quotas : [], functionTools: data.functionTools === true, imageInput: data.imageInput === true,
-    async send(turn: AgentTurn, page: string, delta: (text: string) => void, instructions = studyInstructions, functions?: Functions, meter?: TurnMeter, final?: () => void) {
+    async send(turn: AgentTurn, page: string, delta: (text: string) => void, instructions = studyInstructions, functions?: Functions, meter?: TurnMeter, final?: (isFinal: boolean) => void) {
       const route = models(turn.account).find(m => m.id === turn.model);
       if (!route || (turn.effort && !route.efforts.includes(turn.effort))) throw Error('模型配置已变化，请刷新服务。');
       const body = JSON.stringify({

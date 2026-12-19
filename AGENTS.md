@@ -18,6 +18,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-19 PRD 1.183 / Mac arm64 0.2.69。正式回答分批写入对话，未完成末条 state=streaming 可继续写，已写入的完整图表可立即引用。旧恢复文件仅导入匹配的未答问题。源码移除角色装饰，保留阅读标题和格式化保护。见 docs/design/agent-page.md 和 tests/reports/live-answer-20261219.md。
 - 2026-12-19 PRD 1.182 / Mac arm64 0.2.68。启用 noteTypography 时粗体、斜体和高亮末尾标点一律外置。嵌套样式一次处理，详见 docs/design/native-writing.md。
 - 2026-12-19 PRD 1.181 / Mac arm64 0.2.67。阅读视图与整条消息嵌入共用透明细框、左上彩色粗体标题。消息引用按源文件问题顺序，提问次数固定 1。对话输入与格式 3 不变。见 docs/design/agent-page.md、content-references.md 及 tests/reports/agent-message-headers-20261219.md。
 - 2026-12-19 PRD 1.180 / Mac arm64 0.2.66 已安装。长期记忆按内容动态组织 Topics，自动维护 memory_summary.md 和 MEMORY.md。纠正请编辑主题，自动区外保留手写内容。Mac STEM 已更新默认模板并完成首次整理。测试及限制见 tests/reports/agent-memory-20261219.md 和 docs/design/agent-page.md。

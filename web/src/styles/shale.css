@@ -2091,20 +2091,6 @@ audio.media-embed { display: block; width: min(100%, 480px); max-width: 100%; ma
 .cm-paged-embed canvas { display:block; width:100%; height:auto; filter:var(--embed-filter,none); cursor:pointer; }
 .cm-paged-embed[data-render-error] { color:var(--text-muted); padding:.5em; border:1px dashed var(--background-modifier-border); }
 
-/* Source-mode message headers retain their actual text and cursor positions. */
-.cm-editor .cm-line.cm-agent-header {
-  --agent-ink: var(--color-blue);
-  background-color: color-mix(in srgb, var(--agent-ink) 8%, transparent);
-  box-shadow: inset 2px 0 var(--agent-ink);
-  font-family: var(--font-mono);
-  overflow-wrap: anywhere;
-}
-.cm-editor .cm-line.cm-agent-header[data-agent-role="user"] { --agent-ink: var(--color-purple); }
-.cm-agent-header .cm-agent-author { color: var(--agent-ink); font-weight: 650; }
-.cm-agent-header .cm-agent-key { color: var(--text-accent); }
-.cm-agent-header .cm-agent-value { color: var(--text-normal); }
-.cm-agent-header .cm-agent-id { color: var(--text-muted); }
-
 .cm-message-frame, .cm-note-embed.cm-message-frame {
   box-sizing: border-box;
   width: 100%;

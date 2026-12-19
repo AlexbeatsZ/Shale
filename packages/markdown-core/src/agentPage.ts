@@ -2,7 +2,7 @@ import { parsePagedReference } from './pagedReferences.js';
 import { parseLinkTarget } from './links.js';
 import { fromHtml } from 'hast-util-from-html';
 import { blockContainers } from './blocks.js';
-import { contentTargets } from './contentTargets.js';
+import { answerDefinitions, contentTargets } from './contentTargets.js';
 import { parseYamlSource } from './properties.js';
 import { analyzeMarkdown, type MarkdownModel } from './syntax.js';
 import { changesBetween, type SourceChange } from './source.js';
@@ -20,6 +20,8 @@ export interface AgentPin {
 }
 
 export interface AgentMessage {
+  state?: string;
+  tail?: string;
   pins?: AgentPin[];
   id: string;
   role: 'user' | 'assistant';
@@ -31,9 +33,9 @@ export interface AgentMessage {
   from: number;
 }
 export interface AgentPage { id: string; messages: AgentMessage[]; effort?: string; error?: string }
-export interface AgentMessageOptions { pins?: AgentPin[]; modelId?: string; effort?: string; verbosity?: string }
+export interface AgentMessageOptions { state?: string; tail?: string; pins?: AgentPin[]; modelId?: string; effort?: string; verbosity?: string }
 const effortPattern = /^[\w-]{0,32}$/;
-const optionKeys = ['modelId', 'effort', 'verbosity'] as const;
+const optionKeys = ['modelId', 'effort', 'verbosity', 'state', 'tail'] as const;
 function messageOptions(options?: AgentMessageOptions) {
   const fields: string[] = [];
   for (const key of optionKeys) {
@@ -279,14 +281,101 @@ function literalAnswer(body: string, language = 'text') {
   const fence = '\x60'.repeat(width);
   return [fence + language, body, fence].join('\n');
 }
-export function appendAgentMessage(model: MarkdownModel, role: AgentMessage['role'], input: string, name = '', metadata?: AgentMessageOptions) {
+// Keep unfinished markup inert without turning earlier figures into literal text.
+// The tail is the original suffix inside a variable-width text fence. Its length
+// makes the wrapping reversible even after an interruption in the middle of TeX.
+export function resumeAnswer(message: AgentMessage) {
+  if (message.state !== 'streaming' || !message.tail) return message.text;
+  if (/^n\d{1,6}$/.test(message.tail)) return message.text + '\n'.repeat(Number(message.tail.slice(1)));
+  const size = Number(message.tail);
+  const end = message.text.lastIndexOf('\n');
+  const fence = message.text.slice(end + 1);
+  const start = end - size;
+  const marker = fence + 'text\n';
+  const prefix = message.text.slice(0, start - marker.length);
+  if (!Number.isSafeInteger(size) || size < 1 || !/^\x60{3,}$/.test(fence) ||
+      start < marker.length || message.text.slice(start - marker.length, start) !== marker ||
+      (prefix && !prefix.endsWith('\n\n'))) throw Error('回答末尾已变化，请检查源码。');
+  return prefix.slice(0, -2) + message.text.slice(start, end);
+}
+
+export function answerParts(input: string, pending: boolean) {
+  const raw = input.replace(/\r\n?/g, '\n').replace(/^\n+/, '');
+  // A name can arrive one character at a time. Never publish a truncated ID.
+  const suffix = pending ? /(?:^|\s)\^[\p{L}\p{N}_-]*$/u.exec(raw) : null;
+  const end = suffix ? suffix.index : raw.length;
+  const text = raw.slice(0, end).replace(/\n+$/, '');
+  if (safeAnswer(text) === text) return { body: text, rest: raw.slice(text.length) };
+  const model = analyzeMarkdown('\n' + text);
+  // Find the earliest unsafe line outside valid fences. Searching the raw
+  // answer would mistake the first legitimate <svg> for unsafe prose and
+  // detach the label below the last chart.
+  const candidates: number[] = [];
+  let cursor = 1;
+  const check = (until: number) => {
+    const section = model.text.slice(cursor, until);
+    if (!unsafeAnswerText(section)) return false;
+    const line = section.split('\n').findIndex(value => unsafeAnswerText(value));
+    candidates.push(cursor - 1 + section.split('\n').slice(0, line).join('\n').length);
+    return true;
+  };
+  for (const block of blockContainers(model)) {
+    if (block.kind !== 'code' || block.from < cursor) continue;
+    if (check(block.from)) break;
+    candidates.push(block.from - 1);
+    if (!block.closed || !allowedCode(block.language.toLowerCase(), block.body)) break;
+    cursor = block.to;
+  }
+  check(model.text.length);
+  for (const target of answerDefinitions(model).slice(-2)) candidates.push(target.anchor!.to - 1);
+  candidates.push(text.lastIndexOf('\n'));
+  for (const at of candidates.filter(n => n > 0).sort((a,b) => b-a)) {
+    const body = text.slice(0, at).replace(/\n+$/, '');
+    if (body && safeAnswer(body) === body) return { body, rest: raw.slice(body.length) };
+  }
+  return { body: '', rest: raw };
+}
+
+export function writeAgentAnswer(model: MarkdownModel, id: string, body: string, rest: string,
+    name: string, options: AgentMessageOptions, pending: boolean) {
+  const last = agentPage(model)?.messages.at(-1);
+  const replace = last?.id === id;
+  if (replace ? last.state !== 'streaming' : last?.role !== 'user') throw Error('回答位置已变化。');
+  const header = replace ? model.text.lastIndexOf('\n@', last.from - 1) + 1 : model.text.length;
+  const base = replace ? analyzeMarkdown(model.text.slice(0, header - 1)) : model;
+  const from = base.text.length;
+  const attempt = (head: string, tail: string, lines = 0) => {
+    const text = head + (tail ? (head ? '\n\n' : '') + literalAnswer(tail) : '');
+    const metadata = { ...options, state: pending ? 'streaming' : undefined,
+      tail: pending && tail ? String(tail.length) : pending && lines ? 'n' + lines : undefined };
+    const change = appendAgentMessage(base, 'assistant', text, name, metadata, id);
+    if (!change.insert.endsWith('\n\n' + text + '\n')) return;
+    return { from, to: model.text.length, insert: change.insert };
+  };
+  const raw = body + rest;
+  // Preserve exact line breaks for continuation without showing an empty code block.
+  const plain = body && rest.length < 1_000_000 && !/[^\n]/.test(rest);
+  const change = plain ? attempt(body, '', rest.length) : attempt(body, rest);
+  if (change) return change;
+  // The next-message probe may detect an unfinished math delimiter.
+  const split = raw.lastIndexOf('\n\n');
+  if (split > 0) {
+    const before = attempt(raw.slice(0, split), raw.slice(split));
+    if (before) return before;
+  }
+  const quoted = attempt('', raw);
+  if (!quoted) throw Error('无法保存回答末尾。');
+  return quoted;
+}
+
+export function appendAgentMessage(model: MarkdownModel, role: AgentMessage['role'], input: string, name = '', metadata?: AgentMessageOptions, answerId?: string) {
   const page = agentPage(model);
   if (!page || page.error || !input.trim()) throw new Error('对话不可写或消息为空');
   const user = role === 'user';
   const label = name.replace(/[^\p{L}\p{M}\p{N} ._+():/@-]/gu, ' ').replace(/ +/g, ' ').slice(0, 250).trim();
   const author = user ? '我' : label && label !== '我' ? label : '助手';
   const options = messageOptions(user ? undefined : metadata);
-  const id = 'msg-' + (user ? 'u-' : 'a-') + crypto.randomUUID().replaceAll('-', '');
+  const id = !user && answerId ? answerId : 'msg-' + (user ? 'u-' : 'a-') + crypto.randomUUID().replaceAll('-', '');
   const trailer = user ? pinTrailer(id, metadata?.pins) : '';
   const raw = input.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
   const from = model.text.length;

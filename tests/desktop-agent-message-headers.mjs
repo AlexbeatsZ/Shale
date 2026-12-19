@@ -79,7 +79,11 @@ try {
   await page.setViewportSize({width:1200,height:850});
   await mode('源码模式');
   await expect(frames).toHaveCount(0);
-  await expect(page.locator('.cm-agent-header')).toHaveCount(4);
+  await expect(page.locator('.cm-agent-header, .cm-agent-author, .cm-agent-id')).toHaveCount(0);
+  const header = page.locator('.cm-line').filter({hasText:'@我{}'}).first();
+  await expect(header).toBeVisible();
+  await expect(header).toHaveCSS('box-shadow','none');
+  if (process.env.SHALE_SOURCE_IMAGE) await page.screenshot({path:process.env.SHALE_SOURCE_IMAGE,scale:'css'});
   await mode('对话视图');
   await expect(reply.first()).toBeVisible();
   await expect(frames).toHaveCount(0);

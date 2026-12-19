@@ -59,7 +59,7 @@ export interface AgentBridge {
   importFile(): Promise<void>;
   remove(id: string): Promise<void>;
   models(id: string): Promise<AgentModel[]>;
-  recovery(key: string, text?: string): Promise<string>;
+  importFragment(key: string, consumed?: boolean): Promise<string>;
   start(turn: AgentTurn, page: string): Promise<{ activity?: AgentActivity[]; usage?: AgentUsage; answer: string; compressed: number; usedSkills: string[]; skillWarning?: string }>;
   onCompacting(listener: (id: string) => void): () => void;
   stop(id: string): Promise<void>;

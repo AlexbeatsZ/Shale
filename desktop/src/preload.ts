@@ -74,7 +74,7 @@ const desktopApi: DesktopBridge = {
     importFile: () => ipcRenderer.invoke('agent:import'),
     remove: id => ipcRenderer.invoke('agent:remove', id),
     models: id => ipcRenderer.invoke('agent:models', id),
-    recovery: (key, text) => ipcRenderer.invoke('agent:recovery', key, text),
+    importFragment: (key, consumed) => ipcRenderer.invoke('agent:importFragment', key, consumed),
     start: (turn, page) => ipcRenderer.invoke('agent:start', turn, page),
     onCompacting: listener => {
       const handler = (_event: unknown, id: string) => listener(id);

@@ -32,7 +32,7 @@ test('reading frames share question numbers without changing live and source mod
   await expect(page.locator('[data-slot="0"] .cm-message-frame')).toHaveCount(0);
   await page.evaluate(() => window.renderHarness.mode(1, 'source'));
   await expect(frames).toHaveCount(0);
-  await expect(reader.locator('.cm-agent-header')).toHaveCount(4);
+  await expect(reader.locator('.cm-agent-header, .cm-agent-author, .cm-agent-id')).toHaveCount(0);
   expect(await page.evaluate(() => window.renderHarness.source(1))).toBe(doc);
 });
 

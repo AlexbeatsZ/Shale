@@ -127,14 +127,15 @@ try {
   console.log('PASS three commands, public progress once per follow-up, live and folded details, clean Markdown');
   await draft.fill('第二讲'); await draft.press('Enter');
   await expect(page.getByText(/未收到完整结束事件/)).toBeVisible({ timeout: 15000 });
-  await expect.poll(async () => (await fs.readdir(path.join(profile, 'agent', 'recovery'))).length).toBe(1);
+  await expect.poll(read).toContain('state=streaming');
+  await assert.rejects(fs.stat(path.join(profile, 'agent', 'recovery')), {code:'ENOENT'});
   await page.reload();
   await expect(page.getByText(/已找回未完成的回答/)).toBeVisible({ timeout: 15000 });
   await expect(page.locator('.agent-turn-live')).toContainText(partial);
   await expect(page.locator('.agent-log')).toBeFocused();
   const doc = await read();
   assert.equal(doc.split(lesson).length, 2);
-  assert.equal(doc.includes(partial), false);
+  assert.equal(doc.includes(partial), true);
   assert.equal(requests, commands.length + 2);
   assert.doesNotMatch(JSON.stringify(turns.at(-1)), /找到了六张图|echo check|step-1/);
   console.log('PASS complete long lesson saved once, truncated response recovered after reload, no replay');

@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-19（强调范围）
+Cập nhật lần cuối: 2026-12-19（回答实时写入）
+
+- [x] 1.183 学习回答实时保存、即时引用与源码显示。
 
 - [x] 1.182 统一粗体、斜体和高亮尾标点。
 
@@ -1391,6 +1393,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-19 1.183 实现学习回答实时保存和引用，移除源码消息头装饰。
 
 - 2026-12-19 PRD 1.182 三种强调样式统一移出末尾标点，Mac 0.2.68 实包使用 STEM 配置验证两次保存。
 

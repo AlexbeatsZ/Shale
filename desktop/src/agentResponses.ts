@@ -36,7 +36,7 @@ function toolError(error?: { param?: string; code?: string; message?: string }) 
     ['unsupported_tools', 'invalid_tool_call', 'tools_not_supported'].includes(error?.code ?? '');
 }
 const interrupted = '回答中断，未收到完整结束事件。';
-export async function streamAnswer(response: Response, plan: boolean, delta: (s: string) => void, enabled = false, meter?: TurnMeter, final?: () => void): Promise<Item[]> {
+export async function streamAnswer(response: Response, plan: boolean, delta: (s: string) => void, enabled = false, meter?: TurnMeter, final?: (isFinal: boolean) => void): Promise<Item[]> {
   const calls = new FunctionStream();
   if (!response.ok || !response.body) {
     if ([400, 413, 422].includes(response.status)) {
@@ -85,7 +85,7 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
         if (enabled && event.choices?.[0]?.finish_reason === 'tool_calls' && !calls.hasChatCalls)
           throw new ToolsUnavailable();
         if (plan && event.type === 'response.output_item.added' && event.item?.type === 'message' &&
-            event.item.phase === 'final_answer') final?.();
+            (event.item.phase === 'final_answer' || event.item.phase === 'commentary')) final?.(event.item.phase === 'final_answer');
         if (plan && event.type === 'response.completed' && event.response?.status === 'completed') {
           const items = calls.finish();
           if (emitted || items.length) return items;

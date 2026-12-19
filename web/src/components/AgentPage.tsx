@@ -10,6 +10,7 @@ import MarkdownView from './MarkdownView';
 import { preserveAgentScroll } from '../lib/agentScroll';
 import { useAgentVim } from '../lib/agentVim';
 import { nativeVimDisabled } from '../lib/nativeVim';
+import { refreshAnswerButtons } from '../lib/blockControls';
 import { resolveContentLink } from '../lib/contentReferences';
 import { agentPage, forkAgentPage, answerNumbering, contentTargets, type ContentTarget, type MarkdownModel, streamingAnswer, analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
 import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
@@ -271,10 +272,27 @@ function useCandidate(doc: DocumentSession) {
 const reason = (e: unknown) => e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '操作失败';
 
 const streamExtensions = nativeVimDisabled.of(true);
-function StreamingAnswer({ id, source, context, prefix }: {
+function StreamingAnswer({ id, source, context, prefix, message }: {
+  message?: AgentMessage;
   id: string; source: string; context: RenderContext; prefix: MarkdownModel;
 }) {
-  const numberingStart = useMemo(() => answerNumbering(prefix), [prefix]);
+  const host = useRef<HTMLDivElement>(null);
+  const before = message ? prefix.text.slice(0, message.from) : prefix.text;
+  const numberingStart = useMemo(() => answerNumbering(analyzeMarkdown(before)), [before]);
+  useLayoutEffect(() => {
+    const root = host.current;
+    if (!message || !root) return;
+    // streamingAnswer adds a leading newline so '---' cannot become frontmatter.
+    const origin = { model: prefix, from: message.from - 1 };
+    const refresh = () => refreshAnswerButtons(root, origin);
+    refresh();
+    const observer = new MutationObserver(records => {
+      if (records.some(r => [...r.addedNodes].some(n => n instanceof Element &&
+        (n.matches('[data-stream-kind]') || n.querySelector('[data-stream-kind]'))))) refresh();
+    });
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [message, prefix]);
   const reading = useMemo(() => {
     const targets = new Map<string, Promise<(ContentTarget & { sourcePath: string }) | undefined>>();
     async function lookup(target: string) {
@@ -303,7 +321,7 @@ function StreamingAnswer({ id, source, context, prefix }: {
     analysis.numberingStart = numberingStart;
     return { snapshot, analysis };
   }, [id, source, numberingStart]);
-  return <div className="agent-md"><MarkdownView snapshot={snapshot} analysis={analysis} context={reading} mode="reading"
+  return <div ref={host} className="agent-md"><MarkdownView snapshot={snapshot} analysis={analysis} context={reading} mode="reading"
     layout="embedded" showTitle={false} extensions={streamExtensions} /></div>;
 }
 
@@ -389,7 +407,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
     const from = range?.focus.from ?? request.range?.from ?? request.location?.anchor;
     if (from !== undefined) {
       const index = page.messages.findIndex(m => m.from - 1 <= from && from <= m.from + m.text.length);
-      const node = log.current?.querySelectorAll<HTMLElement>('.agent-message')[index];
+      const node = log.current?.querySelectorAll<HTMLElement>('.agent-message, .agent-turn-live[data-message-id]')[index];
       if (!node) { source(); return null; }
       if (range && range.kind !== 'message' && !node.querySelector('.agent-md .cm-content')) return null;
       cancelRestore.current();
@@ -400,9 +418,10 @@ export default function AgentPage({ doc, page, context, source, active = true, t
         const editor = node.querySelector<HTMLElement>('.agent-md .cm-editor');
         const view = editor && EditorView.findFromDOM(editor);
         if (!view) return null;
-        const start = from - message.from;
+        const offset = message.from - (node.classList.contains('agent-turn-live') ? 1 : 0);
+        const start = from - offset;
         if (start < 0 || start >= view.state.doc.length) return { status: 'missing' };
-        revealMessageRange(view, { from: start, to: Math.min(view.state.doc.length, focus.to - message.from) });
+        revealMessageRange(view, { from: start, to: Math.min(view.state.doc.length, focus.to - offset) });
       } else {
         const block = fragment?.startsWith('^') && node.querySelector<HTMLElement>(`[data-answer-target="${CSS.escape(fragment.slice(1))}"]`);
         const target = (block && block.closest<HTMLElement>(
@@ -589,7 +608,8 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   const instruction = /^\/(compact|dive|rename)(?:[ \t]+([^\r\n]+))?$/i.exec(draft.trim());
   const canSend = instruction ? !pending && !state.uploading : ready && draft.trim();
   const last = page.messages.at(-1);
-  const retry = ready && last?.role === 'user' && state.retry?.version === doc.snapshot.version &&
+  const live = last?.state === 'streaming' && last.id === state.liveId ? last : undefined;
+  const retry = ready && (last?.role === 'user' || live) && state.retry?.version === doc.snapshot.version &&
     (!draft || draft === state.retry.draft) ? state.retry.draft : undefined;
   const canRepeat = ready && !draft && !partial && last?.role === 'assistant';
   const submit = (action?: AnswerAction, question?: string, originalPins?: Pin[]) => {
@@ -693,6 +713,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
         <p>直接提问即可查找库中笔记，输入 @ 选择技能。</p>
       </div>}
       {page.messages.map((message, index) => {
+        if (message === live) return null;
         const previous = page.messages[index - 1];
         return <Message key={message.id} activity={state.records[message.id]} message={message} pageId={page.id} doc={doc} context={context}
           regenerate={canRepeat && message.role === 'assistant' && previous?.role === 'user'
@@ -701,7 +722,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
       })}
       {!partial && retryButton && <div className="agent-msg-actions is-visible">{retryButton}</div>}
       {state.plan && <AgentPlan data={state.plan} />}
-      {(pending || partial || state.activity.length > 0) && <article className={`agent-turn-live ${pending ? 'is-streaming' : 'is-partial'}`}>
+      {(pending || partial || state.activity.length > 0) && <article data-message-id={live?.id} className={`agent-turn-live ${pending ? 'is-streaming' : 'is-partial'}`}>
         <div className="agent-byline">
           <span className={`agent-avatar${pending ? '' : ' is-warn'}`} aria-hidden="true">
             <Icon name={pending ? 'sparkles' : 'triangle-alert'} size={13} />
@@ -709,7 +730,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
           <span>{pending ? name : '未完成的回答'}</span>
         </div>
         {!!state.activity.length && <Activity key={state.final ? 'final' : 'progress'} rows={state.activity} live={!state.final} />}
-        {partial && <StreamingAnswer prefix={doc.analysis} id={pending || page.id + '-partial'} source={partial} context={context} />}
+        {partial && <StreamingAnswer message={live} prefix={doc.analysis} id={pending || page.id + '-partial'} source={partial} context={context} />}
         {pending ? !state.inquiry && state.activity.at(-1)?.status !== 'running' &&
           <div className={partial ? 'agent-stream-tail' : 'agent-thinking'}>
             <LoadingIndicator size={partial ? 'inline' : undefined} compact={!partial} label={compacting ? '正在压缩早期对话' : '正在生成回答'} />
