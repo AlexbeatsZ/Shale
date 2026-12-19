@@ -44,7 +44,7 @@ function messageOptions(options?: AgentMessageOptions) {
   }
   return '{' + fields.join(';') + '}';
 }
-function readOptions(raw?: string): AgentMessageOptions {
+export function readAgentMessageOptions(raw?: string): AgentMessageOptions {
   const result: AgentMessageOptions = {};
   if (raw) for (const pair of raw.split(';')) {
     const [key, value] = pair.split('=');
@@ -153,7 +153,7 @@ function readPage(model: MarkdownModel): AgentPage | null {
   const messages: AgentMessage[] = result.targets.filter(t => t.kind === 'message').map(t => {
     return {
       ...(t.id.startsWith('msg-a-') && t.messageAuthor !== '助手' ? { model: t.messageAuthor } : {}),
-      ...readOptions(t.messageOptions),
+      ...readAgentMessageOptions(t.messageOptions),
       id: t.id, role: t.id.startsWith('msg-u-') ? 'user' : 'assistant', from: t.from, text: model.text.slice(t.from, t.to),
     };
   });

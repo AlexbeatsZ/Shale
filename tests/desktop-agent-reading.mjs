@@ -9,8 +9,8 @@ const vault = path.join(root, 'vault'), profile = path.join(root, 'profile');
 const file = '化学平衡.md', note = '笔记.md';
 const blocks = [
   ['.math-block', '复制公式', '$$K = \\frac{[C]}{[A][B]}$$', 'eq'],
-  ['.cm-mermaid', '复制图表', '~~~mermaid\nflowchart LR\n A[反应物] --> B[生成物]\n~~~', 'code'],
-  ['.cm-svg-diagram', '复制图表', '~~~svg\n<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><circle cx="60" cy="20" r="18" fill="#428675"/></svg>\n~~~', 'code'],
+  ['.cm-mermaid', '复制图表', '~~~mermaid\nflowchart LR\n A[反应物] --> B[生成物]\n~~~', 'mermaid'],
+  ['.cm-svg-diagram', '复制图表', '~~~svg\n<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><circle cx="60" cy="20" r="18" fill="#428675"/></svg>\n~~~', 'svg'],
   ['.cm-html-preview', '复制 HTML', '~~~html\n<button onclick="this.textContent=2">1</button>\n~~~', 'html'],
   ['.cm-table-wrap', '复制表格', '|物质|浓度|\n|---|---|\n|A|1|', 'table'],
   ['.md-code', '复制代码块', '~~~python\nprint(42)\n~~~', 'code'],

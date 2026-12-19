@@ -2104,3 +2104,40 @@ audio.media-embed { display: block; width: min(100%, 480px); max-width: 100%; ma
 .cm-agent-header .cm-agent-key { color: var(--text-accent); }
 .cm-agent-header .cm-agent-value { color: var(--text-normal); }
 .cm-agent-header .cm-agent-id { color: var(--text-muted); }
+
+.cm-message-frame, .cm-note-embed.cm-message-frame {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 0.55em;
+  background: transparent;
+  padding: .55em .85em .65em;
+}
+.cm-message-heading {
+  display: flex;
+  gap: .48em;
+  align-items: baseline;
+  text-align: left;
+  --message-color: rgb(var(--callout-tip));
+  font: inherit;
+  font-weight: 600;
+  color: var(--message-color);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-bottom: .3em;
+}
+.cm-message-heading::before {
+  content: '';
+  flex: none;
+  width: .52em;
+  height: .52em;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translateY(-.08em);
+}
+.cm-message-heading[data-role="question"] { --message-color: rgb(var(--callout-example)); }
+.theme-light .cm-message-heading { color: color-mix(in srgb, var(--message-color) 60%, var(--text-normal)); }
+.theme-light .cm-message-heading[data-role="question"] { color: color-mix(in srgb, var(--message-color) 85%, var(--text-normal)); }
+.cm-message-heading strong { font: inherit; font-weight: 700; }

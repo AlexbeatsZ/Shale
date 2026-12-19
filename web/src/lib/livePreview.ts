@@ -1,3 +1,4 @@
+import { messageHeading } from './agentHeaderDecorations';
 import { contentNumberBefore, EmbedSections, fragmentHeadings, numbered, projectedNumbers, sections, type ProjectionContext } from './contentReferenceProjection';
 import { headingOffset } from './embedProperties';
 import { originalMarkdown } from './embedProjection';
@@ -150,7 +151,7 @@ class WikilinkWidget extends WidgetType {
         void context.previewTarget(destination.fragment).then(target => {
           if (controller.signal.aborted) return;
           if (target) {
-            const prefix = this.alias === null && target.number && target.sourcePath !== context.sourcePath
+            const prefix = this.alias === null && (target.number || target.messageNumber) && target.sourcePath !== context.sourcePath
               ? sourceName(target.sourcePath) + '/' : '';
             a.textContent = prefix + contentReferenceLabel(target, this.alias, calloutConfigurationSnapshot().configuration);
           }
@@ -165,7 +166,8 @@ class WikilinkWidget extends WidgetType {
           const original = model && contentTargets(model).targets.find(candidate => '^' + candidate.id === destination.fragment);
           const target = original && this.contentNumber ? { ...original, number: this.contentNumber } : original;
           const file = sourceName(note?.path ?? '');
-          const prefix = file && this.alias === null && target?.number && !this.contentNumber ? file + '/' : '';
+          const external = target?.kind === 'message' ? note?.path !== context.sourcePath : target?.number && !this.contentNumber;
+          const prefix = file && this.alias === null && external ? file + '/' : '';
           // A configured Callout may use an eq/fig/etc raw type. Resolve the
           // concrete structural kind before choosing equation presentation.
           const equation = target?.kind === 'equation' && data?.equations ? equationTarget(data.equations, destination.fragment) : undefined;
@@ -877,6 +879,13 @@ class NoteEmbedWidget extends WidgetType {
         const key = embedKey(res.path, destination.fragment);
         const cyclic = !!res.path && trail.includes(key);
         const fragment = cyclic ? null : res.read();
+        if (destination.fragment.startsWith('^msg-')) {
+          const model = fragment?.mathSource?.model;
+          const target = model && contentTargets(model).targets.find(t => t.kind === 'message' && '^' + t.id === destination.fragment);
+          box.classList.toggle('cm-message-frame', !!target);
+          box.querySelector(':scope > .cm-message-heading')?.remove();
+          if (target) content.before(messageHeading(document, target));
+        }
         report(fragment?.equations ? embeddedFormulas(fragment.equations, fragment.from, fragment.from + fragment.source.length) : []);
         if (fragment && !view.state.readOnly) {
           if (expand.parentNode !== controls) controls.prepend(expand);

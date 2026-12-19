@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-19（学习记忆）
+Cập nhật lần cuối: 2026-12-19（消息阅读与引用）
+
+- [x] 1.181 阅读视图的问答范围与消息引用编号。
 
 - [x] 1.180 动态主题与自动维护记忆摘要、档案。
 
@@ -1387,6 +1389,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-19 PRD 1.181 Mac 0.2.67 阅读视图消息标题、范围和引用编号，验证两种主题及视图切换。
 
 - 2026-12-19 按实际学习内容组织主题和可查阅的记忆档案，完成单元与签名包跨对话验收。
 

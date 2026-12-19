@@ -18,6 +18,7 @@ export interface ContentTarget extends SourceSpan {
   kind: 'figure' | 'heading' | 'equation' | 'code' | 'svg' | 'mermaid' | 'callout' | 'table' | 'html' | 'range' | 'message';
   focus: SourceSpan;
   label: string;
+  messageNumber?: string;
   messageAuthor?: string;
   messageOptions?: string;
   number?: string | null;
@@ -150,9 +151,11 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
     }
   }
   const forbidden = [...model.literal, ...model.html, ...model.htmlBlocks, ...markdownComments(model), ...mathRegions(model), ...(model.frontmatter ? [model.frontmatter] : [])];
+  let question = 0;
   for (const { anchor, label, options, from, to } of messageBodies(model)) {
+    if (anchor.id.startsWith('msg-u-')) question++;
     if (!text.slice(from, to).trim()) { issue(anchor.id, 'Empty message'); continue; }
-    add({ id: anchor.id, kind: 'message', messageAuthor: label, messageOptions: options, from, to, focus: { from, to }, anchor,
+    add({ id: anchor.id, kind: 'message', messageNumber: Math.max(1, question) + '-1', messageAuthor: label, messageOptions: options, from, to, focus: { from, to }, anchor,
       label: label + ' · ' + text.slice(from, Math.min(from + 48, to)).replace(/\s+/g, ' ') });
   }
   const markers: { id: string; edge: string; from: number; to: number; node?: SyntaxRange; inline?: boolean }[] = [];
@@ -328,6 +331,8 @@ export function createContentTarget(model: MarkdownModel, selection: SourceSpan,
 /** Shared display contract for links, suggestions, MCP and captions. No source writes. */
 export function contentReferenceLabel(target: ContentTarget, alias: string | null, configuration: CalloutConfiguration = emptyCalloutConfiguration()): string {
   if (alias !== null) return !alias.trim() || alias.trim() === '~' ? contentTargetName(target.id) : alias;
+  if (target.kind === 'message' && target.messageNumber)
+    return `Msg. (${target.id.startsWith('msg-u-') ? 'Q' : 'A'}-${target.messageNumber})`;
   if (target.kind === 'figure') return `Fig. ${target.number}`;
   if (target.kind === 'svg' || target.kind === 'mermaid' || target.kind === 'code') return `${fenceLabels[target.kind]} ${target.number}`;
   if (target.kind === 'html') return `HTML ${target.number}`;
