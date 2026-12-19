@@ -25,6 +25,7 @@ import YamlTitle from './rules/yaml-title';
 import YamlTitleAlias from './rules/yaml-title-alias';
 import BlockquoteStyle from './rules/blockquote-style';
 import {IgnoreTypes, ignoreListOfTypes} from './utils/ignore-types';
+import {formatWithMessageProtection} from '../agentFormatting';
 import {noteTypography} from '../noteTypography';
 import {protectFormulaDollars} from '../analysis';
 import CollapseDisplayMath from './rules/collapse-display-math';
@@ -62,13 +63,14 @@ export class RulesRunner {
   skipFile: boolean;
 
   lintText(runOptions: RunLinterRulesOptions): string {
-    this.skipFile = false;
-    const originalText = runOptions.oldText;
-    [this.disabledRules, this.skipFile] = getDisabledRules(originalText);
-    if (this.skipFile) {
-      return originalText;
-    }
+    [this.disabledRules, this.skipFile] = getDisabledRules(runOptions.oldText);
+    if (this.skipFile) return runOptions.oldText;
+    return formatWithMessageProtection(runOptions.oldText, oldText =>
+      this.lintMarkdown({ ...runOptions, oldText }));
+  }
 
+  private lintMarkdown(runOptions: RunLinterRulesOptions): string {
+    const originalText = runOptions.oldText;
     timingBegin(getTextInLanguage('logs.rule-running'));
 
     const preRuleText = getTextInLanguage('logs.pre-rules');

@@ -73,6 +73,13 @@ export function markdownAst(text: string): Node {
   };
   for (let index = 0; index < model.nodes.length; index++) {
     const n = model.nodes[index];
+    // Lezer includes residual indentation in nested ListItem ranges.
+    // The rule library expects the first character to be the marker.
+    if (n.name === 'ListMark' && n.parent !== null) {
+      const item = mapped.get(n.parent);
+      if (item?.type === 'listItem') item.position.start = point(n.from);
+      continue;
+    }
     const type = /^ATXHeading[1-6]$/.test(n.name) ? 'heading' : names[n.name];
     if (
       !type ||

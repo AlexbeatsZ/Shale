@@ -58,3 +58,33 @@ it('does not exchange nested bold text with later list items during CJK spacing'
   expect(result.trimEnd()).toBe(['**这一段是加粗的**. 下面','**没有句号的段落**','这是**重点**, 继续.','','- **列表项**','- **还有一项**'].join('\n'));
   expect(format(result)).toBe(result);
 });
+
+it('preserves the parent list across a display and indented paragraphs on repeated saves', () => {
+  const config = compileFormattingSettings({ noteTypography: true, ruleConfigs: {
+    'unordered-list-style': { enabled: true, 'list-style': '-' },
+    'convert-spaces-to-tabs': { enabled: true, tabsize: '4' },
+    'remove-consecutive-list-markers': { enabled: true },
+    'move-math-block-indicators-to-their-own-line': { enabled: true },
+    'trailing-spaces': { enabled: true },
+  } });
+  const save = (text: string) => formatText(text, 'note.md', {}, config);
+  const source = [
+    '- 复合', '\t导带中的电子重新返回价带, 填补原来的空穴:', '',
+    '    \\[', '    \\mathrm e^-+\\mathrm h^+\\longrightarrow\\text{能量释放}', '    \\]', '',
+    '\t这个过程称为电子--空穴复合 (Recombination).', '- 分离并参与电极反应',
+    '\t如果电子和空穴被界面电场分离, 向不同方向运动, 就可以:', '    ', '    - 利用电子进行还原反应；', '    * 利用空穴进行氧化反应。',
+  ];
+  for (const separator of [[], ['    ']]) {
+    const result = save([...source.slice(0, 10), ...separator, ...source.slice(11)].join('\n'));
+    expect(result.trimEnd().split('\n').filter(line => line.trim())).toEqual([
+      ...source.slice(0, 10).filter(Boolean), '\t- 利用电子进行还原反应', '\t- 利用空穴进行氧化反应',
+    ]);
+    expect(result).toContain('(Recombination).\n- 分离');
+    expect(save(result)).toBe(result);
+  }
+});
+
+it('keeps indented embed groups and quoted continuations within the item', () => {
+  const source = '> 1. 图例\n>    解释\n> \n>    ![[^svg-a]]![[^html-b]]\n> \n>    补充\n> 2. 下一项';
+  expect(noteTypography(source)).toBe(source);
+});

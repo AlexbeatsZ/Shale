@@ -17,9 +17,9 @@ await fs.writeFile(path.join(profile, 'desktop-config.json'), JSON.stringify({ v
 await fs.writeFile(path.join(vault, '课本.pdf'), makePdfFixture({ pages: 2, imagePage: 2 }));
 await fs.writeFile(path.join(vault, '公式.md'), '# 功与能\n\n$$\nE=mc^2\n$$ ^eq-energy\n');
 const body = [
-  '---', 'shale-page: agent', 'agent-format: 2', 'agent-id: ' + crypto.randomUUID(), '---', '',
-  '**我** ^msg-u-' + 'a'.repeat(32), '', '需要原图和公式。', '',
-  '**助手** ^msg-a-' + 'b'.repeat(32), '', '![[^eq-energy]]', '', '![[课本.pdf#page=2&object=image-1]]', '',
+  '---', 'shale-page: agent', 'agent-format: 3', 'agent-id: ' + crypto.randomUUID(), '---', '',
+  '@我{} ^msg-u-' + 'a'.repeat(32), '', '需要原图和公式。', '',
+  '@助手{} ^msg-a-' + 'b'.repeat(32), '', '![[^eq-energy]]', '', '![[课本.pdf#page=2&object=image-1]]', '',
   '![[课本.pdf#page=2&rect=0.15,0.5,0.55,0.3]]', '',
 ].join('\n');
 await fs.writeFile(path.join(vault, '引用会话.md'), body);

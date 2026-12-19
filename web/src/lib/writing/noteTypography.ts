@@ -72,6 +72,21 @@ export function noteTypography(text: string) {
   while (text.includes(key)) key += '\uE000';
   const values = new Map<string, string>();
   let at = offset, source = '';
+  // Track newlines inside actual list items before masking multi-line
+  // formulas and fences. Their internal newlines don't create output rows.
+  const items = model.nodes.filter(n => n.name === 'ListItem');
+  const continuations = new Set<number>();
+  let item = 0, row = 0;
+  const appendPlain = (end: number) => {
+    const plain = text.slice(at, end);
+    for (const match of plain.matchAll(/\n/g)) {
+      const pos = at + match.index;
+      while (item < items.length && items[item].to <= pos) item++;
+      row++;
+      if (item < items.length && items[item].from <= pos) continuations.add(row);
+    }
+    source += plain;
+  };
   for (const span of spans.sort((a, b) => a.from - b.from || b.to - a.to)) {
     if (span.from < at) continue;
     const token = key + (span.block ? 'B' : span.explicit ? 'E' : span.image ? 'M' : 'I') + values.size + '\uE001';
@@ -83,10 +98,11 @@ export function noteTypography(text: string) {
       value = value.replace(continuation, '\n' + '> '.repeat(depth));
     }
     values.set(token, value);
-    source += text.slice(at, span.from) + token;
+    appendPlain(span.from);
+    source += token;
     at = span.to;
   }
-  source += text.slice(at);
+  appendPlain(text.length);
   const output: string[] = [];
   const rows = source.split('\n');
   const tableRows = new Set<number>();
@@ -103,8 +119,9 @@ export function noteTypography(text: string) {
   const lines = rows.flatMap((line, index) => {
     const prefix = line.match(quote)?.[0] ?? '', body = line.slice(prefix.length);
     const table = tableRows.has(index) || /^\|.*\|$/.test(body.trim());
-    if (table || !body.includes(key + 'E') || marker.test(body.trim()) || /^#{1,7}\s/.test(body.trim()))
-      return [{ line, table, group: false }];
+    const continuation = continuations.has(index);
+    if (continuation || table || !body.includes(key + 'E') || marker.test(body.trim()) || /^#{1,7}\s/.test(body.trim()))
+      return [{ line, table, group: false, continuation }];
     const parts: string[] = [];
     let start = 0;
     for (const match of body.matchAll(explicit)) {
@@ -115,17 +132,16 @@ export function noteTypography(text: string) {
       start = match.index + match[0].length;
     }
     if (body.slice(start).trim()) parts.push(body.slice(start).trimStart());
-    return parts.map(part => ({ line: prefix + part, table: false, group: part.includes(key + 'E') }));
+    return parts.map(part => ({ line: prefix + part, table: false, continuation, group: part.includes(key + 'E') }));
   });
   let prior = '', level = 0;
-  for (const { line, table, group } of lines) {
+  for (const { line, table, group, continuation } of lines) {
     const prefix = line.match(quote)?.[0] ?? '';
     const depth = prefix.match(/>/g)?.length ?? 0;
     let body = line.slice(prefix.length);
     const trimmed = body.trim();
     const kind = !trimmed ? '' : group || trimmed.startsWith(key + 'B') ? 'block' : /^#{1,7}\s/.test(trimmed) ? 'heading'
       : marker.test(trimmed) ? 'list' : table ? 'table' : 'text';
-    const continuation = prior === 'list' && /^\s+/.test(body) && kind === 'text';
     if (prior && kind && !continuation && !anchor.test(trimmed) &&
         (depth !== level || kind !== prior || kind === 'block' || kind === 'heading'))
       output.push('> '.repeat(Math.min(level, depth)));
@@ -133,8 +149,8 @@ export function noteTypography(text: string) {
       /^\s*:?-+:?\s*$/.test(cell) ? cell : prose(cell).replace(ending, '')).join('|');
     else if (kind === 'block' || kind === 'list') body = prose(body).replace(ending, '');
     else if (kind) body = prose(body);
-    output.push('> '.repeat(depth) + body);
-    if (!anchor.test(trimmed)) prior = continuation ? 'list' : kind;
+    output.push((continuation ? prefix : '> '.repeat(depth)) + body);
+    if (!anchor.test(trimmed)) prior = continuation && kind ? 'list' : kind;
     level = depth;
   }
   return text.slice(0, offset) + output.join('\n').replace(new RegExp(key + '[BEMI]\\d+\uE001', 'g'), token => values.get(token)!);

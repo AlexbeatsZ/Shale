@@ -42,7 +42,7 @@ function messageOptions(options?: AgentMessageOptions) {
     const encoded = encodeURIComponent(value).replace(/[!'()*]/g, ch => '%' + ch.charCodeAt(0).toString(16));
     fields.push(key + '=' + encoded);
   }
-  return fields.length ? ' · {' + fields.join(';') + '}' : '';
+  return '{' + fields.join(';') + '}';
 }
 function readOptions(raw?: string): AgentMessageOptions {
   const result: AgentMessageOptions = {};
@@ -56,7 +56,7 @@ function readOptions(raw?: string): AgentMessageOptions {
 }
 export function newAgentPage(effort?: string) {
   const value = effort !== undefined && effortPattern.test(effort) ? effort : undefined;
-  return ['---', 'shale-page: agent', 'agent-format: 2', 'agent-id: ' + crypto.randomUUID(),
+  return ['---', 'shale-page: agent', 'agent-format: 3', 'agent-id: ' + crypto.randomUUID(),
     ...(value !== undefined ? ['agent-default-effort: ' + (value || '""')] : []), '---', ''].join('\n');
 }
 export function setAgentEffort(model: MarkdownModel, effort: string): SourceChange[] {
@@ -144,7 +144,7 @@ function readPage(model: MarkdownModel): AgentPage | null {
   const doc = parseYamlSource(yaml);
   if (doc.get('shale-page') !== 'agent') return null;
   const id = doc.get('agent-id');
-  if (doc.errors.length || doc.get('agent-format') !== 2 || typeof id !== 'string' || !/^[\da-f-]{36}$/i.test(id))
+  if (doc.errors.length || doc.get('agent-format') !== 3 || typeof id !== 'string' || !/^[\da-f-]{36}$/i.test(id))
     return { id: '', messages: [], error: '请检查对话的文档属性和格式版本。' };
   const defaultEffort = doc.get('agent-default-effort');
   const result = contentTargets(model);
@@ -164,7 +164,7 @@ function readPage(model: MarkdownModel): AgentPage | null {
 
 const passiveCode = /^(python|lean|text|js|javascript|typescript|json|rust|c\+\+|cpp|bash|sh|latex|math|sql|md|markdown)?$/i;
 const executableJs = /\/\/\s*@(shale|obsidian)-js\b/i;
-const unsafeProse = /<\s*\/?[a-z!][^>\n]*>|!\s*\[|^[ \t]*\*\*[^\n]*?\*\*[ \t]+\^msg-/im;
+const unsafeProse = /<\s*\/?[a-z!][^>\n]*>|!\s*\[|^[ \t]*@[^\n]*?\{[^\n]*?\}[ \t]+\^msg-/im;
 
 // This is a storage check, not HTML sanitization. A renderer must still use
 // an opaque, network-disabled frame with no host bridge for self-contained HTML.
@@ -285,17 +285,17 @@ export function appendAgentMessage(model: MarkdownModel, role: AgentMessage['rol
   const user = role === 'user';
   const label = name.replace(/[^\p{L}\p{M}\p{N} ._+():/@-]/gu, ' ').replace(/ +/g, ' ').slice(0, 250).trim();
   const author = user ? '我' : label && label !== '我' ? label : '助手';
-  const comment = user ? '' : messageOptions(metadata);
+  const options = messageOptions(user ? undefined : metadata);
   const id = 'msg-' + (user ? 'u-' : 'a-') + crypto.randomUUID().replaceAll('-', '');
   const trailer = user ? pinTrailer(id, metadata?.pins) : '';
   const raw = input.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
   const from = model.text.length;
   for (const body of [user ? raw : safeAnswer(raw), literalAnswer(raw)]) {
-    const insert = (model.text.endsWith('\n') ? '\n' : '\n\n') + '**' + author + '**' + comment +
+    const insert = (model.text.endsWith('\n') ? '\n' : '\n\n') + '@' + author + options +
       ' ^' + id + '\n\n' + body + trailer + '\n';
     // Probe the next header too: an unclosed code fence or formula would swallow it.
     const probe = 'msg-u-' + crypto.randomUUID().replaceAll('-', '');
-    const next = agentPage(analyzeMarkdown(model.text + insert + '\n**我** ^' + probe + '\n\nprobe\n'));
+    const next = agentPage(analyzeMarkdown(model.text + insert + '\n@我{} ^' + probe + '\n\nprobe\n'));
     if (next && !next.error && next.messages.length === page.messages.length + 2 &&
       next.messages.at(-1)?.id === probe && next.messages.at(-2)?.id === id &&
       page.messages.every((item, i) => item.id === next.messages[i].id && item.text === next.messages[i].text))

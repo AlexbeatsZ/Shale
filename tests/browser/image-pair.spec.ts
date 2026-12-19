@@ -56,3 +56,34 @@ test('mixed SVG, HTML and Mermaid references wrap at the available width', async
   await page.setViewportSize({width:700,height:800});
   await expect.poll(async()=>{const [a,b]=await boxes(); return b.top>a.top;}).toBe(true);
 });
+
+test('single visual reference uses the same available width before and after revealing source',async ({page})=>{
+  await page.goto('/__render-test');
+  await page.waitForFunction(()=>!!window.renderHarness);
+  await page.evaluate(()=>{
+    const h=window.renderHarness;
+    h.notes({'source.md':['# Source','~~~svg','<svg viewBox="0 0 780 383" width="100%"><text x="5" y="40">SVG</text></svg>','~~~','^svg-band',
+      '','<div>HTML</div>','','^html-b'].join('\n')});
+    h.reset('start\n\n![[^svg-band]]\n\n![[^html-b]]\n\nend');
+  });
+  const check = async (slot: number) => {
+    const pane = page.locator('[data-slot="' + slot + '"]');
+    const frame = pane.locator('.cm-svg-diagram iframe');
+    await expect(frame).toBeVisible();
+    await expect(pane.locator('.cm-html-block')).toBeVisible();
+    const width = await pane.locator('.cm-line').first().evaluate(el => el.clientWidth);
+    for (const element of [frame, pane.locator('.cm-html-block')]) {
+      await expect.poll(() => element.evaluate(el => el.clientWidth)).toBeCloseTo(width, 0);
+    }
+    await expect.poll(() => frame.evaluate(el => el.clientHeight)).toBe(Math.ceil(width * 383 / 780));
+  };
+  await check(0);
+  await check(1);
+  for (const pos of [10, 0]) {
+    await page.evaluate(p => window.renderHarness.cursor(0, p), pos);
+    await check(0);
+  }
+  await page.setViewportSize({ width: 860, height: 780 });
+  await check(0);
+  await check(1);
+});

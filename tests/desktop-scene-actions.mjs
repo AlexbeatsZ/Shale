@@ -17,8 +17,8 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const url = 'http://127.0.0.1:' + server.address().port + '/';
 const rich = ['## **重点** 和 [网址](https://example.org) 以及 ==高亮==', '', '- 列表一', '- 列表二', '',
   '公式 \\(x^2\\) 和 `x`。', '', '```js', 'const a = 1', '```'].join('\n');
-const source = ['---','shale-page: agent','agent-format: 2','agent-id: ' + crypto.randomUUID(),'---','',
-  '**我** ^msg-u-' + crypto.randomUUID().replaceAll('-', ''),'','测试','','**助手** ^msg-a-' + crypto.randomUUID().replaceAll('-', ''),
+const source = ['---','shale-page: agent','agent-format: 3','agent-id: ' + crypto.randomUUID(),'---','',
+  '@我{} ^msg-u-' + crypto.randomUUID().replaceAll('-', ''),'','测试','','@助手{} ^msg-a-' + crypto.randomUUID().replaceAll('-', ''),
   '', '第一段文字和第二段文字。', '', '公式 $K$。', '', '> [!note] 例子', '> 这是一条标注', '', '[[A]]', '', rich, ''].join('\n');
 const web = 'webviewer://' + crypto.randomUUID();
 let app, page;

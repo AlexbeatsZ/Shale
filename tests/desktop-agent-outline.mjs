@@ -9,10 +9,10 @@ await fs.mkdir(base, {recursive:true});
 const root = await fs.mkdtemp(path.join(base, 'agent-outline-'));
 const vault = path.join(root,'vault'), profile = path.join(root,'profile'), data = path.join(profile,'server-data');
 const chat = '学习.md', note = '笔记.md';
-const message = (role, text) => '**' + (role === 'u' ? '我' : '助手') + '** ^msg-' + role + '-' +
+const message = (role, text) => '@' + (role === 'u' ? '我' : '助手') + '{} ^msg-' + role + '-' +
   crypto.randomUUID().replaceAll('-','') + '\n\n' + text;
 const lines = Array.from({length:55},(_,i) => '观察记录 ' + i);
-const original = ['---\nshale-page: agent\nagent-format: 2\nagent-id: ' + crypto.randomUUID() + '\n---',
+const original = ['---\nshale-page: agent\nagent-format: 3\nagent-id: ' + crypto.randomUUID() + '\n---',
   message('u','为什么会有两个峰？'), message('a', [
     '# 光谱', ...lines, '## 归属', '第一处', ...lines, '## 归属', '第二处', ...lines, '### 小结', ...lines,
   ].join('\n\n')),
@@ -78,6 +78,7 @@ try {
     await expect(action('第 3 轮 · 还有问题')).toBeVisible();
   }
   await page.locator('.agent-page:visible').getByRole('button',{name:'源码模式'}).click();
+  await expect(page.locator('.cm-agent-header[data-shale-no-format="true"] .cm-agent-author').first()).toBeVisible();
   await expect(action('第 3 轮 · 还有问题')).toHaveCount(0);
   await expect(action('归属')).toHaveCount(3);
   assert.equal(await fs.readFile(path.join(vault,chat),'utf8'),original);

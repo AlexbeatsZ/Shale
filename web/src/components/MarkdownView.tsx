@@ -11,6 +11,7 @@ import { codeBlocks, pluginPostProcessing } from '../lib/shale/markdown';
 import { mountMarkdownFragment } from './MarkdownFragment';
 import { Annotation, Compartment, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap, type KeyBinding } from '@codemirror/view';
+import { agentHeaderDecorations } from '../lib/agentHeaderDecorations';
 import { installReader } from '../lib/agentVim';
 import { useVimSettings } from '../lib/vimSettings';
 import { nativeVimExtensions } from '../lib/nativeVim';
@@ -395,7 +396,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
         ...(p.context.allowPlugins ? [nativeWritingExtensions()] : []),
         syntaxHighlighting(shaleHighlightStyle),
         EditorView.lineWrapping,
-        livePreviewState.init(() => isMd && p.mode !== 'source'),
+        livePreviewState.init(() => isMd && p.mode !== 'source'), agentHeaderDecorations,
         livePreviewReadonly.init(() => p.mode === 'reading'),
         noteTitleField.init(() => p.showTitle === false ? '' : p.title ?? titleOf(p.snapshot.id)),
         sourceControls, sourceNavigation, navigationLineGaps(calloutFoldDeco, tableField, frontmatterField), blockEffects, inlineTitle, frontmatterField, tableField, htmlBlockField, diagramField,

@@ -10,11 +10,11 @@ await fs.mkdir(base, {recursive:true});
 const root = await fs.mkdtemp(path.join(base, 'agent-vim-'));
 const vault = path.join(root,'vault'), profile = path.join(root,'profile'), data = path.join(profile,'server-data');
 const chat = '学习.md', note = '笔记.md';
-const message = (role, text) => '**' + (role === 'u' ? '我' : '助手') + '** ^msg-' + role + '-' +
+const message = (role, text) => '@' + (role === 'u' ? '我' : '助手') + '{} ^msg-' + role + '-' +
   crypto.randomUUID().replaceAll('-','') + '\n\n' + text;
 const reading = 'Inbox/阅读.md';
 const body = ['alpha beta','gamma delta','find target', ...Array.from({length:115}, (_, i) => 'row ' + i)].join('\n');
-const original = ['---\nshale-page: agent\nagent-format: 2\nagent-id: ' + crypto.randomUUID() + '\n---',
+const original = ['---\nshale-page: agent\nagent-format: 3\nagent-id: ' + crypto.randomUUID() + '\n---',
   message('u','第一问'),message('a','第一答 $x$\n第二行'),
   message('u','下一问'), message('a','表前\n\n| A | B |\n| --- | --- |\n| X | Y |\n\n```svg\n<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="2"/></svg>\n```\n\n表后'), message('u','再问'),message('a',Array.from({length:85},(_,i)=>'回答第' + (i+1) + '行').join('\n'))].join('\n\n') + '\n';
 let app, page;

@@ -72,7 +72,7 @@ try {
   await fs.writeFile(path.join(data, 'uistate.json'), JSON.stringify({
     tabs: [{ path: file }], activePath: file, leftOpen: false, rightOpen: false,
   }));
-  await fs.writeFile(path.join(vault, file), '---\nshale-page: agent\nagent-format: 2\nagent-id: ' + randomUUID() + '\n---\n');
+  await fs.writeFile(path.join(vault, file), '---\nshale-page: agent\nagent-format: 3\nagent-id: ' + randomUUID() + '\n---\n');
   app = await electron.launch({ executablePath: path.resolve(process.argv[2]), cwd: root,
     args: ['--user-data-dir=' + profile, '--use-mock-keychain', '--shale-test-background'],
     env: { ...process.env, HOME: root, USERPROFILE: root } });

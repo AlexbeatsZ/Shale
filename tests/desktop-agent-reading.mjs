@@ -18,8 +18,8 @@ const blocks = [
 ];
 const answer = ['反应达到平衡时，平衡常数 $K$ 可写为', ...blocks.map(b => b[2])].join('\n\n');
 const id = 'msg-a-' + crypto.randomUUID().replaceAll('-', '');
-const original = ['---','shale-page: agent','agent-format: 2','agent-id: ' + crypto.randomUUID(),'---','',
-  '**我** ^msg-u-' + crypto.randomUUID().replaceAll('-', ''),'','如何表示平衡常数？','','**助手** ^' + id,'',answer,''].join('\n');
+const original = ['---','shale-page: agent','agent-format: 3','agent-id: ' + crypto.randomUUID(),'---','',
+  '@我{} ^msg-u-' + crypto.randomUUID().replaceAll('-', ''),'','如何表示平衡常数？','','@助手{} ^' + id,'',answer,''].join('\n');
 let app;
 try {
   await fs.mkdir(vault);

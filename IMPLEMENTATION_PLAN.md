@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-19（引用与排版）
+Cập nhật lần cuối: 2026-12-19（列表续行和图表尺寸）
+
+- [x] 1.179 列表跨段格式化与独占行图表尺寸，学习对话格式化。
 
 - [x] 1.178 宿主编号、独占行 ID、标题组字、单行折叠引用与粗体标点。
 
@@ -1383,6 +1385,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-19 PRD 1.179 列表续行、独占行图表与学习对话格式 3。Mac 0.2.65 原位更新，7 篇对话已转换并回读引用。
 
 - 2026-12-19 离线图表引用迁移已补齐自动目标和偏移联动。Mac 实库写回、保存索引、完整对话嵌入渲染和重复迁移验证通过。
 

@@ -18,6 +18,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
+- 2026-12-19 PRD 1.179 / Mac arm64 0.2.65 已原位安装。学习对话统一用格式 3 的 @名称{参数} 消息头。STEM 7 篇已迁移，旧客户端不支持格式 3。格式化保护消息头、图钉和有自动引用目标的回答。列表按实际标记及跨段范围排版，独占行图表按正文取宽。见 docs/design/agent-page.md、native-writing.md、content-references.md。
 - 2026-12-19 PRD 1.178 / Mac arm64 0.2.64 已原位安装。显式引用按本笔记位置编号，隐式引用向前找同一目标，无匹配显示源文件名和原编号。连续引用整组空行，图片、SVG、HTML、Mermaid 可混排。隐藏 ID 为零高度，Callout 标题输入和 Agent 引用折叠已修正。STEM 保留段末句号选择并外置粗体尾标点。
 - 2026-12-19 PRD 1.177 / Mac arm64 0.2.63 已安装，恢复草稿支持长回答，普通大纲原位跳转，系统标题跟随所选页。已保存回答可以分支。普通剪贴板只写文本，重复粘贴保留 ID。STEM 启用 linter.noteTypography 和多行宏。升级 CodeMirror 时复查 scripts/patch-codemirror-view.mjs 的独占行图表保留补丁。见 docs/design/agent-page.md、native-writing.md、content-references.md。
 - 2026-12-19 Mac STEM 已补做 0.2.62 图表迁移，旧记录中的预演状态已结束。离线 migrateDiagramAnchors 处理显式定义和回答自动目标，迁移后须检查后续公式等相对位置。见 docs/design/content-references.md。仅离线工具变更，桌面继续使用 0.2.62。

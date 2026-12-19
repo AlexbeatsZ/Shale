@@ -28,10 +28,10 @@ try {
   for (const [i,file] of paths.entries()) {
     await fs.mkdir(path.dirname(path.join(vault,file)), { recursive: true });
     const messages = Array.from({length:i ? 1 : 12}, () => [
-      '**我** ^msg-u-' + crypto.randomUUID().replaceAll('-',''),questions[i],
-      '**助手** ^msg-a-' + crypto.randomUUID().replaceAll('-',''),answers[i],
+      '@我{} ^msg-u-' + crypto.randomUUID().replaceAll('-',''),questions[i],
+      '@助手{} ^msg-a-' + crypto.randomUUID().replaceAll('-',''),answers[i],
     ].join('\n\n'));
-    await fs.writeFile(path.join(vault,file), ['---','shale-page: agent','agent-format: 2','agent-id: '+ids[i],'---','',messages.join('\n\n')].join('\n'));
+    await fs.writeFile(path.join(vault,file), ['---','shale-page: agent','agent-format: 3','agent-id: '+ids[i],'---','',messages.join('\n\n')].join('\n'));
   }
   const initial = [paths[0],'物化笔记.md',paths[2],paths[1]];
   await fs.writeFile(layout,JSON.stringify({tabs:initial.map(path=>({path})),activePath:paths[0],markdownTabOrder:paths,leftOpen:false,rightOpen:false}));

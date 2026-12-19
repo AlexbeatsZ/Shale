@@ -11,9 +11,9 @@ const vault = path.join(root, 'vault'), profile = path.join(root, 'profile');
 const file = '平衡常数.md', data = path.join(profile, 'server-data');
 const table = '|物质|浓度|\n|---|---|\n|A|1|';
 const html = '~~~html\n<button>平衡</button>\n~~~';
-const prefix = ['---','shale-page: agent','agent-format: 2','agent-id: '+crypto.randomUUID(),'---','',
-  '**我** ^msg-u-'+crypto.randomUUID().replaceAll('-',''),'','给出定义。','',
-  '**助手** ^msg-a-'+crypto.randomUUID().replaceAll('-',''),'','# 平衡','',
+const prefix = ['---','shale-page: agent','agent-format: 3','agent-id: '+crypto.randomUUID(),'---','',
+  '@我{} ^msg-u-'+crypto.randomUUID().replaceAll('-',''),'','给出定义。','',
+  '@助手{} ^msg-a-'+crypto.randomUUID().replaceAll('-',''),'','# 平衡','',
   '$$x=1$$ ^eq-start','',table,'',html,'','> [!note] 条件\n> 恒温。',''].join('\n');
 const other = '$$y=2$$ ^eq-energy\n\n$$z=3$$ ^eq-energy-2\n\n' + table + '\n\n^table-data';
 const blocks = ['引用笔记 [[^eq-energy]]。',

@@ -10,8 +10,8 @@ const root = await fs.mkdtemp(path.join(base, 'shale-html-scroll-'));
 const vault = path.join(root, 'vault'), profile = path.join(root, 'profile'), file = '学习.md';
 const id = () => crypto.randomUUID().replaceAll('-', '');
 const preview = height => '~~~html\n<div style="height:' + height + 'px">交互图</div>\n~~~';
-const original = ['---\nshale-page: agent\nagent-format: 2\nagent-id: ' + crypto.randomUUID() + '\n---',
-  '**我** ^msg-u-' + id(), '画两幅图', '**助手** ^msg-a-' + id(), '示意图如下',
+const original = ['---\nshale-page: agent\nagent-format: 3\nagent-id: ' + crypto.randomUUID() + '\n---',
+  '@我{} ^msg-u-' + id(), '画两幅图', '@助手{} ^msg-a-' + id(), '示意图如下',
   '~~~mermaid\nflowchart TD\nA-->B\n~~~', '流程图后',
   '~~~svg\n<svg xmlns="http://www.w3.org/2000/svg" width="360" height="120"><text x="10" y="20">S</text></svg>\n~~~',
   '| 列 |\n| --- |\n| $x$ |', '图表后正文',

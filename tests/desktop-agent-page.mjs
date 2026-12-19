@@ -33,10 +33,10 @@ await fs.writeFile(path.join(vault, '.shale', 'writing.jsonc'), JSON.stringify({
     snippets: '[{trigger:"dm", replacement:"$$$0$$", options:"tA"}]', snippetVariables: '{}' }, linter: {}, hotkeys: {} }));
 const longPage = path.join(vault, '长对话.md');
 const body = Array.from({ length: 52 }, (_, i) => {
-  const role = i % 2 ? '**助手** ^msg-a-' : '**我** ^msg-u-';
+  const role = i % 2 ? '@助手{} ^msg-a-' : '@我{} ^msg-u-';
   return role + crypto.randomUUID().replaceAll('-', '') + '\n\n第' + i + '条 ' + '量子演化。'.repeat(88);
 }).join('\n\n');
-const original = '---\nshale-page: agent\nagent-format: 2\nagent-id: ' + crypto.randomUUID() + '\n---\n\n' + body + '\n';
+const original = '---\nshale-page: agent\nagent-format: 3\nagent-id: ' + crypto.randomUUID() + '\n---\n\n' + body + '\n';
 await fs.writeFile(longPage, original);
 await fs.writeFile(path.join(prompts, 'Tasks/Title.md'), '测试对话标题');
 await fs.writeFile(path.join(vault, folder, '整体相位与概率.md'), '保留原文件');
@@ -330,7 +330,7 @@ try {
   assert.ok(!JSON.stringify(requests[1]).includes('二能级体系'));
   const file = path.join(vault, folder, '整体相位与概率 1.md');
   const read = () => fs.readFile(file, 'utf8');
-  await expect.poll(async () => ((await read()).match(/^\*\*(?:我|study-[ab])\*\*(?: · \{[^}\n]+\})? \^msg-[ua]-/gm) || []).length).toBe(4);
+  await expect.poll(async () => ((await read()).match(/^@(?:我|study-[ab])\{[^}\n]*\} \^msg-[ua]-/gm) || []).length).toBe(4);
   assert.ok(!(await read()).includes('127.0.0.1'));
   assert.ok((await read()).includes('e^{-i(H+cI)t/\\hbar}'));
   await expect(page.locator('.agent-message.assistant').last().locator('mjx-container')).toHaveCount(2);
@@ -444,7 +444,7 @@ try {
   await expect(page.getByRole('button', { name: '生成文件', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '源码模式', exact: true }).click();
   await expect(page.locator('[data-document-id="06 Agents/整体相位与概率 1.md"][data-mode="source"]')).toBeVisible();
-  assert.equal(((await read()).match(/^\*\*(?:我|study-[ab])\*\*(?: · \{[^}\n]+\})? \^msg-[ua]-/gm) || []).length, 5);
+  assert.equal(((await read()).match(/^@(?:我|study-[ab])\{[^}\n]*\} \^msg-[ua]-/gm) || []).length, 5);
   await page.evaluate(() => window.app.workspace.getLeaf('split').openFile(window.app.vault.getAbstractFileByPath('长对话.md')));
   const long = page.locator('.agent-page').last();
   await expect(long.locator('.agent-message')).toHaveCount(52);
@@ -525,7 +525,7 @@ try {
   await page.evaluate(async () => {
     const app = window.app;
     const file = await app.vault.create('06 Agents/学习对话 2.md',
-      '---\nshale-page: agent\nagent-format: 2\nagent-id: ' + crypto.randomUUID() + '\n---\n');
+      '---\nshale-page: agent\nagent-format: 3\nagent-id: ' + crypto.randomUUID() + '\n---\n');
     await app.workspace.getLeaf(false).openFile(file);
   });
   const fresh = page.locator('.agent-page').filter({has: page.locator('.agent-empty')});
@@ -736,7 +736,7 @@ try {
   await expect(follow.getByTitle('发送')).toBeVisible();
   const readConversation = () => fs.readFile(path.join(vault, folder, '光谱/我的标题.md'), 'utf8');
   await expect.poll(readConversation).toContain(acknowledgment);
-  const source = (await readConversation()).match(/^\*\*我\*\* \^(msg-u-[\da-f]+)\s+请记住我光谱学到了拉曼散射$/m)?.[1];
+  const source = (await readConversation()).match(/^@我\{\} \^(msg-u-[\da-f]+)\s+请记住我光谱学到了拉曼散射$/m)?.[1];
   assert.ok(source);
   await settings();
   await expect(organize).toBeEnabled({ timeout: 10000 });
@@ -805,7 +805,7 @@ try {
   const recallId = await page.evaluate(async () => {
     const app = window.app, id = crypto.randomUUID();
     const file = await app.vault.create('06 Agents/光谱/复习.md',
-      '---\nshale-page: agent\nagent-format: 2\nagent-id: ' + id + '\n---\n');
+      '---\nshale-page: agent\nagent-format: 3\nagent-id: ' + id + '\n---\n');
     await app.workspace.getLeaf(false).openFile(file);
     return id;
   });

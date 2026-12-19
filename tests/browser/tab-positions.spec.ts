@@ -8,9 +8,9 @@ const makeAgentDoc = () => {
     const uid = (i + 1).toString(16).padStart(32, 'a');
     const aid = (i + 1).toString(16).padStart(32, 'b');
     const body = Array.from({ length: 14 }, (_, j) => `Turn ${i + 1} answer paragraph ${j + 1}: detailed derivation and notes.`).join('\n\n');
-    return `**我** ^msg-u-${uid}\n\nQuestion ${i + 1}?\n\n**助手** ^msg-a-${aid}\n\n${body}`;
+    return `@我{} ^msg-u-${uid}\n\nQuestion ${i + 1}?\n\n@助手{} ^msg-a-${aid}\n\n${body}`;
   }).join('\n\n');
-  return `---\nshale-page: agent\nagent-format: 2\nagent-id: 11111111-2222-3333-4444-555555555555\n---\n\n${turns}\n`;
+  return `---\nshale-page: agent\nagent-format: 3\nagent-id: 11111111-2222-3333-4444-555555555555\n---\n\n${turns}\n`;
 };
 
 const agentDoc = makeAgentDoc();
