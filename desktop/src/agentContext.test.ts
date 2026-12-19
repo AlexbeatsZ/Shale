@@ -28,6 +28,16 @@ it('keeps more than 100 messages and 64000 characters in original order when the
   expect(options.summarize).not.toHaveBeenCalled();
 });
 
+it('forces a summary for fitting history while leaving the first turn unchanged', async () => {
+  const { options } = setup();
+  const first = [{ role: 'user' as const, text: '第一问' }];
+  expect((await pageContext(first, { ...options, force: true })).compressed).toBe(0);
+  const messages = history(5, 12);
+  const prepared = await pageContext(messages, { ...options, contextWindow: 240000, force: true });
+  expect(prepared.compressed).toBeGreaterThan(0);
+  expect(options.summarize).toHaveBeenCalled();
+});
+
 it('covers the entire prefix in order, caches it across accounts, invalidates edits, and restores raw context on a larger model', async () => {
   const { options, cache } = setup();
   const messages = history(61, 22);

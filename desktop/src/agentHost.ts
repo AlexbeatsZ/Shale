@@ -461,7 +461,8 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
             const reserve = (functions ? tokens(JSON.stringify(functions)) : 0) +
               pictures.reduce((sum, m) => sum + tokens(m.text) + 12 + (m.images?.length ?? 0) * 1024, 0);
             const prepared = await pageContext(messages, {
-              contextWindow: contextWindow - reserve, signal, ...prompts, instructions, toolImageBytes: runtime!.pictureBytes,
+              contextWindow: contextWindow - reserve, signal, ...prompts, instructions, force: turn.forceCompaction,
+              toolImageBytes: runtime!.pictureBytes,
               summaryInstructions: prompts.summaryInstructions ?? prompts.instructions, imageInfo: images?.info,
               read: async () => {
                 try {

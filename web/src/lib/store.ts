@@ -730,6 +730,16 @@ export const useStore = create<AppState>()(
         if (!current() || get().panes[viewId].path !== pane.path || paneTabKey(get(), viewId) !== paneTabKey(initial, viewId)) return;
         const survivor = get().panes[otherPane(viewId)];
         const key = paneTabKey(initial, viewId)!;
+        // Keep split mode alive while a real page is being closed. The first
+        // close replaces that page with a Homepage buffer. Closing the buffer
+        // itself is the explicit second action that exits the split.
+        if (initial.panes.split.path && survivor.path && !isHomepagePath(pane.path)) {
+          const closed = remove ? removeCentralTab(get(), key) : undefined;
+          if (closed) set({ tabs: closed.tabs, parkedSplits: closed.parkedSplits });
+          const homepage = `home://${crypto.randomUUID()}`;
+          await get().openFile(homepage, true, viewId);
+          return;
+        }
         let next: string | null = null;
         set(s => {
           const closed = remove && key !== paneTabKey(s, otherPane(viewId)) ? removeCentralTab(s, key) : undefined;

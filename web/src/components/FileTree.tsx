@@ -153,6 +153,15 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
   // Click selection: plain = single (+open/toggle), Cmd/Ctrl = toggle one,
   // Shift = range from the anchor across the visible rows (like Shale/Finder).
   const onRowClick = (e: React.MouseEvent) => {
+    // Option/Alt is the explicit background-open gesture. Keep ordinary
+    // clicks focused on replacing the current page and leave folders to their
+    // normal expand/collapse behavior.
+    if (e.altKey && !isFolder) {
+      setSelected([node.path]);
+      setSelectAnchor(node.path);
+      void useStore.getState().navigate(node.path, { disposition: 'background' });
+      return;
+    }
     if (e.metaKey || e.ctrlKey) {
       const cur = useStore.getState().selected;
       setSelected(cur.includes(node.path) ? cur.filter((p) => p !== node.path) : [...cur, node.path]);

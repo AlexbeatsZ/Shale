@@ -20,6 +20,7 @@ interface DraftProps {
   skillsOpen: boolean;
   openSkills: (open: boolean) => void;
   send: () => void;
+  command: (name: string, argument: string) => void;
 }
 export interface AgentDraftHandle { insertSkill(next: string): void }
 
@@ -85,7 +86,12 @@ export default forwardRef<AgentDraftHandle, DraftProps>(function AgentDraft(prop
           if (view.compositionStarted || latest.current.locked) return true;
           const skills = menu();
           if (skills) skills.pick();
-          else latest.current.send();
+          else {
+            const value = view.state.doc.toString().trim();
+            const match = /^\/(compact|rename|dive)(?:\s+([\s\S]*))?$/i.exec(value);
+            if (match) latest.current.command(match[1].toLowerCase(), match[2]?.trim() ?? '');
+            else latest.current.send();
+          }
           return true;
         } },
       ]))];

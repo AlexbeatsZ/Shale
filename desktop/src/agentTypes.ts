@@ -4,6 +4,8 @@ export interface AgentInput { role: 'user' | 'assistant'; text: string; images?:
 export interface AgentSkill { id: string; name: string; description: string; manual: boolean; automatic: boolean; error?: string }
 export interface AgentTurn {
   purpose?: 'title';
+  /** Ask the next normal answer to rebuild the local history summary first. */
+  forceCompaction?: boolean;
   pagePath?: string;
   skillQuestion?: string;
   continuation?: string;

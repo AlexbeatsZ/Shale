@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-19（学习对话阅读位置）
+Cập nhật lần cuối: 2026-12-19（学习对话指令与工作区行为）
+
+- [x] PRD 1.173 Agent Page 增加 `/compact`、`/rename`、`/rename auto`、`/dive`，文件树 Option/Alt+单击在中央后台加入新标签，分屏关闭真实页面时使用主页缓冲，Shale 引用复制提供独立结构化剪贴板格式。
 
 - [x] PRD 1.172 学习对话发送、重试和继续写保留发送前的阅读位置，只有发送前已在底部时才继续跟随。
 

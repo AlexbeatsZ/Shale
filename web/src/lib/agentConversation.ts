@@ -64,7 +64,7 @@ interface State {
   records: Record<string, AgentActivity[]>;
   usedSkills: string[]; skillWarning?: string;
   draft: string; partial: string; error: string; pending: string; pins: Pin[];
-  account: string; model: string; verbosity: string; compacting: boolean; compressed: number;
+  account: string; model: string; verbosity: string; compacting: boolean; compressed: number; compactNext: boolean;
   retry?: { version: number; draft: string };
 }
 const sessions = new WeakMap<DocumentSession, Conversation>();
@@ -76,7 +76,7 @@ export function conversation(session: DocumentSession) {
 class Conversation {
   constructor(private doc: DocumentSession) {}
   private listeners = new Set<() => void>();
-  private state: State = { activity: [], final: false, records: {}, bookmarks: [], usedSkills: [], draft: '', partial: '', error: '', pending: '', pins: [], account: '', model: '', verbosity: 'high', compacting: false, compressed: 0 };
+  private state: State = { activity: [], final: false, records: {}, bookmarks: [], usedSkills: [], draft: '', partial: '', error: '', pending: '', pins: [], account: '', model: '', verbosity: 'high', compacting: false, compressed: 0, compactNext: false };
   focusNewDraft = false;
   private stopped = false;
   snapshot = () => this.state;
@@ -156,6 +156,21 @@ class Conversation {
       void this.doc.save().catch(() => this.update({ error: '无法保存对话推理强度。' }));
     } catch (e) { this.update({ error: e instanceof Error ? e.message : String(e) }); }
   };
+  requestCompaction = () => {
+    if (this.state.pending) return;
+    this.update({ compactNext: true, error: '' });
+  };
+  async renameAuto() {
+    const page = agentPage(this.doc.analysis), last = page?.messages.at(-1), previous = page?.messages.at(-2);
+    if (!page || last?.role !== 'assistant' || previous?.role !== 'user' || !this.state.account || !this.state.model) {
+      this.update({ error: '需要先完成至少一轮问答，才能自动总结标题。' });
+      return;
+    }
+    const turn: AgentTurn = { id: crypto.randomUUID(), purpose: 'title', account: this.state.account, model: this.state.model,
+      effort: '', skillQuestion: previous.text, messages: [{ role: 'user', text: titleInput(previous.text, last.text) }] };
+    try { await this.namePage(this.doc.id, page.id, turn, last.text, true); }
+    catch (error) { this.update({ error: error instanceof Error ? error.message : '自动重命名失败。' }); }
+  }
   async restore() {
     const host = window.shaleDesktop?.agent;
     if (!host || this.state.pending || this.state.partial) return;
@@ -204,11 +219,11 @@ class Conversation {
       return from + insert.length;
     } finally { this.update({ uploading: false, error: errors.join(' ') }); }
   }
-  private async namePage(from: string, page: string, turn: AgentTurn, answer: string) {
+  private async namePage(from: string, page: string, turn: AgentTurn, answer: string, allowCustom = false) {
     const host = window.shaleDesktop?.agent;
     const doc = this.doc;
     const { version, revision } = doc.snapshot;
-    if (!host || !revision || doc.id !== from || !needsAgentTitle(from)) return;
+    if (!host || !revision || doc.id !== from || (!allowCustom && !needsAgentTitle(from))) return;
     const { account, model } = turn;
     const result = await host.start({
       id: crypto.randomUUID(), purpose: 'title', account, model, effort: '',
@@ -224,7 +239,7 @@ class Conversation {
     if (next) await state.renamePath(from, next, revision);
   }
   async send(name: string, effort: string, verbosity?: string, action?: AnswerAction, question?: string) {
-    const { pending, pins, account, model, retry } = this.state;
+    const { pending, pins, account, model, retry, compactNext } = this.state;
     const host = window.shaleDesktop?.agent;
     const doc = this.doc, page = agentPage(doc.analysis);
     const draft = question ?? this.state.draft;
@@ -247,7 +262,7 @@ class Conversation {
         .catch(() => { this.update({ error: '恢复草稿写入失败，请保留此窗口。' }); });
     };
     let version = doc.snapshot.version, submitted = false, appended = false;
-    this.update({ pending: id, final: false, activity: [], draft: '', error: '', partial, compacting: false, plan: undefined, inquiry: undefined });
+    this.update({ pending: id, final: false, activity: [], draft: '', error: '', partial, compacting: false, compactNext: false, plan: undefined, inquiry: undefined });
     const offInteraction = host.onInteraction((key, event) => {
       if (key !== id || this.stopped) return;
       if (event.type === 'activity') {
@@ -265,6 +280,7 @@ class Conversation {
       this.check(version);
       const prior = reuse ? page.messages.slice(0, -1) : page.messages;
       const turn: AgentTurn = { id, pagePath: originalPath, skillQuestion: draft, model, effort, verbosity, account,
+        forceCompaction: compactNext,
         continuation: prefix || undefined, regenerate: action === 'regenerate', messages: [
         ...prior.map(({ role, text }) => agentInput(role, text)), agentInput('user', draft, pins),
       ] };

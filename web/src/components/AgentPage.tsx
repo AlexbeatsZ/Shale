@@ -29,6 +29,8 @@ import { mountMarkdownFragment } from './MarkdownFragment';
 import Icon from './Icon';
 import LoadingIndicator from './LoadingIndicator';
 import { AgentSkills, type AgentSkillsHandle } from './AgentSkills';
+import { promptInput } from '../lib/shale/ui';
+import { writeClipboardText } from '../lib/clipboard';
 import '../styles/agent-page.css';
 
 const toolLabels: Record<string, string> = {
@@ -121,7 +123,8 @@ function Message({ message, context, doc, pageId, activity, regenerate, extend }
   }, [message.id, message.from, message.text, context, doc]);
 
   const copy = async (kind: 'embed' | 'ref' | 'text', text: string) => {
-    await navigator.clipboard.writeText(text);
+    await writeClipboardText(text, kind === 'embed' || kind === 'ref'
+      ? { kind: 'reference', id: message.id, embed: kind === 'embed' } : undefined);
     setCopied(kind);
     window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => setCopied(''), 1400);
@@ -287,7 +290,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
     return () => { live = false; off(); };
   }, [host, doc]);
   const chat = conversation(doc), state = useSyncExternalStore(chat.subscribe, chat.snapshot);
-  const { draft, pins, pending, partial, account, model, error, compacting, compressed } = state;
+  const { draft, pins, pending, partial, account, model, error, compacting, compressed, compactNext } = state;
   const storedEffort = page.effort ?? '';
   const { groups, loading, error: catalogError } = useAgentModels();
   const [skillsOpen, openSkills] = useState(false);
@@ -547,12 +550,41 @@ export default function AgentPage({ doc, page, context, source, active = true, t
     void chat.send(name, effort, currentModel?.verbosity ? state.verbosity : undefined, action, question);
   };
   const send = () => { if (canSend) submit(); };
+  const command = async (name: string, argument: string) => {
+    if (pending) return;
+    chat.update({ draft: '' });
+    if (name === 'compact') {
+      chat.requestCompaction();
+      return;
+    }
+    if (name === 'rename') {
+      if (argument.toLowerCase() === 'auto') {
+        await chat.renameAuto();
+        return;
+      }
+      const next = argument || await promptInput(undefined, '重命名当前学习对话', doc.id.split('/').at(-1)?.replace(/\.md$/i, '') ?? '');
+      if (!next) return;
+      try {
+        const current = documents.get(doc.id);
+        if (!current) throw Error('当前对话已关闭。');
+        await useStore.getState().renamePath(doc.id, next.endsWith('.md') ? next : next + '.md', current.snapshot.revision);
+      } catch (error) { update({ error: reason(error) }); }
+      return;
+    }
+    if (name === 'dive') {
+      try {
+        const pin: Pin = { path: doc.id, text: doc.snapshot.text, selection: false,
+          label: doc.id.split('/').at(-1) ?? doc.id, version: doc.snapshot.version, agentId: page.id };
+        await useStore.getState().newNote(undefined, context.navigationId ?? 'main', { ask: pin });
+      } catch (error) { update({ error: reason(error) }); }
+    }
+  };
   const retryButton = retry && <button type="button" className="agent-action-btn" title="从头重试这个问题" onClick={() => submit('retry', retry)}>
     <Icon name="refresh-cw" size={13} /><span>重试</span>
   </button>;
   const hasPinsBar = pins.length > 0 || !!candidate;
   const previewIsCandidate = !!preview && !!candidate && same(preview, candidate) && !pins.some(p => same(p, candidate));
-  const hasFootMeta = Boolean(state.uploading || compacting || compressed > 0 || state.usedSkills.length > 0 || state.skillWarning || pins.length > 0);
+  const hasFootMeta = Boolean(state.uploading || compacting || compactNext || compressed > 0 || state.usedSkills.length > 0 || state.skillWarning || pins.length > 0);
 
   return <section className="agent-page" data-agent-page={page.id} data-agent-path={doc.id} data-agent-view={context.navigationId}>
     <AgentPath path={doc.id} />
@@ -704,7 +736,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
               })()}
             </div>}
             <AgentDraft ref={input} doc={doc} context={context} draft={draft} locked={!!pending || !!state.uploading}
-              skills={skillsRef} skillsOpen={skillsOpen} openSkills={openSkills} send={send} />
+              skills={skillsRef} skillsOpen={skillsOpen} openSkills={openSkills} send={send} command={command} />
             {state.inquiry ? <AgentInquiryForm key={state.inquiry.token} data={state.inquiry}
               answer={chat.answer} respond={chat.respond} stop={chat.stop} /> : <div className="agent-tools">
               <button type="button" className="agent-icon-btn" title="选择学习技能" aria-expanded={skillsOpen}
@@ -730,6 +762,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
             {state.uploading && <span className="agent-meta-pill" role="status"><LoadingIndicator size="inline" label="正在保存图片" /><span>正在保存图片…</span></span>}
             {compacting
               ? <span className="agent-meta-pill" role="status"><LoadingIndicator size="inline" label="正在压缩早期对话" /><span>正在压缩早期对话…</span></span>
+              : compactNext ? <span className="agent-meta-pill" role="status">下一轮发送前压缩历史</span>
               : compressed > 0 ? <span className="agent-meta-pill" title="完整对话仍保存在本页">上次已压缩前 {compressed} 条消息</span> : null}
             {state.usedSkills.length > 0 && <span className="agent-meta-pill is-accent">上轮使用 {state.usedSkills.map(s => '@' + s).join(' ')}</span>}
             {state.skillWarning && <span className="agent-meta-pill is-warn">{state.skillWarning}</span>}

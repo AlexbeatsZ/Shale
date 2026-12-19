@@ -26,6 +26,8 @@ export interface ContextOptions {
   imageInfo?: Map<string, ImageInfo>;
   summarize(prompt: string, images?: string[]): Promise<string>;
   progress(): void;
+  /** Compress an earlier prefix even when the current history still fits. */
+  force?: boolean;
 }
 
 export function validWindow(value: unknown): value is number {
@@ -75,7 +77,9 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
     total += imageBytes(messages[i]);
     suffix[i] = total > imageLimit ? Infinity : suffix[i + 1] + size(messages[i]);
   }
-  if (suffix[0] <= capacity) return { messages, compressed: 0 };
+  // A forced compaction has nothing to summarize on the first turn. Keep that
+  // request a no-op instead of treating an empty prefix as an overflow.
+  if (suffix[0] <= capacity && (!options.force || last === 0)) return { messages, compressed: 0 };
 
   const overhead = Math.max(96, tokens(note) + 24);
   const maxSummary = Math.min(4096, Math.floor(limit * 0.2), capacity - overhead);
@@ -94,7 +98,13 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
   // Leave growth room so the next turn can normally reuse the same summary.
   let end = start;
   const keep = Math.min(capacity - maxSummary - overhead, Math.floor(capacity * 0.65));
-  while (end < last && (suffix[end] > keep || messages[end].role !== 'user')) end++;
+  if (options.force && last > 0) {
+    // Keep the current question and its fixed materials verbatim. A manual
+    // compaction summarizes the complete prefix before that question.
+    end = last;
+  } else {
+    while (end < last && (suffix[end] > keep || messages[end].role !== 'user')) end++;
+  }
   // Prefer retaining the most recent exchange if it fits without the growth margin.
   let latest = last - 1;
   while (latest >= start && messages[latest].role !== 'user') latest--;
