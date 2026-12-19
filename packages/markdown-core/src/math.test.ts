@@ -132,12 +132,14 @@ describe('TeX-style delimiters pasted from AI output', () => {
     expect(regions('before \\(\\) after')).toEqual([{ tex: '', display: false, block: false, delimiter: 'paren', open: '\\(' }]);
     expect(regions('> \\[\n> \n> \\]')).toEqual([{ tex: '\n\n', display: true, block: true, delimiter: 'bracket', open: '\\[' }]);
   });
-  it('keeps escaped literal brackets, link destinations, code and unclosed openers as text', () => {
-    expect(regions('引用 \\[吕九\\] 与 \\[1\\]')).toEqual([]);
+  it('accepts simple expressions and blank lines like dollar display math', () => {
+    expect(regions('引用 \\[吕九\\] 与 \\[1\\] 与 \\[x+y\\]').map(r => r.tex)).toEqual(['吕九', '1', 'x+y']);
+    expect(regions('\\[\nx\n\ny\n\\]')[0]).toMatchObject({ block: true, tex: '\nx\n\ny\n' });
+  });
+  it('keeps link destinations, code and unclosed openers as text', () => {
     expect(regions('[nested](file\\(x\\).md)')).toEqual([]);
     expect(regions('`\\(x\\)` and \\\\(y\\)')).toEqual([]);
     expect(regions('open \\( never closed\nnext \\)')).toEqual([]);
-    expect(regions('\\[\nx\n\nstill text \\]')).toEqual([]);
   });
   it('coexists with dollar math and recognizes a newly typed delimiter', () => {
     expect(regions('$a$ and \\(b\\) and $$c$$').map(r => r.open)).toEqual(['$', '\\(', '$$']);

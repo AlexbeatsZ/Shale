@@ -17,6 +17,14 @@ export function convertTexMathDelimiters(text: string): string {
   for (const region of regions) {
     const display = region.delimiter === 'bracket';
     let body = text.slice(region.bodyFrom, region.bodyTo);
+    // Rendering accepts every closed pair. An opt-in source conversion
+    // still leaves ambiguous prose citations such as \[1\] untouched.
+    if (display && !/[\n\\^_{}=]/.test(body)) {
+      const start = text.lastIndexOf('\n', region.openFrom - 1) + 1;
+      const end = text.indexOf('\n', region.to);
+      if (!/^(?: {0,3}> ?)*[ \t]*$/.test(text.slice(start, region.openFrom)) ||
+          !/^[ \t]*(?:\^[\p{L}\p{N}-]+[ \t]*)?$/u.test(text.slice(region.to, end < 0 ? text.length : end))) continue;
+    }
     if (!display) {
       // `$ x$` / `$x $` would not parse as inline math; a closer before a digit neither.
       body = body.trim();

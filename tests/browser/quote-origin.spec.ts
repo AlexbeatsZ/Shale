@@ -284,3 +284,21 @@ test('quote and H7 styling: H7 renders flush-left academic underline and quotes 
     await page.screenshot({ path: info.outputPath(`h7-quote-${theme}.png`), fullPage: true });
   }
 });
+
+for (const [body, prefix, parent, tail] of [
+  ['> text', '> ', '', ''], ['> [!tip] Title', '> ', '', '\nnext'],
+  ['> [!tip]\n> last', '> ', '', ''], ['> outer\n> > [!tip]\n> > last', '> > ', '> ', '\n> after'],
+  ['>> nested', '>> ', '>', ''],
+]) {
+  test('Enter continues then exits one quote level at ' + body, async ({ page }) => {
+    await reset(page, body + tail);
+    await page.evaluate(pos => { window.renderHarness.cursor(0, pos); window.renderHarness.focus(0); }, body.length);
+    const source = () => page.evaluate(() => window.renderHarness.source(0));
+    await page.keyboard.press('Enter');
+    await expect.poll(source).toBe(body + '\n' + prefix + tail);
+    await page.keyboard.press('Enter');
+    await expect.poll(source).toBe(body + '\n' + parent + '\n' + parent + tail);
+    await page.keyboard.type('out');
+    await expect.poll(source).toBe(body + '\n' + parent + '\n' + parent + 'out' + tail);
+  });
+}

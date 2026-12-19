@@ -353,3 +353,101 @@ test('table cells edit without their own Vim and Escape keeps the draft in Norma
   await page.keyboard.press('j');
   await expect(view.locator('.cm-content').first()).toBeFocused();
 });
+
+test('Shift+K removes just the previous newline, keeps the pointed character and leaves J native', async ({ page }) => {
+  await editor(page);
+  await page.keyboard.press('Shift+K');
+  expect(await source(page)).toBe('alpha beta\nsecond line\n');
+  await page.keyboard.type('jll');
+  await page.keyboard.press('Shift+K');
+  await expect.poll(() => source(page)).toBe('alpha betasecond line\n');
+  expect(await page.evaluate(() => window.renderHarness.location(0)?.head)).toBe(12);
+  await page.keyboard.press('u');
+  await expect.poll(() => source(page)).toBe('alpha beta\nsecond line\n');
+  await page.keyboard.type('gg');
+  await page.keyboard.press('Shift+J');
+  expect(await source(page)).toBe('alpha beta second line\n');
+});
+
+async function activateHarnessNote(page: Page) {
+  await page.evaluate(async () => {
+    const { useStore } = await import('/src/lib/store.ts');
+    useStore.setState(s => ({ panes: { ...s.panes, main: { ...s.panes.main, path: 'a.md', tabId: 'a.md' } } }));
+  });
+}
+
+test('vimrc settings reload native mappings and commands without resetting Vim', async ({ page }) => {
+  let enabled = false;
+  const content = ['nmap Q l', 'vnoremap Q l', 'inoremap jk <Esc>', 'exmap square obcommand editor:bracket-pair-square',
+    'nnoremap gs :square<CR>', 'broken line'].join('\n');
+  await page.route('**/api/settings/**', route => {
+    if (!route.request().url().endsWith('/vim-snippets'))
+      return route.fulfill({ json: { ui: { vimEnabled: true, vimInputMethod: false } } });
+    if (route.request().method() === 'PUT') enabled = route.request().postDataJSON().enabled;
+    return route.fulfill({ json: { vault: 'browser-fixture', snippets: [{ name: 'keys.vimrc', enabled, content }] } });
+  });
+  await page.goto('/__render-test'); await page.waitForFunction(() => !!window.renderHarness);
+  await page.evaluate(async () => {
+    const React = await import('/node_modules/.vite/deps/react.js');
+    const ReactDOM = await import('/node_modules/.vite/deps/react-dom_client.js');
+    const { default: Settings } = await import('/src/components/NativeVimSettings.tsx');
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;inset:0 0 auto auto;z-index:1000;background:white';
+    document.body.append(host);
+    (ReactDOM.default ?? ReactDOM).createRoot(host).render((React.default ?? React).createElement(Settings));
+    window.renderHarness.reset('(abc)');
+  });
+  await activateHarnessNote(page);
+  const toggle = page.getByRole('checkbox', { name: 'keys.vimrc' });
+  await toggle.click(); await expect(toggle).toBeChecked();
+  await expect(page.getByText(/keys.vimrc 第 6 行/)).toBeVisible();
+  const view = page.locator('[data-slot="0"] .cm-editor');
+  await expect(view).toHaveAttribute('data-vim-mode', 'normal');
+  const focus = () => page.evaluate(() => { window.renderHarness.cursor(0, 0); window.renderHarness.focus(0); });
+  await focus();
+  await page.keyboard.type('Q');
+  expect(await page.evaluate(() => window.renderHarness.location(0)?.head)).toBe(1);
+  await page.keyboard.type('vQ');
+  expect(await page.evaluate(() => window.renderHarness.view(0)!.state.selection.main.to)).toBe(3);
+  await page.keyboard.press('Escape');
+  await page.keyboard.type('ijk');
+  await expect(view).toHaveAttribute('data-vim-mode', 'normal');
+  await focus();
+  await page.keyboard.type('gs');
+  await expect.poll(() => source(page)).toBe('[abc]');
+  await toggle.click(); await expect(toggle).not.toBeChecked();
+  await expect(page.getByText(/keys.vimrc 第 6 行/)).toHaveCount(0);
+  await focus(); await page.keyboard.type('ijk');
+  await expect(view).toHaveAttribute('data-vim-mode', 'insert');
+  await expect.poll(() => source(page)).toBe('jk[abc]');
+  await toggle.click(); await expect(toggle).toBeChecked();
+  await expect(view).toHaveAttribute('data-vim-mode', 'insert');
+  await page.evaluate(() => window.dispatchEvent(new Event('vault-changed')));
+  await expect(toggle).toHaveCount(0);
+  await focus(); await page.keyboard.type('jk');
+  await expect.poll(() => source(page)).toBe('jkjk[abc]');
+});
+
+test('bracket commands use Normal and Replace character, Insert caret and Visual selection', async ({ page }) => {
+  await editor(page);
+  await activateHarnessNote(page);
+  const run = async (at: number) => {
+    await page.evaluate(() => window.renderHarness.reset('(abc)'));
+    await expect.poll(() => source(page)).toBe('(abc)');
+    await page.evaluate(at => { window.renderHarness.cursor(0, at); window.renderHarness.focus(0); }, at);
+  };
+  const change = () => page.evaluate(async () => {
+    const { sharedApp } = await import('/src/lib/plugins.ts');
+    return sharedApp.commands.executeCommandById('editor:bracket-pair-square');
+  });
+  await run(0); expect(await change()).toBe(true);
+  await expect.poll(() => source(page)).toBe('[abc]');
+  await run(4); await page.keyboard.type('R'); await change();
+  await expect.poll(() => source(page)).toBe('[abc]');
+  await page.keyboard.press('Escape');
+  await run(1); await page.keyboard.type('i'); await change();
+  await expect.poll(() => source(page)).toBe('[abc]');
+  await page.keyboard.press('Escape');
+  await run(0); await page.keyboard.type('vl'); await change();
+  await expect.poll(() => source(page)).toBe('[abc]');
+});

@@ -5,6 +5,7 @@ import { parser } from './writing/latex/parser/mathjax/latex-parser';
 import { EquationText } from './writing/latex/utils/tokenizer';
 import { findFormulaBrackets } from './writing/latex/utils/bracketPairs';
 import { sourceOf } from './syntaxModel';
+import { nativeVimStates } from './vimState';
 import { contextOf } from './renderContext';
 
 type Token = { from: number; to: number };
@@ -15,12 +16,13 @@ const closing = { '[': ']', '(': ')', '{': '}' };
 const bracketCharacters = new Set(autoBracketPairs.join(''));
 
 /** Reuse the formula parser's pairing rules; prose uses the editor's bracket set. */
-export function bracketPairChanges(model: MarkdownModel, from: number, to: number, target: BracketTarget): SourceChange[] {
+export function bracketPairChanges(model: MarkdownModel, from: number, to: number, target: BracketTarget, blockCursor = false): SourceChange[] {
   const atCursor = from === to;
   if (atCursor) {
     // A TeX token may also cover a backslash, command name or whitespace.
-    if (!from || !bracketCharacters.has(model.text[from - 1])) return [];
-    from--;
+    if (!blockCursor) from--;
+    if (!bracketCharacters.has(model.text[from])) return [];
+    to = from + 1;
   }
   const { text } = model, pairs: Pair[] = [], errors: Token[] = [];
   const regions = mathRegions(model);
@@ -63,7 +65,8 @@ export function bracketPairChanges(model: MarkdownModel, from: number, to: numbe
     ...errors.map(token => ({ token, pair: undefined }))]
     .filter(({ token }) => token.from < to && from < token.to).sort((a, b) => a.token.from - b.token.from)[0];
   if (!selected) return [];
-  if (!selected.pair) throw new Error(atCursor ? '光标左侧的括号没有匹配项' : '选区最左侧的括号没有匹配项');
+  if (!selected.pair) throw new Error(!atCursor ? '选区最左侧的括号没有匹配项' :
+    blockCursor ? '当前括号没有匹配项' : '光标左侧的括号没有匹配项');
   const { pair } = selected;
   const replace = (token: Token, symbol: string) => {
     if (target === null) return '';
@@ -82,10 +85,12 @@ export function bracketPairChanges(model: MarkdownModel, from: number, to: numbe
 export function changeSelectedBracketPair(view: EditorView, target: BracketTarget): boolean {
   if (view.state.readOnly || view.composing) return false;
   const selection = view.state.selection.main;
-  if (selection.empty && selection.head === 0) return false;
+  const mode = nativeVimStates.get(view)?.mode;
+  const blockCursor = mode === 'normal' || mode === 'replace' || mode === 'visual';
+  if (selection.empty && selection.head === (blockCursor ? view.state.doc.length : 0)) return false;
   const source = sourceOf(view.state);
   try {
-    const edits = bracketPairChanges(source.model, source.from + selection.from, source.from + selection.to, target);
+    const edits = bracketPairChanges(source.model, source.from + selection.from, source.from + selection.to, target, blockCursor);
     if (!edits.length) return false;
     if (edits.some(edit => edit.from < source.from || edit.to > source.from + view.state.doc.length))
       throw new Error('匹配括号位于当前可编辑范围之外');
