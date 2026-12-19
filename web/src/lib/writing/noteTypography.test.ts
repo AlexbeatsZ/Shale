@@ -31,7 +31,7 @@ it('formats prose and structural punctuation without changing literal data', () 
   const result = format(['# 标题','中English文，电子—电子相互作用…继续(注)词"引号"词。','**定义：**接下来，==这是一句很长的话，有末尾的标点==。',
     '- 列表。','- 数值 3.14。','|标头。|值|','|:---|---:|','|甲，|6.00。|','文'].join('\n'));
   expect(result).toContain('# 标题\n\n中 English 文, 电子--电子相互作用...继续 (注) 词 "引号" 词.');
-  expect(result).toContain('**定义**: 接下来, ==这是一句很长的话, 有末尾的标点.==\n\n- 列表\n- 数值 3.14\n\n|标头|值|\n|:---|---:|\n|甲|6.00|\n\n文');
+  expect(result).toContain('**定义**: 接下来, ==这是一句很长的话, 有末尾的标点==.\n\n- 列表\n- 数值 3.14\n\n|标头|值|\n|:---|---:|\n|甲|6.00|\n\n文');
   expect(format(result)).toBe(result);
   const literal = '---\ntags: [a,b]\n---\n\n> [!note]- 原文\n> `a,b` [[a,b|c,d]] ![[^svg-abc]] https://example.org/a?b=c $x,y$ 12:34';
   expect(noteTypography(literal)).toBe(literal.replace(' ![[^svg-abc]] ', '\n> \n> ![[^svg-abc]]\n> \n> '));
@@ -87,4 +87,31 @@ it('preserves the parent list across a display and indented paragraphs on repeat
 it('keeps indented embed groups and quoted continuations within the item', () => {
   const source = '> 1. 图例\n>    解释\n> \n>    ![[^svg-a]]![[^html-b]]\n> \n>    补充\n> 2. 下一项';
   expect(noteTypography(source)).toBe(source);
+});
+
+it.each(['**', '__', '*', '_', '==', '***'])('keeps word and sentence punctuation outside %s', mark => {
+  const wrap = (s: string) => mark + s + mark;
+  for (const stop of ['!', '?!', '。', '，', '；', '、', ':', '.', '？！', '...']) {
+    const body = '这是完整的一句, 里面也有标点';
+    const expected = wrap(body) + stop;
+    expect(noteTypography(wrap(body + stop))).toBe(expected);
+    expect(noteTypography(expected)).toBe(expected);
+  }
+  expect(noteTypography(wrap('词…'))).toBe(wrap('词') + '...');
+  expect(noteTypography(wrap('定义:') + '内容')).toBe(wrap('定义') + ': 内容');
+});
+
+it('passes shared punctuation through nested styles and leaves literal regions alone', () => {
+  const source = ['==说明 **重点!**==', '**结论 *补充。***', '*外层 **内层?***', '==**完整句子。**==',
+    'a_b._c `*代码。*` $a_b$ [[注释|==别名。==]]', '', '~~~js', 'const a = "==原文。=="', '~~~'].join('\n');
+  const expected = source.replace('重点!**==', '重点**==!').replace('补充。***', '补充***。')
+    .replace('内层?***', '内层***?').replace('句子。**==', '句子**==。');
+  expect(noteTypography(source)).toBe(expected);
+  expect(noteTypography(expected)).toBe(expected);
+});
+
+it('keeps sentence stops outside after multiple saves and applies structural cleanup last', () => {
+  const result = format('==一整句话含有标点。==\n*这句话同样是整句*.\n- *补充。*\n- ==还有吗?==');
+  expect(result.trimEnd()).toBe('==一整句话含有标点==.\n*这句话同样是整句*.\n\n- *补充*\n- ==还有吗==?');
+  expect(format(result)).toBe(result);
 });

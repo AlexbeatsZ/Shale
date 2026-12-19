@@ -6,26 +6,57 @@ const marker = /^(?:[-*+]|\d+[.)])\s+/;
 const ending = /(?<![.\\])[,.;:，。；：](?=\s*(?:\^[\w-]+)?\s*$)/u;
 const sentence = (s: string) => /[,;:!?，。！？；：]|\s/.test(s.trim()) || (s.match(/\p{Script=Han}/gu)?.length ?? 0) >= 6;
 
+// A trailing stop may itself prevent Markdown from recognizing the closing
+// delimiter before adjacent prose. Read the masked prose, inside out, so a
+// shared tail passes through all closing marks in a single formatting pass.
+function moveStylePunctuation(text: string) {
+  if (!/[,.;:!?，。；：！？、…](?:\*|_|==)/u.test(text)) return text;
+  const stack: { mark: string; start: number }[] = [];
+  let out = '', at = 0;
+  for (const token of text.matchAll(/\*+|_+|={2,}/g)) {
+    const run = token[0], i = token.index, end = i + run.length;
+    out += text.slice(at, i);
+    at = end;
+    if (run.length > 3 || (run[0] === '=' && run.length !== 2) ||
+        (run[0] === '_' && /\w/.test(text[i - 1] ?? '') && /\w/.test(text[end] ?? ''))) {
+      out += run;
+      continue;
+    }
+    let rest = run;
+    while (rest && stack.length && i && !/\s/.test(text[i - 1])) {
+      const { mark, start } = stack[stack.length - 1];
+      if (!rest.startsWith(mark)) break;
+      stack.pop();
+      let cut = out.length;
+      while (cut > start && /[,.;:!?，。；：！？、…]/u.test(out[cut - 1])) cut--;
+      const tail = out.slice(cut);
+      const before = tail ? out.slice(0, cut).trimEnd() : out;
+      out = before.length > start ? before + mark + tail : out + mark;
+      rest = rest.slice(mark.length);
+    }
+    if (rest && end < text.length && !/\s/.test(text[end])) {
+      // Triple delimiters open an outer single and an inner double.
+      if (rest.length === 3) {
+        out += rest[0];
+        stack.push({ mark: rest[0], start: out.length });
+        rest = rest.slice(1);
+      }
+      stack.push({ mark: rest, start: out.length + rest.length });
+    }
+    out += rest;
+  }
+  return out + text.slice(at);
+}
+
 function prose(text: string) {
-  return text.replace(/…+|。{3}/g, '...').replace(/—+/g, '--')
-    .replace(/(\*\*|==|__|(?<!\*)\*(?!\*))([^*\n]+?)\1([.!?]?)/g,
-      (whole, mark, body, after) => {
-        if (/^\s|\s$/.test(body)) return whole;
-        if (mark === '**' || mark === '__') {
-          const tail = body.match(/[,.;:!?，。；：！？、…]+$/u)?.[0];
-          if (!tail || tail.length === body.length) return whole;
-          return mark + body.slice(0, -tail.length).trimEnd() + mark + tail + after;
-        }
-        if (/[,;:]$/.test(body)) return mark + body.slice(0, -1) + mark + body.slice(-1) + after;
-        return after && sentence(body) ? mark + body + after + mark : whole;
-      })
+  return moveStylePunctuation(text.replace(/…+|。{3}/g, '...').replace(/—+/g, '--'))
     .replace(/([\p{L}\p{N})])(\()/gu, '$1 $2').replace(/\)(?=[\p{L}\p{N}(])/gu, ') ')
     .replace(/(?<![\w'])'([^'\n]+)'(?!\w)|"([^"\n]+)"/g, (value, _a, _b, i, line) =>
       (i && /[\p{L}\p{N})]/u.test(line[i - 1]) ? ' ' : '') + value +
       (i + value.length < line.length && /[\p{L}\p{N}(]/u.test(line[i + value.length]) ? ' ' : ''))
     .replace(/[,;:!?]|(?<!\.)\.(?!\.)/g, (p, i, line) => {
       const next = line[i + 1], prev = line[i - 1];
-      if (!next || (p === '!' && prev === '[') || /[\s.,;:!?)\]}|]/.test(next) || /^(?:\*+|==|__|["'])(?:$|[\s.,;:!?])/.test(line.slice(i + 1))) return p;
+      if (!next || (p === '!' && prev === '[') || /[\s.,;:!?)\]}|]/.test(next) || /^(?:\*+|==|_+|["'])(?:$|[\s.,;:!?])/.test(line.slice(i + 1))) return p;
       if (prev === '\\' || (p === '!' && next === '[') || (p === ':' && /[:/]/.test(next)) ||
           (/\d/.test(prev) && /\d/.test(next) && /[.,:]/.test(p)) ||
           (p === '.' && /[\w-]/.test(prev) && /[\w-]/.test(next))) return p;

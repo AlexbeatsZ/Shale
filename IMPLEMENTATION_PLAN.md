@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-19（消息阅读与引用）
+Cập nhật lần cuối: 2026-12-19（强调范围）
+
+- [x] 1.182 统一粗体、斜体和高亮尾标点。
 
 - [x] 1.181 阅读视图的问答范围与消息引用编号。
 
@@ -1389,6 +1391,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-19 PRD 1.182 三种强调样式统一移出末尾标点，Mac 0.2.68 实包使用 STEM 配置验证两次保存。
 
 - 2026-12-19 PRD 1.181 Mac 0.2.67 阅读视图消息标题、范围和引用编号，验证两种主题及视图切换。
 
