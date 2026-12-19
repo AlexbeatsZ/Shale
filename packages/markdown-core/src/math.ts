@@ -155,9 +155,13 @@ export function mathRegions(model: MarkdownModel, languages: readonly string[] =
   excluded.sort((a, b) => a.from - b.from);
 
   let blocked = 0, closedAt = -1;
-  const standaloneDisplay = (from: number, bodyFrom: number, end: number) =>
-    /^(?: {0,3}> ?)*\s*$/.test(text.slice(text.lastIndexOf('\n', from - 1) + 1, from)) &&
-    /^\s*(?:\n|$)/.test(text.slice(bodyFrom)) && text.slice(bodyFrom, end).includes('\n');
+  const standaloneDisplay = (from: number, bodyFrom: number, end: number) => {
+    const lineFrom = text.lastIndexOf('\n', from - 1) + 1;
+    const lineTo = text.indexOf('\n', end);
+    const after = text.slice(end + 2, lineTo < 0 ? text.length : lineTo);
+    return /^(?: {0,3}> ?)*\s*$/.test(text.slice(lineFrom, from)) &&
+      /^\s*$/.test(after);
+  };
   // A closed TeX pair owns its contents, including single symbols, numbers
   // and multiline display bodies. Do not guess math from the operators used.
   // Link destinations escape parentheses (`[a](file\(x\).md)`): never TeX delimiters.
