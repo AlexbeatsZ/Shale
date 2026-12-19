@@ -207,7 +207,7 @@ test('embedded notes omit duplicate headings and expand without nested scroll ca
   await reset(page, '![[b]]\n\nend');
   const embed = page.locator('[data-slot="1"] .cm-note-embed');
   await expect(embed.locator('.markdown-embed-title')).toHaveCount(0);
-  await expect(embed.locator('.cm-leading-heading')).toBeHidden();
+  await expect(embed.locator('.cm-leading-heading')).toBeVisible();
   await page.evaluate(() => window.renderHarness.scroll(1, 2000));
   await expect(embed).toContainText('尾部');
   await expect(embed.locator('.markdown-embed-content')).toHaveCSS('max-height', 'none');

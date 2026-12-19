@@ -1,4 +1,4 @@
-import { contentTargets, extractMetadata, updateMarkdown, type DocumentSnapshot, type SourceChange } from '@shale/markdown-core';
+import { analyzeMarkdown, contentTargets, extractMetadata, updateMarkdown, type DocumentSnapshot, type SourceChange } from '@shale/markdown-core';
 import type { FragmentEditBinding } from './renderContext';
 
 export class EmbedProjection {
@@ -73,4 +73,21 @@ export class EmbedProjection {
     }
     return this.snapshot;
   }
+}
+
+/** Strip only structural identities, never literal examples, links or user Markdown. */
+export function originalMarkdown(text: string) {
+  const model = analyzeMarkdown(text);
+  const spans = contentTargets(model).targets.flatMap(target => target.protectedSpans);
+  for (const span of spans.sort((a,b) => b.from - a.from)) {
+    let { from, to } = span;
+    const start = text.lastIndexOf('\n', from - 1) + 1;
+    if (/^(?:[ \t]*> ?)*[ \t]*$/.test(text.slice(start, from)) && (!text[to] || text[to] === '\n')) {
+      from = start;
+      if (text[to] === '\n') to++;
+      else if (from) from--;
+    } else if (text[from - 1] === ' ' && text[from] === '^') from--;
+    text = text.slice(0, from) + text.slice(to);
+  }
+  return text;
 }

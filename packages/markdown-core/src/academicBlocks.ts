@@ -4,12 +4,22 @@ import { blockContainers, sourceLinePrefix } from './blocks.js';
 import { tableModels } from './tables.js';
 import { chapterAt } from './numbering.js';
 import { tableCaptionParts } from './tableCaptionSyntax.js';
-export interface AcademicBlock extends SourceSpan { kind: 'callout' | 'table'; type: string; number: string; caption?: string; captionRange?: SourceSpan }
+export function fenceKind(language: string) {
+  const name = language.toLowerCase();
+  return name === 'svg' || name === 'mermaid' || name === 'html' ? name : 'code' as const;
+}
+export const fenceLabels = { svg: 'SVG', mermaid: 'Mermaid', code: 'Code' };
+export interface AcademicBlock extends SourceSpan { kind: 'callout' | 'table' | keyof typeof fenceLabels; type: string; number: string; caption?: string; captionRange?: SourceSpan }
 const cache = new WeakMap<MarkdownModel, AcademicBlock[]>();
 export function academicBlocks(model: MarkdownModel): AcademicBlock[] {
   const hit = cache.get(model); if (hit) return hit;
   const candidates: Omit<AcademicBlock, 'number'>[] = blockContainers(model).filter(block => block.kind === 'callout')
     .map(block => ({ from: block.from, to: block.to, kind: 'callout', type: block.type }));
+  for (const block of blockContainers(model)) {
+    if (block.kind !== 'code' || !block.closed) continue;
+    const kind = fenceKind(block.language);
+    if (kind !== 'html') candidates.push({ from: block.from, to: block.to, kind, type: kind });
+  }
   for (const table of tableModels(model)) {
     let start = model.text.lastIndexOf('\n', table.from - 2) + 1;
     if (!model.text.slice(start, table.from).trim()) start = model.text.lastIndexOf('\n', start - 2) + 1;

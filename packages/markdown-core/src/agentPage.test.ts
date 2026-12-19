@@ -168,7 +168,7 @@ it('indexes answer blocks without writing anchors, even after moving, appending 
     doc.edit(doc.snapshot.version, [appendAgentMessage(doc.analysis, role, body)]);
   const source = doc.snapshot.text;
   const targets = contentTargets(doc.analysis).targets.filter(t => t.kind !== 'message');
-  expect(targets.map(t => t.kind)).toEqual(['equation','equation','equation','code','code','html','callout','table']);
+  expect(targets.map(t => t.kind)).toEqual(['equation','equation','equation','mermaid','svg','html','callout','table']);
   expect(new Set(targets.map(t => t.id)).size).toBe(targets.length);
   expect(source.slice(targets.at(-1)!.from)).toMatch(/^\[\|标题\]/);
   for (const t of targets) {

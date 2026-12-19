@@ -234,3 +234,18 @@ function rewriteMediaAttributes(model: MarkdownModel, from: number, values: Read
     insert: image.parameters.target + (image.tableCell ? '\\|' : '|') + alias };
   return { ...image.aliasRange, insert: alias };
 }
+
+export function embedHeadingRequest(alias: string | null) {
+  const value = parseImageParameters('', alias).attributes.heading;
+  return typeof value === 'string' && /^[+-]\d+$/.test(value) ? Number(value) : 0;
+}
+
+/** Replace only this instance's heading property, retaining unknown and escaped tokens. */
+export function rewriteEmbedHeading(raw: string, offset: number, tableCell = false) {
+  if (!Number.isInteger(offset) || Math.abs(offset) > 5) throw Error('无效标题级别');
+  const parts = wikiLinkParts(raw.slice(3, -2), tableCell);
+  const alias = aliasParts(parts.alias);
+  const next = alias.prefix + alias.tokens.filter(item => item.name !== 'heading').map(item => item.raw).join('') +
+    (offset ? '#heading=' + (offset > 0 ? '+' : '') + offset : '');
+  return '![[' + parts.destination + (next ? (tableCell ? '\\|' : '|') + next : '') + ']]';
+}

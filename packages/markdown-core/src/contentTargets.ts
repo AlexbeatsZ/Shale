@@ -3,7 +3,7 @@ import { analyzeMarkdown, markdownComments, type MarkdownModel, type SourceSpan,
 import type { SourceChange } from './source.js';
 import { extractMetadata } from './metadata.js';
 import { blockContainers, sourceLinePrefix, type BlockContainer } from './blocks.js';
-import { academicBlocks } from './academicBlocks.js';
+import { academicBlocks, fenceKind, fenceLabels } from './academicBlocks.js';
 import { imageEmbeds } from './images.js';
 import { htmlContents } from './htmlContent.js';
 import { contentTargetName } from './numbering.js';
@@ -15,7 +15,7 @@ import { contentTargetPrefix } from './links.js';
 
 export interface ContentTarget extends SourceSpan {
   id: string;
-  kind: 'figure' | 'heading' | 'equation' | 'code' | 'callout' | 'table' | 'html' | 'range' | 'message';
+  kind: 'figure' | 'heading' | 'equation' | 'code' | 'svg' | 'mermaid' | 'callout' | 'table' | 'html' | 'range' | 'message';
   focus: SourceSpan;
   label: string;
   messageAuthor?: string;
@@ -112,7 +112,8 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
   for (const block of blockContainers(model)) {
     if (block.kind === 'quote' || (block.kind === 'code' && !block.closed)) continue;
     const html = block.kind === 'code' && block.language.toLowerCase() === 'html' ? htmlContents(model).find(entry => entry.from === block.from) : undefined;
-    const namespace = html ? 'html' : block.kind === 'callout' ? block.type : block.kind;
+    const kind = block.kind === 'code' ? fenceKind(block.language) : block.kind;
+    const namespace = block.kind === 'callout' ? block.type : kind;
     const anchor = typed.find(candidate => {
       if (!candidate.id.startsWith(namespace + '-') || !validContentTargetId(candidate.id)) return false;
       if (block.kind === 'callout' && candidate.from >= block.bodyFrom && candidate.to === block.to) {
@@ -126,11 +127,12 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
     });
     const id = anchor?.id ?? answerBlockId(model, block, namespace);
     if (!id || !validContentTargetId(id)) continue;
-    const academic = academicBlocks(model).find(item => item.kind === 'callout' && item.from === block.from);
-    add({ id, kind: html ? 'html' : block.kind, from: block.from, to: Math.max(block.to, anchor?.to ?? 0),
+    const academic = academicBlocks(model).find(item => item.kind === kind && item.from === block.from);
+    add({ id, kind, from: block.from, to: Math.max(block.to, anchor?.to ?? 0),
       focus: { from: block.from, to: block.to }, label: block.kind === 'code' ? block.language || 'Code' : block.title || block.type,
       ...(html ? { number: html.number, label: `HTML ${html.number}` } : {}),
-      ...(academic ? { type: block.type, number: academic.number } : {}), anchor });
+      ...(academic && kind !== 'html' ? { number: academic.number, ...(kind === 'callout' ? { type: block.type }
+        : { label: `${fenceLabels[kind]} ${academic.number}`, detail: block.language }) } : {}), anchor });
   }
   for (const block of separatedBlocks(model)) {
     const blank = lineEnd(block.to) + 1;
@@ -192,7 +194,7 @@ export function contentTargets(model: MarkdownModel): ContentTargets {
     if (!used.has(anchor.from)) issue(anchor.id, 'Typed anchor does not match a structural target');
   }
   for (const [id, count] of counts) if (count > 1 && contentTargetPrefix.test(id)) issue(id, 'Duplicate content target ID');
-  definitions.set(model, targets.filter(t => t.anchor && ['equation', 'code', 'table', 'html', 'callout'].includes(t.kind))
+  definitions.set(model, targets.filter(t => t.anchor && ['equation', 'code', 'svg', 'mermaid', 'table', 'html', 'callout'].includes(t.kind))
     .sort((a, b) => a.anchor!.to - b.anchor!.to));
   const result = { targets: targets.filter(target => (counts.get(target.id) ?? 0) <= 1 && !issues.some(item => item.id === target.id)).sort((a, b) => a.from - b.from), issues };
   cache.set(model, result); return result;
@@ -220,11 +222,12 @@ export function createContentTarget(model: MarkdownModel, selection: SourceSpan,
   const block = smallest(blockContainers(model).filter((candidate): candidate is BlockContainer & { kind: 'code' | 'callout' } => candidate.kind !== 'quote'));
   const separated = smallest(separatedBlocks(model));
   const structure = smallest([...(block ? [block] : []), ...(separated ? [separated] : [])]);
-  const inferred = kind ?? (heading ? 'heading' : equation ? 'equation' : image ? 'figure' : html ? 'html' : structure?.kind ?? 'range');
+  const structuralKind = structure?.kind === 'code' ? fenceKind(structure.language) : structure?.kind;
+  const inferred = kind ?? (heading ? 'heading' : equation ? 'equation' : image ? 'figure' : html ? 'html' : structuralKind ?? 'range');
   // Resolve the selected structural owner before looking for its identity. An anchored
   // parent must not hide an unanchored (or invalid) formula, heading or nested block.
   const selectedOwner = inferred === 'heading' ? heading : inferred === 'equation' ? equation : inferred === 'figure' ? image
-    : inferred === 'html' ? html : inferred === 'code' || inferred === 'callout' ? block : inferred === 'table' ? separated : undefined;
+    : inferred === 'html' ? html : inferred === 'code' || inferred === 'svg' || inferred === 'mermaid' || inferred === 'callout' ? block : inferred === 'table' ? separated : undefined;
   const existing = contentTargets(model).targets.find(target => target.kind === inferred &&
     (inferred === 'range' ? requested.from === target.from && requested.to === target.to
       : selectedOwner && target.focus.from === selectedOwner.from && target.focus.to === selectedOwner.to));
@@ -260,8 +263,8 @@ export function createContentTarget(model: MarkdownModel, selection: SourceSpan,
     if (!equation?.referenceable || equation.id) throw new Error('Select an unanchored referenceable display equation');
     owner = equation;
     append(equation.to, ` ^${name}`);
-  } else if (inferred === 'code' || inferred === 'callout') {
-    if (!block || block.kind !== inferred || (inferred === 'code' && !block.closed)) throw new Error('Select a complete typed block');
+  } else if (inferred === 'code' || inferred === 'svg' || inferred === 'mermaid' || inferred === 'callout') {
+    if (!block || (block.kind === 'code' ? !block.closed || fenceKind(block.language) !== inferred : inferred !== 'callout')) throw new Error('Select a complete typed block');
     owner = block; extendOwner = inferred === 'callout';
     if (inferred === 'callout') {
       const end = text.indexOf('\n', block.from);
@@ -325,6 +328,7 @@ export function createContentTarget(model: MarkdownModel, selection: SourceSpan,
 export function contentReferenceLabel(target: ContentTarget, alias: string | null, configuration: CalloutConfiguration = emptyCalloutConfiguration()): string {
   if (alias !== null) return !alias.trim() || alias.trim() === '~' ? contentTargetName(target.id) : alias;
   if (target.kind === 'figure') return `Fig. ${target.number}`;
+  if (target.kind === 'svg' || target.kind === 'mermaid' || target.kind === 'code') return `${fenceLabels[target.kind]} ${target.number}`;
   if (target.kind === 'html') return `HTML ${target.number}`;
   if (target.kind === 'equation') return target.number === null ? contentTargetName(target.id) : `Eq. (${target.number})`;
   if (target.kind === 'table') return `Table ${target.number}`;

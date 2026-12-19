@@ -1,15 +1,15 @@
+import { referenceMime, webReferenceMime as browserMime, writeStructured } from './clipboard';
 import { host } from './host';
 import { isAndroid } from './platform';
 import { EditorSelection, Prec, type Extension } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { analyzeMarkdown, contentTargets, extractMetadata, isGlobalContentTarget, parseLinkTarget, type MarkdownModel, type SourceSpan } from '@shale/markdown-core';
+import { createContentTarget, validContentTargetId, analyzeMarkdown, contentTargets, extractMetadata, isGlobalContentTarget, parseLinkTarget, type MarkdownModel, type SourceSpan } from '@shale/markdown-core';
 import { syntaxModel } from './syntaxModel';
 import { writingOperation } from './writing/editing';
 import { livePreviewState } from './renderState';
 import { sourceIsOpen } from './sourceControls';
 
-export const CONTENT_CLIPBOARD_MIME = 'application/x-shale-content+json';
-const browserMime = `web ${CONTENT_CLIPBOARD_MIME}`;
+export const CONTENT_CLIPBOARD_MIME = referenceMime;
 interface Payload {
   version: 1;
   source: string;
@@ -17,10 +17,11 @@ interface Payload {
   mode: 'copy' | 'cut';
   text: string;
   ids: string[];
+  reference?: string;
 }
 interface CutEntry { payload: Payload; source: () => MarkdownModel | undefined; moved: boolean }
 export interface ClipboardContent { text: string; metadata?: string; html?: string }
-export interface ClipboardActionOptions { focus?: boolean; menu?: boolean }
+export interface ClipboardActionOptions { asReference?: boolean; focus?: boolean; menu?: boolean }
 export interface ClipboardOptions {
   source: () => { identity: string; model: MarkdownModel; offset: number; read: () => MarkdownModel | undefined };
   writable: () => boolean;
@@ -36,6 +37,7 @@ function definitionBounds(target: ReturnType<typeof contentTargets>['targets'][n
 }
 
 export class ContentClipboardPolicy {
+  private selections = new Map<string, { payload: Payload; selection: SourceSpan; version: number; read: () => MarkdownModel | undefined }>();
   private cuts = new Map<string, CutEntry>();
   capture(model: MarkdownModel, selection: SourceSpan, source: string, mode: Payload['mode'], currentSource: () => MarkdownModel | undefined): ClipboardContent {
     const text = model.text.slice(selection.from, selection.to);
@@ -46,12 +48,34 @@ export class ContentClipboardPolicy {
       return bounds.from >= selection.from && bounds.to <= selection.to;
     }).map(target => target.id);
     const payload: Payload = { version: 1, source, mode, text, ids, token: crypto.randomUUID() };
+    if (mode === 'copy') {
+      const exact = contentTargets(model).targets.find(target => [target, target.focus, definitionBounds(target)].some(span =>
+        span.from === selection.from && model.text.slice(span.from, span.to).trimEnd() === text.trimEnd()));
+      payload.reference = exact?.id;
+      if (!exact) {
+        this.selections.set(payload.token, { payload, selection, version: model.version, read: currentSource });
+        if (this.selections.size > 32) this.selections.delete(this.selections.keys().next().value!);
+      }
+    }
     if (mode === 'cut') {
       this.cuts.set(payload.token, { payload, source: currentSource, moved: false });
       if (this.cuts.size > 64) this.cuts.delete(this.cuts.keys().next().value!);
     }
     return { text, metadata: JSON.stringify(payload) };
   }
+  reference(content: ClipboardContent) {
+    const data = JSON.parse(content.metadata ?? '{}');
+    if (!data || data.text !== content.text || !content.text) throw Error('剪贴板中没有可用的 Shale 引用');
+    const id = data.kind === 'reference' ? data.id : data.version === 1 && data.mode === 'copy' ? data.reference : undefined;
+    if (typeof id === 'string' && validContentTargetId(id)) return { id, embed: data.kind !== 'reference' || data.embed === true };
+    const entry = this.selections.get(data.token);
+    const model = entry?.read();
+    if (!entry || !model || model.version !== entry.version || JSON.stringify(entry.payload) !== content.metadata ||
+        model.text.slice(entry.selection.from, entry.selection.to) !== content.text)
+      throw Error('无法定位原选区，请重新复制');
+    return { entry, model, embed: true };
+  }
+
   prepare(content: ClipboardContent, destination: MarkdownModel, allowMove = true): { text: string; commit: () => void } {
     const unchanged = () => ({ text: content.text, commit: () => {} });
     if (!content.metadata) return unchanged();
@@ -121,6 +145,42 @@ export class ContentClipboardPolicy {
 
 const policy = new ContentClipboardPolicy();
 
+export async function pasteAsReference(view: EditorView) {
+  const before = view.state;
+  if (before.readOnly || view.composing) return;
+  const items = await navigator.clipboard.read();
+  const item = items.find(item => item.types.includes(browserMime) && item.types.includes('text/plain'));
+  if (!item) throw Error('剪贴板中没有可用的 Shale 引用');
+  const text = await (await item.getType('text/plain')).text();
+  const metadata = await (await item.getType(browserMime)).text();
+  const result = policy.reference({ text: text.replace(/\r\n/g, '\n'), metadata });
+  const valid = () => view.dom.isConnected && !view.state.readOnly && !view.composing &&
+    view.state.doc === before.doc && view.state.selection.eq(before.selection);
+  if (!valid()) return;
+  let id = result.id;
+  if (result.entry) {
+    const { entry, model } = result;
+    const { documents } = await import('./documents');
+    if (!valid()) return;
+    const session = documents.get(entry.payload.source);
+    if (!session || session.analysis.text !== model.text || session.snapshot.version !== entry.version ||
+        session.snapshot.conflict || session.snapshot.locked) throw Error('来源已变化或不可编辑，请重新复制');
+    const prepared = createContentTarget(model, entry.selection, 'range');
+    id = prepared.id;
+    if (session.id === before.field(syntaxModel).id) {
+      if (before.doc.toString() !== model.text || before.selection.ranges.some(r => r.from <= entry.selection.to && r.to >= entry.selection.from))
+        throw Error('不能在原选区内嵌入自身');
+      view.dispatch({ changes: [...prepared.changes, ...before.selection.ranges.map(r =>
+        ({ from: r.from, to: r.to, insert: `![[^${id}]]` }))], userEvent: 'input.paste' });
+      view.focus(); return;
+    }
+    if (prepared.changes.length) session.edit(entry.version, prepared.changes, 'input.content-reference');
+  }
+  if (!id || !valid()) return;
+  view.dispatch({ ...view.state.replaceSelection(`${result.embed ? '!' : ''}[[^${id}]]`), userEvent: 'input.paste', scrollIntoView: true });
+  view.focus();
+}
+
 /** Android WebView may leave the async clipboard promise pending; the host bridge is the fallback. */
 const ANDROID_CLIPBOARD_TIMEOUT = 1500;
 function settled<T>(promise: Promise<T>, timeout: number): Promise<T | undefined> {
@@ -180,15 +240,7 @@ export function contentClipboard(options: ClipboardOptions) {
     return true;
   };
   const write = async (content: ClipboardContent) => {
-    if (typeof ClipboardItem !== 'undefined' && navigator.clipboard.write && content.metadata) {
-      try {
-        await navigator.clipboard.write([new ClipboardItem({
-          'text/plain': new Blob([content.text], { type: 'text/plain' }),
-          [browserMime]: new Blob([content.metadata], { type: CONTENT_CLIPBOARD_MIME }),
-        })]);
-        return;
-      } catch { }
-    }
+    if (content.metadata && await writeStructured(content.text, content.metadata)) return;
     if (content.metadata && (JSON.parse(content.metadata) as Payload).ids.length)
       throw new Error('当前剪贴板不支持内容标识格式，复制或剪切未完成');
     await navigator.clipboard.writeText(content.text);
@@ -201,6 +253,8 @@ export function contentClipboard(options: ClipboardOptions) {
       event.clipboardData.setData('text/plain', content.content.text);
       event.clipboardData.setData(CONTENT_CLIPBOARD_MIME, content.content.metadata!);
       event.preventDefault();
+      // Chromium stores event data and async web formats in different native flavors.
+      if (event.isTrusted && !isAndroid()) void writeStructured(content.content.text, content.content.metadata!);
       return true;
     },
     cut(event, view) {
@@ -231,6 +285,16 @@ export function contentClipboard(options: ClipboardOptions) {
       const html = event.clipboardData.getData('text/html');
       if (!text && !html) return false;
       event.preventDefault();
+      if (event.isTrusted && !metadata && !html && /\^[\p{L}\p{N}_]+-/u.test(text) && navigator.clipboard.read && !isAndroid()) {
+        const before = view.state;
+        void navigator.clipboard.read().then(async items => {
+          const item = items.find(item => item.types.includes(browserMime));
+          return item ? (await item.getType(browserMime)).text() : undefined;
+        }).catch(() => undefined).then(extra => {
+          if (view.dom.isConnected && unchanged(view, before, false)) apply(view, { text, metadata: extra });
+        }).catch(options.reportError);
+        return true;
+      }
       try { apply(view, { text, metadata: metadata || undefined, html: html || undefined }); }
       catch (error) { options.reportError(error); }
       return true;
@@ -252,11 +316,12 @@ export function contentClipboard(options: ClipboardOptions) {
         if (focus) view.focus();
       } catch (error) { options.reportError(error); }
     },
-    async paste(view: EditorView, { focus = true, menu = false }: ClipboardActionOptions = {}) {
+    async paste(view: EditorView, { focus = true, menu = false, asReference = false }: ClipboardActionOptions = {}) {
       if (!writable(view)) return;
       const before = view.state;
       const current = () => unchanged(view, before, menu) && writable(view);
       try {
+        if (asReference) { await pasteAsReference(view); return; }
         let content: ClipboardContent | undefined;
         if (navigator.clipboard.read) {
           let items: ClipboardItems | undefined;

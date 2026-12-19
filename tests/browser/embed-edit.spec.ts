@@ -61,7 +61,7 @@ test('pencil editing ends when focus leaves the embed, and </> reveals the embed
   await expect(editor).toHaveCount(0);
   await embed.hover();
   await embed.getByRole('button', { name: '编辑嵌入链接源码', exact: true }).click();
-  await expect(pane.locator('.cm-note-embed')).toHaveCount(0);
+  await expect(pane.locator('.cm-note-embed')).toHaveCount(1);
   await expect(pane.locator('.cm-content').first()).toContainText('![[^heading-part]]');
   await page.keyboard.press('Escape');
   await expect(pane.locator('.cm-note-embed')).toHaveCount(1);
@@ -221,7 +221,7 @@ test('formula embeds are numbered as host instances; references follow the neare
   await page.evaluate(() => window.renderHarness.cursor(0, window.renderHarness.source(0).length));
   await embed.hover();
   const group = embed.locator(':scope > .cm-block-controls');
-  await expect(group.locator(':scope > *')).toHaveCount(5);
+  await expect(group.locator(':scope > *')).toHaveCount(6);
   await expect(group.locator(':scope > .cm-embed-edit')).toHaveCount(1);
   await group.getByRole('button', { name: '复制显式引用' }).click();
   await group.getByRole('button', { name: '复制隐式引用' }).click();
@@ -239,20 +239,54 @@ test('formulas inside heading and range embeds are numbered as host instances', 
   const pane = page.locator('[data-slot="1"]');
   await expect(pane.locator('[data-render-pending]')).toHaveCount(0);
   // a, x, z (y is \notag), u, v, b — one counter in host order.
-  await expect(pane.locator('.cm-equation-number')).toHaveText(['(1-1)', '(1-2)', '(1-3)', '(1-4)', '(1-5)', '(1-6)']);
+  await expect(pane.locator('.cm-equation-number')).toHaveText(['(1-1)', '(2-1)', '(2-2)', '(2-3)', '(2-4)', '(2-5)']);
   const reference = (text: string) => pane.locator('.cm-line', { hasText: text }).locator('.cm-wikilink');
   await expect(reference('R0')).toHaveText('Eq. (1-1)');
-  await expect(reference('R1')).toHaveText('Eq. (1-2)');
-  await expect(reference('R2')).toHaveText('Eq. (1-5)');
+  await expect(reference('R1')).toHaveText('Eq. (2-1)');
+  await expect(reference('R2')).toHaveText('Eq. (2-4)');
   // A new formula in the embedded source renumbers the host after it.
   await page.evaluate(phys => window.renderHarness.changeNote('phys.md', phys.replace('$$z=3$$', () => '$$z=3$$\n\n$$w=6$$')), phys);
-  await expect(pane.locator('.cm-equation-number')).toHaveText(['(1-1)', '(1-2)', '(1-3)', '(1-4)', '(1-5)', '(1-6)', '(1-7)']);
-  await expect(reference('R2')).toHaveText('Eq. (1-6)');
+  await expect(pane.locator('.cm-equation-number')).toHaveText(['(1-1)', '(2-1)', '(2-2)', '(2-3)', '(2-4)', '(2-5)', '(2-6)']);
+  await expect(reference('R2')).toHaveText('Eq. (2-5)');
   // Editing the embedded section keeps the host numbers.
   await page.evaluate(() => window.renderHarness.cursor(0, window.renderHarness.source(0).length));
   const embed = page.locator('[data-slot="0"] .cm-note-embed').first();
   await embed.hover();
   await embed.getByRole('button', { name: '编辑嵌入内容', exact: true }).click();
   await expect(embed.locator('.cm-content[contenteditable="true"]')).toBeFocused();
-  await expect(embed.locator('.cm-equation-number')).toHaveText(['(1-2)', '(1-3)', '(1-4)']);
+  await expect(embed.locator('.cm-equation-number')).toHaveText(['(2-1)', '(2-2)', '(2-3)']);
+});
+
+test('source and preview coexist, body click edits, expansion strips IDs in one undo', async ({ page }) => {
+  const host = '![[^heading-part|#heading=+6]]\n\nsentinel';
+  const raw = '## Part ^heading-part\n\nbody\n\n#### Sub\n\n####### Leaf\n\n## Next';
+  await page.evaluate(([host,raw]) => { window.renderHarness.notes({'note.md':raw}); window.renderHarness.reset(host); }, [host,raw]);
+  const pane = page.locator('[data-slot="0"]'), box = pane.locator('.cm-note-embed');
+  await expect(box.locator('.cm-h4')).toContainText('Part');
+  await expect(box.locator('.cm-h6')).toContainText('Sub');
+  await expect(box.locator('.cm-body-heading')).toContainText('Leaf');
+  await expect(pane.locator('.cm-content').first()).toContainText('![[^heading-part');
+  await box.locator('.cm-line', { hasText: 'body' }).click();
+  await expect(box.locator('[contenteditable="true"].cm-content')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await box.hover();
+  await box.getByRole('button', { name: '转为原始文本' }).click();
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toContain('## Part\n\nbody');
+  expect(await page.evaluate(() => window.renderHarness.source(0))).not.toContain('^heading-part');
+  expect(await page.evaluate(() => window.renderHarness.noteSource('note.md'))).toBe(raw);
+  await page.evaluate(() => window.renderHarness.undo(0));
+  expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(host);
+});
+
+test('SVG and Mermaid source entry keeps one rendered diagram below the fence', async ({ page }) => {
+  const text = '~~~svg\n<svg/>\n~~~\n\n~~~mermaid\nflowchart TD\nA-->B\n~~~\n\nend';
+  await page.evaluate(text => window.renderHarness.reset(text), text);
+  const pane = page.locator('[data-slot="0"]');
+  for (const [lang, selector] of [['svg','.cm-svg-diagram'],['mermaid','.cm-mermaid']]) {
+    await page.evaluate(pos => window.renderHarness.cursor(0,pos), text.indexOf(lang));
+    await expect(pane.locator(selector)).toHaveCount(1);
+    const line = pane.locator('.cm-line').filter({hasText:'~~~'+lang});
+    await expect(line).toBeVisible();
+    expect((await pane.locator(selector).boundingBox())!.y).toBeGreaterThan((await line.boundingBox())!.y);
+  }
 });

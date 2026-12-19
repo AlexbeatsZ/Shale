@@ -120,11 +120,12 @@ it('keeps unresolved global graph identities separate without filename fallback'
   expect(graphData().nodes.filter(node => node.kind === 'unresolved').map(node => node.id)).toEqual(['unresolved:^heading-first', 'unresolved:^heading-second']);
 });
 
-it.each(['heading', 'eq', 'fig', 'code', 'proof', 'range'] as const)('indexes the %s namespace through the core metadata contract', namespace => {
+it.each(['heading', 'eq', 'fig', 'svg', 'mermaid', 'code', 'proof', 'range'] as const)('indexes the %s namespace through the core metadata contract', namespace => {
   const id = `${namespace}-stable`;
   const note = parseNote('target.md', '');
   const kind = namespace === 'eq' ? 'equation' : namespace === 'fig' ? 'figure' : namespace === 'proof' ? 'callout' : namespace;
-  const label = namespace === 'eq' ? 'Eq. (0-1)' : namespace === 'fig' ? 'Fig. 0-1' : namespace === 'proof' ? 'Proof 0-1' : namespace;
+  const label = namespace === 'eq' ? 'Eq. (0-1)' : namespace === 'fig' ? 'Fig. 0-1' : namespace === 'proof' ? 'Proof 0-1' :
+    namespace === 'code' ? 'Code 0-1' : namespace === 'svg' ? 'SVG 0-1' : namespace === 'mermaid' ? 'Mermaid 0-1' : namespace;
   note.contentTargets = { targets: [{ id, kind, from: 0, to: 0, focus: { from: 0, to: 0 }, label, number: '0-1', type: namespace, protectedSpans: [] }], issues: [] };
   catalog.putNote('target.md', note);
   expect(catalog.resolve(`^${id}`)).toMatchObject({ status: 'resolved', path: 'target.md', fragment: `^${id}` });
