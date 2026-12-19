@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { analyzeMarkdown, contentTargets, createContentTarget, contentReferenceLabel, migrateDiagramAnchors,
+import { appendAgentMessage, newAgentPage, analyzeMarkdown, contentTargets, createContentTarget, contentReferenceLabel, migrateDiagramAnchors,
   embedHeadingRequest, rewriteEmbedHeading } from './index.js';
 
 it('assigns independent closed fence namespaces, chapters and aliases', () => {
@@ -37,4 +37,46 @@ it('rewrites only signed heading attributes and preserves escaped aliases', () =
   expect(embedHeadingRequest('alias#heading=-3')).toBe(-3);
   expect(rewriteEmbedHeading('![[a|b\\#c#heading=+2#custom]]',-1)).toBe('![[a|b\\#c#custom#heading=-1]]');
   expect(rewriteEmbedHeading('![[a|#heading=+1]]',0)).toBe('![[a]]');
+});
+
+function answer(body: string) {
+  const page = newAgentPage();
+  return page + appendAgentMessage(analyzeMarkdown(page), 'assistant', body).insert;
+}
+
+it('rewrites a generated legacy diagram reference even without any explicit anchors', () => {
+  const page = answer('~~~mermaid\ngraph LR\nA-->B\n~~~');
+  const id = contentTargets(analyzeMarkdown(page)).targets.find(t => t.kind === 'mermaid')!.id;
+  const old = id.replace(/^mermaid-/, 'code-');
+  const files = new Map([['a.md', page], ['b.md', '![[^' + old + '|alias]] `[[^' + old + ']]`']]);
+  const { changes } = migrateDiagramAnchors(files);
+  expect([...changes]).toEqual([['b.md', '![[^' + id + '|alias]] `[[^' + old + ']]`']]);
+  expect(migrateDiagramAnchors(new Map([...files, ...changes])).changes.size).toBe(0);
+  expect(() => migrateDiagramAnchors(new Map([...files, ['copy.md',page]]))).toThrow('冲突');
+});
+
+it('tracks repeated equations, ordinary code and diagrams after anchor and link length changes', () => {
+  const page = answer('~~~svg\n<svg/>\n~~~\n^code-map\n\n[[^code-map]]\n\n$$x$$\n\n$$x$$\n\n~~~js\nx\n~~~\n\n~~~mermaid\ngraph LR\nA-->B\n~~~');
+  const links = (s: string) => contentTargets(analyzeMarkdown(s)).targets
+    .filter(t => !t.anchor && t.kind !== 'svg').map(t => '![[^' + t.id + ']]').join('\n');
+  const original = links(page).replace('^mermaid-', '^code-');
+  const expected = page.replaceAll('^code-map','^svg-map');
+  expect(links(expected).split('\n')).toHaveLength(4);
+  const files = new Map([['a.md',page],['b.md',original]]);
+  const { changes } = migrateDiagramAnchors(files);
+  expect(changes.get('a.md')).toBe(expected);
+  expect(changes.get('b.md')).toBe(links(expected));
+  expect(migrateDiagramAnchors(new Map([...files, ...changes])).changes.size).toBe(0);
+});
+
+it('recomputes a later target after another generated link in its answer is rewritten', () => {
+  const source = answer('~~~svg\n<svg/>\n~~~');
+  const svg = contentTargets(analyzeMarkdown(source)).targets.find(t => t.kind === 'svg')!.id;
+  const second = answer('[[^' + svg.replace(/^svg-/, 'code-') + ']]\n\n$$x$$');
+  const equation = (s: string) => contentTargets(analyzeMarkdown(s)).targets.find(t => t.kind === 'equation')!.id;
+  const expected = second.replace('^code-', '^svg-');
+  const files = new Map([['a.md',source],['b.md',second],['c.md','![[^' + equation(second) + ']]']]);
+  const { changes } = migrateDiagramAnchors(files);
+  expect(changes.get('b.md')).toBe(expected);
+  expect(changes.get('c.md')).toBe('![[^' + equation(expected) + ']]');
 });

@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-19（统一集成，已构建安装）
+Cập nhật lần cuối: 2026-12-19（离线图表引用迁移）
+
+- [x] 迁移历史回答的自动图表引用，并跟踪后续公式等自动目标的相对位置。
 
 - [~] 合并学习对话、工作区、Vim 与公式、嵌入与剪贴板，核对组合输入和跨模块命令。四个对话结束后统一构建安装。
 
@@ -1376,6 +1378,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-19 离线图表引用迁移已补齐自动目标和偏移联动。Mac 实库写回、保存索引、完整对话嵌入渲染和重复迁移验证通过。
 
 - 2026-12-19 PRD 1.175 行内结束标记后中文组字，已用 Chromium 和 Mac 签名实包验证。
 
