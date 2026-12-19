@@ -178,9 +178,9 @@ export default function MarkdownView(props: MarkdownViewProps) {
     const v = view.current;
     if (v) await clipboard.copy(v, true, { focus: menuFocus.current, menu: true });
   };
-  const paste = async () => {
+  const paste = async (asReference = false) => {
     const v = view.current;
-    if (v) await clipboard.paste(v, { focus: menuFocus.current, menu: true });
+    if (v) await clipboard.paste(v, { focus: menuFocus.current, menu: true, asReference });
   };
   const selectAll = () => {
     const v = view.current;
@@ -333,7 +333,8 @@ export default function MarkdownView(props: MarkdownViewProps) {
         { label: '', separator: true },
         ...sel ? [{ id: 'editor:cut', label: "剪切", onClick: cut },
         { id: 'editor:copy', label: "复制", onClick: copy }] : [],
-        { id: 'editor:paste', label: "粘贴", onClick: paste },
+        { id: 'editor:paste', label: "粘贴", onClick: () => paste() },
+        { id: 'content-reference:paste', label: "粘贴为引用", onClick: () => paste(true) },
         { id: 'editor:select-all', label: "全选", onClick: selectAll },
         { label: '', separator: true },
         mcpItem,
