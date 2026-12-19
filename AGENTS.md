@@ -18,7 +18,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
-- 2026-12-19 PRD 1.175 / Mac arm64 0.2.61。行内代码、强调、删除线结束后输入中文时保留左侧结束标记，组字结束重新计算装饰。隔离签名实包用鼠须管实测保存及撤销通过。见 docs/design/source-reveal.md。四项并行功能未包含在这个修复包中。
+- 2026-12-19 PRD 1.175 / Mac arm64 0.2.62。行内代码、强调、删除线结束后输入中文时保留左侧结束标记，组字结束重新计算装饰。隔离签名实包用鼠须管实测保存及撤销通过。见 docs/design/source-reveal.md。四项并行功能未包含在这个修复包中。
 - 2026-12-19 PRD 1.174 / 桌面 0.2.60（Mac 已原位更新）/ Android 0.2.24。学习账号、回答恢复草稿、长期记忆队列和压缩缓存的 macOS Agent 密文已统一迁移到固定签名 `mcp-keychain` 助手，旧 Electron `safeStorage` 只在首次成功读取且重新解密校验通过后原子迁移。0.2.60 Mac arm64 包和助手的固定证书、identifier、deep/strict 签名验证通过，启动 healthz 200，未出现新的 `Shale Safe Storage` 提示。日用数据没有可迁移的 Agent `profile.json`，真实账号迁移尚未在本轮发生。设计和日志见 `docs/design/native-mcp.md` 与 `docs/log/2026-12.md`。
 - 2026-12-19 PRD 1.173 / 桌面 0.2.59 / Android 0.2.24 已发布。Agent Page 支持 /compact、/rename、/rename auto 和 /dive，文件树 Option/Alt 后台打开，分屏关闭采用对话优先、同组标签、主页缓冲。正式 Release v0.2.59 含 Mac arm64 DMG/ZIP、Windows x64 安装器和更新清单，Android 预发布 android-v0.2.24 含 K70/平板共用的 arm64 v3 正式签名 APK。Mac、OMEN、ROG、K70 和小米 Pad 6 Pro 已原位更新，Mac healthz 200、OMEN/ROG 隔离启动 healthz 200、K70 等待后 healthz 200，平板唤醒后 healthz 200，版本、进程和原签名均已回读。Mac 原有 11 个标签、设置与工作区保持一致。GitHub 上传通过 OMEN 现有网络通道完成，未改代理配置。
 - 2026-12-18 PRD 1.171 / Mac arm64 0.2.58 已原位更新，包含 1.170。PDF/PPT 阅读工具栏和页上右键「引用页面」可复制整页、选区或 PDF 位图，图片和分页嵌入编辑时保留预览。学习回答规则为 Prompts/Tools/Citations.md。参见 docs/design/content-references.md 与 tests/reports/paged-references-20261218.md。原有 9 标签及配置保持，服务 HTTP 200。
