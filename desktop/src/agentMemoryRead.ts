@@ -21,17 +21,19 @@ function terms(text: string) {
 
 async function safePath(file: string, directory = false) {
   const info = await fs.lstat(file);
-  if ((directory ? !info.isDirectory() : !info.isFile() || info.nlink !== 1) ||
-      path.relative(file, await fs.realpath(file)) !== '')
-    throw Error('记忆必须位于学习目录中，不能通过符号链接或硬链接读取。');
-  return info;
+  if (!directory && !info.isFile()) throw Error('记忆必须位于学习目录中。');
+  const real = await fs.realpath(file);
+  const target = await fs.stat(real);
+  if (directory ? !target.isDirectory() : !target.isFile() || target.nlink !== 1)
+    throw Error('记忆路径必须指向正确且未硬链接的普通文件或目录。');
+  return directory ? info : { ...info, size: target.size, dev: target.dev, ino: target.ino };
 }
 
 // Read one bounded snapshot. A concurrent rename must not substitute another file.
 async function readText(file: string, limit: number) {
   const info = await safePath(file);
   if (info.size > limit || !info.size) return '';
-  const handle = await fs.open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  const handle = await fs.open(await fs.realpath(file), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
   try {
     const opened = await handle.stat();
     if (opened.dev !== info.dev || opened.ino !== info.ino || opened.nlink !== 1 || opened.size !== info.size) return '';

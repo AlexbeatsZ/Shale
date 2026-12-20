@@ -32,13 +32,15 @@ function publicAddress(ip: string) {
   return isIP(ip) === 6 && globalV6.check(ip, 'ipv6') && !blocked.check(ip, 'ipv6');
 }
 function address(url: URL) { return url.hostname.replace(/^\[|\]$|\.$/g, ''); }
-function publicUrl(input: string, base?: URL) {
+function publicUrl(input: string, base?: URL, allowLocal = false) {
   if (!input || input.length > 4096 || /[\0-\x1f]/.test(input)) return;
   let url: URL;
   try { url = new URL(input, base); } catch { return; }
-  if (!/^https?:$/.test(url.protocol) || url.port || url.username || url.password || url.href.length > 4096) return;
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.href.length > 4096) return;
   const host = address(url);
-  if (isIP(host) ? !publicAddress(host) : !host.includes('.') || /\.(localhost|internal|local|lan|home|arpa|onion)$/i.test(host)) return;
+  const local = isIP(host) ? !publicAddress(host) : !host.includes('.') || /\.(localhost|internal|local|lan|home|arpa|onion)$/i.test(host);
+  if (url.port && !(allowLocal && local)) return;
+  if (local && !allowLocal || !local && (isIP(host) ? !publicAddress(host) : !host.includes('.') || /\.(localhost|internal|local|lan|home|arpa|onion)$/i.test(host))) return;
   return url;
 }
 
@@ -71,7 +73,7 @@ function directHop(url: URL, endpoints: Electron.ResolvedEndpoint[], signal: Abo
   });
 }
 
-async function download(initial: URL, signal: AbortSignal) {
+async function download(initial: URL, signal: AbortSignal, allowLocal = false) {
   const [{ session }, { fetchHop }] = await Promise.all([import('electron'), import('./userscripts/network')]);
   // Ephemeral partition. No WebViewer cookies, authentication, or provider session.
   const browser = session.fromPartition('agent-web', { cache: false });
@@ -85,14 +87,14 @@ async function download(initial: URL, signal: AbortSignal) {
     // a domain routed exclusively via a configured proxy, never a literal IP.
     const proxied = /^(?:PROXY|HTTPS?|SOCKS[45]?) /i.test(proxy) && !/\bDIRECT\b/i.test(proxy);
     if (!resolved.endpoints.length || resolved.endpoints.some(({ address: ip }) =>
-      !publicAddress(ip) && !(proxied && !isIP(host) && /^198\.(18|19)\./.test(ip))))
+      !allowLocal && !publicAddress(ip) && !(proxied && !isIP(host) && /^198\.(18|19)\./.test(ip))))
       throw Error('不能访问私网或保留地址。');
     const response = proxy === 'DIRECT'
       ? await directHop(url, resolved.endpoints, signal)
       : await fetchHop(url.href, browser, { method: 'GET', signal, maxBytes, anonymous: true, headers: requestHeaders });
     const { status, headers, bytes } = response;
     if ([301, 302, 303, 307, 308].includes(status)) {
-      const next = publicUrl(headers.location ?? '', url);
+      const next = publicUrl(headers.location ?? '', url, allowLocal);
       if (!next || (url.protocol === 'https:' && next.protocol === 'http:')) throw Error('网页重定向地址不可访问。');
       url = next;
       continue;
@@ -179,9 +181,10 @@ function readPage(page: Awaited<ReturnType<typeof download>>) {
   return { url: url.href, title: title.slice(0, 240), text: text(body), links };
 }
 
-type Environment = { signal: AbortSignal };
+type Environment = { signal: AbortSignal; mode?: 'vault' | 'machine' | 'ask' | 'full' };
 async function run(input: z.infer<typeof schema>, env: Environment, signal: AbortSignal) {
   const { action = 'search', query, offset = 0, limit } = input;
+  const allowLocal = env.mode === 'full';
   if (action === 'search') {
     if (!query) throw Error('请提供搜索词 query。');
     const chinese = /\p{Script=Han}/u.test(query);
@@ -189,21 +192,21 @@ async function run(input: z.infer<typeof schema>, env: Environment, signal: Abor
     url.searchParams.set('q', query);
     if (chinese) { url.searchParams.set('mkt', 'zh-CN'); url.searchParams.set('setlang', 'zh-Hans'); }
     if (offset) url.searchParams.set('first', String(offset + 1));
-    const page = await download(url, signal);
+    const page = await download(url, signal, allowLocal);
     const count = Math.min(10, limit ?? 6);
     const results = bingResults(page.source, page.url, count);
     return { query, engine: 'Bing', results, next: results.length === count ? offset + count : undefined };
   }
   if (action === 'find' && !query) throw Error('请提供查找词 query。');
-  let url = publicUrl(input.url ?? '');
+  let url = publicUrl(input.url ?? '', undefined, allowLocal);
   if (!url) throw Error('请使用公开网页的 HTTP 或 HTTPS 标准端口地址。');
   const cache = references.get(env.signal) ?? new Map<string, Link[]>();
   if (action === 'follow') {
     const href = cache.get(url.href)?.find(item => item.id === input.link)?.url;
-    url = href ? publicUrl(href) : undefined;
+    url = href ? publicUrl(href, undefined, allowLocal) : undefined;
     if (!url) throw Error('请先用 open 打开来源网页，然后使用该页返回的 url 和 link 编号。');
   }
-  const page = readPage(await download(url, signal));
+  const page = readPage(await download(url, signal, allowLocal));
   cache.set(page.url, page.links);
   references.set(env.signal, cache);
   if (action === 'find') {

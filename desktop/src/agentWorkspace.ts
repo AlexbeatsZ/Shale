@@ -33,8 +33,8 @@ export async function prepareFolder(ctx: Workspace, kind: 'work' | 'outputs') {
     catch (error: any) {
       if (error.code !== 'EEXIST') throw error;
       const s = await fs.lstat(ignore);
-      if (!s.isFile() || s.nlink !== 1 || s.size > 8 || (await fs.readFile(ignore, 'utf8')).trim() !== '*')
-        throw Error('本机工作目录的 Git 排除规则已变化，请检查 work.tmp/.gitignore。');
+      if (!s.isFile() || s.nlink !== 1 || s.size > 64 * 1024)
+        throw Error('本机工作目录的 Git 排除规则必须是普通文件。');
     }
   }
   await directory(paths[kind]);
@@ -48,6 +48,7 @@ export async function saveArtifact(ctx: Workspace, data: Artifact, signal: Abort
     throw Error('请输入可跨设备同步的单个文件名，包含扩展名。');
   if ((source === undefined) === (content === undefined)) throw Error('请仅提供 content 或 source 其中一个。');
   signal.throwIfAborted();
+  const paths = workspacePaths(ctx);
   const work = await prepareFolder(ctx, 'work');
   const id = randomUUID();
   // Only the complete copy is published. Unique names keep concurrent devices
@@ -57,10 +58,12 @@ export async function saveArtifact(ctx: Workspace, data: Artifact, signal: Abort
   const target = path.join(await prepareFolder(ctx, 'outputs'), path.basename(name, ext) + '-' + id.slice(0, 12) + ext);
   try {
     if (source !== undefined) {
-      const from = path.resolve(work, source);
-      const relative = path.relative(work, from);
-      if (!relative || relative.startsWith('..' + path.sep) || relative === '..' || path.isAbsolute(relative) ||
-          path.relative(from, await fs.realpath(from))) throw Error('只能发布本次对话工作目录内的文件。');
+      const requested = source.startsWith('@outputs/') ? path.resolve(await prepareFolder(ctx, 'outputs'), source.slice('@outputs/'.length)) :
+        source.startsWith('@work/') ? path.resolve(work, source.slice('@work/'.length)) : path.resolve(work, source);
+      const roots = [work, paths.outputs];
+      const from = requested;
+      if (!roots.some(root => { const rel = path.relative(root, from); return rel && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel); }))
+        throw Error('只能发布已选的本次对话工作目录或成品目录文件。');
       const stat = await fs.lstat(from);
       if (!stat.isFile() || stat.nlink !== 1) throw Error('只能发布普通文件。');
       await fs.copyFile(from, temp, constants.COPYFILE_EXCL);

@@ -4,13 +4,13 @@ import type { AgentChecklist, AgentQuestion } from './agentTypes';
 const line = (n: number) => z.string().trim().min(1).max(n);
 const plan = z.strictObject({
   explanation: line(500).optional(),
-  plan: z.array(z.strictObject({ step: line(240), status: z.enum(['pending', 'in_progress', 'completed']) })).min(1).max(12),
+  plan: z.array(z.strictObject({ step: line(240), status: z.enum(['pending', 'in_progress', 'completed']) })).min(1).max(24),
 });
 const questions = z.strictObject({
   questions: z.array(z.strictObject({
     id: line(64).regex(/^[a-zA-Z0-9_-]+$/), header: line(60).optional(), question: line(500),
-    options: z.array(z.strictObject({ label: line(100), description: line(300).optional() })).max(6).optional(),
-  })).min(1).max(3),
+    options: z.array(z.strictObject({ label: line(100), description: line(300).optional() })).max(10).optional(),
+  })).min(1).max(5),
 });
 const search = z.strictObject({ query: line(200), offset: z.int().nonnegative().optional() });
 

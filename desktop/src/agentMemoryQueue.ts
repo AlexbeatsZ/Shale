@@ -36,7 +36,7 @@ export function memoryQueue(root: string, dataDir: string, host: Host, secureSto
   const dir = (key: string) => path.join(root, 'memory-jobs', key);
   function offer(owner: number, turn: AgentTurn, page: string, folder: string, answer: string) {
     const question = turn.skillQuestion;
-    if (!folder || !question || !turn.pagePath || !eligible(question) || !eligible(answer)) return;
+    if (!folder || !question || !turn.pagePath || !eligible(question)) return;
     const project = projectName(folder, turn.pagePath);
     if (!project && path.posix.dirname(turn.pagePath) !== folder) return;
     const date = new Date().toLocaleDateString('sv-SE');

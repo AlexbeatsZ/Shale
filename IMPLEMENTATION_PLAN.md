@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-20（删除误判公式数字的粘贴规则）
+Cập nhật lần cuối: 2026-12-20（Agent 后端记忆、可信本机访问与工具预算修复）
+
+- [x] PRD 1.189 Agent 后端修复记忆敏感内容误丢、数学/代码事实校验、可信本机与局域网访问、选定共享目录软链、MCP 格式指纹、工作成品目录、完整目录工具及 128 KiB 提示词预算。
 
 - [x] PRD 1.188 删除会把 `n_{A,0}` 等合法 TeX 逗号数字误删的残留脚注粘贴规则，并保留公式源码回归测试。
 
@@ -2502,3 +2504,5 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
   controls (URL đúng token, toggle on, Set password…, Delete). Typecheck + build sạch.
 
 - 2026-11-29: boxed变量表22相关单元、11浏览器和Web类型通过，源Session/离屏来源/实际剪贴板/稳定公式身份已验收；AnyBlock多指令逗号分隔获答，引用C继续，未发版安装。
+
+- 2026-12-20：完成 PRD 1.189 Agent 后端修复，desktop Agent 相关测试 121 项通过，codex-plus 网关同步 128 KiB 限制。

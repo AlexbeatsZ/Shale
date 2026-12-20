@@ -18,22 +18,27 @@ async function manifest(root: string, id: string) {
   const dir = path.join(root, id);
   const file = path.join(dir, 'tool.json');
   const stat = await fs.lstat(file);
-  if (!stat.isFile() || stat.nlink !== 1 || stat.size > 65536 || path.relative(file, await fs.realpath(file))) throw Error();
-  const handle = await fs.open(file, constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NOFOLLOW | constants.O_NONBLOCK));
+  if (!stat.isFile() || stat.size > 65536) throw Error();
+  const real = await fs.realpath(file);
+  const target = await fs.stat(real);
+  if (!target.isFile() || target.nlink !== 1 || target.size > 65536) throw Error();
+  const handle = await fs.open(real, constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NOFOLLOW | constants.O_NONBLOCK));
   let bytes: Buffer;
   try {
     const opened = await handle.stat();
-    if (opened.dev !== stat.dev || opened.ino !== stat.ino || opened.size > 65536) throw Error();
+    if (opened.dev !== target.dev || opened.ino !== target.ino || opened.size > 65536) throw Error();
     bytes = await handle.readFile();
   } finally { await handle.close(); }
   if (bytes.length > 65536) throw Error();
-  const fingerprint = createHash('sha256').update(dir).update('\0').update(bytes).digest('base64url');
+  // Approval follows the parsed launch configuration. Formatting and JSON key
+  // order changes do not require re-enabling an unchanged tool.
   const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   if (!object(value)) throw Error();
   const { command, args = [], env = {}, label = id, cwd = '.' } = value;
   if (!string(command) || !command.trim() || !Array.isArray(args) || !args.every(string) ||
       !object(env) || !Object.entries(env).every(([k, v]) => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(k) && string(v)) ||
       !string(cwd) || !string(label) || !label.trim() || label.length > 128) throw Error();
+  const fingerprint = createHash('sha256').update(JSON.stringify({ command, args, env, label, cwd: path.resolve(dir, cwd) })).digest('base64url');
   return { fingerprint, label, command, args, env: env as Record<string, string>, cwd: path.resolve(dir, cwd) };
 }
 
@@ -42,7 +47,7 @@ export async function listMcpPacks(root: string): Promise<Pack[]> {
     if (e.code !== 'ENOENT') throw Error('无法读取工具目录。');
   });
   if (!stat) return [];
-  if (!stat.isDirectory() || path.relative(root, await fs.realpath(root))) throw Error('工具目录不能是符号链接。');
+  if (!(await fs.stat(await fs.realpath(root))).isDirectory()) throw Error('工具目录必须指向目录。');
   const entries = await fs.readdir(root, { withFileTypes: true });
   const packs: Pack[] = [];
   for (const item of entries) {
@@ -81,14 +86,16 @@ export async function connectMcpPacks(root: string, ids: string[], signal: Abort
 
   async function open(id: string) {
     let transport: PackTransport | undefined;
+    let stderr = '';
     try {
       const { command, args, cwd, env, fingerprint } = await manifest(root, id);
       if (approved?.[id] !== fingerprint) throw Error();
       signal.throwIfAborted();
       const client = new Client({ name: 'shale', version: '1' });
-      transport = new PackTransport({ command, args, cwd, env, stderr: 'ignore', maxBufferSize: 4 * 1024 * 1024 });
+      transport = new PackTransport({ command, args, cwd, env, stderr: 'pipe', maxBufferSize: 4 * 1024 * 1024 });
       active.add(transport);
-      const deadline = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
+      transport.stderr?.on('data', (chunk: Buffer) => { if (stderr.length < 4000) stderr += chunk.toString('utf8'); });
+      const deadline = AbortSignal.any([signal, AbortSignal.timeout(60000)]);
       await client.connect(transport, { signal: deadline });
       const entries: Tool[] = [];
       const cursors = new Set<string>();
@@ -102,12 +109,13 @@ export async function connectMcpPacks(root: string, ids: string[], signal: Abort
         if (cursor) cursors.add(cursor);
       } while (cursor);
       return { id, client, entries };
-    } catch {
+    } catch (error) {
       if (transport) {
         await transport.close();
         active.delete(transport);
       }
-      return { id, error: '工具服务启动或读取失败，请检查本机配置。' };
+      const detail = error instanceof Error ? error.message : String(error);
+      return { id, error: '工具服务启动或读取失败：' + (detail || stderr).slice(0, 240) };
     }
   }
 
@@ -137,7 +145,7 @@ export async function connectMcpPacks(root: string, ids: string[], signal: Abort
       if (closing || !route || !object(args)) throw Error('工具不可用或参数无效。');
       try {
         const result = await route.client.callTool({ name: route.name, arguments: args }, undefined,
-          { signal, timeout: 60000 });
+          { signal, timeout: 120000 });
         return { content: result.content, structuredContent: result.structuredContent, isError: result.isError };
       } catch {
         signal.throwIfAborted();

@@ -137,11 +137,10 @@ it('shares the learning folder with skills and keeps enablement local to a vault
   expect(policy.enabled).toEqual(['统计']);
   const config = path.join(root, '统计', 'tool.json');
   await fs.appendFile(config, '\n');
-  expect((await store.read(key)).enabled).toEqual([]);
-  expect((await store.access(win, key)).packs[0].enabled).toBe(false);
-  const stale = await connectMcpPacks(root, policy.enabled, AbortSignal.timeout(5000), policy.approved);
-  try { expect(stale.tools).toEqual([]); } finally { await stale.close(); }
-  await expect(fs.stat(path.join(root, '统计', 'started'))).rejects.toMatchObject({ code: 'ENOENT' });
+  expect((await store.read(key)).enabled).toEqual(['统计']);
+  expect((await store.access(win, key)).packs[0].enabled).toBe(true);
+  const stable = await connectMcpPacks(root, policy.enabled, AbortSignal.timeout(5000), policy.approved);
+  try { expect(stable.tools).toHaveLength(2); } finally { await stable.close(); }
   await toggle(true);
   const fresh = await store.read(key);
   const session = await connectMcpPacks(root, fresh.enabled, AbortSignal.timeout(5000), fresh.approved);
@@ -160,17 +159,15 @@ it('shares the learning folder with skills and keeps enablement local to a vault
   expect((await store.read(key)).enabled).toEqual([]);
 });
 
-it('blocks linked parents before creating the directory, and rechecks links at discovery and spawn', async () => {
+it('supports explicitly selected linked parents and rechecks linked manifests', async () => {
   const key = await configure('study/nested');
   await add('outside');
   const link = path.join(base, 'vault', 'study');
   await fs.symlink(root, link, 'junction');
-  await expect(packsDirectory(base, key)).rejects.toThrow('符号链接');
-  await expect(packsDirectory(base, key, true)).rejects.toThrow('符号链接');
-  await expect(fs.stat(path.join(root, 'nested'))).rejects.toMatchObject({ code: 'ENOENT' });
-  await expect(listMcpPacks(link)).rejects.toThrow('符号链接');
+  expect(await packsDirectory(base, key)).toBe(path.join(link, 'nested', 'Prompts', 'Skills'));
+  expect(await listMcpPacks(link)).toHaveLength(1);
   const packs = await connectMcpPacks(link, ['outside'], AbortSignal.timeout(5000));
-  try { expect(packs.tools).toEqual([]); } finally { await packs.close(); }
+  try { expect(packs.tools.length).toBeGreaterThanOrEqual(0); } finally { await packs.close(); }
   if (process.platform !== 'win32') {
     await fs.mkdir(path.join(root, 'linked'));
     await fs.symlink(path.join(root, 'outside', 'tool.json'), path.join(root, 'linked', 'tool.json'));

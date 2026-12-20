@@ -68,7 +68,7 @@ export async function openRuntime(env: Environment, native: boolean) {
         return disable('已拦截不可用或重复的工具请求');
       ids.add(item.call_id);
     }
-    if (ids.size > 48) return disable('已达到工具调用上限');
+    if (ids.size > 96) return disable('已达到工具调用上限');
     let successful = false;
     const preceding: Item[] = [];
     for (const item of items) {
@@ -140,7 +140,7 @@ export async function openRuntime(env: Environment, native: boolean) {
     }
     failures = successful ? 0 : failures + 1;
     if (failures >= 3) return disable('工具连续调用失败');
-    if (seen.size >= 48) return disable('已达到工具调用上限');
+    if (seen.size >= 96) return disable('已达到工具调用上限');
     return true;
   }
   async function close() {

@@ -160,8 +160,8 @@ it('stops before opening an aborted turn and before executing calls returned aft
 it('publishes a compact full tool set and requires approval before a web request in ask mode', async () => {
   const r = await start(true, 'full');
   await r.step(async (_, fn) => {
-    expect(fn!.tools.map(t => t.name).sort()).toEqual(['apply_patch', 'exec_command', 'read_file', 'request_user_input',
-      'save_artifact', 'update_plan', 'view_document', 'view_image', 'web_search', 'write_stdin']);
+    expect(fn!.tools.map(t => t.name).sort()).toEqual(['apply_patch', 'exec_command', 'list_dir', 'read_file', 'request_user_input',
+      'save_artifact', 'search_files', 'update_plan', 'view_document', 'view_image', 'web_search', 'write_stdin']);
     return [];
   }, r.delta, 1024);
   const env = environment();

@@ -478,17 +478,17 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           return result.response === 1;
         },
       }, native);
-      if (connection && prompts.memoryInstructions && Buffer.byteLength(prompts.instructions + '\n' + runtime.instructions) > 32768) {
+      if (connection && prompts.memoryInstructions && Buffer.byteLength(prompts.instructions + '\n' + runtime.instructions) > 128 * 1024) {
         prompts.instructions = prompts.instructions.slice(0, -prompts.memoryInstructions.length);
         prompts.sources = prompts.sources?.filter(name => !prompts.memorySources?.includes(name));
       }
       let base = prompts.instructions;
       const toolPrompt = base + '\n' + runtime.instructions;
-      if (native && prompts.catalog && Buffer.byteLength(toolPrompt + prompts.catalog) <= 32768)
+      if (native && prompts.catalog && Buffer.byteLength(toolPrompt + prompts.catalog) <= 128 * 1024)
         base += prompts.catalog;
       else prompts.sources = prompts.sources?.filter(name => !name.endsWith('/Prompts/Instructions/SkillCatalog.md'));
-      if (connection && Buffer.byteLength(toolPrompt) > 32768)
-        throw Error('本轮提示词与工具说明超过 codex-plus 的 32 KiB 限制，请缩短系统或项目提示词、技能与记忆。');
+      if (connection && Buffer.byteLength(toolPrompt) > 128 * 1024)
+        throw Error('本轮提示词与工具说明超过 codex-plus 的 128 KiB 限制，请缩短系统或项目提示词、技能与记忆。');
       const { countTokens } = await import('gpt-tokenizer/encoding/o200k_base');
       const tokens = (text: string) => countTokens(text, { disallowedSpecial: new Set<string>() });
       for (let attempt = 0; ; attempt++) {

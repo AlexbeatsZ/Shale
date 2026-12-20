@@ -99,10 +99,12 @@ it('excludes opted-out and credential-bearing exchanges before inference and ski
   ];
   const m = model([]);
   await m.run(undefined, privateTurns);
-  expect(m.infer).not.toHaveBeenCalled();
+  expect(m.infer).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(m.infer.mock.calls[0][2])).toEqual({ turns: [{ ...turn, answer: '[已省略敏感内容]' }] });
+  m.infer.mockClear();
   await m.run(undefined, [...privateTurns, turn]);
   expect(m.infer).toHaveBeenCalledTimes(1);
-  expect(JSON.parse(m.infer.mock.calls[0][2])).toEqual({ turns: [turn] });
+  expect(JSON.parse(m.infer.mock.calls[0][2])).toEqual({ turns: [{ ...turn, answer: '[已省略敏感内容]' }, turn] });
   expect(m.approve).not.toHaveBeenCalled();
 });
 

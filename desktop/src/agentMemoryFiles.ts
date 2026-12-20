@@ -13,8 +13,7 @@ export function validTopic(name: string) {
 export async function topicNames(directory: string) {
   try {
     const stat = await fs.lstat(directory);
-    if (!stat.isDirectory() || path.relative(directory, await fs.realpath(directory)))
-      throw Error('记忆目录不能通过符号链接读取。');
+    if (!(await fs.stat(await fs.realpath(directory))).isDirectory()) throw Error('记忆目录必须指向目录。');
     const keys = Object.keys(defaults);
     const rank = (key: string) => keys.includes(key) ? keys.indexOf(key) : keys.length;
     return (await fs.readdir(directory)).filter(file => file.endsWith('.md') && validTopic(file.slice(0, -3)))

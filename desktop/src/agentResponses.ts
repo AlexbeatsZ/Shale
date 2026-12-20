@@ -1,15 +1,25 @@
 import type { TurnMeter } from './agentUsage';
 import { ToolsUnavailable, FunctionStream, chatItems, type Functions, type Item } from './agentFunctions';
+import { isIP } from 'node:net';
 import { studyInstructions, type AgentTurn } from './agentTypes';
 export const openAI = 'https://api.openai.com/v1';
 export const permission = 'chatgpt.tokens.use.direct';
 export type Transport = (url: string, init: RequestInit) => Promise<Response>;
 
+function localServiceHost(hostname: string) {
+  const host = hostname.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, '');
+  const ip = isIP(host);
+  if (ip === 4) return host === '127.0.0.1' || host.startsWith('10.') || host.startsWith('192.168.') ||
+    /^172\.(?:1[6-9]|2\d|3[01])\./.test(host) || host.startsWith('169.254.') || host.startsWith('100.64.');
+  if (ip === 6) return host === '::1' || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:');
+  return host === 'localhost' || /\.(?:local|lan|internal|home)$/.test(host);
+}
+
 export function endpoint(url: string) {
   const u = new URL(url);
   if (u.username || u.password || u.search || u.hash ||
-    (u.protocol !== 'https:' && !(u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname))))
-    throw Error('请使用 HTTPS 或本机回环地址。');
+    (u.protocol !== 'https:' && !(u.protocol === 'http:' && localServiceHost(u.hostname))))
+    throw Error('请使用 HTTPS 或可信本机/局域网地址。');
   return u.href.replace(/\/+$/, '');
 }
 

@@ -65,7 +65,7 @@ it('counts JSON escapes and actual file paths against both the byte and window b
     }
   }));
 
-it('refuses links to another project through topic paths, manual files or whole directories', () =>
+it('supports explicitly selected shared directories while rejecting hard links', () =>
   fixture(async (home, write) => {
     await write('乙/Memory/Topics/progress.md', '不能跨项目');
     await fs.mkdir(path.join(home, '甲/Memory'), { recursive: true });
@@ -76,9 +76,10 @@ it('refuses links to another project through topic paths, manual files or whole 
     await fs.unlink(link);
     if (process.platform !== 'win32') {
       await fs.symlink(path.join(home, '乙/Memory/Topics'), path.join(home, '甲/Memory/Topics'));
-      await expect(load()).rejects.toThrow('符号链接');
+      await expect(load()).resolves.toEqual([{ source: '学习/甲/Memory/Topics/progress.md', content: '不能跨项目' }]);
+      await fs.rm(path.join(home, '甲/Memory/Topics'), { force: true });
       await fs.symlink(path.join(home, '乙/Memory'), path.join(home, 'Memory'));
-      await expect(load()).rejects.toThrow('符号链接');
+      await expect(readAgentMemory(home, '学习', undefined, '跨项目')).resolves.toEqual([{ source: '学习/Memory/Topics/progress.md', content: '不能跨项目' }]);
     }
   }));
 

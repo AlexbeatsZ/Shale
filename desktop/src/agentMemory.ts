@@ -28,8 +28,8 @@ export async function ensureFolder(root: string, relative: string) {
     if (!part || /[\\:\0]/.test(part) || part === '.' || part === '..') throw Error('目录无效。');
     dir = path.join(dir, part);
     await fs.mkdir(dir, { mode: 0o700 }).catch(e => { if (e.code !== 'EEXIST') throw e; });
-    if (!(await fs.lstat(dir)).isDirectory() || path.relative(dir, await fs.realpath(dir)))
-      throw Error('不能通过链接写入学习目录。');
+    if (!(await fs.stat(await fs.realpath(dir))).isDirectory())
+      throw Error('学习目录必须指向目录。');
   }
   return dir;
 }
@@ -45,6 +45,13 @@ const secrets = /(?:sk-[\w-]{12,}|gh[pousr]_[\w-]{16,}|-----BEGIN [\w ]*PRIVATE 
 const forget = /(?<!不要|别|不要再|不能)忘(?:掉|记)|(?:删除|移除|清除).{0,24}(?:记忆|记录)|不要再记|别再记|(?<!don't |don’t |not |never )\bforget\b|\b(?:delete|erase|remove)\b.{0,32}\b(?:memory|record|memories)\b/i;
 export function eligible(text: string) {
   return !!text.trim() && !secrets.test(text) && !/(?:不要|别)(?:保存|记录|记住)(?:这|本)|do not remember this/i.test(text);
+}
+
+// Keep the turn available for extraction while removing only sensitive spans from
+// the copy sent to the memory model. One secret in an answer must not discard
+// unrelated durable facts from the same exchange.
+export function sanitizeForMemory(text: string) {
+  return text.replace(secrets, '[已省略敏感内容]');
 }
 const normalized = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s。.!！]+$/g, '');
 async function snapshot(file: string) {
@@ -63,7 +70,7 @@ export async function maintain(location: Location, project: string | undefined, 
   const scope = [folder, project, 'Memory'].filter(Boolean).join('/');
   const home = path.join(root, scope);
   const topics = path.join(home, 'Topics');
-  const safe = turns.filter(t => eligible(t.question) && !secrets.test(t.answer));
+  const safe = turns.filter(t => eligible(t.question)).map(t => ({ ...t, answer: sanitizeForMemory(t.answer) }));
   if (turns.length && !safe.length) return '没有可整理的内容';
   async function task(file: keyof typeof memoryTemplates, stage: string, data: object) {
     const instructions = await prompt(directory, file, 16) ?? memoryTemplates[file];

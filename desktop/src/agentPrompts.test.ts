@@ -30,7 +30,7 @@ it('reads only the active Vault prompt files and applies independent defaults', 
     if (process.platform !== 'win32') {
       await fs.unlink(file);
       await fs.symlink(path.join(root, 'settings.json'), file);
-      await expect(load()).rejects.toThrow('符号链接');
+      await expect(load()).rejects.toThrow('普通文件');
     }
     await configure('../other');
     await expect(load()).rejects.toThrow();
@@ -201,7 +201,7 @@ it('rejects ambiguous paths and linked prompt files without crossing the vault o
     await write('乙/Prompts/Agent.md', 'OTHER');
     if (process.platform !== 'win32') {
       await fs.symlink(path.join(home, '乙'), path.join(home, '甲'));
-      await expect(load('学习/Agents/甲/同名.md')).rejects.toThrow('符号链接');
+      await expect(load('学习/Agents/甲/同名.md')).resolves.toBeTruthy();
     }
     await fs.mkdir(path.join(home, 'Memory'), { recursive: true });
     await fs.link(path.join(root, 'settings.json'), path.join(home, 'Memory/MEMORY.md'));

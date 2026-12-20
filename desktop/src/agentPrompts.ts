@@ -39,11 +39,13 @@ async function readFileText(directory: string, name: string, limitKiB = 32) {
   const file = path.join(directory, name);
   try {
     const stat = await fs.lstat(file);
-    if (!stat.isFile() || stat.nlink > 1 || path.relative(file, await fs.realpath(file)) !== '')
-      throw Error(name + ' 必须是学习目录中的普通文件，不能通过符号链接或硬链接读取。');
+    if (!stat.isFile()) throw Error(name + ' 必须是学习目录中的普通文件。');
+    const real = await fs.realpath(file);
+    const target = await fs.stat(real);
+    if (!target.isFile() || target.nlink > 1) throw Error(name + ' 必须指向不能通过硬链接读取的普通文件。');
     const tooLarge = () => Error(name + ' 超过 ' + limitKiB + ' KiB，请缩短文件内容。');
-    if (stat.size > limitKiB * 1024) throw tooLarge();
-    const data = await fs.readFile(file);
+    if (target.size > limitKiB * 1024) throw tooLarge();
+    const data = await fs.readFile(real);
     if (data.length > limitKiB * 1024) throw tooLarge();
     const text = new TextDecoder('utf-8', { fatal: true }).decode(data);
     if (!text.trim()) throw Error(name + ' 为空，请填写提示词或移除文件以使用默认值。');
@@ -114,7 +116,8 @@ async function catalog(directory: string, overrides?: Map<string, boolean>): Pro
   const folder = path.join(directory, 'Skills');
   const list: AgentSkill[] = [];
   try {
-    if (path.relative(folder, await fs.realpath(folder))) throw Error('技能目录不能使用符号链接。');
+    const resolved = await fs.realpath(folder);
+    if (!(await fs.stat(resolved)).isDirectory()) throw Error('技能目录必须指向目录。');
     for (const item of await fs.readdir(folder, { withFileTypes: true })) {
       const id = item.name;
       if (!item.isDirectory() || !validId(id)) continue;
@@ -311,7 +314,7 @@ async function skillBodies(result: Prompts, directory: string, dataDir: string, 
     if (!entry) throw Error('找不到学习技能 @' + id + '，请重新选择。');
     if (manual ? !entry.manual : !entry.automatic) throw Error('@' + id + ' 不允许本次调用方式。');
     text += '\n\n' + await instruction('Skill', id) + '\n' + entry.body;
-    if (Buffer.byteLength(result.instructions + text) > 32768) throw Error('学习提示词与技能合计超过 32 KiB，请少选技能或缩短正文。');
+    if (Buffer.byteLength(result.instructions + text) > 128 * 1024) throw Error('学习提示词与技能合计超过 128 KiB，请少选技能或缩短正文。');
   }
   result.usedSkills = [...ids];
   return text;

@@ -25,7 +25,7 @@ afterEach(async () => { await fs.rm(base, { recursive: true, force: true }); });
 
 it('gates tools at discovery and at dispatch, validates input independently', async () => {
   expect(toolsFor('ask')).toHaveLength(7);
-  expect(toolsFor('full').map(t => t.name).sort()).toEqual(['apply_patch', 'exec_command', 'read_file', 'save_artifact', 'write_stdin']);
+  expect(toolsFor('full').map(t => t.name).sort()).toEqual(['apply_patch', 'exec_command', 'list_dir', 'read_file', 'save_artifact', 'search_files', 'write_stdin']);
   for (const mode of ['vault', 'machine'] as const) {
     expect(toolsFor(mode).map(t => t.name)).toEqual(['list_dir', 'search_files', 'read_file']);
     for (const name of ['apply_patch', 'exec_command', 'write_stdin', 'save_artifact', 'unknown'])

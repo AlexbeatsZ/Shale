@@ -26,7 +26,7 @@ const wait = { yield_time_ms: z.int().min(0).max(300000).optional(), max_output_
 const schemas = {
   list_dir: z.strictObject(page),
   search_files: z.strictObject({ ...page, query: z.string().trim().min(1).max(1024) }),
-  read_file: z.strictObject({ path: filePath, offset, limit: z.int().min(4).max(16384).optional(),
+  read_file: z.strictObject({ path: filePath, offset, limit: z.int().min(4).max(32768).optional(),
     encoding: z.enum(['utf8', 'base64']).optional() }),
   save_artifact: z.strictObject({ name: filePath, content: body.optional(), source: filePath.optional() }),
   apply_patch: z.strictObject({ patch: body.min(1) }),
@@ -53,7 +53,7 @@ const tools = (Object.keys(schemas) as (keyof typeof schemas)[]).map(name => {
 });
 export function toolsFor(mode: Mode) {
   if (mode === 'ask') return tools;
-  if (mode === 'full') return tools.filter(t => t.name !== 'list_dir' && t.name !== 'search_files');
+  if (mode === 'full') return tools;
   if (mode === 'vault' || mode === 'machine')
     return tools.filter(t => t.name === 'list_dir' || t.name === 'read_file' || t.name === 'search_files');
   return [];

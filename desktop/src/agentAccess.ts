@@ -28,8 +28,8 @@ export async function packsDirectory(dataDir: string, key: string, create = fals
       if (e.code !== 'ENOENT' || create) throw e;
     });
     if (!stat) return path.join(root, ...parts);
-    if (!stat.isDirectory() || path.relative(dir, await fs.realpath(dir)))
-      throw Error('学习目录、Prompts 和 Skills 必须是仓库中的普通目录，不能使用符号链接。');
+    if (!(await fs.stat(await fs.realpath(dir))).isDirectory())
+      throw Error('学习目录、Prompts 和 Skills 必须指向目录。');
   }
   return dir;
 }
