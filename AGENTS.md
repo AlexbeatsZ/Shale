@@ -18,7 +18,7 @@
 - 用户于 2026-11-15 明确要求本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub。个人 fork 的日志不因 fork 身份而排除；临时文件与密钥继续留在忽略范围。
 
 ## Current State
-- 2026-12-20 PRD 1.186 / Mac arm64 0.2.73 已原位更新。带本地图片的旧回答在阅读时等长遮去误加的围栏，原文件保持。sandbox 下载按对话 ID 定位，右键可复制到笔记库。正式包用隔离源码，见 tests/reports/agent-local-20261220.md。
+- 2026-12-20 PRD 1.187 / Mac arm64 0.2.74 已原位更新。Agent 回答流式与保存均原样保留，不再自动套 `text` 代码围栏或因嵌入形式改写正文。旧回答中由旧兜底误加的本地文件围栏在阅读时等长恢复。带本地图片的旧回答在阅读时等长遮去误加的围栏，原文件保持。sandbox 下载按对话 ID 定位，右键可复制到笔记库。正式包用隔离源码，见 tests/reports/agent-local-20261220.md。
 - 2026-12-20 PRD 1.184–1.185 / Mac arm64 0.2.70 已原位更新。普通笔记和对话按可见内容补偿重排，保留同一回答的编辑器。修复同步追加、失败续写、草稿图表公式及对话成品链接。签名包 6 份真实副本和模拟流式保存回归通过，13 标签、设置及布局保持，healthz 200。见 tests/reports/agent-reading-20261220.md。
 - 2026-12-19 PRD 1.183 / Mac arm64 0.2.69。正式回答分批写入对话，未完成末条 state=streaming 可继续写，已写入的完整图表可立即引用。旧恢复文件仅导入匹配的未答问题。源码移除角色装饰，保留阅读标题和格式化保护。见 docs/design/agent-page.md 和 tests/reports/live-answer-20261219.md。
 - 2026-12-19 PRD 1.182 / Mac arm64 0.2.68。启用 noteTypography 时粗体、斜体和高亮末尾标点一律外置。嵌套样式一次处理，详见 docs/design/native-writing.md。
