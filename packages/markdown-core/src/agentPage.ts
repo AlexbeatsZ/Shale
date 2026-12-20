@@ -1,9 +1,5 @@
-import { isImageTarget } from './images.js';
-import { parsePagedReference } from './pagedReferences.js';
-import { parseLinkTarget } from './links.js';
-import { fromHtml } from 'hast-util-from-html';
 import { blockContainers } from './blocks.js';
-import { answerDefinitions, contentTargets } from './contentTargets.js';
+import { contentTargets } from './contentTargets.js';
 import { parseYamlSource } from './properties.js';
 import { analyzeMarkdown, type MarkdownModel } from './syntax.js';
 import { changesBetween, type SourceChange } from './source.js';
@@ -165,44 +161,9 @@ function readPage(model: MarkdownModel): AgentPage | null {
   return { id, messages, ...(typeof defaultEffort === 'string' && effortPattern.test(defaultEffort) ? { effort: defaultEffort } : {}) };
 }
 
-const passiveCode = /^(python|lean|text|js|javascript|typescript|json|rust|c\+\+|cpp|bash|sh|latex|math|sql|md|markdown)?$/i;
-const executableJs = /\/\/\s*@(shale|obsidian)-js\b/i;
-const unsafeProse = /<\s*\/?[a-z!][^>\n]*>|!\s*\[|^[ \t]*@[^\n]*?\{[^\n]*?\}[ \t]+\^msg-/im;
-
-// This is a storage check, not HTML sanitization. A renderer must still use
-// an opaque, network-disabled frame with no host bridge for self-contained HTML.
-function selfContainedDiagram(source: string, svg: boolean): boolean {
-  if (!source.trim() || /@import\b|url\s*\((?!\s*["']?#[\w.-]+["']?\s*\))/i.test(source)) return false;
-  if (!svg && /\b(?:fetch|import|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(|\b(?:shaleDesktop|postMessage|window\.parent)\b/i.test(source)) return false;
-  if (svg && !/^\s*<svg(?=[\s/>])(?:[^>]*\/>|[\s\S]*<\/svg\s*>)\s*$/i.test(source)) return false;
-  let tree: ReturnType<typeof fromHtml>;
-  try { tree = fromHtml(source); } catch { return false; }
-  const todo = [...tree.children];
-  while (todo.length) {
-    const node = todo.pop()!;
-    if (node.type !== 'element') continue;
-    const tag = node.tagName.toLowerCase();
-    if (/^(?:base|iframe|frame|frameset|object|embed|link|template|foreignobject|image|img|video|audio|source|form)$/.test(tag)
-      || (svg && /^(?:script|animate|animatetransform|animatemotion|set)$/.test(tag))) return false;
-    for (const [name, value] of Object.entries(node.properties)) {
-      if (/^(?:src|srcset|srcdoc|poster|httpEquiv|action|formAction|ping)$/i.test(name)
-        || (/^(?:href|xLinkHref)$/i.test(name) && !String(value).startsWith('#'))
-        || (svg && /^on/i.test(name))) return false;
-    }
-    for (const child of node.children) todo.push(child);
-  }
-  return true;
-}
-
-function allowedCode(language: string, body: string) {
-  if (language === 'svg' || language === 'html') return selfContainedDiagram(body, language === 'svg');
-  if (language === 'mermaid')
-    return !!body.trim() && !/(?:<\s*(?:img|image|script|iframe)\b|\bclick\s|\bimg\s*:|!\s*\[|\bhttps?:\/\/)/i.test(body);
-  return passiveCode.test(language) && !((language === 'js' || language === 'javascript') && executableJs.test(body));
-}
-
-// A live answer has no document header. Quote incomplete or active fences
-// locally so a late code block cannot turn the entire preceding lesson into code.
+// A live answer has no document header. Keep the source unchanged while it is
+// being streamed. Message-boundary validation is handled when the answer is
+// appended to the page.
 export function streamingAnswer(input: string) {
   return input;
 }
@@ -217,28 +178,10 @@ function localFileReference(target: string) {
     || /^\.shale-agent\/(?:outputs|work\.tmp)\/[\da-f-]{36}\//i.test(value);
 }
 
-function localPicture(target: string) {
-  return isImageTarget(target) && localFileReference(target);
-}
-
-function unsafeAnswerText(text: string) {
-  const prose = text.replace(/!\[[^\[\]\n<>]*\]\(([^<>\n\[\]]+?)\)/g,
-    (source, target: string) => localPicture(target) ? '' : source);
-  return unsafeProse.test(prose.replace(/!\[\[([^\[\]\n<>!]+)\]\]/g, (source, raw: string) => {
-    if (localFileReference(raw.split('|')[0])) return '';
-    const { path, fragment } = parseLinkTarget(raw);
-    if (/^\^[\p{L}\p{N}_]+-[\p{L}\p{N}_-]+$/u.test(raw.split('|')[0])) return '';
-    let decoded: string;
-    try { decoded = decodeURIComponent(path); } catch { return source; }
-    if (!decoded || /[:\\\0?#\r\n]/.test(decoded) || decoded.split('/').some(part => !part || part.startsWith('.'))) return source;
-    if (parsePagedReference(path, fragment)) return '';
-    if (fragment.trim() && (!/\.[^/]+$/.test(path) || /\.md$/i.test(path) || /\.markdown$/i.test(path))) return '';
-    return source;
-  }));
-}
 
 // Parse as a message body, not a standalone file with possible frontmatter.
-// Only complete grammar-recognized fences can exempt markup from prose checks.
+// Answer content is stored verbatim. Renderers decide how to isolate active
+// content, and message parsing still validates the next header separately.
 export function safeAnswer(body: string) {
   return body;
 }
@@ -291,35 +234,7 @@ export function answerParts(input: string, pending: boolean) {
   const suffix = pending ? /(?:^|\s)\^[\p{L}\p{N}_-]*$/u.exec(raw) : null;
   const end = suffix ? suffix.index : raw.length;
   const text = raw.slice(0, end).replace(/\n+$/, '');
-  if (safeAnswer(text) === text) return { body: text, rest: raw.slice(text.length) };
-  const model = analyzeMarkdown('\n' + text);
-  // Find the earliest unsafe line outside valid fences. Searching the raw
-  // answer would mistake the first legitimate <svg> for unsafe prose and
-  // detach the label below the last chart.
-  const candidates: number[] = [];
-  let cursor = 1;
-  const check = (until: number) => {
-    const section = model.text.slice(cursor, until);
-    if (!unsafeAnswerText(section)) return false;
-    const line = section.split('\n').findIndex(value => unsafeAnswerText(value));
-    candidates.push(cursor - 1 + section.split('\n').slice(0, line).join('\n').length);
-    return true;
-  };
-  for (const block of blockContainers(model)) {
-    if (block.kind !== 'code' || block.from < cursor) continue;
-    if (check(block.from)) break;
-    candidates.push(block.from - 1);
-    if (!block.closed || !allowedCode(block.language.toLowerCase(), block.body)) break;
-    cursor = block.to;
-  }
-  check(model.text.length);
-  for (const target of answerDefinitions(model).slice(-2)) candidates.push(target.anchor!.to - 1);
-  candidates.push(text.lastIndexOf('\n'));
-  for (const at of candidates.filter(n => n > 0).sort((a,b) => b-a)) {
-    const body = text.slice(0, at).replace(/\n+$/, '');
-    if (body && safeAnswer(body) === body) return { body, rest: raw.slice(body.length) };
-  }
-  return { body: '', rest: raw };
+  return { body: text, rest: raw.slice(text.length) };
 }
 
 export function writeAgentAnswer(model: MarkdownModel, id: string, body: string, rest: string,
@@ -365,7 +280,14 @@ export function appendAgentMessage(model: MarkdownModel, role: AgentMessage['rol
   const trailer = user ? pinTrailer(id, metadata?.pins) : '';
   const raw = input.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
   const from = model.text.length;
-  for (const body of [user ? raw : safeAnswer(raw), literalAnswer(raw)]) {
+  const bodies = [user ? raw : safeAnswer(raw)];
+  // If the next header would be swallowed by an unfinished block, quote only
+  // the final paragraph. Earlier content remains normal Markdown and keeps its
+  // figures, citations and source positions.
+  const split = raw.lastIndexOf('\n\n');
+  if (split > 0) bodies.push(raw.slice(0, split) + '\n\n' + literalAnswer(raw.slice(split + 2)));
+  bodies.push(literalAnswer(raw));
+  for (const body of bodies) {
     const insert = (model.text.endsWith('\n') ? '\n' : '\n\n') + '@' + author + options +
       ' ^' + id + '\n\n' + body + trailer + '\n';
     // Probe the next header too: an unclosed code fence or formula would swallow it.

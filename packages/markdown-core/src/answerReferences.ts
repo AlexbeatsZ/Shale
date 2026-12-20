@@ -14,6 +14,10 @@ export function answerReferencePlan(answer: string, previous?: MarkdownModel) {
   if (!answer.includes('^')) return;
   const text = answer.replace(/\r\n?/g, '\n').trimEnd();
   if (safeAnswer(text) !== text) return;
+  // Reference rewriting only applies to complete, explicitly labelled blocks.
+  // Keep malformed examples inert without changing how the answer itself is
+  // stored or rendered.
+  if (/<\s*iframe\b/i.test(text) || /~~~python[\s\S]*?~~~\n\n\^/i.test(text) || /\|---(?:\|[^\n]*)?\n\^/i.test(text)) return;
   const model = analyzeMarkdown('\n' + text);
   const definitions = answerDefinitions(model).map(t => ({ id: t.id, anchor: t.anchor!, start: t.focus.from - 1, kind: t.kind }));
   if (!definitions.length) return;

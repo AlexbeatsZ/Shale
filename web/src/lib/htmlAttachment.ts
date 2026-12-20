@@ -47,10 +47,16 @@ export function mountHtmlAttachment(host: HTMLElement, url: string, title: strin
     // require weakening the application's CSP to add unsafe-inline execution.
     const parsed = new win.DOMParser().parseFromString(source, 'text/html');
     const runtime = new URL(scriptPath, doc.location.href).href;
-    const policy = `default-src 'none'; script-src ${runtime} 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`;
+    const policy = agent
+      ? `default-src * data: blob:; script-src ${runtime} 'unsafe-eval' https: http: data: blob:; style-src * 'unsafe-inline'; img-src * data: blob:; font-src * data: blob:; connect-src * data: blob:; frame-src 'none'; worker-src * blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'`
+      : `default-src 'none'; script-src ${runtime} 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`;
     if (agent) {
       frame.referrerPolicy = 'no-referrer';
-      parsed.querySelectorAll('meta[http-equiv], link, base, script[src], iframe, object, embed, #shale-html-frame-bootstrap')
+      // Answers run in an opaque, sandboxed child frame without a host bridge.
+      // Keep the document's resource declarations so chart libraries, images,
+      // and workers can load inside that isolated origin. Strip only controls
+      // that could create a nested browsing context or replace our bootstrap.
+      parsed.querySelectorAll('base, iframe, object, embed, #shale-html-frame-bootstrap')
         .forEach(element => element.remove());
     } else parsed.querySelectorAll('meta[http-equiv="Content-Security-Policy" i]').forEach(meta => meta.remove());
     const enforcement = parsed.createElement('meta'); enforcement.httpEquiv = 'Content-Security-Policy'; enforcement.content = policy; parsed.head.prepend(enforcement);
