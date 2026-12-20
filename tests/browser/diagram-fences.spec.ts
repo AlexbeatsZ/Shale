@@ -92,19 +92,37 @@ test('transcluded notes cannot inherit the answer preview or enable HTML attachm
   await expect(page.locator('#diagram-fixture iframe, #diagram-fixture .cm-html-render-btn')).toHaveCount(0);
 });
 
-test.describe('answer navigation policy', () => {
-  test.use({ expectedErrors: ["connect-src 'none'", "frame-src 'none'", "Fetch API cannot load https://example.invalid/data"] });
-  test('blocks outgoing requests and self-navigation', async ({ page }) => {
-    const requests: string[] = [];
-    await page.route('https://example.invalid/**', route => { requests.push(route.request().url()); return route.abort(); });
-    await mount(page, fence('html', `<script src="https://example.invalid/code"></script>
-      <button onclick="location.href='https://example.invalid/redirect'">go</button>
-      <script>fetch('https://example.invalid/data').catch(() => document.body.dataset.blocked = 'yes')</script>`));
-    await expect(content(page).locator('body')).toHaveAttribute('data-blocked', 'yes');
-    await content(page).getByRole('button').click();
-    await expect.poll(() => page.frames().some(frame => frame.url().startsWith('chrome-error:'))).toBe(true);
-    expect(requests).toEqual([]);
+test('answer previews can load declared resources and Workers without a host bridge', async ({ page }) => {
+  const requests: string[] = [];
+  await page.route('https://example.invalid/**', async route => {
+    requests.push(route.request().url());
+    if (route.request().url().endsWith('/chart.js'))
+      return route.fulfill({ contentType: 'application/javascript', body: 'window.externalChartLoaded = true;' });
+    if (route.request().url().endsWith('/data'))
+      return route.fulfill({ contentType: 'application/json', body: '{"value":42}' });
+    return route.abort();
   });
+  await mount(page, fence('html', `<script src="https://example.invalid/chart.js"></script>
+    <div id="state">pending</div><script>(async () => {
+      const worker = new Worker(URL.createObjectURL(new Blob(['postMessage("worker-ok")'], { type: 'text/javascript' })));
+      worker.onmessage = event => document.body.dataset.worker = event.data;
+      const response = await fetch('https://example.invalid/data');
+      document.body.dataset.data = String((await response.json()).value);
+      document.body.dataset.external = String(window.externalChartLoaded === true);
+      document.body.dataset.host = String(typeof window.shaleDesktop);
+      try { window.parent.document.body.dataset.escaped = 'yes'; }
+      catch { document.body.dataset.parent = 'blocked'; }
+      document.querySelector('#state').textContent = 'ready';
+    })()</script>`));
+  const frame = content(page);
+  await expect(frame.locator('#state')).toHaveText('ready');
+  await expect(frame.locator('body')).toHaveAttribute('data-external', 'true');
+  await expect(frame.locator('body')).toHaveAttribute('data-data', '42');
+  await expect(frame.locator('body')).toHaveAttribute('data-worker', 'worker-ok');
+  await expect(frame.locator('body')).toHaveAttribute('data-host', 'undefined');
+  await expect(frame.locator('body')).toHaveAttribute('data-parent', 'blocked');
+  expect(await frame.locator('body').evaluate(() => window.origin)).toBe('null');
+  expect(requests).toEqual(['https://example.invalid/chart.js', 'https://example.invalid/data']);
 });
 
 test('photochemistry labels use actual MathJax boxes in the four diagram surfaces', async ({ page }) => {
