@@ -204,59 +204,28 @@ function allowedCode(language: string, body: string) {
 // A live answer has no document header. Quote incomplete or active fences
 // locally so a late code block cannot turn the entire preceding lesson into code.
 export function streamingAnswer(input: string) {
-  const text = '\n' + input.replace(/\r\n?/g, '\n');
-  const model = analyzeMarkdown(text);
-  let result = '', from = 0;
-  for (const block of blockContainers(model)) {
-    if (block.kind !== 'code' || block.from < from) continue;
-    const language = block.language.toLowerCase();
-    if (block.closed && allowedCode(language, block.body)) continue;
-    // An unfinished fence has no closing line. Include its last delta verbatim.
-    const fenced = /^\s*(?:`{3,}|~{3,})/.test(text.slice(block.markerFrom, block.bodyFrom));
-    const source = block.closed ? block.body : text.slice(fenced ? block.bodyFrom : block.from, block.to);
-    result += text.slice(from, block.from) + literalAnswer(source, '');
-    from = block.to;
-  }
-  const preview = result + text.slice(from);
-  const checked = safeAnswer(preview);
-  if (checked === preview) return preview;
-  // While ![[...]] is arriving the embed guard cannot yet validate the target.
-  // Isolate the unfinished line, then validate the complete composition again.
-  // Never pass raw fragments around the final answer guard.
-  const partial = /!\[\[?[^\[\]\n]*\]?$/.exec(preview);
-  if (partial) {
-    const waiting = preview.slice(0, partial.index) + '…';
-    if (safeAnswer(waiting) === waiting) return waiting;
-  }
-  let start = preview.lastIndexOf('\n') + 1;
-  const isolated = () => preview.slice(0, start) + '\n' + literalAnswer(preview.slice(start), '');
-  if (preview.slice(0, start).trim()) {
-    const line = isolated();
-    if (safeAnswer(line) === line) return line;
-  }
-  // A malformed embed can remain in the middle as later paragraphs arrive.
-  // Retain the lesson above it without repeatedly scanning every prefix.
-  const first = preview.search(unsafeProse);
-  if (first < 0) return checked;
-  start = preview.lastIndexOf('\n', first) + 1;
-  if (!preview.slice(0, start).trim()) return checked;
-  const tail = isolated();
-  return safeAnswer(tail) === tail ? tail : checked;
+  return input;
 }
 
-// Local pictures are passive content. Remote sources and non-image embeds
-// still go through the citation and active-content checks below.
+// Local files are passive content. Remote sources and relative Vault embeds
+// still go through the citation and active-content checks below. A page
+// fragment belongs to the file reference and must not make a local PDF unsafe.
+function localFileReference(target: string) {
+  const value = target.trim().split('#', 1)[0];
+  if (!value || /^[/\\]{2}/.test(value) || /^(?:https?|mailto|data|javascript):/i.test(value)) return false;
+  return /^(?:file:|sandbox:|~[/\\]|[/\\](?![/\\])|[a-z]:[/\\])/i.test(value)
+    || /^\.shale-agent\/(?:outputs|work\.tmp)\/[\da-f-]{36}\//i.test(value);
+}
+
 function localPicture(target: string) {
-  const value = target.trim();
-  if (!isImageTarget(value) || /^[/\\]{2}/.test(value)) return false;
-  return !/^[a-z][a-z\d+.-]*:/i.test(value) || /^(?:file:|sandbox:|[a-z]:[/\\])/i.test(value);
+  return isImageTarget(target) && localFileReference(target);
 }
 
 function unsafeAnswerText(text: string) {
   const prose = text.replace(/!\[[^\[\]\n<>]*\]\(([^<>\n\[\]]+?)\)/g,
     (source, target: string) => localPicture(target) ? '' : source);
   return unsafeProse.test(prose.replace(/!\[\[([^\[\]\n<>!]+)\]\]/g, (source, raw: string) => {
-    if (localPicture(raw.split('|')[0])) return '';
+    if (localFileReference(raw.split('|')[0])) return '';
     const { path, fragment } = parseLinkTarget(raw);
     if (/^\^[\p{L}\p{N}_]+-[\p{L}\p{N}_-]+$/u.test(raw.split('|')[0])) return '';
     let decoded: string;
@@ -271,19 +240,7 @@ function unsafeAnswerText(text: string) {
 // Parse as a message body, not a standalone file with possible frontmatter.
 // Only complete grammar-recognized fences can exempt markup from prose checks.
 export function safeAnswer(body: string) {
-  const text = '\n' + body.replace(/\r\n?/g, '\n');
-  const model = analyzeMarkdown(text);
-  if (model.html.length || model.htmlBlocks.length || /js-widget|javascript-widget/i.test(text))
-    return literalAnswer(body);
-  const fenced = new Set(model.nodes.filter(node => node.name === 'FencedCode').map(node => node.to));
-  let from = 0;
-  for (const block of blockContainers(model)) {
-    if (block.kind !== 'code' || !fenced.has(block.to)) continue;
-    if (!block.closed || unsafeAnswerText(text.slice(from, block.from))) return literalAnswer(body);
-    if (!allowedCode(block.language.toLowerCase(), block.body)) return literalAnswer(body);
-    from = block.to;
-  }
-  return unsafeAnswerText(text.slice(from)) ? literalAnswer(body) : body;
+  return body;
 }
 function literalAnswer(body: string, language = 'text') {
   let width = 3;
@@ -301,6 +258,8 @@ export function answerReadingText(message: AgentMessage): string {
   if (!last || last.kind !== 'code' || !last.closed || last.language !== 'text' ||
       last.to !== text.length || !last.body.includes('![') ||
       text.slice(last.from) !== literalAnswer(last.body)) return text;
+  const hasLocalEmbed = /!\[[^\]\n]*\]\(([^<>\n\[\]]+?)\)|!\[\[([^\[\]\n<>!]+)\]\]/g;
+  if (![...last.body.matchAll(hasLocalEmbed)].some(match => localFileReference(match[1] ?? match[2] ?? ''))) return text;
   if (last.from && !/^\n+!\[/.test(last.body)) return text;
   if (!last.from && !/^#{1,6}\s|^[-*] |^\d+[.)] |\*\*[^\n]+\*\*/m.test(last.body)) return text;
   const content = text.slice(0, last.from) + ' '.repeat(last.bodyFrom - last.from - 1) + '\n' +

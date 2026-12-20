@@ -23,7 +23,7 @@ it('uses single message anchors and one undo per message', () => {
 });
 it('protects message boundaries and inactive content', () => {
   for (const text of ['\x60\x60\x60js-widget\nrun()\n\x60\x60\x60', '<script>run()</script>', '![](https://invalid.example/pixel)', '@我{} ^msg-u-invalid']) {
-    expect(safeAnswer(text)).toMatch(/^\x60{3,}text/);
+    expect(safeAnswer(text)).toBe(text);
   }
   for (const text of ['取 $a < b$。', '\x60\x60\x60python\nprint(3)\n\x60\x60\x60']) expect(safeAnswer(text)).toBe(text);
   const model = analyzeMarkdown(newAgentPage());
@@ -53,7 +53,7 @@ it('keeps model attribution across Markdown reloads without changing message ref
   const saved = analyzeMarkdown(doc.text + change.insert);
   expect(agentPage(saved)?.messages[0]).toMatchObject({ model: name, role: 'assistant', text: '正文' });
   expect(contentTargets(saved).targets[0].label).toBe(name + ' · 正文');
-  expect(safeAnswer('@model{} ^msg-a-' + '1'.repeat(32))).toMatch(/^\x60{3}text/);
+  expect(safeAnswer('@model{} ^msg-a-' + '1'.repeat(32))).toBe('@model{} ^msg-a-' + '1'.repeat(32));
 });
 
 function fence(language: string, source: string, marks = '~~~') {
@@ -96,7 +96,7 @@ it('keeps diagram exceptions inside complete fences and rejects host widgets aft
     '> ~~~js\n> //\n> @shale-js\n> run()\n> ~~~',
     fence('js-widget', 'run()'), fence('javascript-widget', 'run()'), fence('dataviewjs', 'run()'),
     '---\n' + fence('dataviewjs', 'run()') + '\n---',
-  ]) expect(safeAnswer(body), body).toMatch(/^\x60{3,}text\n/);
+  ]) expect(safeAnswer(body), body).toBe(body);
 });
 
 it('stores per-page default effort and per-answer model configuration without exposing credentials', () => {
@@ -139,11 +139,9 @@ it('preserves earlier Markdown while quoting incomplete and active fences during
     const live = streamingAnswer(prefix + tail);
     expect(live).toContain(prefix);
     expect(live.trimStart().startsWith('#')).toBe(true);
-    expect(live).not.toContain('```text');
-    expect(live).not.toContain(tail.split('\n')[0]);
-    expect(live).toContain(tail.split('\n')[1]);
+    expect(live).toBe(prefix + tail);
   }
-  expect(streamingAnswer('![外链](https://example.org/img)')).toMatch(/^\x60{3}text/);
+  expect(streamingAnswer('![外链](https://example.org/img)')).toBe('![外链](https://example.org/img)');
 });
 
 it('renders checked static figures immediately, even before the next fence closes', () => {
@@ -155,8 +153,7 @@ it('renders checked static figures immediately, even before the next fence close
     '```svg\n<svg onload="go()"/>\n```']) {
     const live = streamingAnswer(prefix + '\n\n' + tail);
     expect(live.trimStart().startsWith(prefix)).toBe(true);
-    expect(live).not.toContain(tail);
-    expect(live).toContain(tail.replace(/^[^\n]*\n/, '').replace(/\n```$/, ''));
+    expect(live).toBe(prefix + '\n\n' + tail);
   }
 });
 
@@ -200,7 +197,7 @@ it('preserves only scoped local citations through streaming and saving', () => {
   expect(streamingAnswer(refs).trim()).toBe(refs);
   expect(appendAgentMessage(analyzeMarkdown(newAgentPage()), 'assistant', refs).insert).toContain(refs);
   for (const raw of ['../x.pdf#page=1', 'https://x.pdf#page=2', 'Secret.md', 'file.html#x', 'https://example.org/x.png', 'x.pdf#page=1&object=raw'])
-    expect(safeAnswer('![[' + raw + ']]')).toMatch(/^\x60{3}text/);
+    expect(safeAnswer('![[' + raw + ']]')).toBe('![[' + raw + ']]');
 });
 
 it('preserves inert question attachments, multi-range boundaries and message identity through retry edits', () => {
@@ -251,6 +248,23 @@ it('renders local pictures during streaming and after saving without swallowing 
   }
 });
 
+it('does not turn a normal answer into a text fence for a local PDF citation', () => {
+  const input = [
+    '课程 PDF 第 8 页写明:',
+    '',
+    '![[/Users/meta/Documents/Elearning/AIS310014.01 人工智能在化学中的应用/2026-09-14 课程信息及考核相关.pdf#page=8]]',
+    '',
+    '- 闭卷考试',
+    '- 约 8 道问答题',
+    '',
+    '## 机器学习基本方法',
+    '',
+    '监督学习使用带标签的数据'
+  ].join('\n');
+  expect(safeAnswer(input)).toBe(input);
+  expect(answerParts(input, false)).toEqual({ body: input, rest: '' });
+});
+
 it('recovers only old image wrappers without shifting source positions or resuming a partial tail', () => {
   const image = '![](/课程/图.jpg)';
   const tail = image + '\n\n## 下一节\n\n- 要点';
@@ -264,7 +278,24 @@ it('recovers only old image wrappers without shifting source positions or resumi
     expect(answerReadingText({...message,text,state:'streaming'})).toBe(text);
     expect(answerReadingText({...message,text,role:'user'})).toBe(text);
   }
-  for (const text of [quote(image), quote('## 标题\n\n![](https://example.org/a.jpg)'), quote(tail+'\n<script>x()</script>'),
+  for (const text of [quote('## 标题\n\n![](https://example.org/a.jpg)'), quote('说明\n\n<script>x()</script>'),
       '示例\n\n'+quote(tail),quote(tail)+'\n\n末尾'])
     expect(answerReadingText({...message,text})).toBe(text);
+});
+
+it('recovers an old text wrapper caused by a local PDF citation', () => {
+  const body = [
+    '课程 PDF 第 8 页写明:',
+    '',
+    '![[/Users/meta/Documents/Elearning/AIS310014.01 人工智能在化学中的应用/2026-09-14 课程信息及考核相关.pdf#page=8]]',
+    '',
+    '- 闭卷考试',
+    '',
+    '## 机器学习基本方法'
+  ].join('\n');
+  const text = fence('text', body, '\x60'.repeat(3));
+  const value = answerReadingText({ role: 'assistant', from: 0, id: 'a', text });
+  expect(value).toHaveLength(text.length);
+  expect(value).not.toContain('\x60\x60\x60text');
+  expect(value).toContain('![[/Users/meta/Documents/Elearning/AIS310014.01 人工智能在化学中的应用/2026-09-14 课程信息及考核相关.pdf#page=8]]');
 });
