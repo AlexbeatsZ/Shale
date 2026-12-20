@@ -1,3 +1,4 @@
+import { isImageTarget } from './images.js';
 import { parsePagedReference } from './pagedReferences.js';
 import { parseLinkTarget } from './links.js';
 import { fromHtml } from 'hast-util-from-html';
@@ -243,10 +244,19 @@ export function streamingAnswer(input: string) {
   return safeAnswer(tail) === tail ? tail : checked;
 }
 
-// Only explicit local citations may pass the answer embed guard. Never
-// exempt a whole note, executable attachment, remote URL or malformed region.
+// Local pictures are passive content. Remote sources and non-image embeds
+// still go through the citation and active-content checks below.
+function localPicture(target: string) {
+  const value = target.trim();
+  if (!isImageTarget(value) || /^[/\\]{2}/.test(value)) return false;
+  return !/^[a-z][a-z\d+.-]*:/i.test(value) || /^(?:file:|sandbox:|[a-z]:[/\\])/i.test(value);
+}
+
 function unsafeAnswerText(text: string) {
-  return unsafeProse.test(text.replace(/!\[\[([^\[\]\n<>!]+)\]\]/g, (source, raw: string) => {
+  const prose = text.replace(/!\[[^\[\]\n<>]*\]\(([^<>\n\[\]]+?)\)/g,
+    (source, target: string) => localPicture(target) ? '' : source);
+  return unsafeProse.test(prose.replace(/!\[\[([^\[\]\n<>!]+)\]\]/g, (source, raw: string) => {
+    if (localPicture(raw.split('|')[0])) return '';
     const { path, fragment } = parseLinkTarget(raw);
     if (/^\^[\p{L}\p{N}_]+-[\p{L}\p{N}_-]+$/u.test(raw.split('|')[0])) return '';
     let decoded: string;
@@ -281,6 +291,23 @@ function literalAnswer(body: string, language = 'text') {
   const fence = '\x60'.repeat(width);
   return [fence + language, body, fence].join('\n');
 }
+// Older writers wrapped either the entire reply or its suffix starting at
+// a picture. Mask only those exact wrappers, keeping source offsets for pins,
+// selections and navigation. Never change the stored file or a resumable tail.
+export function answerReadingText(message: AgentMessage): string {
+  const { text } = message;
+  if (message.role !== 'assistant' || message.state || !text.includes('![') || !text.includes('\x60\x60\x60text')) return text;
+  const last = blockContainers(analyzeMarkdown(text)).at(-1);
+  if (!last || last.kind !== 'code' || !last.closed || last.language !== 'text' ||
+      last.to !== text.length || !last.body.includes('![') ||
+      text.slice(last.from) !== literalAnswer(last.body)) return text;
+  if (last.from && !/^\n+!\[/.test(last.body)) return text;
+  if (!last.from && !/^#{1,6}\s|^[-*] |^\d+[.)] |\*\*[^\n]+\*\*/m.test(last.body)) return text;
+  const content = text.slice(0, last.from) + ' '.repeat(last.bodyFrom - last.from - 1) + '\n' +
+    last.body + '\n' + ' '.repeat(last.to - last.bodyFrom - last.body.length - 1);
+  return safeAnswer(content) === content ? content : text;
+}
+
 // Keep unfinished markup inert without turning earlier figures into literal text.
 // The tail is the original suffix inside a variable-width text fence. Its length
 // makes the wrapping reversible even after an interruption in the middle of TeX.

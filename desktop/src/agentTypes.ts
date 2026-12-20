@@ -46,6 +46,11 @@ export interface AgentBridge {
   onInteraction(listener: (id: string, event: AgentEvent) => void): () => void;
   respond(token: string, answers: string[]): Promise<void>;
   outputs(key: string, figures?: { language: string; body: string }[]): Promise<void>;
+  localImage(path: string): Promise<string>;
+  /** Open a user-selected local file with the operating system default app. */
+  openLocal(path: string): Promise<void>;
+  /** Copy a user-selected local file into the current Vault without overwriting existing files. */
+  importLocal(path: string): Promise<string | undefined>;
   pageInfo(key: string, value?: AgentPageInfo): Promise<AgentPageInfo>;
   quotas(): Promise<AgentQuota[]>;
   access(vault: string, change?: AccessChange): Promise<AgentAccess>;

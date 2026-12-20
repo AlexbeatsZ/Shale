@@ -47,6 +47,10 @@ export interface RenderContext {
   answerMode?: 'saved' | 'preview';
   previewTarget?: (target: string) => Promise<(ContentTarget & { sourcePath: string }) | undefined>;
   openLink: (target: string, intent?: LinkIntent) => void;
+  agentPageId?: string;
+  localImage?: (path: string) => Promise<string>;
+  openLocalFile?: (path: string) => Promise<void>;
+  importLocalFile?: (path: string) => Promise<string | undefined>;
   navigationId?: string;
   recordNavigation?: (before: NavigationLocation, after: NavigationLocation) => void;
   /** A footnote body preview/footer must not recursively append another footer. */

@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-20（阅读与生成文件）
+Cập nhật lần cuối: 2026-12-20（本地成品打开与导入）
+
+- [x] PRD 1.186 旧回答恢复图文排版，流式及保存支持本地图片。学习回答本地文件链接可直接打开，并可复制到当前笔记库后立即打开。
 
 - [x] PRD 1.185 成品链接、双向滚动与同步重载实测。
 
@@ -1397,6 +1399,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-20 PRD 1.186 放开用户主动打开本机文件链接，增加复制到当前笔记库并在 Shale 中打开的动作。修复旧对话图片后正文整体进入代码块、sandbox 下载没有定位到对应成品的问题。
 
 - 2026-12-20 PRD 1.185 学习成品和阅读位置验收。
 

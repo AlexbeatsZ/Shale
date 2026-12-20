@@ -65,6 +65,7 @@ import { fileManagerMenuItems } from '../lib/revealInFileManager';
 import { captureMcpContextTarget, queueMcpContext } from '../lib/review/client';
 import { capturePin } from '../lib/agentPins';
 import { useStore } from '../lib/store';
+import { localFilePath } from '../lib/localFileLinks';
 import { livePreviewPlugin, livePreviewState, livePreviewTheme, frontmatterField,
   tableField, htmlBlockField, diagramField, htmlRenderedState, htmlPreviewField,
   calloutFoldState, calloutFoldDeco, mathBlockField, noteTitleField, inlineTitle,
@@ -187,10 +188,19 @@ export default function MarkdownView(props: MarkdownViewProps) {
     const v = view.current;
     const sel = v ? selectedText(v) : '';
     const excerpt = v ? excerptItems(v.dom, sel) : [];
+    function localMenu(target?: string): RenderMenuItem[] {
+      const local = target && localFilePath(target, context.agentPageId);
+      if (!local || !context.openLocalFile || !context.importLocalFile) return [];
+      return [
+        { id: 'link:open-local', label: '打开本地文件', icon: 'external-link', onClick: () => void context.openLocalFile!(local) },
+        { id: 'link:import-local', label: '复制到当前笔记库', icon: 'download', onClick: () => void context.importLocalFile!(local)
+          .catch(error => context.reportError?.(String(error))) },
+      ];
+    }
     const image = (e.target as Element).closest<HTMLElement>('.cm-image-wrap');
     if (v && image) {
-      const items = imageMenuItems(v, image);
-      if (items) {
+      const items = [...localMenu(image.dataset.localTarget), ...(imageMenuItems(v, image) ?? [])];
+      if (items.length) {
         e.stopPropagation();
         v.state.facet(renderContext).openMenu({ x: e.clientX, y: e.clientY, items, context: { kind: 'image', selection: { text: sel }, source: mode === 'reading' ? 'reading' : 'editor',
           activePath: context.sourcePath, paths: [context.sourcePath], modifiers: menuModifiers(e.nativeEvent) } });
@@ -257,8 +267,10 @@ export default function MarkdownView(props: MarkdownViewProps) {
     }));
     const showMenu = (menu: { x: number; y: number; items: RenderMenuItem[] }) => openContextMenu({ ...menu,
       context: menuContext, items: attachMenuContext(protect(menu.items), menuContext) });
+    const localItems = localMenu(link);
     const linkItems: RenderMenuItem[] = link && v ? [
       ...(linkElement?.dataset.footnote ? [{ id: 'link:edit-footnote', label: '编辑脚注', onClick: () => editFootnoteTarget(v, link) }] : []),
+      ...localItems,
       ...linkActionItems(linkElement, link, intent => followRenderedLink(v, link, intent)),
     ] : [];
     const destination = link ? resolveTarget(link, context.sourcePath, context.files()) : null;

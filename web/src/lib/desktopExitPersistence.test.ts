@@ -87,6 +87,7 @@ function fixture(platform = 'win32', switches: string[] = []) {
   const agentSource = fileURLToPath(new URL('../../../desktop/src/agentHost.ts', import.meta.url));
   runInNewContext(transpileModule(readFileSync(agentSource, 'utf8'), { compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022, esModuleInterop: true } }).outputText, {
     exports: agentExports, require: (id: string) => id === 'electron' ? electron : id === './agentAccess' ? { accessStore: () => ({ access: vi.fn() }) }
+      : id === './paths' ? { effectiveVaultPath: vi.fn(), openExistingPath: vi.fn() }
       : id === './agentPromptLibrary' ? { promptLibrary: () => ({ view: vi.fn(), capture: vi.fn() }) }
       : id === './agentMemoryQueue' ? { memoryQueue: () => ({ action: vi.fn(), saved: vi.fn(), reset: vi.fn(), wake: vi.fn() }) }
       : id === './agentInteraction' ? { AgentQuestions } : id.startsWith('./agent') ? {} : nativeRequire(id),
@@ -211,7 +212,7 @@ describe('desktop close coordinator against the production main implementation',
       { sender: host.window.webContents, senderFrame: null },
     ];
     for (const event of denied) for (const channel of ['desktop:mcp-inspect', 'desktop:mcp-enabled', 'desktop:mcp-connect', 'desktop:mcp-configure', 'desktop:mcp-copy-config',
-      'agent:access', 'agent:outputs', 'agent:page-info', 'agent:quotas', 'agent:skills', 'agent:login', 'agent:accounts', 'agent:import', 'agent:models', 'agent:start', 'agent:stop', 'agent:importFragment', 'agent:remove']) {
+      'agent:access', 'agent:outputs', 'agent:open-local', 'agent:import-local', 'agent:local-image', 'agent:page-info', 'agent:quotas', 'agent:skills', 'agent:login', 'agent:accounts', 'agent:import', 'agent:models', 'agent:start', 'agent:stop', 'agent:importFragment', 'agent:remove']) {
       await expect(host.invoke(channel, event, 'Start')).rejects.toThrow('Local application frame');
     }
     frame.url = 'https://untrusted.example/';

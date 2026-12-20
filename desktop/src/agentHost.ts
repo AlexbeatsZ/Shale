@@ -23,6 +23,8 @@ import { pageContext, validWindow } from './agentContext';
 import { ContextExceeded, endpoint, openAI, permission, requestBody, streamAnswer, validateTurn, type Transport } from './agentResponses';
 import type { AgentActivity, AgentInput, AgentAccount, AgentModel, AgentTurn } from './agentTypes';
 import { createAgentSecureStorage, type AgentSecureStorage } from './agentSecureStorage';
+import { effectiveVaultPath, openExistingPath } from './paths';
+import { constants as fsConstants } from 'node:fs';
 
 interface Profile extends Omit<AgentAccount, 'enabled'> {
   secret?: string;
@@ -79,6 +81,13 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
   }
   async function grant(p: Profile): Promise<Grant> { return JSON.parse(await decrypt(p)); }
   const enabled = (g: Grant) => g.scope.split(/\s+/).includes(permission);
+  const localPath = async (requested: unknown): Promise<string> => {
+    if (typeof requested !== 'string' || !requested.trim() || requested.length > 32768 || requested.includes('\0'))
+      throw Error('文件路径无效。');
+    if (requested.startsWith('~/')) return path.resolve(app.getPath('home'), requested.slice(2));
+    if (path.isAbsolute(requested)) return path.normalize(requested);
+    return path.resolve(await effectiveVaultPath(dataDir), requested);
+  };
   async function auth(p: Profile) {
     if (p.kind === 'compatible') return p.secret ? await decrypt(p) : '';
     let g = await grant(p);
@@ -167,6 +176,36 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       const name = 'figure-' + (index + 1) + '.' + (language === 'mermaid' ? 'mmd' : language);
       await saveArtifact(workspace, { name, content: body }, AbortSignal.timeout(30000));
     }
+  });
+  handle('local-image', async (_win, requested: unknown) => {
+    const file = await localPath(requested);
+    const ext = path.extname(file).slice(1).toLowerCase();
+    if (!/^(?:png|jpe?g|webp|gif|bmp|ico|avif|svg)$/.test(ext) || !(await fs.stat(file)).isFile())
+      throw Error('图片文件无效。');
+    const mime = ext === 'jpg' ? 'jpeg' : ext === 'svg' ? 'svg+xml' : ext;
+    return 'data:image/' + mime + ';base64,' + (await fs.readFile(file)).toString('base64');
+  });
+  handle('open-local', async (_win, requested: unknown) => {
+    await openExistingPath(await localPath(requested));
+  });
+  handle('import-local', async (_win, requested: unknown) => {
+    const source = await localPath(requested);
+    const sourceStat = await fs.lstat(source);
+    if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) throw Error('只能导入普通文件。');
+    const vault = await fs.realpath(await effectiveVaultPath(dataDir));
+    const ext = path.extname(source), stem = path.basename(source, ext);
+    let destination = path.join(vault, path.basename(source)), index = 0;
+    for (;;) {
+      try {
+        await fs.copyFile(source, destination, fsConstants.COPYFILE_EXCL);
+        break;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        index++;
+        destination = path.join(vault, `${stem} ${index}${ext}`);
+      }
+    }
+    return path.relative(vault, destination).split(path.sep).join('/');
   });
   handle('quotas', async () => {
     if (!await fs.stat(endpointFile).catch(() => null)) return [];

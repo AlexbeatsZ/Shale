@@ -1,3 +1,4 @@
+import { localFilePath } from './localFileLinks';
 import { messageHeading } from './agentHeaderDecorations';
 import { contentNumberBefore, EmbedSections, fragmentHeadings, numbered, projectedNumbers, sections, type ProjectionContext } from './contentReferenceProjection';
 import { headingOffset } from './embedProperties';
@@ -322,7 +323,16 @@ class ImageWidget extends WidgetType {
     applyImagePresentation(wrap, this.target, this.alt, this.image);
     lifetime.register(bindDarkMedia(wrap, () => wrap.hasAttribute('data-image-dark')));
     const img = doc.createElement('img');
-    img.src = this.src;
+    const context = contextOf(view);
+    const local = context.localImage && localFilePath(this.target, context.agentPageId);
+    if (local) {
+      wrap.dataset.localTarget = this.target;
+      void context.localImage!(local).then(src => {
+        if (!lifetime.signal.aborted) img.src = src;
+      }).catch(() => {
+        if (!lifetime.signal.aborted) img.dispatchEvent(new Event('error'));
+      });
+    } else img.src = this.src;
     img.alt = this.alt;
     img.className = 'cm-embed-image image-embed';
     img.draggable = false;
@@ -345,7 +355,7 @@ class ImageWidget extends WidgetType {
     // Plain click (no drag) → full-screen zoom/pan viewer.
     img.addEventListener('click', (e) => {
       e.preventDefault();
-      openLightbox(this.src, this.alt, this.image?.parameters ?? parseImageParameters(this.target, this.alt));
+      openLightbox(img.src, this.alt, this.image?.parameters ?? parseImageParameters(this.target, this.alt));
     }, { signal: lifetime.signal });
     wrap.prepend(img);
     if (wrap.hasAttribute('data-image-svg')) lifetime.register(bindSvgAttachment(wrap, img));

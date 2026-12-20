@@ -57,6 +57,9 @@ const desktopApi: DesktopBridge = {
       return () => ipcRenderer.removeListener('agent:interaction', run);
     },
     outputs: (key, figures) => ipcRenderer.invoke('agent:outputs', key, figures),
+    localImage: path => ipcRenderer.invoke('agent:local-image', path),
+    openLocal: path => ipcRenderer.invoke('agent:open-local', path),
+    importLocal: path => ipcRenderer.invoke('agent:import-local', path),
     pageInfo: (key, value) => ipcRenderer.invoke('agent:page-info', key, value),
     quotas: () => ipcRenderer.invoke('agent:quotas'),
     access: (vault, change) => ipcRenderer.invoke('agent:access', vault, change),

@@ -1,3 +1,4 @@
+import { localFilePath } from './localFileLinks';
 import { RangeSet, StateEffect, StateField, type Extension, type EditorState } from '@codemirror/state';
 import { BlockWrapper, Decoration, EditorView, ViewPlugin } from '@codemirror/view';
 import { foldedRanges, unfoldEffect } from '@codemirror/language';
@@ -215,6 +216,12 @@ export function bindFragmentNavigation(view: EditorView, _path: string, full: bo
 
 /** Click, keyboard and menu adapters pass the same target and opening intent. */
 export function followRenderedLink(view: EditorView, target: string, intent: LinkIntent = {}) {
+  const { openLocalFile, agentPageId } = contextOf(view);
+  const local = openLocalFile && localFilePath(target, agentPageId);
+  if (local && (!target.startsWith('.shale-agent/outputs/') || /\.docx?$/i.test(local))) {
+    void openLocalFile(local);
+    return;
+  }
   if (/^(?:https?|mailto):/i.test(target)) { window.open(target, '_blank', 'noopener'); return; }
   if (/^[a-z][a-z\d+.-]*:/i.test(target)) { contextOf(view).reportError?.('不支持打开此链接'); return; }
   if (isScopedContentTarget(target)) { contextOf(view).reportError?.('类型引用格式已更新，请先迁移现有笔记'); return; }

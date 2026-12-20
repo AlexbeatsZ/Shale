@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { DocumentSession } from './session.js';
 import { analyzeMarkdown } from './syntax.js';
-import { agentPage, appendAgentMessage, newAgentPage, updateAgentPins, withoutAgentPinTrailers, safeAnswer, streamingAnswer, setAgentEffort } from './agentPage.js';
+import { agentPage, answerReadingText, answerParts, appendAgentMessage, newAgentPage, updateAgentPins, withoutAgentPinTrailers, safeAnswer, streamingAnswer, setAgentEffort } from './agentPage.js';
 import { fragmentRange } from './fragments.js';
 import { equationContext, equationTarget } from './equations.js';
 import { contentTargets, createContentTarget } from './contentTargets.js';
@@ -199,7 +199,7 @@ it('preserves only scoped local citations through streaming and saving', () => {
   const refs = ['![[讲义.pdf#page=2&object=image-1]]', '![[幻灯.pptx#page=1&rect=0,0,0.5,1]]', '![[^eq-energy]]', '![[笔记#原理]]'].join('\n\n');
   expect(streamingAnswer(refs).trim()).toBe(refs);
   expect(appendAgentMessage(analyzeMarkdown(newAgentPage()), 'assistant', refs).insert).toContain(refs);
-  for (const raw of ['../x.pdf#page=1', 'https://x.pdf#page=2', 'Secret.md', 'file.html#x', 'x.png', 'x.pdf#page=1&object=raw'])
+  for (const raw of ['../x.pdf#page=1', 'https://x.pdf#page=2', 'Secret.md', 'file.html#x', 'https://example.org/x.png', 'x.pdf#page=1&object=raw'])
     expect(safeAnswer('![[' + raw + ']]')).toMatch(/^\x60{3}text/);
 });
 
@@ -238,4 +238,33 @@ it('keeps completed prose rendered at every split of a paged citation', () => {
     expect(safeAnswer(live)).toBe(live);
   }
   expect(streamingAnswer(prefix + citation).trim()).toBe(prefix + citation);
+});
+
+it('renders local pictures during streaming and after saving without swallowing the lesson', () => {
+  for (const image of ['![](/Users/example/课件/1.jpg)', '![[/课程/图 2.jpg]]', '![图](.shale-agent/outputs/abc/3.png)', '![[附件/图.png]]']) {
+    const input = '第一段\n\n' + image + '\n\n## 下一节\n\n- 要点';
+    expect(streamingAnswer(input).trim()).toBe(input);
+    expect(answerParts(input, false)).toEqual({body:input, rest:''});
+    const model = analyzeMarkdown(newAgentPage());
+    const change = appendAgentMessage(model, 'assistant', input);
+    expect(agentPage(analyzeMarkdown(model.text + change.insert))!.messages[0].text).toBe(input);
+  }
+});
+
+it('recovers only old image wrappers without shifting source positions or resuming a partial tail', () => {
+  const image = '![](/课程/图.jpg)';
+  const tail = image + '\n\n## 下一节\n\n- 要点';
+  const quote = (body:string) => fence('text', body, '\x60'.repeat(3));
+  const message = {role:'assistant' as const, from:0, id:'a', text:''};
+  for (const text of [quote(tail), '说明\n\n' + quote('\n\n' + tail)]) {
+    const value = answerReadingText({...message,text});
+    expect(value).toHaveLength(text.length);
+    expect(value.indexOf(image)).toBe(text.indexOf(image));
+    expect(value).not.toContain('\x60\x60\x60text');
+    expect(answerReadingText({...message,text,state:'streaming'})).toBe(text);
+    expect(answerReadingText({...message,text,role:'user'})).toBe(text);
+  }
+  for (const text of [quote(image), quote('## 标题\n\n![](https://example.org/a.jpg)'), quote(tail+'\n<script>x()</script>'),
+      '示例\n\n'+quote(tail),quote(tail)+'\n\n末尾'])
+    expect(answerReadingText({...message,text})).toBe(text);
 });

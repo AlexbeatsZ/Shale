@@ -12,7 +12,7 @@ import { useAgentVim } from '../lib/agentVim';
 import { nativeVimDisabled } from '../lib/nativeVim';
 import { refreshAnswerButtons } from '../lib/blockControls';
 import { resolveContentLink } from '../lib/contentReferences';
-import { agentPage, forkAgentPage, answerNumbering, contentTargets, type ContentTarget, type MarkdownModel, streamingAnswer, analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
+import { agentPage, answerReadingText, forkAgentPage, answerNumbering, contentTargets, type ContentTarget, type MarkdownModel, streamingAnswer, analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
 import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
 import { type AnswerAction, conversation } from '../lib/agentConversation';
 import { capturePin, pinLimit, samePin as same, type Pin } from '../lib/agentPins';
@@ -180,7 +180,7 @@ function MessageActions({ message, context, doc, pageId, regenerate, extend }: {
         <Icon name={copied === 'figures' ? 'check' : 'download'} size={13} />
         <span>{copied === 'figures' ? '已保存' : '保存图形'}</span>
       </button>}
-      {!isUser && <button type="button" className="agent-action-btn" title="复制回答正文" onClick={() => void copy('text', message.text)}>
+      {!isUser && <button type="button" className="agent-action-btn" title="复制回答正文" onClick={() => void copy('text', answerReadingText(message).trimEnd().replace(/^\s*\n/, ''))}>
         <Icon name={copied === 'text' ? 'check' : 'copy'} size={13} />
         <span>{copied === 'text' ? '已复制' : '复制'}</span>
       </button>}
@@ -332,6 +332,32 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   doc: DocumentSession; page: Page; context: RenderContext; source: () => void; active?: boolean; tabId?: string;
 }) {
   const host = window.shaleDesktop?.agent;
+  const readingModel = useMemo(() => {
+    const model = doc.analysis;
+    let text = model.text;
+    for (const message of page.messages) {
+      const body = answerReadingText(message);
+      if (body !== message.text) text = text.slice(0, message.from) + body + text.slice(message.from + body.length);
+    }
+    return text === model.text ? model : analyzeMarkdown(text, doc.id, model.version);
+  }, [doc, page]);
+  const agentContext = useMemo<RenderContext>(() => {
+    if (!host) return context;
+    return {
+      ...context,
+      agentPageId: page.id,
+      localImage: target => host.localImage(target),
+      openLocalFile: target => host.openLocal(target).catch(error => context.reportError?.(reason(error))),
+      importLocalFile: async target => {
+        const path = await host.importLocal(target);
+        if (path) {
+          await useStore.getState().loadTree();
+          await useStore.getState().openFile(path, true, context.navigationId ?? 'main');
+        }
+        return path;
+      },
+    };
+  }, [context, host, page.id]);
   const [mode, setMode] = useState<AgentMode>();
   useEffect(() => {
     if (!host) return;
@@ -710,8 +736,8 @@ export default function AgentPage({ doc, page, context, source, active = true, t
         const previous = page.messages[index - 1];
         const rows = preview ? state.activity : state.records[message.id];
         const user = message?.role === 'user';
-        const body = (!preview || partial) && <MessageBody key="body" message={message} prefix={doc.analysis}
-          id={id} source={preview ? partial : message.text} context={context} preview={preview} />;
+        const body = (!preview || partial) && <MessageBody key="body" message={message} prefix={preview ? doc.analysis : readingModel}
+          id={id} source={preview ? partial : readingModel.text.slice(message.from, message.from + message.text.length)} context={agentContext} preview={preview} />;
         return <article key={id} data-message-id={message?.id} className={preview
           ? `agent-turn-live ${pending ? 'is-streaming' : 'is-partial'}` : 'agent-message ' + message.role}>
           {preview && state.plan && <AgentPlan data={state.plan} />}
