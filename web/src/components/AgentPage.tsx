@@ -7,7 +7,7 @@ import AgentTabNav from './AgentTabNav';
 import { AgentInquiryForm, AgentPlan } from './AgentInteraction';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import MarkdownView from './MarkdownView';
-import { preserveAgentScroll } from '../lib/agentScroll';
+import { preserveReadingPosition } from '../lib/agentScroll';
 import { useAgentVim } from '../lib/agentVim';
 import { nativeVimDisabled } from '../lib/nativeVim';
 import { refreshAnswerButtons } from '../lib/blockControls';
@@ -26,7 +26,6 @@ import { subscribeActiveNavigation } from '../lib/activeEditor';
 import { modelName, useAgentModels } from '../lib/agentModels';
 import AgentModelPicker from './AgentModelPicker';
 import AgentDraft, { type AgentDraftHandle } from './AgentDraft';
-import { mountMarkdownFragment } from './MarkdownFragment';
 import Icon from './Icon';
 import LoadingIndicator from './LoadingIndicator';
 import { AgentSkills, type AgentSkillsHandle } from './AgentSkills';
@@ -42,7 +41,7 @@ const toolLabels: Record<string, string> = {
 
 const activityStatus = { running: '执行中', failed: '失败', done: '完成', interrupted: '已中断' };
 
-function Activity({ rows, live = false }: { rows?: AgentActivity[]; live?: boolean }) {
+function Activity({ rows, live = false }: { rows: AgentActivity[]; live?: boolean }) {
   const [expanded, toggle] = useState(live);
   const panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -53,7 +52,6 @@ function Activity({ rows, live = false }: { rows?: AgentActivity[]; live?: boole
         element.closest<HTMLElement>('.agent-log[data-vim-mode]')?.focus({ preventScroll: true });
     };
   }, [live]);
-  if (!rows?.length) return null;
   const count = rows.filter(row => 'tool' in row).length;
   return <div className="agent-activity" ref={panel}>
     <button type="button" aria-expanded={expanded} onClick={() => toggle(!expanded)}>
@@ -121,8 +119,7 @@ function SentReference({ pin }: { pin: Pin }) {
   </div>;
 }
 
-function Message({ message, context, doc, pageId, activity, regenerate, extend }: { regenerate?: () => void; extend?: () => void; activity?: AgentActivity[]; pageId: string; message: AgentMessage; context: RenderContext; doc: DocumentSession }) {
-  const host = useRef<HTMLDivElement>(null);
+function MessageActions({ message, context, doc, pageId, regenerate, extend }: { regenerate?: () => void; extend?: () => void; pageId: string; message: AgentMessage; context: RenderContext; doc: DocumentSession }) {
   const bridge = window.shaleDesktop?.agent;
   const figures = useMemo(() => {
     if (!bridge || message.role !== 'assistant' || !/\b(?:mermaid|html|svg)\b/i.test(message.text)) return [];
@@ -161,19 +158,6 @@ function Message({ message, context, doc, pageId, activity, regenerate, extend }
   const [copied, setCopied] = useState<'embed' | 'ref' | 'text' | 'figures' | ''>('');
   const timerRef = useRef<number>();
   useEffect(() => () => window.clearTimeout(timerRef.current), []);
-  useEffect(() => {
-    const model = doc.analysis;
-    // MarkdownFragment queues its React unmount. Give each mount its own node,
-    // so an old root cannot remove content belonging to a newer render.
-    const node = document.createElement('div');
-    host.current!.append(node);
-    const dispose = mountMarkdownFragment(node, message.text, { id: message.id, mode: 'reading',
-      context: { ...nonExecutingContext(context), answerMode: message.role === 'assistant' ? 'saved' : undefined,
-        agentHtmlPreview: message.role === 'assistant', allowBlockEffects: false, navigationId: undefined },
-      equations: equationContext(model, message.from), mathSource: { model, from: message.from }, sourceFrom: message.from });
-    return () => { node.remove(); dispose(); };
-  }, [message.id, message.from, message.text, context, doc]);
-
   const copy = async (kind: 'embed' | 'ref' | 'text', text: string) => {
     await navigator.clipboard.writeText(text);
     setCopied(kind);
@@ -182,23 +166,7 @@ function Message({ message, context, doc, pageId, activity, regenerate, extend }
   };
 
   const isUser = message.role === 'user';
-  return <article className={'agent-message ' + message.role} data-message-id={message.id}>
-    {isUser ? (
-      <div className="agent-bubble">
-        {message.pins?.map((pin, i) => <SentReference key={i} pin={pin} />)}
-        <div ref={host} className="agent-md" />
-      </div>
-    ) : (
-      <>
-        <div className="agent-byline">
-          <span className="agent-avatar" aria-hidden="true"><Icon name="sparkles" size={13} /></span>
-          <span>{message.model}</span>
-        </div>
-        <Activity rows={activity} />
-        <div ref={host} className="agent-md" />
-      </>
-    )}
-    <div className={`agent-msg-actions${copied ? ' is-visible' : ''}`}>
+  return <div className={`agent-msg-actions${copied ? ' is-visible' : ''}`}>
       {!isUser && <button type="button" className="agent-action-btn" title="复制整条回答的显式引用" onClick={() => void copy('embed', '![[^' + message.id + ']]')}>
         <Icon name={copied === 'embed' ? 'check' : 'clipboard'} size={13} />
         <span>{copied === 'embed' ? '已复制' : '嵌入'}</span>
@@ -226,8 +194,7 @@ function Message({ message, context, doc, pageId, activity, regenerate, extend }
       {extend && <button type="button" className="agent-action-btn" title="在新一轮继续写" onClick={extend}>
         <Icon name="arrow-right" size={13} /><span>继续写</span>
       </button>}
-    </div>
-  </article>;
+    </div>;
 }
 
 // The workspace remounts a renamed file. Carry ephemeral UI state across that same session only.
@@ -271,17 +238,19 @@ function useCandidate(doc: DocumentSession) {
 
 const reason = (e: unknown) => e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '操作失败';
 
-const streamExtensions = nativeVimDisabled.of(true);
-function StreamingAnswer({ id, source, context, prefix, message }: {
+const messageExtensions = nativeVimDisabled.of(true);
+function MessageBody({ id, source, context, prefix, message, preview }: {
+  preview: boolean;
   message?: AgentMessage;
   id: string; source: string; context: RenderContext; prefix: MarkdownModel;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const before = message ? prefix.text.slice(0, message.from) : prefix.text;
-  const numberingStart = useMemo(() => answerNumbering(analyzeMarkdown(before)), [before]);
+  const savedVersion = preview ? undefined : prefix.version;
+  const before = preview ? (message ? prefix.text.slice(0, message.from) : prefix.text) : '';
+  const numberingStart = useMemo(() => preview ? answerNumbering(analyzeMarkdown(before)) : undefined, [before, preview]);
   useLayoutEffect(() => {
     const root = host.current;
-    if (!message || !root) return;
+    if (!preview || !message || !root) return;
     // streamingAnswer adds a leading newline so '---' cannot become frontmatter.
     const origin = { model: prefix, from: message.from - 1 };
     const refresh = () => refreshAnswerButtons(root, origin);
@@ -292,8 +261,14 @@ function StreamingAnswer({ id, source, context, prefix, message }: {
     });
     observer.observe(root, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [message, prefix]);
+  }, [message, prefix, preview]);
   const reading = useMemo(() => {
+    if (!preview && message) return {
+      ...nonExecutingContext(context), sourceFragment: true,
+      answerMode: message.role === 'assistant' ? 'saved' as const : undefined,
+      agentHtmlPreview: message.role === 'assistant', allowBlockEffects: false, navigationId: undefined,
+      equations: equationContext(prefix, message.from), mathSource: { model: prefix, from: message.from },
+    };
     const targets = new Map<string, Promise<(ContentTarget & { sourcePath: string }) | undefined>>();
     async function lookup(target: string) {
       const resolved = await resolveContentLink(target, context.sourcePath);
@@ -311,18 +286,20 @@ function StreamingAnswer({ id, source, context, prefix, message }: {
         return targets.get(target)!;
       },
     };
-  }, [context, id]);
+  }, [context, id, preview, message, prefix]);
   // Deltas only append within a generation. Keep one read-only view mounted
   // and let MarkdownView dispatch the diff, preserving selection and scroll.
   const { snapshot, analysis } = useMemo(() => {
+    if (savedVersion !== undefined) return { snapshot: { id, version: savedVersion, text: source, raw: source,
+      dirty: false, saving: false, conflict: false, revision: undefined }, analysis: undefined };
     const text = streamingAnswer(source);
-    const snapshot = { id, version: source.length, text, raw: text, dirty: false, saving: false, conflict: false, revision: undefined };
+    const snapshot = { id, version: -1 - source.length, text, raw: text, dirty: false, saving: false, conflict: false, revision: undefined };
     const analysis = analyzeMarkdown(text, id, source.length);
     analysis.numberingStart = numberingStart;
     return { snapshot, analysis };
-  }, [id, source, numberingStart]);
-  return <div ref={host} className="agent-md"><MarkdownView snapshot={snapshot} analysis={analysis} context={reading} mode="reading"
-    layout="embedded" showTitle={false} extensions={streamExtensions} /></div>;
+  }, [id, source, numberingStart, savedVersion]);
+  return <div ref={host} className="agent-md" data-source-from={message?.from}><MarkdownView snapshot={snapshot} analysis={analysis} context={reading} mode="reading"
+    layout="embedded" showTitle={false} extensions={messageExtensions} /></div>;
 }
 
 const readingPositions = new WeakMap<DocumentSession, number>();
@@ -386,14 +363,13 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   const effort = currentModel && storedEffort && !currentModel.efforts.includes(storedEffort) ? '' : storedEffort;
   const name = currentModel ? modelName(currentModel) : model;
   const log = useRef<HTMLDivElement>(null), bottom = useRef(true);
-  const userScroll = useRef(false);
   const restoring = useRef(false);
   const cancelRestore = useRef<() => void>(() => {});
   const pendingPosition = useRef<AgentTabPosition | undefined>();
   const positionSaveTimer = useRef<number>();
   const positionKey = tabId ?? viewKey(useStore.getState(), context.navigationId ?? 'main') ?? undefined;
   const reader = useAgentVim(log, active, context.navigationId ?? 'main', context.reportError);
-  useLayoutEffect(() => active ? preserveAgentScroll(log.current!, () => bottom.current, () => restoring.current) : undefined, [active, doc]);
+  useLayoutEffect(() => active ? preserveReadingPosition(log.current!, () => bottom.current, () => restoring.current) : undefined, [active, doc]);
   const followedTop = useRef(0);
   const followedHeight = useRef(0);
   const input = useRef<AgentDraftHandle>(null);
@@ -551,11 +527,20 @@ export default function AgentPage({ doc, page, context, source, active = true, t
       setScrolledUp(root.scrollHeight - root.clientHeight - inMemoryTop > 160);
     }
 
+    let touchY = 0;
     const onUserInput = (event: Event) => {
       if (event instanceof KeyboardEvent && !['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) return;
       stopRestore();
+      if (event.type === 'touchstart') touchY = (event as TouchEvent).touches[0]?.clientY ?? 0;
+      if (event.type === 'touchmove') {
+        const y = (event as TouchEvent).touches[0]?.clientY ?? touchY;
+        if (y > touchY) bottom.current = false;
+        touchY = y;
+      }
+      if ((event instanceof WheelEvent && event.deltaY < 0) ||
+          (event instanceof KeyboardEvent && ['ArrowUp', 'PageUp', 'Home'].includes(event.key))) bottom.current = false;
     };
-    for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+    for (const type of ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown']) {
       root.addEventListener(type, onUserInput, { passive: true });
     }
     const unregister = registerTabPositionFlusher(flush);
@@ -564,7 +549,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
       disposed = true;
       stopRestore();
       unregister();
-      for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+      for (const type of ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown']) {
         root.removeEventListener(type, onUserInput);
       }
       if (bottom.current) readingPositions.delete(doc);
@@ -575,7 +560,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
     if (!active) return;
     const root = log.current!;
     const follow = () => {
-      if (!bottom.current || userScroll.current) return;
+      if (!bottom.current) return;
       root.scrollTop = root.scrollHeight;
       followedTop.current = root.scrollTop;
       followedHeight.current = root.scrollHeight;
@@ -601,7 +586,9 @@ export default function AgentPage({ doc, page, context, source, active = true, t
     setScrolledUp(false);
     if (positionKey) useStore.getState().setTabPosition(positionKey, { kind: 'agent', atBottom: true });
     reader.focus();
-    root.scrollTo({ top: root.scrollHeight, behavior: 'smooth' });
+    root.scrollTop = root.scrollHeight;
+    followedTop.current = root.scrollTop;
+    followedHeight.current = root.scrollHeight;
   };
 
   const available = groups.some(g => g.models.length);
@@ -682,9 +669,6 @@ export default function AgentPage({ doc, page, context, source, active = true, t
     <AgentPath path={doc.id} />
     <div className="agent-log" ref={log} tabIndex={reader.enabled ? -1 : undefined}
       style={{ '--reader-light': reader.vimCursorLight || undefined, '--reader-dark': reader.vimCursorDark || undefined } as React.CSSProperties}
-      onWheel={() => { userScroll.current = true; }}
-      onTouchStart={() => { userScroll.current = true; }}
-      onPointerDown={() => { userScroll.current = true; }}
       onScroll={e => {
       const el = e.currentTarget;
       if (!active || !el.clientHeight || restoring.current) return;
@@ -692,11 +676,12 @@ export default function AgentPage({ doc, page, context, source, active = true, t
       // event. A larger gap at the same offset isn't a user scrolling up.
       // During an append, remounting the Markdown fragments can clamp the
       // viewport to zero and queue a scroll event before ResizeObserver fires.
-      if (!userScroll.current && bottom.current && (el.scrollTop === followedTop.current ||
+      if (bottom.current && (el.scrollTop === followedTop.current ||
           (el.scrollHeight !== followedHeight.current && el.querySelector('.agent-md [data-render-pending]')))) return;
       const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
-      bottom.current = gap < 64;
-      userScroll.current = false;
+      // A short upward wheel gesture is enough to leave follow mode.
+      // Only reaching the actual end opts back in.
+      bottom.current = gap <= 1;
       setScrolledUp(gap > 160);
       if (positionKey) {
         pendingPosition.current = captureAgentPosition(el, bottom.current);
@@ -717,45 +702,60 @@ export default function AgentPage({ doc, page, context, source, active = true, t
         <h2>从一个问题开始</h2>
         <p>直接提问即可查找库中笔记，输入 @ 选择技能。</p>
       </div>}
-      {page.messages.map((message, index) => {
-        if (message === live) return null;
+      {/* One keyed list preserves the editor and its height map when a
+          provisional turn becomes the final saved message. */}
+      {[...page.messages, ...(!live && (pending || partial || state.activity.length) ? [undefined] : [])].map((message, index) => {
+        const preview = !message || message === live;
+        const id = message?.id ?? state.liveId ?? pending;
         const previous = page.messages[index - 1];
-        return <Message key={message.id} activity={state.records[message.id]} message={message} pageId={page.id} doc={doc} context={context}
-          regenerate={canRepeat && message.role === 'assistant' && previous?.role === 'user'
-            ? () => submit('regenerate', previous.text, previous.pins) : undefined}
-          extend={canRepeat && message === last ? () => submit('extend', '请从上一条回答的末尾继续写，不要重复已有内容。') : undefined} />;
+        const rows = preview ? state.activity : state.records[message.id];
+        const user = message?.role === 'user';
+        const body = (!preview || partial) && <MessageBody key="body" message={message} prefix={doc.analysis}
+          id={id} source={preview ? partial : message.text} context={context} preview={preview} />;
+        return <article key={id} data-message-id={message?.id} className={preview
+          ? `agent-turn-live ${pending ? 'is-streaming' : 'is-partial'}` : 'agent-message ' + message.role}>
+          {preview && state.plan && <AgentPlan data={state.plan} />}
+          {user ? <div className="agent-bubble">
+            {message.pins?.map((pin, i) => <SentReference key={i} pin={pin} />)}
+            {body}
+          </div> : <>
+            <div className="agent-byline">
+              <span className={`agent-avatar${preview && !pending ? ' is-warn' : ''}`} aria-hidden="true">
+                <Icon name={preview && !pending ? 'triangle-alert' : 'sparkles'} size={13} />
+              </span>
+              <span>{preview ? (pending ? name : '未完成的回答') : message.model}</span>
+            </div>
+            {!!rows?.length && <Activity key={preview && !state.final ? 'progress' : 'final'}
+              rows={rows} live={preview && !state.final} />}
+            {body}
+          </>}
+          {preview ? (
+            pending ? !state.inquiry && state.activity.at(-1)?.status !== 'running' &&
+              <div className={partial ? 'agent-stream-tail' : 'agent-thinking'}>
+                <LoadingIndicator size={partial ? 'inline' : undefined} compact={!partial} label={compacting ? '正在压缩早期对话' : '正在生成回答'} />
+              </div> : partial && (
+              <div className="agent-msg-actions is-visible">
+                {retry && <button type="button" className="agent-action-btn" title="从中断处继续写" onClick={() => submit('continue', retry)}>
+                  <Icon name="arrow-right" size={13} /><span>继续写</span>
+                </button>}
+                {retryButton}
+                <button type="button" className="agent-action-btn" title="复制未完成的回答" onClick={async () => {
+                  await navigator.clipboard.writeText(partial);
+                  setCopiedPartial(true);
+                  window.setTimeout(() => setCopiedPartial(false), 1400);
+                }}>
+                  <Icon name={copiedPartial ? 'check' : 'copy'} size={13} />
+                  <span>{copiedPartial ? '已复制' : '复制内容'}</span>
+                </button>
+              </div>
+            )
+          ) : <MessageActions message={message} pageId={page.id} doc={doc} context={context}
+            regenerate={canRepeat && message.role === 'assistant' && previous?.role === 'user'
+              ? () => submit('regenerate', previous.text, previous.pins) : undefined}
+            extend={canRepeat && message === last ? () => submit('extend', '请从上一条回答的末尾继续写，不要重复已有内容。') : undefined} />}
+        </article>;
       })}
       {!partial && retryButton && <div className="agent-msg-actions is-visible">{retryButton}</div>}
-      {state.plan && <AgentPlan data={state.plan} />}
-      {(pending || partial || state.activity.length > 0) && <article data-message-id={live?.id} className={`agent-turn-live ${pending ? 'is-streaming' : 'is-partial'}`}>
-        <div className="agent-byline">
-          <span className={`agent-avatar${pending ? '' : ' is-warn'}`} aria-hidden="true">
-            <Icon name={pending ? 'sparkles' : 'triangle-alert'} size={13} />
-          </span>
-          <span>{pending ? name : '未完成的回答'}</span>
-        </div>
-        {!!state.activity.length && <Activity key={state.final ? 'final' : 'progress'} rows={state.activity} live={!state.final} />}
-        {partial && <StreamingAnswer message={live} prefix={doc.analysis} id={pending || page.id + '-partial'} source={partial} context={context} />}
-        {pending ? !state.inquiry && state.activity.at(-1)?.status !== 'running' &&
-          <div className={partial ? 'agent-stream-tail' : 'agent-thinking'}>
-            <LoadingIndicator size={partial ? 'inline' : undefined} compact={!partial} label={compacting ? '正在压缩早期对话' : '正在生成回答'} />
-          </div> : partial && (
-          <div className="agent-msg-actions is-visible">
-            {retry && <button type="button" className="agent-action-btn" title="从中断处继续写" onClick={() => submit('continue', retry)}>
-              <Icon name="arrow-right" size={13} /><span>继续写</span>
-            </button>}
-            {retryButton}
-            <button type="button" className="agent-action-btn" title="复制未完成的回答" onClick={async () => {
-              await navigator.clipboard.writeText(partial);
-              setCopiedPartial(true);
-              window.setTimeout(() => setCopiedPartial(false), 1400);
-            }}>
-              <Icon name={copiedPartial ? 'check' : 'copy'} size={13} />
-              <span>{copiedPartial ? '已复制' : '复制内容'}</span>
-            </button>
-          </div>
-        )}
-      </article>}
     </div></div>
 
     <AgentTurnNav bookmarks={state.bookmarks} toggleBookmark={chat.bookmark} page={page} log={log} onNavigate={() => {

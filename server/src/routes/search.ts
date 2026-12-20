@@ -12,6 +12,7 @@ import { rebuildFileIndexes } from '../services/fileupdates.js';
 import { rebuildVaultIndex } from '../services/vaultindex.js';
 import { catalog } from '../services/catalog.js';
 import { getSettings } from '../services/settings.js';
+import { resolveAgentOutput } from '../services/vaultFile.js';
 
 export const searchRouter = Router();
 
@@ -133,7 +134,11 @@ searchRouter.get(
     const target = String(req.query.target ?? '');
     const sourcePath = String(req.query.sourcePath ?? '');
     const physical = resolveIndexedTarget(target, sourcePath);
-    const result = physical.status === 'missing' ? await resolveVirtualDocument(target, sourcePath) ?? physical : physical;
+    let result = physical.status === 'missing' ? await resolveVirtualDocument(target, sourcePath) ?? physical : physical;
+    if (result.status === 'missing') {
+      const output = await resolveAgentOutput(parseLinkTarget(target).path);
+      if (output) result = { ...result, status: 'resolved', path: output, candidates: [output] };
+    }
     res.json({
       target,
       path: result.status === 'resolved' ? result.path : null,

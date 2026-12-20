@@ -70,26 +70,31 @@ export function mountLinkPreview(host: HTMLElement, context: RenderContext, targ
   };
   const destination = parseLinkTarget(target);
   const local = !isGlobalContentTarget(target) && (!destination.path || destination.path === context.sourcePath);
-  if (resolved.status === 'resolved' && /\.(pdf|pptx?)$/i.test(resolved.path)) {
+  // Published pages are outside the file tree. Resolve their exact path
+  // before opening the same read-only preview as an indexed page.
+  if ((resolved.status === 'resolved' || resolved.status === 'missing') && /\.(pdf|pptx?)$/i.test(resolved.path)) {
     // A binary attachment is not a Markdown DocumentSession. Share only the
     // read-only resource, with cancellation and the same per-file appearance.
     void Promise.all([import('./pdf/resource'), import('./pdf/preferences'), import('./mediaFilter'), import('./store')]).then(async ([{ acquirePdfResource }, { pdfDarkPreference }, { bindDarkMedia }, { useStore }]) => {
       if (lifetime.signal.aborted) return;
-      const acquired = await acquirePdfResource(resolved.path, lifetime.signal);
+      const path = resolved.status === 'resolved' ? resolved.path : (await api.resolve(target, context.sourcePath)).path;
+      if (lifetime.signal.aborted) return;
+      if (!path) { body.textContent = '未找到链接目标'; return; }
+      const acquired = await acquirePdfResource(path, lifetime.signal);
       if (lifetime.signal.aborted) { acquired.release(); return; }
       lifetime.register(acquired.release);
       const canvas = document.createElement('canvas'); canvas.style.cssText = 'max-width:100%;height:auto;filter:var(--embed-filter, none)';
       body.replaceChildren(canvas);
       // Theme changes are observed by bindDarkMedia; preferences remount its binding.
       let stop = () => {};
-      const bind = () => { stop(); stop = bindDarkMedia(body, () => pdfDarkPreference(resolved.path, useStore.getState().pdfDarkOverrides), () => host); };
+      const bind = () => { stop(); stop = bindDarkMedia(body, () => pdfDarkPreference(path, useStore.getState().pdfDarkOverrides), () => host); };
       let preferences = useStore.getState().pdfDarkOverrides;
       bind(); lifetime.register(() => stop());
       lifetime.register(useStore.subscribe(state => {
         if (state.pdfDarkOverrides !== preferences) { preferences = state.pdfDarkOverrides; bind(); }
       }));
       const { drawReference } = await import('./pdf/projection');
-      const ref = parsePagedReference(resolved.path, destination.fragment) ?? { page: 1 };
+      const ref = parsePagedReference(path, destination.fragment) ?? { page: 1 };
       await drawReference(acquired.resource, ref, canvas, 420, lifetime.signal);
       canvas.style.height = 'auto';
     }).catch(error => { if (!lifetime.signal.aborted) body.textContent = '预览失败：' + String(error); });

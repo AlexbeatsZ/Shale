@@ -124,14 +124,11 @@ class Conversation {
         error: e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '回答未能提交，请重试。' } });
     }
   };
-  private check(version: number, submittedQuestion?: string): number {
+  private check(version: number): void {
     const doc = this.doc;
-    if (useStore.getState().vaultSessionStale || documents.get(doc.id) !== doc || doc.snapshot.locked || doc.snapshot.conflict)
+    if (useStore.getState().vaultSessionStale || documents.get(doc.id) !== doc || doc.snapshot.locked ||
+        doc.snapshot.conflict || doc.snapshot.version !== version)
       throw Error('笔记已变化，请核对源码和未保存的回答。');
-    if (doc.snapshot.version === version) return version;
-    const last = agentPage(doc.analysis)?.messages.at(-1);
-    if (submittedQuestion && last?.role === 'user' && last.text === submittedQuestion) return doc.snapshot.version;
-    throw Error('笔记已变化，请核对源码和未保存的回答。');
   }
   private loaded = false;
   private saving = Promise.resolve();
@@ -294,21 +291,41 @@ class Conversation {
     let version = doc.snapshot.version, submitted = false, appended = false;
     let checkpoint = Promise.resolve(), saveTimer: number | undefined, epoch = 0, expedited = false;
     let baseLength = doc.snapshot.text.length;
+    // Rebase only if the entire submitted turn, including its IDs, pins
+    // and provisional answer, survived the external replacement verbatim.
+    let expected = doc.analysis;
+    const checkTurn = () => {
+      if (version !== doc.snapshot.version) {
+        const previous = agentPage(expected);
+        const current = agentPage(doc.analysis);
+        const question = previous?.messages.findLast(m => m.role === 'user');
+        const next = current?.messages.findLast(m => m.role === 'user');
+        if (question && next && next.id === question.id && current?.id === page.id && !current.error &&
+            expected.text.slice(question.from) === doc.analysis.text.slice(next.from) &&
+            JSON.stringify(question.pins) === JSON.stringify(next.pins)) {
+          baseLength += next.from - question.from;
+          version = doc.snapshot.version;
+          expected = doc.analysis;
+        }
+      }
+      this.check(version);
+    };
     let savedRaw = prefix, savedBody = prefix;
     const projection = () => partial.startsWith(savedRaw) ? savedBody + partial.slice(savedRaw.length) : partial;
     let lastWrite = 0;
     const write = async (raw: string, pending: boolean, generation: number) => {
       if (generation !== epoch || !raw.trim() || (pending && savedRaw === raw)) return;
-      version = this.check(version, draft);
+      checkTurn();
       lastWrite = Date.now();
       const { body, rest } = answerParts(raw, pending);
       await appendAnswer(doc, body, resolved => {
         if (generation !== epoch || (!pending && this.stopped)) return;
-        version = this.check(version, draft);
+        checkTurn();
         const change = writeAgentAnswer(doc.analysis, liveId, resolved, rest, name,
           { modelId: model, effort, verbosity }, pending);
         doc.edit(version, [change], 'agent-answer');
         version = doc.snapshot.version;
+        expected = doc.analysis;
         appended = !pending;
         savedRaw = raw;
         savedBody = resolved + rest;
@@ -357,9 +374,10 @@ class Conversation {
         // Drop only this request's provisional message, never a concurrent edit.
         if (savedRaw !== prefix && !continuing) {
           checkpoint = checkpoint.then(async () => {
-            this.check(version);
+            checkTurn();
             doc.edit(version, [{ from: baseLength, to: doc.snapshot.text.length, insert: '' }], 'agent-activity');
             version = doc.snapshot.version;
+            expected = doc.analysis;
             await doc.save();
           }).catch(e => this.update({ error: String(e) }));
         }
@@ -382,11 +400,13 @@ class Conversation {
       if (change) doc.edit(version, [change], 'agent-question');
       submitted = true;
       version = doc.snapshot.version;
-      await doc.save();
+      expected = doc.analysis;
       baseLength = doc.snapshot.text.length;
+      await doc.save();
+      checkTurn();
       const questionId = continuing && last?.state === 'streaming' ? page.messages.at(-2)!.id : agentPage(doc.analysis)?.messages.at(-1)?.id;
       const pageKey = [await vaultRequestIdentity(), page.id].join('.');
-      version = this.check(version, draft);
+      checkTurn();
       if (!questionId) throw Error('请核对末条问题。');
       if (this.stopped) throw Error('已停止');
       activeSaves.add(flush);
@@ -405,7 +425,7 @@ class Conversation {
       await drain();
       partial = prefix + answer;
       if (this.stopped) throw Error('已停止');
-      version = this.check(version, draft);
+      checkTurn();
       await write(partial, false, epoch);
       const reply = agentPage(doc.analysis)?.messages.at(-1);
       const records = activity?.length && reply?.role === 'assistant'
@@ -432,10 +452,12 @@ class Conversation {
         try { await write(partial, true, epoch); }
         catch (e) { reason += ' ' + String(e); }
       }
-      const activityText = this.state.activity.filter((row): row is Extract<AgentActivity, { text: string }> => 'text' in row)
+      const activityText = this.state.activity.filter((row): row is Extract<AgentActivity, { text: string }> => row.status === 'comment')
         .map(row => row.text.trim()).filter(Boolean);
-      if (!appended && activityText.length)
-        partial = [...new Set([partial, ...activityText].filter(Boolean))].join('\n\n');
+      // Prefer actual answer text. Appending status messages to it would
+      // corrupt unfinished Markdown (for example half of a display equation).
+      if (!appended && !partial.trim() && activityText.length)
+        partial = [...new Set(activityText)].join('\n\n');
       const activity: AgentActivity[] = this.state.activity.map(row =>
         row.status === 'running' ? { ...row, status: 'interrupted' } : row);
       this.update({ activity, partial: appended ? '' : (partial || projection()), error: reason,

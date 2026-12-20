@@ -2087,7 +2087,8 @@ audio.media-embed { display: block; width: min(100%, 480px); max-width: 100%; ma
 .mcp-review-item:focus-visible { outline: var(--md-focus-ring); outline-offset: -3px; }
 .mcp-launcher-message { font: var(--ui-type-support); color: var(--text-muted); }
 
-.cm-paged-embed { display:block; max-width:100%; margin-block:.4em; position:relative; white-space:normal; }
+.cm-editor .cm-line.cm-image-row:has(> .cm-paged-embed) { width: 100%; }
+.cm-paged-embed { width:100%; display:block; max-width:100%; margin-block:.4em; position:relative; white-space:normal; }
 .cm-paged-embed canvas { display:block; width:100%; height:auto; filter:var(--embed-filter,none); cursor:pointer; }
 .cm-paged-embed[data-render-error] { color:var(--text-muted); padding:.5em; border:1px dashed var(--background-modifier-border); }
 

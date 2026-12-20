@@ -54,6 +54,7 @@ const remember = '请记住我光谱学到了拉曼散射', recall = '光谱学�
 const fact = '光谱已学到拉曼散射', acknowledgment = '下次从拉曼散射继续。';
 const memoryTasks = [], memoryTurns = [];
 let continueStream, finishTitle, failRequest, finishVisual, finishLookup;
+let publishedAnswer = '';
 const server = createServer(async (req, res) => {
   let data = '';
   for await (const chunk of req) data += chunk;
@@ -142,6 +143,11 @@ const server = createServer(async (req, res) => {
       ]) : { content: '本地统计完成' };
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     res.end('data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\ndata: [DONE]\n\n');
+    return;
+  }
+  if (question.endsWith('打开成品链接')) {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.end('data: ' + JSON.stringify({ choices: [{ delta: { content: publishedAnswer } }] }) + '\n\ndata: [DONE]\n\n');
     return;
   }
   if (question.endsWith('只用现有内容回答')) {
@@ -371,6 +377,7 @@ try {
   await expect.poll(question.value).toBe(pendingText);
   await expect(page.locator('.agent-chip.fixed')).toHaveCount(1);
   await expect(page.locator('.agent-model')).toContainText('study-b');
+  await page.locator('.agent-log').evaluate(el => { el.scrollTop = el.scrollHeight; });
   await page.getByTitle('发送').click();
   await expect.poll(() => typeof failRequest).toBe('function');
   await expect.poll(question.value).toBe('');
@@ -445,7 +452,7 @@ try {
     view.dispatch({changes:{from:view.state.doc.length,insert:text}});
   }, '\n\n' + copied.join('\n\n') + '\n\n结束');
   const embedded = page.locator('[data-document-id="教材.md"] .cm-note-embed');
-  await expect(embedded.locator('.cm-mermaid svg').first()).toBeAttached();
+  await expect(embedded.locator('.cm-mermaid .pele-math')).toHaveCount(3);
   await expect(embedded.locator('.cm-svg-diagram')).toBeAttached();
   console.log('PASS split note embeds live Mermaid and SVG');
   console.log('PASS live table, math, checked Mermaid and SVG, note colors in light/dark');
@@ -823,6 +830,27 @@ try {
   assert.equal(path.dirname(path.join(vault,results[3].path)),outputs);
   assert.ok((await fs.readdir(outputs)).some(f=>f.endsWith('.csv')));
   await assert.rejects(fs.access(path.join(vault, 'data.csv')));
+  // Published Agent files stay out of the ordinary tree but their explicit
+  // Markdown links must open in the same workspace as regular files.
+  const outputMarkdown = '光谱 2-3 练习解答-abc123.md';
+  const outputPdf = '光谱 2-3 练习解答-abc123.pdf';
+  await fs.writeFile(path.join(outputs, outputMarkdown), '# 成品笔记\n');
+  await fs.writeFile(path.join(outputs, outputPdf), makeVisualPdf(makePdfFixture));
+  publishedAnswer = [outputPdf, outputMarkdown].map(file =>
+    `- **[[.shale-agent/outputs/${freshId}/${file}|${file.replace('-abc123', '')}]]**`).join('\n');
+  await newPage.fill('打开成品链接');
+  await newPage.press('Enter');
+  const artifactAnswer = follow.locator('.agent-message.assistant').last();
+  await expect(artifactAnswer.locator('.cm-wikilink')).toHaveCount(2, { timeout: 15000 });
+  await artifactAnswer.locator('.cm-wikilink').filter({ hasText: outputPdf.replace('-abc123', '') }).hover();
+  await expect(page.locator('.cm-link-preview-body canvas')).toBeVisible({ timeout: 12000 });
+  await page.keyboard.press('Escape');
+  for (const file of [outputMarkdown, outputPdf]) {
+    const target = `.shale-agent/outputs/${freshId}/${file}`;
+    await artifactAnswer.locator('.cm-wikilink').filter({ hasText: file.replace('-abc123', '') }).click({ button: 'middle' });
+    await expect(page.locator(`[data-tab-path="${target}"]`)).toBeVisible();
+  }
+  console.log('PASS published Markdown/PDF links from a saved answer');
   console.log('PASS native permission selection, outside write, command and stdio MCP without per-call prompts');
   if (process.env.SHALE_AGENT_WEB === '1') {
     await newPage.fill('查阅公开文档');

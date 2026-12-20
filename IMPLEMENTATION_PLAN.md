@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-20（学习对话可靠性）
+Cập nhật lần cuối: 2026-12-20（阅读与生成文件）
+
+- [x] PRD 1.185 成品链接、双向滚动与同步重载实测。
 
 - [x] PRD 1.184 修复学习对话滚动被重排拉回、无冲突同步后无法追加、失败后可续写及草稿附件/内容引用解析异常。
 
@@ -1395,6 +1397,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-20 PRD 1.185 学习成品和阅读位置验收。
 
 - 2026-12-19 1.183 实现学习回答实时保存和引用，移除源码消息头装饰。
 

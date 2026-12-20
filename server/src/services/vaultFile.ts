@@ -35,6 +35,26 @@ import { isTextPath } from '../contracts/textFiles.js';
 
 export const ignoredVaultNames: ReadonlySet<string> = new Set(['.git', 'node_modules']);
 
+// Published Agent artifacts are intentionally kept out of the ordinary Vault
+// index and tree. They still need a safe, exact-path read entry when a model
+// answer links to one. Work directories and other hidden files never match.
+const AGENT_OUTPUT_PATH = /^\.shale-agent\/outputs\/[0-9a-f-]{36}\/[^./\0][^/\0]*$/i;
+
+export async function resolveAgentOutput(relPath: string): Promise<string | undefined> {
+  if (!relPath.startsWith('.shale-agent/outputs/')) return undefined;
+  let decoded = relPath;
+  try { decoded = decodeURIComponent(relPath); } catch { /* literal percent is a valid filename */ }
+  const normalized = decoded.replace(/\\/g, '/');
+  if (!AGENT_OUTPUT_PATH.test(normalized)) return undefined;
+  try {
+    const absolute = await resolveVaultPath(await getVaultRoot(), normalized, true);
+    const stat = await fs.lstat(absolute);
+    return stat.isFile() ? normalized : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function getVaultRoot(): Promise<string> {
   const s = await getSettings();
   return path.resolve(s.vault.path);

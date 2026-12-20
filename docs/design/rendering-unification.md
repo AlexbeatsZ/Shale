@@ -1,5 +1,9 @@
 # Rendering unification
 
+## Hidden diagram labels (PRD 1.185)
+
+A hidden draft or transclusion may have no layout box when MathJax finishes. If the output has no client rect, move only the invisible measurement probe to the same document body with the inherited font. Remove it after measurement. Keep the diagram in its original editor. Test with a hidden draft, a font change and reactivation. Review the target project’s rendering and isolation rules in docs/design/ before reuse.
+
 ## Diagrams in learning conversations
 
 The diagram field owns both Mermaid and closed SVG fences. Keep local paint

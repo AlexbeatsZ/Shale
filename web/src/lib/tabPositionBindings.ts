@@ -60,7 +60,7 @@ export function capturePagedPosition(viewport: HTMLElement, pagesRoot: HTMLEleme
 
 export function captureAgentPosition(log: HTMLElement, atBottom: boolean): AgentTabPosition | undefined {
   if (!log.clientHeight) return undefined;
-  if (atBottom || log.scrollHeight - log.scrollTop - log.clientHeight < 64) {
+  if (atBottom || log.scrollHeight - log.scrollTop - log.clientHeight <= 1) {
     return { kind: 'agent', atBottom: true };
   }
   const messages = log.querySelectorAll<HTMLElement>('[data-message-id]');

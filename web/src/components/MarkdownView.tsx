@@ -23,6 +23,7 @@ import { editorDebugging } from '../lib/editorDebug';
 import { bindMarkdownWheelZoom } from '../lib/markdownWheelZoom';
 import { imageMenuItems } from '../lib/imageMenu';
 import { insertImageFiles } from '../lib/attachmentImages';
+import { bindNoteReading } from '../lib/agentScroll';
 import { bindEditorMode } from '../lib/activeEditor';
 import { editorPhrases } from '../lib/editorPhrases';
 import { bindFragmentNavigation, navigationExtensions, followRenderedLink } from '../lib/fragmentNavigation';
@@ -462,6 +463,11 @@ export default function MarkdownView(props: MarkdownViewProps) {
       ...(props.analysis && view.current?.state.field(syntaxModel).id !== props.analysis.id ? [adoptSyntaxModel.of(props.analysis)] : []),
     ] });
   }, [mode, context, showTitle, props.title, snapshot.id, snapshot.locked]);
+
+  useEffect(() => {
+    const v = view.current;
+    if (v && layout === 'page' && mode !== 'source') return bindNoteReading(v.scrollDOM, v.contentDOM);
+  }, [layout, mode, props.documentSession, snapshot.id]);
 
   const { vimEnabled } = useVimSettings();
   useEffect(() => {

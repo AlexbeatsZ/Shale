@@ -44,6 +44,14 @@ async function measureFormula(host: HTMLElement, tex: string, size: number, sign
     signal.throwIfAborted();
     const svg = probe.querySelector('mjx-container > svg');
     if (!svg) return;
+    // A hidden tab can finish rendering before it has a layout box.
+    // Measure the same output with the inherited font outside that subtree.
+    if (!svg.getClientRects().length) {
+      probe.style.fontFamily = doc.defaultView!.getComputedStyle(probe).fontFamily;
+      probe.style.position = 'fixed';
+      probe.style.inset = '0 auto auto 0';
+      doc.body.append(probe);
+    }
     const { width, height } = svg.getBoundingClientRect();
     if (!width || !height) return;
     svg.setAttribute('width', '100%'); svg.setAttribute('height', '100%');

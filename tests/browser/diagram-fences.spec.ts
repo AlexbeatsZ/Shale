@@ -220,3 +220,18 @@ test('SVG use instances typeset definition labels at each origin without duplica
   await expect(frame.locator('[data-shale-label]').first()).toHaveCSS('font-size', '20px');
   await expect(math).toHaveCount(4, {timeout:15000});
 });
+
+test('diagram math survives a hidden draft re-render', async ({page}) => {
+  await mount(page, fence('mermaid', 'flowchart LR\nA["第一激发单重态 $S_1$"] -->|"荧光 $k_{F}$"| B["$S_0$"]'), 'draft');
+  const host = page.locator('#diagram-fixture');
+  const diagram = host.locator('.cm-mermaid');
+  await expect(diagram.locator('.pele-math')).toHaveCount(3);
+  await host.evaluate(el => {
+    el.style.display = 'none';
+    el.style.setProperty('--font-text-size','23px');
+  });
+  await expect(diagram.locator('svg.pele')).toHaveCSS('font-size','23px');
+  await host.evaluate(el => { el.style.display = ''; });
+  await expect(diagram.locator('.pele-math')).toHaveCount(3);
+  await expect(diagram).not.toContainText('$$');
+});

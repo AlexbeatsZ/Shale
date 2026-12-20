@@ -15,6 +15,9 @@ await fs.mkdir(path.join(vault, '.shale'), { recursive: true }); await fs.mkdir(
 await fs.writeFile(path.join(vault, 'Typing.md'), original);
 await fs.writeFile(path.join(vault, '.shale/writing.jsonc'), JSON.stringify({ version: 1, latex: {}, linter: { lintOnSave: false }, hotkeys: {} }));
 await fs.writeFile(path.join(profile, 'desktop-config.json'), JSON.stringify({ vaultPath: vault, trustedPlugins: false }));
+// In a narrow window the default overlay sidebars cover the typing target.
+await fs.mkdir(path.join(profile, 'server-data'));
+await fs.writeFile(path.join(profile, 'server-data', 'uistate.json'), JSON.stringify({ leftOpen: false, rightOpen: false }));
 const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
 let app;
 try {
@@ -36,6 +39,10 @@ try {
   for (const width of [1480, 800]) {
     await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setSize(width, 780), width);
     await scroll.evaluate(element => { element.scrollTop = element.scrollHeight * 0.55; });
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+    await scroll.hover();
+    await page.mouse.wheel(0, -160);
+    await page.waitForTimeout(250);
     const line = editor.locator('.cm-line').filter({ hasText: privateSource ? /[\p{L}].{12}/u : /继续写作位置/ }).first();
     await expect(line).toBeVisible(); await line.click();
     if (await editor.getAttribute('data-vim-mode') === 'normal') await page.keyboard.press('i');
