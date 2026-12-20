@@ -50,8 +50,29 @@ async function switchTab(navigate: () => unknown) {
 const activePath = () => useStore.getState().currentPath();
 function tabTargets() {
   const state = useStore.getState(), viewId = state.currentViewId(), key = viewKey(state, viewId);
-  const strip = tabStrip(state, tabStripFor(state, key ?? ''));
-  return { length: strip.length, index: strip.findIndex(entry => entry.key === key), select: (index: number) => {
+  // Tab navigation is reserved for the central workspace. Sidebar tabs have
+  // their own rails and must not be changed by the central next/previous
+  // commands. A visible or parked split is one displayed tab unit.
+  if (!isPaneId(viewId)) return { length: 0, index: -1, select: (_index: number) => undefined };
+  const center = tabStrip(state, 'center');
+  const groups = [
+    ...(state.panes.main.path && state.panes.split.path ? [{ main: paneTabKey(state, 'main')!, side: paneTabKey(state, 'split')! }] : []),
+    ...state.parkedSplits.map(group => ({ main: group.mainId, side: group.sideId })),
+  ];
+  const groupByMember = new Map<string, { main: string; side: string }>();
+  for (const group of groups) { groupByMember.set(group.main, group); groupByMember.set(group.side, group); }
+  const strip: { key: string; path: string | null }[] = [], seen = new Set<string>();
+  for (const entry of center) {
+    const group = groupByMember.get(entry.key);
+    if (group) {
+      const unit = group.main + '\0' + group.side;
+      if (seen.has(unit)) continue;
+      seen.add(unit);
+      strip.push({ key: group.main, path: center.find(item => item.key === group.main)?.path ?? entry.path });
+    } else strip.push({ key: entry.key, path: entry.path });
+  }
+  const currentUnit = groups.find(group => group.main === key || group.side === key)?.main ?? key;
+  return { length: strip.length, index: strip.findIndex(entry => entry.key === currentUnit), select: (index: number) => {
     const entry = strip.at(index);
     if (!entry) return;
     if (!isPaneId(viewId) || !state.panes.split.path || paneTabKey(state, otherPane(viewId)) === entry.key) return switchTab(() => state.showTab(entry.key));

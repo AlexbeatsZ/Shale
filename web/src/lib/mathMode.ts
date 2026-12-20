@@ -24,6 +24,26 @@ export function mathModeChange(model: MarkdownModel, from: number): SourceChange
     (before.slice(prefix.length).trim() ? '\n' + prefix : '') + displayOpen + formula.tex + displayClose + (after.trim() ? '\n' + prefix : '') };
 }
 
+/** Remove the physical line break immediately before a standalone formula.
+ * Structural quote/list prefixes on the formula line are consumed so the
+ * formula joins the preceding prose without duplicating its container.
+ */
+export function joinMathToPreviousLine(model: MarkdownModel, from: number): SourceChange {
+  const formula = mathRegions(model).find(region => region.from === from);
+  if (!formula?.closed || formula.kind !== 'dollar' || !formula.block) throw new Error('当前公式不是独立行公式');
+  const { text } = model;
+  const lineFrom = text.lastIndexOf('\n', formula.openFrom - 1) + 1;
+  if (lineFrom <= 0) throw new Error('公式前没有可合并的文本');
+  const prefix = text.slice(lineFrom, formula.openFrom);
+  if (sourceLinePrefix(prefix) !== prefix) throw new Error('公式前缀不是可合并的结构前缀');
+  const previous = text.slice(text.lastIndexOf('\n', lineFrom - 2) + 1, lineFrom - 1);
+  if (!previous.trim()) throw new Error('公式前没有可合并的文本');
+  const before = text[lineFrom - 2] ?? '';
+  const after = text[formula.openFrom] ?? '';
+  const separator = /\s/.test(before) || /\s/.test(after) ? '' : ' ';
+  return { from: lineFrom - 1, to: formula.openFrom, insert: separator };
+}
+
 /** Only an explicit single delimiter-character replacement opts into pair conversion. */
 export function pairedMathDelimiterChange(model: MarkdownModel, from: number, to: number, insert: string): SourceChange | undefined {
   if (to !== from + 1 || !['(', ')', '[', ']'].includes(insert)) return;

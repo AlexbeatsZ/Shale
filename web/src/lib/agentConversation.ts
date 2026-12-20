@@ -83,6 +83,7 @@ class Conversation {
   private state: State = { activity: [], final: false, records: {}, bookmarks: [], usedSkills: [], draft: '', partial: '', error: '', pending: '', pins: [], account: '', model: '', verbosity: 'high', compacting: false, compressed: 0, compactNext: false };
   focusNewDraft = false;
   private stopped = false;
+  private interjection?: string;
   snapshot = () => this.state;
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   update = (change: Partial<State>) => {
@@ -101,6 +102,27 @@ class Conversation {
     this.update({ plan: undefined, inquiry: undefined });
     void window.shaleDesktop?.agent?.stop(this.state.pending).catch(() => {});
   };
+  /** Stop the active answer and submit a new question after its partial text
+   * has been committed, keeping the normal recovery path intact. */
+  async interject(name: string, effort: string, verbosity: string | undefined, question: string) {
+    const text = question.trim();
+    if (!text || !this.state.pending || this.interjection) return;
+    this.interjection = text;
+    this.update({ draft: '' });
+    this.stop();
+    const deadline = Date.now() + 15000;
+    while (this.state.pending && Date.now() < deadline)
+      await new Promise(resolve => window.setTimeout(resolve, 25));
+    if (this.interjection !== text) return;
+    if (this.state.pending) {
+      this.interjection = undefined;
+      this.update({ error: '当前回答仍在停止，请稍后重试。' });
+      return;
+    }
+    this.interjection = undefined;
+    this.update({ draft: '' });
+    await this.send(name, effort, verbosity, undefined, text);
+  }
   answer = (token: string, index: number, reply: Inquiry['replies'][number]) => {
     const { inquiry } = this.state;
     if (!inquiry || inquiry.token !== token || inquiry.sending) return;
@@ -353,7 +375,9 @@ class Conversation {
       window.clearTimeout(saveTimer);
       await checkpoint;
     };
-    this.update({ pending: id, pins, final: false, activity: [], draft: '', error: '', partial, liveId, compacting: false, compactNext: false, plan: undefined, inquiry: undefined });
+    // Fixed references are scoped to the submitted turn and disappear as
+    // soon as the question is sent, including when the request is interrupted.
+    this.update({ pending: id, pins: [], final: false, activity: [], draft: '', error: '', partial, liveId, compacting: false, compactNext: false, plan: undefined, inquiry: undefined });
     const flush = () => {
       window.clearTimeout(saveTimer);
       saveTimer = undefined;
@@ -461,7 +485,7 @@ class Conversation {
       const activity: AgentActivity[] = this.state.activity.map(row =>
         row.status === 'running' ? { ...row, status: 'interrupted' } : row);
       this.update({ activity, partial: appended ? '' : (partial || projection()), error: reason,
-        ...(!appended && !this.state.draft && { draft }),
+        ...(!appended && !this.state.draft && !this.interjection && { draft }),
         retry: submitted && !appended ? { version, draft } : undefined });
     } finally {
       offInteraction(); off(); window.clearTimeout(timer); release?.();

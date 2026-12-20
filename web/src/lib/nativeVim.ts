@@ -5,6 +5,7 @@ import { contextOf } from './renderContext';
 import { ensureVimSettings, subscribeVimFiles, subscribeVimSettings, vimFiles, vimSettings } from './vimSettings';
 import { nativeVimStates, vimAllowsInsert } from './vimState';
 import { moveNavigationLines, sourceBlockCursor } from './sourceNavigation';
+import { deleteLineBreakBeforeCurrentLine } from './editorCommands';
 
 interface Actions { undo(): boolean; redo(): boolean; save(): void }
 const actions = new WeakMap<CodeMirror, Actions>();
@@ -179,6 +180,12 @@ export function nativeVimExtensions(commands: Actions): Extension {
     };
     private keydown = (event: KeyboardEvent) => {
       const state = nativeVimStates.get(this.view);
+      if (state && state.mode === 'normal' && event.key === 'K' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey &&
+          !event.isComposing && !event.repeat) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (deleteLineBreakBeforeCurrentLine(this.view)) state.group++;
+        return;
+      }
       if (state && !vimAllowsInsert(this.view) && !event.isComposing && !event.repeat && !['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) {
         // A Normal command is atomic. Insert retains its starter command and
         // typing until a pause, caret move or focus change starts another group.

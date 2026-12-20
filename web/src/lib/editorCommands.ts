@@ -96,6 +96,28 @@ function continueMarkdown(view: EditorView): boolean {
   return true;
 }
 
+/** Continue a non-empty ordered item with the next number, preserving its
+ * delimiter, indentation and quote container. CodeMirror's Markdown helper
+ * intentionally repeats the source marker, which leaves `1.`, `1.`, … in
+ * Shale's native editor. */
+function continueOrderedMarkdown(view: EditorView): boolean {
+  const { state } = view;
+  if (state.readOnly || view.composing) return false;
+  const changes = state.changeByRange(range => {
+    if (!range.empty) return { range };
+    const line = state.doc.lineAt(range.head);
+    if (range.head !== line.to || !markdownListLine(state, line)?.header) return { range };
+    const match = /^(.*?)(\d+)([.)])([ \t]+)(.*)$/.exec(line.text);
+    if (!match || !match[5].trim()) return { range };
+    const next = match[1] + (Number(match[2]) + 1) + match[3] + match[4];
+    const insert = state.lineBreak + next;
+    return { changes: { from: line.to, insert }, range: EditorSelection.cursor(line.to + insert.length) };
+  });
+  if (changes.changes.empty) return false;
+  view.dispatch(changes, { scrollIntoView: true, userEvent: 'input' });
+  return true;
+}
+
 const emptyBracketPairs = new Set(autoBracketPairs);
 
 function deleteEmptyBracketPairs(view: EditorView, userEvent: 'delete.backward' | 'delete.forward'): boolean {
@@ -246,6 +268,19 @@ export function deleteParagraph(view: EditorView): boolean {
   return true;
 }
 
+/** Normal-mode helper for the local Shift+K binding. */
+export function deleteLineBreakBeforeCurrentLine(view: EditorView): boolean {
+  const { state } = view;
+  if (state.readOnly || view.composing) return false;
+  const transaction = state.changeByRange(range => {
+    const line = state.doc.lineAt(range.head);
+    return line.from > 0 ? { changes: { from: line.from - 1, to: line.from }, range } : { range };
+  });
+  if (transaction.changes.empty) return false;
+  view.dispatch(transaction, { scrollIntoView: true, userEvent: 'input.join-line' });
+  return true;
+}
+
 /** editor:insert-link (Mod+K): `[selection](caret)`. */
 export function insertLink(view: EditorView): boolean {
   const tr = view.state.changeByRange((range) => {
@@ -283,7 +318,7 @@ export interface ShaleKeymapHandlers {
 export function shaleKeymap(_h: ShaleKeymapHandlers): KeyBinding[] {
   return [
     // Native marker continuation plus exact indentation for unmarked list text.
-    { key: 'Enter', run: continueMarkdown },
+    { key: 'Enter', run: view => continueOrderedMarkdown(view) || continueMarkdown(view) },
     { key: 'Backspace', run: view => deleteEmptyBracketPairs(view, 'delete.backward') || deleteMarkdownMarkup(view) },
     { key: 'Delete', run: view => deleteEmptyBracketPairs(view, 'delete.forward') },
   ];

@@ -6,7 +6,7 @@ import { paneIds } from '../workspacePane';
 import { ensureWriting, writingSettings, writingCMSettings, updateWriting } from './config';
 import { getContextPlugin } from './latex/editor_context/context';
 import { writingOperation } from './editing';
-import { mathModeChange } from '../mathMode';
+import { joinMathToPreviousLine, mathModeChange } from '../mathMode';
 import { sourceOf } from '../syntaxModel';
 import { mathRegions } from '@shale/markdown-core';
 
@@ -39,7 +39,7 @@ async function formatBatch(folder: boolean) {
     errors.length ? 0 : 5000,
   );
 }
-function selectEquation() {
+function equation(box: boolean) {
   const view = getActiveEditor();
   if (!view || view.state.readOnly) return;
   const bounds = getContextPlugin(view).getBounds();
@@ -55,7 +55,19 @@ function selectEquation() {
   }
   if (view.state.sliceDoc(from, from + 1) === '\n') from++;
   if (view.state.sliceDoc(to - 1, to) === '\n') to--;
-  view.dispatch({ selection: { anchor: from, head: to } });
+  if (box)
+    view.dispatch({
+      changes:
+        from === to
+          ? { from, insert: '\\boxed{}' }
+          : [
+              { from, insert: '\\boxed{' },
+              { from: to, insert: '}' },
+            ],
+      selection: { anchor: Math.max(from, Math.min(to, view.state.selection.main.head)) + 7 },
+      userEvent: 'input',
+    });
+  else view.dispatch({ selection: { anchor: from, head: to } });
   view.focus();
 }
 async function inputFeatures(value?: boolean) {
@@ -137,7 +149,7 @@ export const writingCommands = [
       });
     },
   },
-  { id: 'formula-select', title: '选择当前公式', run: selectEquation },
+  { id: 'formula-select', title: '选择当前公式', run: () => equation(false) },
   { id: 'formula-toggle-display', title: '切换光标所在公式的行内／独立行形式', run: () => {
     const view = getActiveEditor();
     if (!view || view.state.readOnly) return;
@@ -150,6 +162,18 @@ export const writingCommands = [
       view.dispatch({ changes: { ...change, from: change.from - source.from, to: change.to - source.from }, userEvent: 'input.math-mode' });
     } catch (error) { useStore.getState().notify(String(error)); }
   } },
+  { id: 'formula-join-previous-line', title: '删除公式前换行并接到前文', run: () => {
+    const view = getActiveEditor();
+    if (!view || view.state.readOnly) return;
+    const source = sourceOf(view.state), head = source.from + view.state.selection.main.head;
+    const formula = mathRegions(source.model).find(region => region.from <= head && head <= region.to);
+    if (!formula) return;
+    try {
+      const change = joinMathToPreviousLine(source.model, formula.from);
+      view.dispatch({ changes: { ...change, from: change.from - source.from, to: change.to - source.from }, userEvent: 'input.math-join' });
+    } catch (error) { useStore.getState().notify(String(error)); }
+  } },
+  { id: 'formula-box', title: '为当前公式加方框', run: () => equation(true) },
   { id: 'formula-input-enable', title: '开启公式输入辅助', run: () => inputFeatures(true) },
   { id: 'formula-input-disable', title: '关闭公式输入辅助', run: () => inputFeatures(false) },
   { id: 'formula-input-toggle', title: '切换公式输入辅助', run: () => inputFeatures() },

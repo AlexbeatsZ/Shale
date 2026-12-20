@@ -1,7 +1,7 @@
 import { embeddedOutline, noteLinks, subscribeOutline, scrollToEmbeddedHeading, type ProjectedHeading } from '../lib/contentReferenceProjection';
 import { documents } from '../lib/documents';
 import { extractMetadata } from '@shale/markdown-core';
-import { useSyncExternalStore, useState, type KeyboardEvent } from 'react';
+import { useEffect, useSyncExternalStore, useState, type KeyboardEvent } from 'react';
 import type { AgentPage, Heading, SourceSpan } from '@shale/markdown-core';
 import { agentExcerpt } from '../lib/agentTabs';
 import type { PdfOutlineEntry } from '../lib/pdf/types';
@@ -94,6 +94,20 @@ export default function OutlineTree<T>({ nodes, label, onNavigate, owner, classN
   if (projection) nodes = projection.build(embedded ?? []) as OutlineNode<T>[];
   const [collapsed, setCollapsed] = useSidebarValue<ReadonlySet<string>>(`outline:${label}:collapsed`, () => (owner && folds.get(owner)) ?? new Set());
   const [selected, setSelected] = useSidebarValue<string | undefined>(`outline:${label}:selected`, () => undefined);
+  const [commandHeld, setCommandHeld] = useState(false);
+  const [kinship, setKinship] = useState<{ ancestors: string[]; left: number; top: number }>();
+  useEffect(() => {
+    const update = (event: globalThis.KeyboardEvent) => { if (event.key === 'Meta') setCommandHeld(event.type === 'keydown'); };
+    const clear = () => setCommandHeld(false);
+    window.addEventListener('keydown', update);
+    window.addEventListener('keyup', update);
+    window.addEventListener('blur', clear);
+    return () => {
+      window.removeEventListener('keydown', update);
+      window.removeEventListener('keyup', update);
+      window.removeEventListener('blur', clear);
+    };
+  }, []);
   const toggle = (id: string) => setCollapsed(previous => {
     const next = new Set(previous);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -127,26 +141,37 @@ export default function OutlineTree<T>({ nodes, label, onNavigate, owner, classN
     }
     (next?.querySelector<HTMLElement>('button[data-outline-action]:not(:disabled)') ?? next?.querySelector<HTMLElement>('button:not(:disabled)'))?.focus();
   };
-  const renderNodes = (branches: OutlineNode<T>[]) => <ul>{branches.map(node => {
+  const renderNodes = (branches: OutlineNode<T>[], ancestors: readonly string[] = []) => <ul>{branches.map(node => {
     const branch = node.children.length > 0, open = branch && !collapsed.has(node.id);
+    const parents = ancestors.filter(Boolean);
     const row = <div className="outline-tree-row" data-outline-id={node.id} data-branch={branch} data-heading-level={node.level}>
       {branch ? <button type="button" className="outline-tree-toggle" aria-label={`${open ? '收起' : '展开'} ${node.title}`}
         aria-expanded={open} onClick={() => toggle(node.id)}><Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} /></button>
         : <span className="outline-tree-spacer" />}
       <button type="button" data-outline-action className={node.source || node.cover ? 'outline-item outline-source' : 'outline-item'}
         aria-label={node.title} disabled={node.target === undefined} aria-current={node.current || selected === node.id ? 'location' : undefined}
-        title={node.page === undefined ? undefined : `第 ${node.page} 页`} onClick={() => {
+        title={node.page === undefined ? undefined : `第 ${node.page} 页`}
+        onMouseEnter={event => {
+          const box = event.currentTarget.getBoundingClientRect();
+          setKinship({ ancestors: parents, left: box.right + 8, top: box.top });
+        }}
+        onMouseLeave={() => setKinship(undefined)}
+        onClick={() => {
           if (node.target !== undefined) { setSelected(node.id); onNavigate(node.target);
             if (node.embedded && projection) scrollToEmbeddedHeading(projection.path, node.embedded);
           }
         }}>{node.cover && <Icon name="list" size={14} />}<span>{node.title}</span>{node.page !== undefined && <small>{node.page}</small>}</button>
     </div>;
-    const contents = <>{row}{open && renderNodes(node.children)}</>;
+    const contents = <>{row}{open && renderNodes(node.children, [...ancestors, node.title])}</>;
     return <li key={node.id}>{node.source ? <section data-outline-source={node.source}>{contents}</section> : contents}</li>;
   })}</ul>;
   if (projection && !nodes.length) return <div className="panel-empty">无标题</div>;
   return <nav className={`outline-tree sidebar-body ${className}`} aria-label={label} onKeyDown={keyDown}>
     {heading && <div className="nav-header"><span className="nav-title">{heading}</span></div>}
     {renderNodes(nodes)}
+    {commandHeld && kinship && <div className="outline-kinship-tooltip" role="tooltip" style={{ left: kinship.left, top: kinship.top }}>
+      <strong>亲缘</strong>
+      <span>{kinship.ancestors.length ? kinship.ancestors.join(' › ') : '无上级标题'}</span>
+    </div>}
   </nav>;
 }

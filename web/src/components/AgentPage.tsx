@@ -620,7 +620,8 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   const available = groups.some(g => g.models.length);
   const ready = host && currentModel && !page.error && !loading && !pending && !state.uploading;
   const instruction = /^\/(compact|dive|rename)(?:[ \t]+([^\r\n]+))?$/i.exec(draft.trim());
-  const canSend = instruction ? !pending && !state.uploading : ready && draft.trim();
+  const canInterject = !!pending && !state.uploading && !!draft.trim() && !instruction;
+  const canSend = instruction ? !pending && !state.uploading : pending ? canInterject : ready && draft.trim();
   const last = page.messages.at(-1);
   const live = last?.state === 'streaming' && last.id === state.liveId ? last : undefined;
   const retry = ready && (last?.role === 'user' || live) && state.retry?.version === doc.snapshot.version &&
@@ -645,6 +646,10 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   };
   const send = () => {
     if (!canSend) return;
+    if (pending) {
+      void chat.interject(name, effort, currentModel?.verbosity ? state.verbosity : undefined, draft);
+      return;
+    }
     if (instruction) void command(instruction[1].toLowerCase(), instruction[2]?.trim() ?? '');
     else submit();
   };
@@ -858,7 +863,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
                 </span>;
               })()}
             </div>}
-            <AgentDraft ref={input} doc={doc} context={context} draft={draft} locked={!!pending || !!state.uploading}
+            <AgentDraft ref={input} doc={doc} context={context} draft={draft} locked={!!state.uploading}
               skills={skillsRef} skillsOpen={skillsOpen} openSkills={openSkills} send={send} />
             {state.inquiry ? <AgentInquiryForm key={state.inquiry.token} data={state.inquiry}
               answer={chat.answer} respond={chat.respond} stop={chat.stop} /> : <div className="agent-tools">
@@ -869,9 +874,12 @@ export default function AgentPage({ doc, page, context, source, active = true, t
               <AgentModelPicker groups={groups} account={account} current={currentModel} effort={effort} verbosity={state.verbosity}
                 disabled={!!pending || loading || !available} adjust={chat.setEffort} detail={verbosity => update({ verbosity })}
                 choose={(account, m) => update({ account, model: m.id, error: '' })} />
-              {pending
+              {pending && !canInterject
                 ? <button type="button" className="agent-send is-stop" title="停止生成" onClick={chat.stop}><Icon name="stop" size={16} /></button>
-                : <button type="button" className="agent-send" title="发送" disabled={!canSend} onClick={send}><Icon name="arrow-up" size={18} /></button>}
+                : <>
+                  {pending && <button type="button" className="agent-send is-stop" title="停止生成并保留草稿" onClick={chat.stop}><Icon name="stop" size={16} /></button>}
+                  <button type="button" className="agent-send" title={pending ? '中断并发送' : '发送'} disabled={!canSend} onClick={send}><Icon name="arrow-up" size={18} /></button>
+                </>}
             </div>}
           </div>
         </>}

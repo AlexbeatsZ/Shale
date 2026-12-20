@@ -11,6 +11,9 @@
 .outline-tree-toggle:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 .outline-tree [aria-current="location"] { background: var(--md-sys-color-secondary-container, var(--background-modifier-hover)); color: var(--md-sys-color-on-secondary-container, var(--text-accent)); border-radius: var(--md-sys-shape-corner-small, 8px); }
 .outline-tree button:focus-visible { outline: var(--md-focus-ring, 3px solid var(--interactive-accent)); outline-offset: -3px; }
+.outline-kinship-tooltip { position: fixed; z-index: 1000; display: grid; gap: 3px; max-width: min(360px, calc(100vw - 24px)); padding: 7px 10px; border: 1px solid var(--md-sys-color-outline-variant, var(--background-modifier-border)); border-radius: var(--radius-s); background: var(--background-primary); color: var(--text-normal); box-shadow: var(--shadow-l); pointer-events: none; font: var(--ui-type-support); }
+.outline-kinship-tooltip strong { color: var(--text-accent); font-weight: 600; }
+.outline-kinship-tooltip span { overflow-wrap: anywhere; }
 .virtual-thumbnails-panel{display:flex;flex-direction:column;flex:1;min-height:0;height:100%}
 .virtual-thumbnail-sources{flex:0 1 auto;max-height:32%;min-height:40px;overflow:auto;padding:0 8px 8px;border-bottom:1px solid var(--background-modifier-border)}
 .virtual-thumbnail-sources button{display:flex;align-items:center;gap:6px;width:100%;padding:5px 6px;text-align:left;font:var(--ui-type-body);background:none;border:0;border-radius:var(--radius-s);color:var(--text-muted);cursor:pointer}
