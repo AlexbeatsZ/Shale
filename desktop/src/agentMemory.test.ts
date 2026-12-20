@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { maintain, type Exchange } from './agentMemory';
+import { eligible, maintain, sanitizeForMemory, type Exchange } from './agentMemory';
 
 const folder = '06 Agents';
 let root: string;
@@ -106,6 +106,19 @@ it('excludes opted-out and credential-bearing exchanges before inference and ski
   expect(m.infer).toHaveBeenCalledTimes(1);
   expect(JSON.parse(m.infer.mock.calls[0][2])).toEqual({ turns: [{ ...turn, answer: '[已省略敏感内容]' }, turn] });
   expect(m.approve).not.toHaveBeenCalled();
+});
+
+it('keeps numeric token budgets and sanitizes every real secret span', async () => {
+  const budget = { ...turn, question: 'token = 4096, max_tokens: 8192, token: 8192',
+    answer: '保留 token: 4096。password: first-secret，token = second-secret，Bearer third-secret。' };
+  expect(eligible(budget.question)).toBe(true);
+  expect(sanitizeForMemory(budget.answer)).toBe('保留 token: 4096。[已省略敏感内容]，[已省略敏感内容]，[已省略敏感内容]。');
+  const m = model([{ source: budget.id, topic: 'progress', fact: 'token = 4096, max_tokens: 8192' }]);
+  await m.run(undefined, [budget]);
+  expect(JSON.parse(m.infer.mock.calls[0][2]).turns[0]).toEqual({
+    ...budget, answer: '保留 token: 4096。[已省略敏感内容]，[已省略敏感内容]，[已省略敏感内容]。',
+  });
+  expect(await fs.readFile(file(), 'utf8')).toContain('token = 4096, max_tokens: 8192');
 });
 
 it('rejects fabricated sources, credentials and executable Markdown before consolidation', async () => {

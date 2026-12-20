@@ -41,17 +41,19 @@ const candidatesSchema = z.strictObject({ candidates: z.array(z.strictObject({
 const changesSchema = z.strictObject({ changes: z.array(z.strictObject({
   candidate: z.int().nonnegative(), action: z.enum(['add', 'replace', 'forget', 'skip']), target: z.int().nonnegative().optional(),
 })).max(12) });
-const secrets = /(?:sk-[\w-]{12,}|gh[pousr]_[\w-]{16,}|-----BEGIN [\w ]*PRIVATE KEY|bearer\s+\S+|(?:密码|口令|密钥|令牌|password|secret|api[ _-]?key|token)\s*(?:是|为|[:=：])\s*\S+)/i;
+// Numeric token budgets are ordinary technical prose. Credential-like token
+// values remain filtered when the value is not a plain number.
+const secrets = /(?:sk-[\w-]{12,}|gh[pousr]_[\w-]{16,}|-----BEGIN [\w ]*PRIVATE KEY|bearer\s+[^\s,，。；;]+|(?:密码|口令|密钥|令牌|password|secret|api[ _-]?key|(?:max[_ -]?tokens?|token))\s*(?:是|为|[:=：])\s*(?!\d+(?:\.\d+)?(?:\b|$))[^\s,，。；;]+)/i;
+const secretSpans = /(?:sk-[\w-]{12,}|gh[pousr]_[\w-]{16,}|-----BEGIN [\w ]*PRIVATE KEY|bearer\s+[^\s,，。；;]+|(?:密码|口令|密钥|令牌|password|secret|api[ _-]?key|(?:max[_ -]?tokens?|token))\s*(?:是|为|[:=：])\s*(?!\d+(?:\.\d+)?(?:\b|$))[^\s,，。；;]+)/gi;
 const forget = /(?<!不要|别|不要再|不能)忘(?:掉|记)|(?:删除|移除|清除).{0,24}(?:记忆|记录)|不要再记|别再记|(?<!don't |don’t |not |never )\bforget\b|\b(?:delete|erase|remove)\b.{0,32}\b(?:memory|record|memories)\b/i;
 export function eligible(text: string) {
   return !!text.trim() && !secrets.test(text) && !/(?:不要|别)(?:保存|记录|记住)(?:这|本)|do not remember this/i.test(text);
 }
 
-// Keep the turn available for extraction while removing only sensitive spans from
-// the copy sent to the memory model. One secret in an answer must not discard
-// unrelated durable facts from the same exchange.
+// Keep the turn available for extraction while removing every sensitive span
+// from the copy sent to the memory model. Unrelated durable facts remain intact.
 export function sanitizeForMemory(text: string) {
-  return text.replace(secrets, '[已省略敏感内容]');
+  return text.replace(secretSpans, '[已省略敏感内容]');
 }
 const normalized = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s。.!！]+$/g, '');
 async function snapshot(file: string) {

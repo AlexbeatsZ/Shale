@@ -64,6 +64,14 @@ it('only accepts the saving window, waits for idle and resumes encrypted jobs on
   expect((await resumed.action(win, vault, 'status')).pending).toBe(0);
 });
 
+it('queues ordinary numeric token budgets for memory extraction', async () => {
+  const q = create();
+  const budgetTurn = { ...turn, id: randomUUID(), skillQuestion: 'token = 4096, max_tokens: 8192' };
+  q.offer(2, budgetTurn, vault + '.' + randomUUID(), '学习', '保留 token: 8192');
+  await q.saved(win, budgetTurn.id, id);
+  expect((await q.action(win, vault, 'status')).pending).toBe(1);
+});
+
 it('revocation discards both pending snapshots and unconfirmed answers', async () => {
   const q = create();
   q.offer(2, turn, vault + '.' + randomUUID(), '学习', '完整回答');
