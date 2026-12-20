@@ -386,6 +386,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   const effort = currentModel && storedEffort && !currentModel.efforts.includes(storedEffort) ? '' : storedEffort;
   const name = currentModel ? modelName(currentModel) : model;
   const log = useRef<HTMLDivElement>(null), bottom = useRef(true);
+  const userScroll = useRef(false);
   const restoring = useRef(false);
   const cancelRestore = useRef<() => void>(() => {});
   const pendingPosition = useRef<AgentTabPosition | undefined>();
@@ -574,7 +575,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
     if (!active) return;
     const root = log.current!;
     const follow = () => {
-      if (!bottom.current) return;
+      if (!bottom.current || userScroll.current) return;
       root.scrollTop = root.scrollHeight;
       followedTop.current = root.scrollTop;
       followedHeight.current = root.scrollHeight;
@@ -681,6 +682,9 @@ export default function AgentPage({ doc, page, context, source, active = true, t
     <AgentPath path={doc.id} />
     <div className="agent-log" ref={log} tabIndex={reader.enabled ? -1 : undefined}
       style={{ '--reader-light': reader.vimCursorLight || undefined, '--reader-dark': reader.vimCursorDark || undefined } as React.CSSProperties}
+      onWheel={() => { userScroll.current = true; }}
+      onTouchStart={() => { userScroll.current = true; }}
+      onPointerDown={() => { userScroll.current = true; }}
       onScroll={e => {
       const el = e.currentTarget;
       if (!active || !el.clientHeight || restoring.current) return;
@@ -688,10 +692,11 @@ export default function AgentPage({ doc, page, context, source, active = true, t
       // event. A larger gap at the same offset isn't a user scrolling up.
       // During an append, remounting the Markdown fragments can clamp the
       // viewport to zero and queue a scroll event before ResizeObserver fires.
-      if (bottom.current && (el.scrollTop === followedTop.current ||
+      if (!userScroll.current && bottom.current && (el.scrollTop === followedTop.current ||
           (el.scrollHeight !== followedHeight.current && el.querySelector('.agent-md [data-render-pending]')))) return;
       const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
       bottom.current = gap < 64;
+      userScroll.current = false;
       setScrolledUp(gap > 160);
       if (positionKey) {
         pendingPosition.current = captureAgentPosition(el, bottom.current);

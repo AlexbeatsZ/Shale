@@ -274,8 +274,11 @@ try {
   await expect.poll(question.value).toMatch(/\n$/);
   await question.fill('$x^2$\n正文');
   await expect(page.locator('.agent-draft mjx-container')).toBeVisible();
+  await question.fill('![[未打开/sample.png]]');
+  await expect(page.locator('.agent-draft .cm-embed-image')).toBeVisible();
+  await expect(page.locator('.agent-draft .cm-image-wrap[data-render-error="image"]')).toHaveCount(0);
   assert.equal(requests.length, 0);
-  console.log('PASS note draft editor, paired brackets, LaTeX snippets, wiki completion, Shift+Enter and live math');
+  console.log('PASS note draft editor, paired brackets, LaTeX snippets, wiki completion, Shift+Enter, live math and image references');
   await question.fill('为什么整体相位不改变概率？');
   await question.press('Enter');
   await expect(page.locator('.agent-message.assistant')).toHaveCount(1, { timeout: 10000 });
@@ -378,8 +381,15 @@ try {
   }
   await expect(page.locator('.agent-turn-live')).toBeInViewport();
   // Reflow the history after the send. Follow the question until a reader scrolls away.
-  await page.locator('.agent-log').evaluate(el => { el.scrollTop = 0; });
+  const log = page.locator('.agent-log');
+  await log.dispatchEvent('wheel');
+  await log.evaluate(el => { el.scrollTop = 0; });
   await expect(page.getByTitle('滚动到底部')).toBeVisible();
+  const beforeReflow = await log.evaluate(el => el.scrollTop);
+  await page.locator('.agent-turn-live').evaluate(el => { el.style.paddingBottom = '240px'; });
+  await page.waitForTimeout(120);
+  assert.equal(await log.evaluate(el => el.scrollTop), beforeReflow, 'Manual reader scroll must survive a live-turn reflow');
+  await page.locator('.agent-turn-live').evaluate(el => { el.style.paddingBottom = ''; });
   await page.setViewportSize({ width: 1250, height: 840 });
   await expect(page.locator('.agent-turn-live')).not.toBeInViewport();
   await page.setViewportSize({ width: 1280, height: 850 });

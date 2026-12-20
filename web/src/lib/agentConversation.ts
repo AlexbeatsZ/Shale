@@ -124,10 +124,14 @@ class Conversation {
         error: e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '回答未能提交，请重试。' } });
     }
   };
-  private check(version: number) {
+  private check(version: number, submittedQuestion?: string): number {
     const doc = this.doc;
-    if (useStore.getState().vaultSessionStale || documents.get(doc.id) !== doc || doc.snapshot.version !== version ||
-      doc.snapshot.locked || doc.snapshot.conflict) throw Error('笔记已变化，请核对源码和未保存的回答。');
+    if (useStore.getState().vaultSessionStale || documents.get(doc.id) !== doc || doc.snapshot.locked || doc.snapshot.conflict)
+      throw Error('笔记已变化，请核对源码和未保存的回答。');
+    if (doc.snapshot.version === version) return version;
+    const last = agentPage(doc.analysis)?.messages.at(-1);
+    if (submittedQuestion && last?.role === 'user' && last.text === submittedQuestion) return doc.snapshot.version;
+    throw Error('笔记已变化，请核对源码和未保存的回答。');
   }
   private loaded = false;
   private saving = Promise.resolve();
@@ -275,13 +279,14 @@ class Conversation {
     // Saving can trim trailing newlines or quote a fence. Match the submitted draft.
     const last = page.messages.at(-1);
     const matching = retry?.version === doc.snapshot.version && retry.draft === draft;
-    const continuing = action === 'continue' && matching && last?.state === 'streaming' && last.id === this.state.liveId;
+    const continuing = action === 'continue' && matching && !!this.state.partial &&
+      ((last?.state === 'streaming' && last.id === this.state.liveId) || last?.role === 'user');
     const reuse = !!matching && last?.role === 'user';
     if ((action === 'continue' && !continuing) || (action === 'retry' && !matching)) return;
     const prefix = continuing ? this.state.partial : '';
     if (continuing && !prefix) return;
     const id = crypto.randomUUID();
-    const liveId = continuing ? last!.id : 'msg-a-' + id.replaceAll('-', '');
+    const liveId = continuing && last?.state === 'streaming' ? last.id : 'msg-a-' + id.replaceAll('-', '');
     const originalPath = doc.id;
     let nameAfterSave: (() => Promise<void>) | undefined;
     this.stopped = false;
@@ -294,12 +299,12 @@ class Conversation {
     let lastWrite = 0;
     const write = async (raw: string, pending: boolean, generation: number) => {
       if (generation !== epoch || !raw.trim() || (pending && savedRaw === raw)) return;
-      this.check(version);
+      version = this.check(version, draft);
       lastWrite = Date.now();
       const { body, rest } = answerParts(raw, pending);
       await appendAnswer(doc, body, resolved => {
         if (generation !== epoch || (!pending && this.stopped)) return;
-        this.check(version);
+        version = this.check(version, draft);
         const change = writeAgentAnswer(doc.analysis, liveId, resolved, rest, name,
           { modelId: model, effort, verbosity }, pending);
         doc.edit(version, [change], 'agent-answer');
@@ -366,22 +371,22 @@ class Conversation {
     const off = host.onCompacting(key => { if (key === id && !this.stopped && !partial) this.update({ compacting: true }); });
     try {
       this.check(version);
-      const prior = continuing ? page.messages.slice(0, -2) : reuse ? page.messages.slice(0, -1) : page.messages;
+      const prior = continuing && last?.state === 'streaming' ? page.messages.slice(0, -2) : reuse ? page.messages.slice(0, -1) : page.messages;
       const turn: AgentTurn = { id, pagePath: originalPath, skillQuestion: draft, model, effort, verbosity, account,
         forceCompaction: compactNext,
         continuation: prefix || undefined, regenerate: action === 'regenerate', messages: [
         ...prior.map(({ role, text }) => agentInput(role, text)), agentInput('user', draft, pins),
       ] };
-      const change = continuing ? undefined : reuse ? updateAgentPins(doc.analysis, pins)
+      const change = continuing && last?.state === 'streaming' ? undefined : reuse ? updateAgentPins(doc.analysis, pins)
         : appendAgentMessage(doc.analysis, 'user', draft, '', { pins });
       if (change) doc.edit(version, [change], 'agent-question');
       submitted = true;
       version = doc.snapshot.version;
       await doc.save();
       baseLength = doc.snapshot.text.length;
-      const questionId = continuing ? page.messages.at(-2)!.id : agentPage(doc.analysis)?.messages.at(-1)?.id;
+      const questionId = continuing && last?.state === 'streaming' ? page.messages.at(-2)!.id : agentPage(doc.analysis)?.messages.at(-1)?.id;
       const pageKey = [await vaultRequestIdentity(), page.id].join('.');
-      this.check(version);
+      version = this.check(version, draft);
       if (!questionId) throw Error('请核对末条问题。');
       if (this.stopped) throw Error('已停止');
       activeSaves.add(flush);
@@ -400,6 +405,7 @@ class Conversation {
       await drain();
       partial = prefix + answer;
       if (this.stopped) throw Error('已停止');
+      version = this.check(version, draft);
       await write(partial, false, epoch);
       const reply = agentPage(doc.analysis)?.messages.at(-1);
       const records = activity?.length && reply?.role === 'assistant'
@@ -426,9 +432,13 @@ class Conversation {
         try { await write(partial, true, epoch); }
         catch (e) { reason += ' ' + String(e); }
       }
+      const activityText = this.state.activity.filter((row): row is Extract<AgentActivity, { text: string }> => 'text' in row)
+        .map(row => row.text.trim()).filter(Boolean);
+      if (!appended && activityText.length)
+        partial = [...new Set([partial, ...activityText].filter(Boolean))].join('\n\n');
       const activity: AgentActivity[] = this.state.activity.map(row =>
         row.status === 'running' ? { ...row, status: 'interrupted' } : row);
-      this.update({ activity, partial: appended ? '' : projection(), error: reason,
+      this.update({ activity, partial: appended ? '' : (partial || projection()), error: reason,
         ...(!appended && !this.state.draft && { draft }),
         retry: submitted && !appended ? { version, draft } : undefined });
     } finally {

@@ -15,6 +15,10 @@ function blockAt(parent: Element, y: number): Element | undefined {
 export function preserveAgentScroll(log: HTMLElement, following: () => boolean, paused: () => boolean = () => false) {
   const column = log.firstElementChild!;
   let previousTop = log.scrollTop, upward = false;
+  // A user gesture owns the next scroll event. Do not apply the old content
+  // anchor to that event, otherwise the anchor correction fights the wheel or
+  // touch gesture and appears as a page that keeps being pulled downward.
+  let userScroll = false;
   type Anchor = { node: Element; edge: 'top' | 'bottom'; offset: number };
   let anchor: Anchor | undefined, preceding: Anchor | undefined;
 
@@ -45,6 +49,13 @@ export function preserveAgentScroll(log: HTMLElement, following: () => boolean, 
 
   function restore() {
     if (paused()) { previousTop = log.scrollTop; anchor = preceding = undefined; return; }
+    if (userScroll) {
+      userScroll = false;
+      previousTop = log.scrollTop;
+      anchor = preceding = undefined;
+      capture();
+      return;
+    }
     if (log.scrollTop !== previousTop) upward = log.scrollTop < previousTop;
     const target = anchor?.node.isConnected ? anchor : preceding;
     if (target && !following() && log.scrollTop && log.clientHeight &&
@@ -65,15 +76,25 @@ export function preserveAgentScroll(log: HTMLElement, following: () => boolean, 
     if (event.target === log) restore();
   }
 
+  const onUserScroll = (event: Event) => {
+    if (event.type === 'keydown' && !['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes((event as KeyboardEvent).key)) return;
+    userScroll = true;
+    anchor = preceding = undefined;
+  };
+
   // Capture before the individual editors handle scroll and replace gaps.
   // ResizeObserver runs after layout and before the new frame is painted.
   log.dataset.agentScrollAnchor = '';
   log.addEventListener('scroll', onScroll, { capture: true, passive: true });
+  for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown'])
+    log.addEventListener(type, onUserScroll, { capture: true, passive: true });
   const observer = new ResizeObserver(restore);
   observer.observe(column);
   return () => {
     observer.disconnect();
     log.removeEventListener('scroll', onScroll, true);
+    for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown'])
+      log.removeEventListener(type, onUserScroll, true);
     delete log.dataset.agentScrollAnchor;
   };
 }

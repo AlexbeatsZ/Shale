@@ -34,7 +34,11 @@ export default forwardRef<AgentDraftHandle, DraftProps>(function AgentDraft(prop
   const chat = conversation(doc);
   // Never register the draft with the vault or pass it as the page's session.
   // This keeps undo, callout edits and unsent text out of the saved transcript.
-  const session = useMemo(() => new DocumentSession('draft:' + doc.id, chat.snapshot().draft, undefined, async () => ({})), [doc, chat]);
+  // Keep the real conversation path as the analysis identity. The draft is a
+  // private in-memory session, so it cannot collide with the registered vault
+  // session, while links and attachments still resolve exactly as they do in
+  // the saved conversation.
+  const session = useMemo(() => new DocumentSession(doc.id, chat.snapshot().draft, undefined, async () => ({})), [doc, chat]);
   const snapshot = useSyncExternalStore(session.subscribe, () => session.snapshot);
   const local = useMemo(() => ({
     ...nonExecutingContext(context), allowBlockEffects: false, sourceFragment: true, navigationId: undefined,
