@@ -265,9 +265,6 @@
     "remove-leading-or-trailing-whitespace-on-paste": {
       "enabled": false
     },
-    "remove-leftover-footnotes-from-quote-on-paste": {
-      "enabled": true
-    },
     "remove-multiple-blank-lines-on-paste": {
       "enabled": false
     }

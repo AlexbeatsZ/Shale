@@ -181,7 +181,6 @@ test('pasted nested JS payload retains spread and decimal resources and actually
   await page.route('**/api/writing', route => route.fulfill({ json: {
     version: 1, latex: { snippets: '[]', snippetVariables: '{}' }, linter: { ruleConfigs: {
       'proper-ellipsis-on-paste': { enabled: true },
-      'remove-leftover-footnotes-from-quote-on-paste': { enabled: true },
     } }, hotkeys: {},
   } }));
   await mount(page, '');

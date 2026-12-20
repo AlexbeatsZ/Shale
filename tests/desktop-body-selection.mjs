@@ -16,7 +16,7 @@ const widget = '```js-widget\nconst input=document.createElement("input"); input
 await fs.writeFile(path.join(vault, 'Note.md'), properties + body);
 await fs.writeFile(path.join(vault, 'Chart.md'), '# Chart\n\n' + widget + '\n\nend');
 await fs.writeFile(path.join(vault, '.shale/writing.jsonc'), JSON.stringify({ version: 1, latex: {}, linter: { lintOnSave: true, ruleConfigs: {
-  'proper-ellipsis-on-paste': { enabled: true }, 'remove-leftover-footnotes-from-quote-on-paste': { enabled: true },
+  'proper-ellipsis-on-paste': { enabled: true },
 } }, hotkeys: {} }));
 await fs.writeFile(path.join(profile, 'desktop-config.json'), JSON.stringify({ vaultPath: vault, trustedPlugins: false }));
 const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;

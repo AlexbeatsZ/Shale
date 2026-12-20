@@ -17,7 +17,7 @@
 ## Current State
 - **仓库与身份**：远程 `AlexbeatsZ/Shale`；Mac 主检出 `/Users/meta/Developer/Shale`，OMEN 主检出 `C:\Users\Meta\source\repos\Shale`。原生 `identifier/applicationId=io.github.alexbeatsz.shale`，profile=`<appData>/Shale`，Vault 配置=`.shale/`，同步路径=`/shale-sync/v1/`。
 - **各端当前版本（截至 2026-12-20）**：
-  - **Mac arm64（日用）**：`0.2.74`（PRD 1.187，已原位更新）。
+  - **Mac arm64（日用）**：`0.2.74`（PRD 1.187，已原位更新；PRD 1.188 源码修复尚未打包）。
   - **Windows（OMEN / ROG）**：`0.2.59`（正式 Release `v0.2.59`）。
   - **Android（K70 / 小米平板 6 Pro）**：`android-v0.2.24`（非调试 `release`/`tabletRelease`，1024MiB 堆，跳过全文 JSON 缓存；原签名密钥在 OMEN）。
   - **ROG 独立同步服务**：`sync-server-v0.6.0` / `file-sync-core v0.4.0`，端口 `18744`，`workspaceId=76fcca29-885b-4dd1-832e-cfac4f07cc09`（同一数据根/凭据/回执必须保留）。

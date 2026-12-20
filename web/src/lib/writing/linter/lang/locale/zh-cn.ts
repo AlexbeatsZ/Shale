@@ -684,11 +684,6 @@ export default {
       'name': '移除前导或尾随空格',
       'description': '粘贴时，从要粘贴的文本中移除任何前导非制表符空格和所有尾随空格',
     },
-    // remove-leftover-footnotes-from-quote-on-paste.ts
-    'remove-leftover-footnotes-from-quote-on-paste': {
-      'name': '移除脚注引用',
-      'description': '粘贴时，从要粘贴的文本中移除脚注引用',
-    },
     // remove-link-spacing.ts
     'remove-link-spacing': {
       'name': '移除链接空格',

@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-20（本地成品打开与导入）
+Cập nhật lần cuối: 2026-12-20（删除误判公式数字的粘贴规则）
+
+- [x] PRD 1.188 删除会把 `n_{A,0}` 等合法 TeX 逗号数字误删的残留脚注粘贴规则，并保留公式源码回归测试。
 
 - [x] PRD 1.186 旧回答恢复图文排版，流式及保存支持本地图片。学习回答本地文件链接可直接打开，并可复制到当前笔记库后立即打开。
 
@@ -1399,6 +1401,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-20 PRD 1.188 删除误判公式逗号数字的粘贴规则，清理注册、执行、设置、语言和测试引用，保留 `n_{A,0}` 粘贴回归。
 
 - 2026-12-20 PRD 1.186 放开用户主动打开本机文件链接，增加复制到当前笔记库并在 Shale 中打开的动作。修复旧对话图片后正文整体进入代码块、sandbox 下载没有定位到对应成品的问题。
 

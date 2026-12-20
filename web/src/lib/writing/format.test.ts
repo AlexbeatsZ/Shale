@@ -29,7 +29,7 @@ describe('native formatting compatibility', () => {
     const settings = compileFormattingSettings({ ruleConfigs: Object.fromEntries(formatRules
       .filter(rule => rule.type === 'Paste').map(rule => [rule.alias, { enabled: true }])) }) as LinterSettings;
     // Use all installed paste rules even when a locale labels RuleType differently.
-    for (const key of ['proper-ellipsis-on-paste', 'remove-leftover-footnotes-from-quote-on-paste',
+    for (const key of ['proper-ellipsis-on-paste',
       'remove-hyphens-on-paste', 'remove-multiple-blank-lines-on-paste', 'remove-leading-or-trailing-whitespace-on-paste'])
       settings.ruleConfigs[key].enabled = true;
     const code = 'const value = {...data, n: .52};\nconst runtime = "Math.max(0,...values,1); rgba(0,0,0,.2); M12 17h.01";\n\n\nconsole.log(value);';
@@ -55,12 +55,12 @@ describe('native formatting compatibility', () => {
     expect(output).toBe(input.replace('Wait...', 'Wait…') + '\n\n');
   });
   it('retains the installed rule inventory and ordered custom replacements', () => {
-    expect(formatRules).toHaveLength(71);
-    expect(new Set(formatRules.map(rule => rule.alias)).size).toBe(71);
+    expect(formatRules).toHaveLength(70);
+    expect(new Set(formatRules.map(rule => rule.alias)).size).toBe(70);
     for (const alias of ['dedupe-yaml-array-values', 'format-yaml-array', 'sort-yaml-array-values']) {
       expect(formatRules.filter(rule => rule.alias === alias)).toHaveLength(1);
     }
-    expect(Object.values(native.ruleConfigs).filter((r) => r.enabled)).toHaveLength(29);
+    expect(Object.values(native.ruleConfigs).filter((r) => r.enabled)).toHaveLength(28);
     const settings = compileFormattingSettings(native);
     expect(settings.customRegexes).toHaveLength(46);
     expect(ignoresFormatting('09插件/rules.md', settings)).toBe(true);
@@ -84,6 +84,16 @@ describe('native formatting compatibility', () => {
     const disabled = compileFormattingSettings({ ruleConfigs: { 'remove-math-tags': { enabled: false } } });
     expect(formatText(source, 'x.md', {}, disabled, now)).toBe(source + '\n\n');
     expect(formatText('---\ndisabled rules: [remove-math-tags]\n---\n' + source, 'x.md', {}, defaults, now)).toContain(source);
+  });
+  it('does not treat comma-digit TeX subscripts as leftover footnotes on paste', () => {
+    const settings = compileFormattingSettings({});
+    const source = String.raw`Definitions: $n_{A,0}$ and $k_{-1}$.
+
+$$
+X_A=\frac{n_{A,0}-n_A}{n_{A,0}}
+$$`;
+    const options = createRunLinterRulesOptions(source, null, 'en', settings as LinterSettings, new Map());
+    expect(new RulesRunner().runPasteLint('', '', options)).toBe(source);
   });
   it('preserves TeX delimiters by default and converts with the explicit rule enabled', () => {
     const settings = compileFormattingSettings(native);

@@ -692,11 +692,6 @@ export default {
       'name': 'Remove Leading or Trailing Whitespace on Paste',
       'description': 'Removes any leading non-tab whitespace and all trailing whitespace for the text to paste',
     },
-    // remove-leftover-footnotes-from-quote-on-paste.ts
-    'remove-leftover-footnotes-from-quote-on-paste': {
-      'name': 'Remove Leftover Footnotes from Quote on Paste',
-      'description': 'Removes any leftover footnote references for the text to paste',
-    },
     // remove-link-spacing.ts
     'remove-link-spacing': {
       'name': 'Remove link spacing',

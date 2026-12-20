@@ -11,7 +11,6 @@ import PreventDoubleListItemIndicatorOnPaste from './rules/prevent-double-list-i
 import ProperEllipsisOnPaste from './rules/proper-ellipsis-on-paste';
 import RemoveHyphensOnPaste from './rules/remove-hyphens-on-paste';
 import RemoveLeadingOrTrailingWhitespaceOnPaste from './rules/remove-leading-or-trailing-whitespace-on-paste';
-import RemoveLeftoverFootnotesFromQuoteOnPaste from './rules/remove-leftover-footnotes-from-quote-on-paste';
 import RemoveMultipleBlankLinesOnPaste from './rules/remove-multiple-blank-lines-on-paste';
 import {RuleBuilderBase} from './rules/rule-builder';
 import YamlKeySort from './rules/yaml-key-sort';
@@ -303,8 +302,6 @@ export class RulesRunner {
       [newText] = RemoveHyphensOnPaste.applyIfEnabled(newText, runOptions.settings, []);
 
       [newText] = RemoveMultipleBlankLinesOnPaste.applyIfEnabled(newText, runOptions.settings, []);
-
-      [newText] = RemoveLeftoverFootnotesFromQuoteOnPaste.applyIfEnabled(newText, runOptions.settings, []);
 
       [newText] = ProperEllipsisOnPaste.applyIfEnabled(newText, runOptions.settings, []);
 
