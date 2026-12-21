@@ -302,7 +302,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     if (shared(id)) return (await connectPlus(fetch, signal)).models(id);
     const p = await read(id);
     if (p.kind === 'codex') return runCodex(home(id), signal);
-    if (p.kind === 'compatible') return (p.models || []).map(id => ({ id, efforts: [] }));
+    if (p.kind === 'compatible') return (p.models || []).map(id => ({ id, efforts: [], contextWindow: p.contextWindow }));
     const res = await fetch(openAI + '/models', { signal, headers: { Authorization: 'Bearer ' + await auth(p) } });
     if (!res.ok) throw Error('无法获取模型目录（HTTP ' + res.status + '）。');
     const data = await res.json();
@@ -313,7 +313,8 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     }
     return data.models.filter((m: { visibility: string }) => m.visibility === 'list')
       .map((m: { slug: string; support_verbosity?: boolean; supported_reasoning_levels?: { effort: string }[] }) =>
-        ({ id: m.slug, verbosity: m.support_verbosity === true, efforts: m.supported_reasoning_levels?.map(level => level.effort).filter(Boolean) || [] }));
+        ({ id: m.slug, verbosity: m.support_verbosity === true, efforts: m.supported_reasoning_levels?.map(level => level.effort).filter(Boolean) || [],
+          contextWindow: windows.get(id + ':' + m.slug) }));
   }));
   handle('stop', async (win, id: string) => {
     const run = active.get(id);
@@ -429,12 +430,16 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
         signal.throwIfAborted();
         return { answer, compressed: 0, usedSkills: [] };
       }
-      let contextWindow = route?.contextWindow ?? windows.get(modelKey) ?? p.contextWindow ?? (p.kind === 'compatible' ? 32768 : 128000);
+      // Keep the provider-advertised window stable for usage display. A single
+      // request may need a smaller retry after a provider rejection, but that
+      // transient fallback must not permanently turn a 258k model into 129k.
+      const advertisedContextWindow = route?.contextWindow ?? windows.get(modelKey) ?? p.contextWindow ?? (p.kind === 'compatible' ? 32768 : 128000);
+      let attemptContextWindow = advertisedContextWindow;
       const question = turn.skillQuestion ?? '';
       if (typeof question !== 'string' || !turn.messages.at(-1)!.text.endsWith(question)) throw Error('请检查本轮学习问题。');
       const policy = await permissions.read(vault);
       const prompts = await readAgentPrompts(dataDir, page.split('.')[0], {
-        question, auto: !!question && policy.autoSkill, contextWindow,
+        question, auto: !!question && policy.autoSkill, contextWindow: advertisedContextWindow,
         choose: async (selector, input) => {
           let result = '';
           await infer([{ role: 'user', text: input }], s => { result += s; }, selector, true);
@@ -502,10 +507,21 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
             // If the provider rejects tools, retain completed results as data only.
             // No invalid call envelopes or encrypted reasoning go into a text request.
             if (!functions && runtime!.history.length) {
+              let outputChars = 0;
               const outputs = runtime!.history.flatMap((item, index, all) => {
                 const call = all[index - 1];
-                return item.type === 'function_call_output' && call?.type === 'function_call'
-                  ? [{ tool: call.name, output: item.output }] : [];
+                if (item.type !== 'function_call_output' || call?.type !== 'function_call') return [];
+                // Tool fallback requests put completed results back into the
+                // last user message. Bound that transient replay so a failed
+                // tool-capability negotiation cannot create a second context
+                // overflow before the original question is sent again.
+                const remaining = Math.max(0, 48000 - outputChars);
+                if (!remaining) return [];
+                const output = item.output.length > Math.min(12000, remaining)
+                  ? item.output.slice(0, Math.min(12000, remaining)) + '\n[工具结果已截断，原问题仍保留]'
+                  : item.output;
+                outputChars += output.length;
+                return [{ tool: call.name, output }];
               });
               messages[messages.length - 1] = { ...last,
                 text: runtime!.priorResults(outputs, last.text) };
@@ -514,7 +530,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
             const reserve = (functions ? tokens(JSON.stringify(functions)) : 0) +
               pictures.reduce((sum, m) => sum + tokens(m.text) + 12 + (m.images?.length ?? 0) * 1024, 0);
             const prepared = await pageContext(messages, {
-              contextWindow: contextWindow - reserve, signal, ...prompts, instructions, force: turn.forceCompaction,
+              contextWindow: attemptContextWindow - reserve, signal, ...prompts, instructions, force: turn.forceCompaction,
               toolImageBytes: runtime!.pictureBytes,
               summaryInstructions: prompts.summaryInstructions ?? prompts.instructions, imageInfo: images?.info,
               read: async () => {
@@ -546,22 +562,21 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
             meter.last = undefined;
             await check();
             return infer(prepared.messages, emit, instructions, false, functions, pictures, '正式回答');
-          }, delta, Math.min(32000, Math.floor(contextWindow * .2)))) {
+          }, delta, Math.min(32000, Math.floor(attemptContextWindow * .2)))) {
             // Tool events already moved any preceding public text into the activity log.
           }
           if (commentary || !answer.trim()) throw Error('模型未返回回答。');
           const references = webReferences(answer, runtime.sources, runtime.results);
           if (references) delta(references);
-          const usage = meter.result(windows.get(modelKey) ?? contextWindow, estimate + tokens(answer));
+          const usage = meter.result(advertisedContextWindow, estimate + tokens(answer));
           usage.sources = prompts.sources;
           if (p.kind !== 'codex' && policy.memory === 'auto' && (policy.mode === 'ask' || policy.mode === 'full') && !signal.aborted)
             memory.offer(win.id, turn, page, location.folder, (turn.continuation ?? '') + answer);
           return { answer, activity, usage, compressed, usedSkills: prompts.usedSkills ?? [], skillWarning: prompts.skillWarning };
         } catch (e) {
           // Only an explicit window rejection before the first answer delta is safe to retry.
-          if (!(e instanceof ContextExceeded) || answer || signal.aborted || contextWindow <= 2048 || attempt >= 6) throw e;
-          contextWindow = Math.max(2048, Math.floor(contextWindow / 2));
-          windows.set(modelKey, contextWindow);
+          if (!(e instanceof ContextExceeded) || answer || signal.aborted || attemptContextWindow <= 2048 || attempt >= 6) throw e;
+          attemptContextWindow = Math.max(2048, Math.floor(attemptContextWindow / 2));
         }
       }
     } catch (error) {

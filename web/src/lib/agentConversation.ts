@@ -277,7 +277,13 @@ class Conversation {
         doc.snapshot.dirty || doc.snapshot.locked || doc.snapshot.conflict || this.state.pending || this.state.uploading) return;
     const dir = from.split('/').slice(0, -1).join('/');
     const folder = dir ? findNode(state.tree, dir) : state.tree;
-    const next = titledPath(from, result.answer, (folder?.children ?? []).map(node => node.name), allowCustom);
+    // Title generation is best effort. If a provider returns an empty title or
+    // NONE, keep the conversation discoverable by falling back to its question.
+    const generatedTitle = result.answer.trim();
+    const titleCandidate = /^(?:none|未命名)$/i.test(generatedTitle)
+      ? (turn.skillQuestion || answer)
+      : (generatedTitle || turn.skillQuestion || answer);
+    const next = titledPath(from, titleCandidate, (folder?.children ?? []).map(node => node.name), allowCustom);
     if (next) await state.renamePath(from, next, revision);
   }
   async send(name: string, effort: string, verbosity?: string, action?: AnswerAction, question?: string, originalPins?: Pin[]) {

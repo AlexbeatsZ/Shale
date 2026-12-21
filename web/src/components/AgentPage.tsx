@@ -619,6 +619,8 @@ export default function AgentPage({ doc, page, context, source, active = true, t
 
   const available = groups.some(g => g.models.length);
   const ready = host && currentModel && !page.error && !loading && !pending && !state.uploading;
+  const displayedUsage = state.usage && currentModel?.contextWindow && state.usage.window < currentModel.contextWindow
+    ? { ...state.usage, window: currentModel.contextWindow } : state.usage;
   const instruction = /^\/(compact|压缩|dive|分支|rename|重命名)(?:[ \t]+([^\r\n]+))?$/i.exec(draft.trim());
   const canInterject = !!pending && !state.uploading && !!draft.trim() && !instruction;
   const canSend = instruction ? !pending && !state.uploading : pending ? canInterject : ready && draft.trim();
@@ -871,7 +873,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
               <button type="button" className="agent-icon-btn" title="选择学习技能" aria-expanded={skillsOpen}
                 disabled={!!pending || state.uploading} onClick={() => openSkills(!skillsOpen)}><Icon name="plus" size={20} /></button>
               <span className="agent-access" data-mode={mode}>{mode ? agentModes[mode] : '权限未知'}</span>
-              <ContextUsage usage={state.usage} viewId={context.navigationId} />
+              <ContextUsage usage={displayedUsage} viewId={context.navigationId} />
               <AgentModelPicker groups={groups} account={account} current={currentModel} effort={effort} verbosity={state.verbosity}
                 disabled={!!pending || loading || !available} adjust={chat.setEffort} detail={verbosity => update({ verbosity })}
                 choose={(account, m) => update({ account, model: m.id, error: '' })} />

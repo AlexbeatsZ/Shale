@@ -64,7 +64,7 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
   const limit = Math.floor(contextWindow * 0.8) - 256 - tokens(instructions);
   const last = messages.length - 1;
   const capacity = limit - size(messages[last]);
-  const tooLarge = () => Error('学习提示词、当前问题与固定资料占用过多上下文，请缩小选区或选择窗口更大的模型。');
+  const tooLarge = () => Error('学习提示词、当前问题、固定资料或本轮工具结果占用过多上下文，请缩小选区或选择窗口更大的模型。');
   if (capacity < 0) throw tooLarge();
   const suffix = new Array<number>(last + 1);
   suffix[last] = 0;
