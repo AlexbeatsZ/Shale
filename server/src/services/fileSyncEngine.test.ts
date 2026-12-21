@@ -795,6 +795,41 @@ describe('native file synchronization', { timeout: 30000 }, () => {
     const second = await client('second'); await second.engine.run(); expect(await fs.readFile(path.join(second.root, 'note.md'), 'utf8')).toBe('offline');
   });
 
+  it('reloads the durable checkpoint before a same-device handoff instead of creating a false conflict', async () => {
+    const first = await client('same-device');
+    await first.write('note.md', 'base');
+    expect((await first.engine.run()).phase).toBe('idle');
+
+    // Keep a second local engine alive with the old checkpoint, as happens across a
+    // renderer/server restart or hot reload while the same Vault remains open.
+    const stale = new FileSyncEngine(first.root, first.state, first.preferences, { publish: async work => work(), changed: async () => {} });
+    await stale.load();
+
+    await first.write('note.md', 'first local edit');
+    expect((await first.engine.run()).phase).toBe('idle');
+
+    await fs.writeFile(path.join(first.root, 'note.md'), 'second local edit');
+    stale.noteChanged('note.md');
+    expect((await stale.run()).phase).toBe('idle');
+    expect(await fs.readFile(path.join(first.root, 'note.md'), 'utf8')).toBe('second local edit');
+    expect((await stale.status()).conflictCount).toBe(0);
+  });
+
+  it('keeps a continuously edited online Vault conflict-free on one device', async () => {
+    const device = await client('single-device-online');
+    for (let index = 0; index < 24; index++) {
+      await device.write('live.md', `在线编辑 ${index}\n`);
+      const status = await device.engine.run();
+      expect(status.phase).toBe('idle');
+      expect(status.conflictCount).toBe(0);
+      expect(status.pendingOutgoing).toBe(0);
+      expect(status.pendingIncoming).toBe(0);
+    }
+    expect(await fs.readFile(path.join(device.root, 'live.md'), 'utf8')).toBe('在线编辑 23\n');
+    const manifest = await new OrderedSyncTransport([endpoint], token).select();
+    expect(manifest.files['live.md']).toMatchObject({ hash: digest('在线编辑 23\n') });
+  });
+
   it('refuses content changes that reuse an already acknowledged remote version', async () => {
     const first = await client('first'); await first.write('note.md', 'acknowledged'); await first.engine.run();
     const original = globalThis.fetch;

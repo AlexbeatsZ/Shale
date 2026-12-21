@@ -110,8 +110,8 @@ export class FileSyncEngine {
   /** Walk the whole Vault on the next pass: the app only syncs while open, so changes made while closed are unwatched. */
   requestFullScan(): void { this.fullScanRequested = true; }
 
-  async load(): Promise<void> {
-    if (this.loaded) return;
+  async load(force = false): Promise<void> {
+    if (this.loaded && !force) return;
     await fs.mkdir(this.directory, { recursive: true });
     try { this.state = checkpoint.parse(JSON.parse(await fs.readFile(this.filename, 'utf8'))); }
     catch (error) {
@@ -165,7 +165,11 @@ export class FileSyncEngine {
 
   private async pass(followUp = 0): Promise<FileSyncStatus> {
     if (!this.preferences.enabled) return this.status();
-    await this.load();
+    // A second local Shale instance can outlive a restart or hot reload while another
+    // instance has already advanced the durable checkpoint. Refresh after acquiring
+    // the process/disk lock so an old in-memory base cannot turn the same-device
+    // handoff into a false two-sided conflict.
+    await this.load(true);
     await this.validateRoot();
     this.snapshot.phase = 'syncing'; this.snapshot.message = ''; this.snapshot.activeEndpoint = null;
     // Downloads journaled by an earlier pass. When the editing gate is busy they stay journaled and are
