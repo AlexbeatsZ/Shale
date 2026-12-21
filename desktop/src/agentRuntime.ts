@@ -144,5 +144,14 @@ export async function openRuntime(env: Environment, native: boolean) {
     pictures.length = 0;
     await Promise.all([closeTerminals(signal), mcp.close()]);
   }
-  return { instructions, chatOnly, priorResults: prompts.priorResults, history, pictures, get pictureBytes() { return pictureBytes; }, sources, results, step, close };
+  function fallbackChatOnly(reason: string) {
+    enabled = false;
+    // A context rejection means the tool envelope or rendered tool material
+    // may be the oversized part. Do not replay it into the direct-answer turn.
+    history.length = 0;
+    pictures.length = 0;
+    pictureBytes = 0;
+    env.progress({ status: 'notice', text: reason });
+  }
+  return { instructions, chatOnly, priorResults: prompts.priorResults, history, pictures, get pictureBytes() { return pictureBytes; }, sources, results, step, close, fallbackChatOnly };
 }

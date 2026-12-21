@@ -496,6 +496,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
         throw Error('本轮提示词与工具说明超过 codex-plus 的 128 KiB 限制，请缩短系统或项目提示词、技能与记忆。');
       const { countTokens } = await import('gpt-tokenizer/encoding/o200k_base');
       const tokens = (text: string) => countTokens(text, { disallowedSpecial: new Set<string>() });
+      let toolFallbackAttempted = false;
       for (let attempt = 0; ; attempt++) {
         try {
           let compressed = 0, estimate = 0;
@@ -575,6 +576,16 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           return { answer, activity, usage, compressed, usedSkills: prompts.usedSkills ?? [], skillWarning: prompts.skillWarning };
         } catch (e) {
           // Only an explicit window rejection before the first answer delta is safe to retry.
+          // Public tool progress is streamed before the final answer and must not
+          // prevent a retry. The old guard treated that progress as final text,
+          // which produced a red context error immediately after a plan update.
+          if (e instanceof ContextExceeded && commentary && answer.trim()) transition();
+          if (e instanceof ContextExceeded && !answer.trim() && !toolFallbackAttempted && native) {
+            toolFallbackAttempted = true;
+            runtime?.fallbackChatOnly('上下文预算不足，已关闭本轮工具后重试');
+            attemptContextWindow = advertisedContextWindow;
+            continue;
+          }
           if (!(e instanceof ContextExceeded) || answer || signal.aborted || attemptContextWindow <= 2048 || attempt >= 6) throw e;
           attemptContextWindow = Math.max(2048, Math.floor(attemptContextWindow / 2));
         }
