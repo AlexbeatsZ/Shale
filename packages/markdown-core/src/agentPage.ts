@@ -180,10 +180,20 @@ function localFileReference(target: string) {
 
 
 // Parse as a message body, not a standalone file with possible frontmatter.
-// Answer content is stored verbatim. Renderers decide how to isolate active
-// content, and message parsing still validates the next header separately.
+// Repair the unambiguous single-letter form that some providers emit as
+// `\mathrm p}`. It has a closing brace without a matching opening brace and
+// otherwise renders as broken TeX. Valid subscript forms such as
+// `V_{\mathrm p}` are excluded by the left-context check.
+function repairLatexCommandBraces(body: string) {
+  return body.replace(/(^|[^\\A-Za-z0-9_{])\\(mathrm|mathbf|mathit|mathsf|mathtt) ([A-Za-z])}/g,
+    (_, prefix, command, argument) => prefix + '\\' + command + '{' + argument + '}');
+}
+
+// Answer content is stored verbatim apart from the malformed command repair
+// above. Renderers decide how to isolate active content, and message parsing
+// still validates the next header separately.
 export function safeAnswer(body: string) {
-  return body;
+  return repairLatexCommandBraces(body);
 }
 function literalAnswer(body: string, language = 'text') {
   let width = 3;

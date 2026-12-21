@@ -34,6 +34,11 @@ it('protects message boundaries and inactive content', () => {
   expect(agentPage(analyzeMarkdown(complete.replace('^msg-a-', '^msg-u-')))?.error).toBeTruthy();
 });
 
+it('repairs provider LaTeX commands with a missing opening brace', () => {
+  expect(safeAnswer('固体酸的参数是 \\(\\mathrm p}K_{\\mathrm a}\\)。')).toBe('固体酸的参数是 \\(\\mathrm{p}K_{\\mathrm a}\\)。');
+  expect(safeAnswer('\\(V_{\\mathrm p}\\)')).toBe('\\(V_{\\mathrm p}\\)');
+});
+
 it('resolves only the message body, protecting example headers in code and math', () => {
   const id = 'msg-u-' + 'a'.repeat(32);
   const second = 'msg-a-' + 'b'.repeat(32);
