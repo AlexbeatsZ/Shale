@@ -44,11 +44,25 @@ export function wikiDestination(raw: string, tableCell = false): string {
 
 export function parseLinkTarget(raw: string, tableCell = false): LinkTarget {
   const parts = wikiLinkParts(raw, tableCell);
-  const destination = parts.destination.trim();
+  let destination = parts.destination.trim();
+  if (destination.length >= 2) {
+    const first = destination[0];
+    const last = destination[destination.length - 1];
+    if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
+      destination = destination.slice(1, -1).trim();
+    }
+  }
   const hashAt = destination.indexOf('#');
+  const path = (isGlobalContentTarget(destination) ? '' : hashAt < 0 ? destination : destination.slice(0, hashAt))
+    .replace(/\\\|/g, '|').trim();
+  let fragment = isGlobalContentTarget(destination) ? destination : hashAt < 0 ? '' : destination.slice(hashAt + 1);
+  // Page fragments are meaningful for paginated documents. A Markdown note has
+  // headings and blocks instead, so an accidental `#page=1` must not turn into
+  // a missing heading lookup.
+  if (/\.(?:md|markdown)$/i.test(path) && /^page=\d+$/i.test(fragment)) fragment = '';
   return {
-    path: (isGlobalContentTarget(destination) ? '' : hashAt < 0 ? destination : destination.slice(0, hashAt)).replace(/\\\|/g, '|').trim(),
-    fragment: isGlobalContentTarget(destination) ? destination : hashAt < 0 ? '' : destination.slice(hashAt + 1),
+    path,
+    fragment,
     alias: parts.alias?.replace(/\\\|/g, '|') ?? null,
   };
 }
@@ -133,6 +147,15 @@ export class TargetIndex {
     let found = match(this.exact, names!);
     if (!found.length && fallback) found = match(this.exact, localNames!);
     if (!found.length && fallback) found = match(this.suffix, names!);
+    // Models sometimes emit an absolute path copied from the desktop. Vault
+    // indexes store relative paths, so resolve an absolute target by matching
+    // its trailing Vault-relative path without exposing the machine prefix.
+    if (!found.length && targetIsAbsolute(raw)) {
+      const absolute = normalizeAbsolutePath(prepared.target.path);
+      if (absolute) {
+        found = [...this.files].filter((file) => accept(file) && (absolute === keyOf(file) || absolute.endsWith('/' + keyOf(file))));
+      }
+    }
     if (found.length === 1) return result!('resolved', found[0], found);
     return result!(found.length ? 'ambiguous' : 'missing', normalized, found.sort());
   }
@@ -151,6 +174,19 @@ export function resolveTarget(raw: string, sourcePath: string, files: readonly s
   let found = match(names!);
   if (!found.length && fallback) found = match(localNames!);
   if (!found.length && fallback) found = match(names!, true);
+  if (!found.length && targetIsAbsolute(raw)) {
+    const absolute = normalizeAbsolutePath(prepared.target.path);
+    if (absolute) found = files.filter((file) => absolute === keyOf(file) || absolute.endsWith('/' + keyOf(file)));
+  }
   if (found.length === 1) return result!('resolved', found[0], found);
   return result!(found.length ? 'ambiguous' : 'missing', normalized, found.sort());
+}
+
+function targetIsAbsolute(raw: string): boolean {
+  return /^\/?(?:[A-Za-z]:[\\/]|Users\/|Volumes\/|private\/)/.test(parseLinkTarget(raw).path.replace(/\\/g, '/')) || parseLinkTarget(raw).path.startsWith('/');
+}
+
+function normalizeAbsolutePath(value: string): string | null {
+  const normalized = value.replace(/\\/g, '/').replace(/^\/+/, '').normalize('NFC').toLocaleLowerCase('en-US');
+  return normalized || null;
 }

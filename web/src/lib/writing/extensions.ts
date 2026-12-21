@@ -20,12 +20,14 @@ import { highlight_dollar_extension } from './latex/editor_extensions/highlight_
 import { mkConcealPlugin } from './latex/editor_extensions/conceal';
 import { contextOf } from '../renderContext';
 import { texCompletionExtensions } from './texCompletion';
+import type { CompletionSource } from '@codemirror/autocomplete';
 import { pairedMathDelimiterChange } from '../mathMode';
 import { sourceOf } from '../syntaxModel';
 import { interruptedComposition } from '../editorSelection';
 import { vimAllowsInsert } from '../vimState';
 
-export function nativeWritingExtensions() {
+export function nativeWritingExtensions(extraCompletionSources: CompletionSource[] = []) {
+  const completionExtensions = texCompletionExtensions(extraCompletionSources);
   const completion = new Compartment();
   const config = new Compartment(),
     visuals = new Compartment();
@@ -49,7 +51,7 @@ export function nativeWritingExtensions() {
               view.dispatch({
                 effects: [
                   config.reconfigure(latexSuiteConfig.of(writingCMSettings())),
-                  completion.reconfigure(writingCMSettings().texCompletionEnabled ? texCompletionExtensions : []),
+                  completion.reconfigure(completionExtensions),
                   visuals.reconfigure(display()),
                 ],
               });
@@ -84,7 +86,7 @@ export function nativeWritingExtensions() {
     Prec.high(EditorView.inputHandler.of(onInput)),
     Prec.high(snippetStateField),
     snippetExtensions,
-    completion.of(writingCMSettings().texCompletionEnabled ? texCompletionExtensions : []),
+    completion.of(completionExtensions),
     visuals.of(display()),
     lifecycle,
     EditorView.domEventHandlers({

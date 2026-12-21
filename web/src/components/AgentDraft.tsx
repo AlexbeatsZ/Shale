@@ -2,11 +2,14 @@ import { forwardRef, useImperativeHandle, useLayoutEffect, useMemo, useRef, useS
 import { Prec } from '@codemirror/state';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { insertNewline } from '@codemirror/commands';
+import { acceptCompletion, completionStatus } from '@codemirror/autocomplete';
 import { DocumentSession, changesBetween } from '@shale/markdown-core';
+import type { AgentBridge } from '../../../desktop/src/agentTypes';
 import { conversation } from '../lib/agentConversation';
 import { nativeVimDisabled } from '../lib/nativeVim';
 import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
 import { nativeWritingExtensions } from '../lib/writing/extensions';
+import { agentSlashCompletionSource } from '../lib/agentSlashCompletion';
 import { skillQuery, type AgentSkillsHandle } from './AgentSkills';
 import MarkdownView from './MarkdownView';
 import '../styles/agent-draft.css';
@@ -14,6 +17,7 @@ import '../styles/agent-draft.css';
 interface DraftProps {
   doc: DocumentSession;
   context: RenderContext;
+  host?: AgentBridge;
   draft: string;
   locked: boolean;
   skills: RefObject<AgentSkillsHandle>;
@@ -26,7 +30,7 @@ export interface AgentDraftHandle { insertSkill(next: string): void }
 const carets = new WeakMap<DocumentSession, { view?: string; anchor: number; head: number }>();
 
 export default forwardRef<AgentDraftHandle, DraftProps>(function AgentDraft(props, ref) {
-  const { doc, context, draft, locked, openSkills } = props;
+  const { doc, context, draft, locked, openSkills, host } = props;
   const latest = useRef(props);
   latest.current = props;
   const editor = useRef<EditorView | null>(null);
@@ -71,7 +75,7 @@ export default forwardRef<AgentDraftHandle, DraftProps>(function AgentDraft(prop
     };
     // The note and TeX suggesters use highest precedence. They must be able
     // to accept a completion before Enter can submit a question.
-    return [nativeVimDisabled.of(true), nativeWritingExtensions(),
+    return [nativeVimDisabled.of(true), nativeWritingExtensions([agentSlashCompletionSource({ host, pagePath: doc.id })]),
       placeholder('输入问题，@ 选择技能，Shift + Enter 换行'),
       EditorView.contentAttributes.of({ 'aria-label': '输入问题' }),
       Prec.high(keymap.of([
@@ -87,6 +91,7 @@ export default forwardRef<AgentDraftHandle, DraftProps>(function AgentDraft(prop
         { key: 'Shift-Enter', run: insertNewline },
         { key: 'Enter', run: view => {
           if (view.compositionStarted || latest.current.locked) return true;
+          if (completionStatus(view.state) === 'active') return acceptCompletion(view);
           const skills = menu();
           if (skills) skills.pick();
           else latest.current.send();

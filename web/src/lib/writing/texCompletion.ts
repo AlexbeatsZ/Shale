@@ -1,4 +1,4 @@
-import { autocompletion, acceptCompletion, completionKeymap, pickedCompletion, type CompletionContext, type Completion } from '@codemirror/autocomplete';
+import { autocompletion, acceptCompletion, completionKeymap, pickedCompletion, type CompletionContext, type Completion, type CompletionSource } from '@codemirror/autocomplete';
 import { Prec } from '@codemirror/state';
 import { EditorView, keymap, runScopeHandlers } from '@codemirror/view';
 import { mathCommandNames } from '../mathjax';
@@ -30,12 +30,12 @@ export function texCompletionSource(context: CompletionContext) {
   })) };
 }
 
-export const texCompletionExtensions = [
+export function texCompletionExtensions(extraSources: CompletionSource[] = []) {
   // Vim handles DOM keys before the ordinary keymap plugin. Give an open picker first refusal.
-  Prec.highest(EditorView.domEventHandlers({
+  return [Prec.highest(EditorView.domEventHandlers({
     keydown: (event, view) => canComplete(view) && runScopeHandlers(view, event, 'tex-completion'),
   })),
-  autocompletion({ override: [texCompletionSource], defaultKeymap: false, activateOnTypingDelay: 80, interactionDelay: 0 }),
+  autocompletion({ override: [...extraSources, texCompletionSource], defaultKeymap: false, activateOnTypingDelay: 80, interactionDelay: 0 }),
   Prec.highest(keymap.of([...completionKeymap, { key: 'Tab', run: acceptCompletion }].map(binding => ({
     ...binding, scope: 'editor tex-completion', run: (view: EditorView) => canComplete(view) && (binding.run?.(view) ?? false),
   })))),
@@ -46,4 +46,7 @@ export const texCompletionExtensions = [
     '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: 'var(--interactive-accent)', color: 'var(--text-on-accent)' },
     '.cm-completionDetail': { opacity: '0.65', marginLeft: '1.2em' },
   }),
-];
+  ];
+}
+
+export const defaultTexCompletionExtensions = texCompletionExtensions();

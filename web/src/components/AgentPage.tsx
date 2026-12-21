@@ -619,7 +619,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
 
   const available = groups.some(g => g.models.length);
   const ready = host && currentModel && !page.error && !loading && !pending && !state.uploading;
-  const instruction = /^\/(compact|dive|rename)(?:[ \t]+([^\r\n]+))?$/i.exec(draft.trim());
+  const instruction = /^\/(compact|压缩|dive|分支|rename|重命名)(?:[ \t]+([^\r\n]+))?$/i.exec(draft.trim());
   const canInterject = !!pending && !state.uploading && !!draft.trim() && !instruction;
   const canSend = instruction ? !pending && !state.uploading : pending ? canInterject : ready && draft.trim();
   const last = page.messages.at(-1);
@@ -655,6 +655,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   };
   const command = async (name: string, argument: string) => {
     if (pending) return;
+    name = ({ '压缩': 'compact', '分支': 'dive', '重命名': 'rename' } as Record<string, string>)[name] ?? name;
     if (argument && name !== 'rename') {
       update({ error: '该指令不接受参数。' });
       return;
@@ -863,7 +864,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
                 </span>;
               })()}
             </div>}
-            <AgentDraft ref={input} doc={doc} context={context} draft={draft} locked={!!state.uploading}
+            <AgentDraft ref={input} doc={doc} context={agentContext} host={host} draft={draft} locked={!!state.uploading}
               skills={skillsRef} skillsOpen={skillsOpen} openSkills={openSkills} send={send} />
             {state.inquiry ? <AgentInquiryForm key={state.inquiry.token} data={state.inquiry}
               answer={chat.answer} respond={chat.respond} stop={chat.stop} /> : <div className="agent-tools">
