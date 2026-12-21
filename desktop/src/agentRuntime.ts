@@ -1,5 +1,4 @@
 import type { AgentActivity, AgentMode, AgentInput, AgentChecklist, AgentQuestion } from './agentTypes';
-import { imageLimit } from './agentImages';
 import { executeVisual, type PdfClient } from './agentVisual';
 import { discover, parsePlan, parseQuestions } from './agentInteraction';
 import { executeWeb } from './agentWeb';
@@ -112,8 +111,6 @@ export async function openRuntime(env: Environment, native: boolean) {
           result = JSON.parse(visual.text);
           if (visual.images) {
             const bytes = visual.images.reduce((sum, url) => sum + Buffer.byteLength(url.slice(url.indexOf(',') + 1), 'base64'), 0);
-            if (bytes + pictureBytes + (env.pinnedBytes ?? 0) > imageLimit)
-              throw Error('本轮图片合计超过 20 MiB，请调低宽度或减少页数。');
             const text = prompts.note('ImageResult') + '\n' +
               JSON.stringify({ call_id: item.call_id, path: args.path, pages: args.pages });
             pictures.push({ role: 'user', text, images: visual.images });

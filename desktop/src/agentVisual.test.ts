@@ -37,7 +37,7 @@ it('returns separate image inputs, with no base64 in text', async () => {
   }
 });
 
-it('rejects traversal, linked paths, fake images and oversized files before reading', async () => {
+it('rejects traversal, linked paths and fake files while allowing large local images', async () => {
   await fs.symlink(base, path.join(root, 'linked'), 'junction');
   await fs.writeFile(path.join(root, 'fake.png'), 'plain text');
   await fs.writeFile(path.join(root, 'fake.pdf'), 'plain text');
@@ -47,7 +47,8 @@ it('rejects traversal, linked paths, fake images and oversized files before read
     await expect(executeVisual('view_image', { path: file + '.png' }, context())).rejects.toThrow();
     await expect(executeVisual('view_document', { path: file + '.pdf', action: 'info' }, context())).rejects.toThrow();
   }
-  await expect(executeVisual('view_image', { path: '../sample.png' }, context('full'))).rejects.toThrow('20 MiB');
+  const largeImage = await executeVisual('view_image', { path: '../sample.png' }, context('full'));
+  expect(largeImage.images?.[0]).toMatch(/^data:image\/png;base64,/);
   await expect(executeVisual('view_document', { path: '../sample.pdf', action: 'info' }, context('full'))).rejects.toThrow('64 MiB');
   expect(pdf).not.toHaveBeenCalled();
 });

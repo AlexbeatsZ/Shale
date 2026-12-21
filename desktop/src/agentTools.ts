@@ -1,6 +1,7 @@
 import { constants, promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod/v4';
 import { prepareFolder, saveArtifact, workspacePaths } from './agentWorkspace';
 import { runTerminal, continueTerminal } from './agentTerminal';
@@ -66,6 +67,10 @@ function parse<T extends z.ZodType>(schema: T, args: unknown): z.output<T> {
 }
 
 export function resolve(ctx: Context, input = '.') {
+  if (/^file:/i.test(input)) {
+    try { input = fileURLToPath(input); }
+    catch { throw Error('无法解析本机文件链接。'); }
+  }
   if (/^[~]([/\\]|$)/.test(input)) input = path.join(homedir(), input.slice(1));
   const { work, outputs } = workspacePaths(ctx);
   const alias = /^@(work|outputs)(?:\/|$)/.exec(input);

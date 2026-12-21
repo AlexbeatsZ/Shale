@@ -176,7 +176,7 @@ it('publishes a compact full tool set and requires approval before a web request
   expect(locked.history).toEqual([]);
 });
 
-it('keeps pictures out of the native tool transcript and respects photo limits', async () => {
+it('keeps pictures out of the native tool transcript without a fixed photo limit', async () => {
   const data = Buffer.from('89504e470d0a1a0a', 'hex');
   await fs.writeFile(path.join(root, 'test.png'), data);
   for (const pinnedBytes of [0, 20 * 1024 * 1024]) {
@@ -185,13 +185,8 @@ it('keeps pictures out of the native tool transcript and respects photo limits',
     sessions.push(r);
     await r.step(async () => [{ ...read, name: 'view_image', arguments: JSON.stringify({ path: 'test.png' }) }], env.delta, 1024);
     expect(JSON.stringify(r.history)).not.toContain(data.toString('base64'));
-    if (pinnedBytes) {
-      expect(r.pictures).toHaveLength(0);
-      expect(r.history[1]).toMatchObject({ output: expect.stringContaining('20 MiB') });
-    } else {
-      expect(r.pictures[0].images).toEqual(['data:image/png;base64,' + data.toString('base64')]);
-      expect(r.pictureBytes).toBe(data.length);
-    }
+    expect(r.pictures[0].images).toEqual(['data:image/png;base64,' + data.toString('base64')]);
+    expect(r.pictureBytes).toBe(data.length);
   }
 });
 

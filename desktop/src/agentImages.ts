@@ -2,7 +2,6 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { AgentInput } from './agentTypes';
 
-export const imageLimit = 20 * 1024 * 1024;
 export interface ImageInfo { size: number; mtimeMs: number }
 
 async function inspect(root: string, name: string) {
@@ -13,7 +12,6 @@ async function inspect(root: string, name: string) {
   const stat = await fs.lstat(file).catch(() => null);
   if (!stat?.isFile() || path.relative(file, await fs.realpath(file)) !== '')
     throw Error('无法读取图片，请检查附件路径或移除引用：' + name);
-  if (stat.size > imageLimit) throw Error('图片超过 20 MiB，请缩小后重试：' + name);
   return { size: stat.size, mtimeMs: stat.mtimeMs };
 }
 
@@ -25,7 +23,6 @@ export async function agentImages(root: string, names: string[], signal: AbortSi
     info.set(name, await inspect(root, name));
   }
   async function encode(messages: AgentInput[]) {
-    let total = 0;
     const result: AgentInput[] = [];
     for (const m of messages) {
       if (!m.images?.length) { result.push(m); continue; }
@@ -35,8 +32,6 @@ export async function agentImages(root: string, names: string[], signal: AbortSi
         const stat = await inspect(root, name), original = info.get(name);
         if (stat.size !== original?.size || stat.mtimeMs !== original.mtimeMs)
           throw Error('图片已变更，请重新发送：' + name);
-        total += stat.size;
-        if (total > imageLimit) throw Error('一次请求的图片合计超过 20 MiB。');
         const bytes = await fs.readFile(path.join(root, name), { signal });
         const mime = /\.png$/i.test(name) && bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) ? 'png'
           : /\.jpe?g$/i.test(name) && bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255])) ? 'jpeg'

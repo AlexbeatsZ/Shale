@@ -1,4 +1,4 @@
-import { imageLimit, type ImageInfo } from './agentImages';
+import type { ImageInfo } from './agentImages';
 import { createHash } from 'node:crypto';
 import { studyInstructions, type AgentInput } from './agentTypes';
 
@@ -60,7 +60,6 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
   const { countTokens } = await import('gpt-tokenizer/encoding/o200k_base');
   const tokens = (text: string) => countTokens(text, { disallowedSpecial: new Set<string>() });
   const imageTokens = 1024;
-  const bytes = (name: string) => options.imageInfo?.get(name)?.size ?? 0;
   const size = (message: AgentInput) => tokens(message.text) + 12 + imageTokens * (message.images?.length ?? 0);
   const limit = Math.floor(contextWindow * 0.8) - 256 - tokens(instructions);
   const last = messages.length - 1;
@@ -68,14 +67,10 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
   const tooLarge = () => Error('学习提示词、当前问题与固定资料占用过多上下文，请缩小选区或选择窗口更大的模型。');
   if (capacity < 0) throw tooLarge();
   const suffix = new Array<number>(last + 1);
-  const imageBytes = (m: AgentInput) => (m.images ?? []).reduce((sum, name) => sum + bytes(name), 0);
-  let total = imageBytes(messages[last]) + (options.toolImageBytes ?? 0);
-  if (total > imageLimit) throw Error('本轮图片合计超过 20 MiB，请缩小图片或分次发送。');
   suffix[last] = 0;
   for (let i = last - 1; i >= 0; i--) {
     if (i % 128 === 0) { await new Promise(resolve => setImmediate(resolve)); signal.throwIfAborted(); }
-    total += imageBytes(messages[i]);
-    suffix[i] = total > imageLimit ? Infinity : suffix[i + 1] + size(messages[i]);
+    suffix[i] = suffix[i + 1] + size(messages[i]);
   }
   // A forced compaction has nothing to summarize on the first turn. Keep that
   // request a no-op instead of treating an empty prefix as an overflow.
@@ -125,7 +120,7 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
   const room = limit - maxSummary - tokens(prompt) - Math.max(128, tokens(format) + 32);
   const chunkSize = room - Math.max(32, tokens(user) + 8, tokens(assistant) + 8);
   if (room < 64 || chunkSize < 32) throw Error('压缩提示词过长，请缩短文本或选择窗口更大的模型。');
-  let block = '', used = 0, pictures: string[] = [], batchBytes = 0;
+  let block = '', used = 0, pictures: string[] = [];
   async function flush() {
     if (!block) return;
     signal.throwIfAborted();
@@ -139,7 +134,6 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
     block = '';
     used = 0;
     pictures = [];
-    batchBytes = 0;
   }
   for (let i = start; i < end; i++) {
     const m = messages[i];
@@ -154,9 +148,8 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
       const label = '\n' + image + ' ' + name;
       const cost = imageTokens + tokens(label) + 4;
       if (cost > room) throw tooLarge();
-      if (used + cost > room || batchBytes + bytes(name) > imageLimit) await flush();
+      if (used + cost > room) await flush();
       pictures.push(name);
-      batchBytes += bytes(name);
       block += label;
       used += cost;
     }

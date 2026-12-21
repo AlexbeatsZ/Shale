@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { closeTerminals, executeTool, toolsFor } from './agentTools';
 
 let base: string, root: string, outside: string;
@@ -42,6 +43,7 @@ it('rejects traversal and linked directories in vault while allowing absolute lo
   await expect(executeTool('list_dir', { path: 'alias' }, ctx('vault'))).rejects.toThrow();
   await expect(executeTool('search_files', { query: 'outside' }, ctx('vault'))).resolves.toMatchObject({ entries: [] });
   await expect(executeTool('read_file', { path: outside }, ctx('machine'))).resolves.toMatchObject({ content: 'outside' });
+  await expect(executeTool('read_file', { path: pathToFileURL(outside).href }, ctx('machine'))).resolves.toMatchObject({ content: 'outside' });
 });
 
 it('paginates across UTF-8 boundaries and finds nested files and snippets', async () => {

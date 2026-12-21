@@ -1,6 +1,5 @@
 import path from 'node:path';
 import { z } from 'zod/v4';
-import { imageLimit } from './agentImages';
 import { read, resolve, type Context } from './agentTools';
 
 const filePath = z.string().min(1).max(4096).regex(/^[^\0]+$/);
@@ -25,7 +24,7 @@ function tool(name: string, description: string, schema: z.ZodType) {
   return { name, description, parameters };
 }
 export const visualTools = [
-  tool('view_image', '直接查看本机 PNG、JPEG 或 WebP 图片，单张最多 20 MiB。', image),
+  tool('view_image', '按需查看本机 PNG、JPEG 或 WebP 图片。', image),
   tool('view_document', '读取 PDF/PPT/PPTX。页码从 1 开始。info 大纲、search 按 query 搜索（可用 start_page 和 page_count）。read 按 pages 读文字（最多 20 页），render 看图（最多 3 页）。单页可用 rect=[左,上,宽,高]（0–1），或用 objects 列举单页 PDF 位图再用 object 指定图片渲染。', document),
 ];
 
@@ -61,9 +60,9 @@ export function pdfClient(contents: Electron.WebContents): PdfClient {
   };
 }
 
-async function readBytes(ctx: Context, file: string, limit: number) {
+async function readBytes(ctx: Context, file: string, limit?: number) {
   const { size } = await read(ctx, file, 0, 0);
-  if (size > limit) throw Error('文件超过 ' + (limit / 1024 / 1024) + ' MiB，请缩小后再试。');
+  if (limit !== undefined && size > limit) throw Error('文件超过 ' + (limit / 1024 / 1024) + ' MiB，请缩小后再试。');
   const result = await read(ctx, file, 0, size);
   ctx.signal.throwIfAborted();
   if (result.size !== size || result.bytes.length !== size) throw Error('文件读取不完整，请重试。');
@@ -83,7 +82,7 @@ export async function executeVisual(name: string, args: unknown, ctx: Context & 
   if (name === 'view_image') {
     const { path: inputPath } = image.parse(args);
     const file = resolve(ctx, inputPath);
-    const bytes = await readBytes(ctx, file, imageLimit);
+    const bytes = await readBytes(ctx, file);
     const mime = /\.png$/i.test(file) && bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) ? 'png'
       : /\.jpe?g$/i.test(file) && bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255])) ? 'jpeg'
       : /\.webp$/i.test(file) && bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP' ? 'webp' : '';

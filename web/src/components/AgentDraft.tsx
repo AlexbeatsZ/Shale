@@ -148,11 +148,10 @@ export default forwardRef<AgentDraftHandle, DraftProps>(function AgentDraft(prop
       onUndo={() => { history(false); return session.snapshot; }}
       onRedo={() => { history(true); return session.snapshot; }}
       onPasteImages={async (files, view) => {
-        const images = files.filter(file => file.type.startsWith('image/'));
-        if (!images.length) return;
+        if (!files.length) return;
         openSkills(false);
         const { from, to } = view.state.selection.main;
-        const position = await chat.paste(images, from, to);
+        const position = await chat.paste([...files], from, to);
         if (position === undefined) return;
         // A replacement or submission can land before the next frame. The
         // insertion offset belongs only to the draft that received the image.
