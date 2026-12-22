@@ -12,6 +12,9 @@ import { rebuildGraphFromCatalog } from './links.js';
 const MARKDOWN = /\.(md|markdown)$/i;
 /** Serializing the cache blocks the event loop for seconds; keep it off the boot path. */
 const SAVE_DELAY_MS = 30_000;
+// JSON.parse and MiniSearch hydration briefly coexist with the raw string.
+const MAX_CACHE_BYTES = 96 * 1024 * 1024;
+const LARGE_MARKDOWN_BYTES = 16 * 1024 * 1024;
 
 export interface SearchCache {
   root: string;
@@ -29,6 +32,7 @@ export interface SearchCache {
 export async function loadSearchCache(): Promise<SearchCache | undefined> {
   if (!supportsSearchCache()) return undefined;
   try {
+    if ((await fs.stat(INDEX_FILE)).size > MAX_CACHE_BYTES) return undefined;
     const [root, raw] = await Promise.all([getVaultRoot(), fs.readFile(INDEX_FILE, 'utf8')]);
     const saved = JSON.parse(raw);
     if (saved.version !== SEARCH_VERSION || saved.catalogSchema !== CATALOG_SCHEMA_VERSION || saved.root !== root ||
@@ -91,6 +95,7 @@ export async function rebuildVaultIndex(restore: boolean | Promise<SearchCache |
   const cache = restore === true ? loadSearchCache() : restore || undefined;
   const root = await getVaultRoot();
   const next = new VaultCatalog();
+  let markdownBytes = 0;
   async function walk(dir: string, prefix = '') {
     const entries = await fs.readdir(dir, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return [];
@@ -108,13 +113,16 @@ export async function rebuildVaultIndex(restore: boolean | Promise<SearchCache |
       const stat = stats[index];
       if (!stat) continue;
       const rel = prefix + entry.name;
+      if (entry.isFile() && MARKDOWN.test(rel)) markdownBytes += stat.size;
       next.putPath(rel, entry.isDirectory(), `${stat.mtimeMs}:${stat.ctimeMs}:${stat.size}`);
       if (entry.isDirectory()) await walk(path.join(dir, entry.name), rel + '/');
     }
   }
   await walk(root);
   if (runtimeCapabilities.indexProgress) console.log(`[vault index] scanned ${next.entries.size} paths`);
-  const saved = await cache;
+  const large = markdownBytes > LARGE_MARKDOWN_BYTES;
+  const saved = large ? undefined : await cache;
+  let startLargeIndex: (() => void) | undefined;
   let engine: QmdEngine | undefined,
     changed = true;
   if (saved?.root === root)
@@ -126,6 +134,7 @@ export async function rebuildVaultIndex(restore: boolean | Promise<SearchCache |
     }
   if (!engine) {
     engine = new QmdEngine(next);
+    if (large) engine.deferLargeIndex(new Promise<void>(resolve => { startLargeIndex = resolve; }));
     let indexedNotes = 0;
     for (const [rel, entry] of next.entries) {
       if (entry.kind !== 'file' || !MARKDOWN.test(rel)) continue;
@@ -144,5 +153,6 @@ export async function rebuildVaultIndex(restore: boolean | Promise<SearchCache |
   replaceSearch(engine);
   rebuildGraphFromCatalog();
   if (engine === saved?.engine) saved.startIndexLoad();
-  if (changed) scheduleSave(engine, root);
+  startLargeIndex?.();
+  if (changed && !large) scheduleSave(engine, root);
 }

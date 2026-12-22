@@ -84,7 +84,6 @@ export class QmdEngine {
       path: rel,
       body: note.body.slice(0, MAX_BODY),
     };
-    for (const field of FIELDS) doc['py_' + field] = phoneticTokens(doc[field]).join(' ');
     return doc;
   }
   async build(): Promise<void> {
@@ -120,7 +119,12 @@ export class QmdEngine {
       this.pending.set(rel, doc);
       return;
     }
+    this.indexDoc(rel, doc);
+  }
+
+  private indexDoc(rel: string, doc: QmdDoc | null): void {
     if (doc) {
+      for (const field of FIELDS) doc['py_' + field] = phoneticTokens(doc[field]).join(' ');
       if (this.mini.has(rel)) this.mini.replace(doc);
       else this.mini.add(doc);
     } else if (this.mini.has(rel)) this.mini.discard(rel);
@@ -414,6 +418,7 @@ export class QmdEngine {
   }
 
   /** `root` is the Vault this engine was built from, not the current setting. */
+  private largeVault = false;
   private cacheWrite: Promise<void> = Promise.resolve();
   save(root: string): Promise<void> {
     this.cacheWrite = this.cacheWrite.then(() => this.writeCache(root));
@@ -422,10 +427,12 @@ export class QmdEngine {
   async flushCache(): Promise<void> { await this.cacheWrite; }
 
   private async writeCache(root: string): Promise<void> {
-    if (!supportsSearchCache()) return;
+    if (!supportsSearchCache() || this.largeVault) return;
     try {
       await this.loaded();
-      if (!this.ready) return;
+      // MiniSearch.toJSON expands sparse postings into dense object storage.
+      // Check before allocating that copy, including on an incremental import.
+      if (!this.ready || this.mini.termCount > 250_000 || process.memoryUsage().heapUsed > 768 * 1024 * 1024) return;
       await fs.mkdir(config.dataDir, { recursive: true });
       const payload = {
         version: SEARCH_VERSION,
@@ -449,21 +456,39 @@ export class QmdEngine {
    * A failed load clears readiness, so the next search takes the rebuild path.
    */
   loadMini(json: Parameters<typeof MiniSearch.loadJS>[0], start: Promise<void> = Promise.resolve()): void {
-    this.loading = start.then(() => MiniSearch.loadJSAsync<QmdDoc>(json, this.indexOptions())).then(
-      mini => {
-        this.mini = mini;
-      },
-      error => {
-        console.warn('[search] saved index load failed; rebuilding on demand', error);
+    this.load(start.then(() => MiniSearch.loadJSAsync<QmdDoc>(json, this.indexOptions())));
+  }
+
+  /** Publish the catalog first. Queue only the last version of each document. */
+  deferLargeIndex(start: Promise<void>) {
+    this.largeVault = true;
+    this.load(start.then(() => this.mini));
+  }
+
+  private load(index: Promise<MiniSearch<QmdDoc>>) {
+    this.loading = (async () => {
+      try {
+        this.mini = await index;
+        let deadline = performance.now() + 20;
+        // Map iteration also visits edits appended during a yield. Remove each
+        // entry before indexing so a newer edit cannot be lost or overwritten.
+        for (const [rel, doc] of this.pending) {
+          this.pending.delete(rel);
+          this.indexDoc(rel, doc);
+          if (performance.now() >= deadline) {
+            await new Promise<void>(resolve => setImmediate(resolve));
+            deadline = performance.now() + 20;
+          }
+        }
+      } catch (error) {
+        console.warn('[search] index load failed; rebuilding on demand', error);
         this.loadFailed = true;
         this.ready = false;
-      },
-    ).finally(() => {
-      this.loading = undefined;
-      const pending = [...this.pending];
-      this.pending.clear();
-      if (!this.loadFailed) for (const [rel, doc] of pending) this.applyDoc(rel, doc);
-    });
+      } finally {
+        this.pending.clear();
+        this.loading = undefined;
+      }
+    })();
   }
   async loaded(): Promise<void> {
     await this.loading;

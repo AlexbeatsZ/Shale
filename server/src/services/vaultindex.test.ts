@@ -125,3 +125,37 @@ it('ignores a cache built for another Vault', async () => {
   expect(state.parsed).toEqual(['a.md']);
   expect(hits('alpha')).toEqual(['a.md']);
 });
+
+it('defers large vault postings, keeps the latest edit and skips JSON export', async () => {
+  const engine = new QmdEngine(new VaultCatalog());
+  let start!: () => void;
+  engine.deferLargeIndex(new Promise<void>(resolve => { start = resolve; }));
+  engine.upsertNote('a.md', parseNote('a.md', 'alpha'));
+  engine.upsertNote('b.md', parseNote('b.md', 'beta'));
+  engine.finish();
+  expect(engine.catalog.notes.size).toBe(2);
+  expect(engine['mini'].documentCount).toBe(0);
+  engine.upsertNote('a.md', parseNote('a.md', 'delta'));
+  engine.remove('b.md');
+  start();
+  await engine.loaded();
+  expect(engine['mini'].documentCount).toBe(1);
+  expect(engine['mini'].search('delta').map(hit => hit.id)).toEqual(['a.md']);
+  expect(engine['mini'].search('alpha')).toEqual([]);
+  const serialize = vi.spyOn(engine['mini'], 'toJSON');
+  await engine.save(state.root);
+  expect(serialize).not.toHaveBeenCalled();
+});
+
+it('rejects oversized caches before reading their contents', async () => {
+  const file = path.join(state.root, '.cache', 'qmd-index.json');
+  await fs.writeFile(file, '');
+  await fs.truncate(file, 97 * 1024 * 1024);
+  const read = vi.spyOn(fs, 'readFile');
+  try {
+    expect(await loadSearchCache()).toBeUndefined();
+    expect(read.mock.calls.some(([name]) => name === file)).toBe(false);
+  } finally {
+    read.mockRestore();
+  }
+});

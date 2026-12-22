@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-22（学习请求自动恢复）
+Cập nhật lần cuối: 2026-12-22（大库启动与搜索）
+
+- [x] PRD 1.195 大库启动与搜索缓存内存上限，Mac 0.2.77 已原位更新。
 
 - [x] PRD 1.194 学习请求自动恢复和断流验收，Mac 0.2.76 已原位更新。
 
@@ -1413,6 +1415,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-22 PRD 1.195 验收覆盖全文索引完成、延迟写缓存与重启。
 
 - 2026-12-22 PRD 1.194 对照 Codex 0.162.1 分开处理请求重试和流重连，保留当前工具上下文。
 

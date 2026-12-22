@@ -30,8 +30,15 @@ Replace/discard leave stale postings. MiniSearch's batched vacuum (including
 `autoVacuum`) awaits between batches while iterating its radix tree, and an
 interleaved save crashed `TreeIterator.dive`, so `autoVacuum` stays off. The engine
 vacuums once `dirtCount >= 1000` and `dirtFactor >= 0.1` with an unbounded batch
-size, which finishes synchronously inside the triggering mutation. Cold start
-restores the already parsed cache object with `MiniSearch.loadJS`.
+size, which finishes synchronously inside the triggering mutation. Small vaults can restore
+the parsed cache with `MiniSearch.loadJSAsync`.
+
+Above 16 MiB of visible Markdown, publish the catalog and graph before building
+full-text and phonetic postings. Keep the latest change per path, including
+deletions. Yield between documents after about 20 ms of work. Full-text search
+waits for completion. These vaults skip cache hydration and export. Skip reading
+cache files over 96 MiB. Also skip export above 250,000 terms or 768 MiB of used
+heap because serializing the postings can exhaust the Electron server heap.
 
 `vaultindex` is the full-build owner: one file enumeration, one read/parse per
 Markdown file, then synchronous publication of catalog/search/graph. The existing
