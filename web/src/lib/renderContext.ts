@@ -49,6 +49,7 @@ export interface RenderContext {
   openLink: (target: string, intent?: LinkIntent) => void;
   agentPageId?: string;
   localImage?: (path: string) => Promise<string>;
+  localDocument?: (path: string) => Promise<{ path: string; data: Uint8Array }>;
   openLocalFile?: (path: string) => Promise<void>;
   importLocalFile?: (path: string) => Promise<string | undefined>;
   navigationId?: string;

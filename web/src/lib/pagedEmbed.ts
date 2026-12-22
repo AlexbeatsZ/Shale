@@ -8,6 +8,7 @@ import { contextOf } from './renderContext';
 import { createLoadingElement } from './loadingElement';
 import { RenderLifetime } from './shale/renderLifetime';
 import { useStore } from './store';
+import { localFilePath } from './localFileLinks';
 
 const mounts = new WeakMap<HTMLElement, RenderLifetime>();
 
@@ -29,9 +30,17 @@ export class PagedEmbedWidget extends WidgetType {
     const status = createLoadingElement(doc, { size: 'inline', label: '引用' });
     host.append(status);
     void (async () => {
-      const resolved = resolveTarget(this.target, this.source, this.files());
-      if (resolved.status !== 'resolved') throw Error(resolved.status === 'ambiguous' ? '有多个同名文件，请填写完整路径' : '找不到原文');
-      const path = resolved.path;
+      const local = context.localDocument && localFilePath(this.target, context.agentPageId);
+      let path: string;
+      let localData: Uint8Array | undefined;
+      if (local && /\.(?:pdf|pptx?)$/i.test(local)) {
+        const document = await context.localDocument!(local);
+        path = document.path; localData = document.data;
+      } else {
+        const resolved = resolveTarget(this.target, this.source, this.files());
+        if (resolved.status !== 'resolved') throw Error(resolved.status === 'ambiguous' ? '有多个同名文件，请填写完整路径' : '找不到原文');
+        path = resolved.path;
+      }
       host.dataset.pagedSource = path;
       let ratios = pageRatios.get(view);
       if (!ratios) pageRatios.set(view, ratios = new Map());
@@ -47,7 +56,7 @@ export class PagedEmbedWidget extends WidgetType {
           stop(); stop = bindDarkMedia(host, enabled);
         }
       }));
-      const acquired = await acquirePdfResource(path, lifetime.signal);
+      const acquired = await acquirePdfResource(path, lifetime.signal, localData);
       try {
         if (!this.reference.object && !ratios.has(key)) {
           const { resource } = acquired;

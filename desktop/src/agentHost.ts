@@ -7,6 +7,7 @@ import { accessStore, packsDirectory } from './agentAccess';
 import { prepareFolder, saveArtifact } from './agentWorkspace';
 import { webReferences } from './agentWeb';
 import { pdfClient } from './agentVisual';
+import { convertLegacyPpt } from './agentOffice';
 import { AgentQuestions } from './agentInteraction';
 import { openRuntime } from './agentRuntime';
 import { TurnMeter } from './agentUsage';
@@ -186,6 +187,14 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       throw Error('图片文件无效。');
     const mime = ext === 'jpg' ? 'jpeg' : ext === 'svg' ? 'svg+xml' : ext;
     return 'data:image/' + mime + ';base64,' + (await fs.readFile(file)).toString('base64');
+  });
+  handle('local-document', async (_win, requested: unknown) => {
+    const file = await localPath(requested);
+    const stat = await fs.stat(file);
+    if (!stat.isFile() || stat.size > 64 * 1024 * 1024 || !/\.(?:pdf|pptx?)$/i.test(file))
+      throw Error('文档文件无效或超过 64 MiB。');
+    const converted = await convertLegacyPpt(file, AbortSignal.timeout(300000));
+    return { path: converted ? 'document.pdf' : 'document' + path.extname(file).toLowerCase(), data: converted ?? new Uint8Array(await fs.readFile(file)) };
   });
   handle('open-local', async (_win, requested: unknown) => {
     await openExistingPath(await localPath(requested));

@@ -348,6 +348,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
       ...context,
       agentPageId: page.id,
       localImage: target => host.localImage(target),
+      localDocument: target => host.localDocument(target),
       openLocalFile: target => host.openLocal(target).catch(error => context.reportError?.(reason(error))),
       importLocalFile: async target => {
         const path = await host.importLocal(target);

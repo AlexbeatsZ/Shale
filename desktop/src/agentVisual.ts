@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod/v4';
 import { read, resolve, type Context } from './agentTools';
+import { convertLegacyPpt } from './agentOffice';
 
 const filePath = z.string().min(1).max(4096).regex(/^[^\0]+$/);
 const image = z.strictObject({ path: filePath });
@@ -26,7 +27,7 @@ function tool(name: string, description: string, schema: z.ZodType) {
 }
 export const visualTools = [
   tool('view_image', '按需查看本机 PNG、JPEG 或 WebP 图片。', image),
-  tool('view_document', '读取 PDF/PPT/PPTX。页码从 1 开始。可以传仓库相对路径，也可以传当前仓库内唯一的文件名。info 大纲、search 按 query 搜索（可用 start_page 和 page_count）。read 按 pages 读文字（最多 20 页），render 看图（最多 3 页）。单页可用 rect=[左,上,宽,高]（0–1），或用 objects 列举单页 PDF 位图再用 object 指定图片渲染。', document),
+  tool('view_document', '读取 PDF/PPT/PPTX。页码从 1 开始。path 可以是仓库相对路径、当前仓库内唯一文件名，或已授权的本机绝对路径。外部路径只读，不要改写成 Vault 相对路径。info 大纲、search 按 query 搜索（可用 start_page 和 page_count）。read 按 pages 读文字（最多 20 页），render 看图（最多 3 页）。单页可用 rect=[左,上,宽,高]（0–1），或用 objects 列举单页 PDF 位图再用 object 指定图片渲染。', document),
 ];
 
 type Request = { name: string; input: Omit<z.infer<typeof document>, 'action'>; data?: Uint8Array };
@@ -135,15 +136,17 @@ export async function executeVisual(name: string, args: unknown, ctx: Context & 
   const inVault = !path.isAbsolute(relative) && relative.split(path.sep).every(p => !p.startsWith('.') && p !== 'node_modules');
   // Preserve PDF.js range loading for Vault documents. Outside that scope
   // pass only the authorized file's bytes, never an arbitrary file URL.
-  const bytes = inVault ? (await read(ctx, file, 0, 1024)).bytes : await readBytes(ctx, file, 64 * 1024 * 1024);
-  const header = bytes.subarray(0, 1024);
-  const valid = /\.pdf$/i.test(file) ? header.includes('%PDF-')
+  const converted = /\.ppt$/i.test(file) ? await convertLegacyPpt(file, ctx.signal) : undefined;
+  const bytes = converted ?? (inVault ? (await read(ctx, file, 0, 1024)).bytes : await readBytes(ctx, file, 64 * 1024 * 1024));
+  const header = Buffer.from(bytes.subarray(0, 1024));
+  const valid = converted ? header.includes(Buffer.from('%PDF-')) : /\.pdf$/i.test(file) ? header.includes(Buffer.from('%PDF-'))
     : header.subarray(0, 2).equals(Buffer.from('504b', 'hex')) || header.subarray(0, 8).equals(Buffer.from('d0cf11e0a1b11ae1', 'hex'));
   if (!valid) throw Error('不是有效的分页文档文件。');
   ctx.signal.throwIfAborted();
+  const readerPath = converted ? 'document.pdf' : inVault ? relative.split(path.sep).join('/') : 'document' + path.extname(file).toLowerCase();
   const result = await ctx.pdf({
-    name: actions[action], input: { path: inVault ? relative.split(path.sep).join('/') : 'document' + path.extname(file).toLowerCase(), ...params },
-    data: inVault ? undefined : new Uint8Array(bytes),
+    name: actions[action], input: { path: readerPath, ...params },
+    data: converted || !inVault ? new Uint8Array(bytes) : undefined,
   }, ctx.signal);
   ctx.signal.throwIfAborted();
   if (action !== 'render') return { text: JSON.stringify({ ...result, path: inputPath }) };

@@ -10,6 +10,7 @@ import { editFootnote, editFootnoteTarget } from './footnoteEditor';
 import { TEXT_EXT_RE } from './media';
 import { api } from './api';
 import { createLoadingElement } from './loadingElement';
+import { localFilePath } from './localFileLinks';
 
 export function bindRenderedLink(anchor: HTMLAnchorElement, view: EditorView, target: string, footnote = false) {
   anchor.href = target; anchor.dataset.previewLink = target;
@@ -27,6 +28,7 @@ export function mountLinkPreview(host: HTMLElement, context: RenderContext, targ
   const document = host.ownerDocument, lifetime = new RenderLifetime(); void lifetime.load();
   let active: RenderLifetime | undefined, pending: RenderLifetime | undefined;
   const resolved = resolveTarget(target, context.sourcePath, context.files());
+  const localDocumentPath = context.localDocument && localFilePath(target, context.agentPageId);
   const title = document.createElement('a'); title.className = 'cm-link-preview-header';
   title.textContent = resolved.status === 'resolved' ? resolved.path + (resolved.fragment ? '#' + resolved.fragment : '') : target;
   title.href = target; bindLinkActions(title, intent => context.openLink(target, intent));
@@ -72,15 +74,17 @@ export function mountLinkPreview(host: HTMLElement, context: RenderContext, targ
   const local = !isGlobalContentTarget(target) && (!destination.path || destination.path === context.sourcePath);
   // Published pages are outside the file tree. Resolve their exact path
   // before opening the same read-only preview as an indexed page.
-  if ((resolved.status === 'resolved' || resolved.status === 'missing') && /\.(pdf|pptx?)$/i.test(resolved.path)) {
+  if (((resolved.status === 'resolved' || resolved.status === 'missing') && /\.(pdf|pptx?)$/i.test(resolved.path)) ||
+      (localDocumentPath && /\.(pdf|pptx?)$/i.test(localDocumentPath))) {
     // A binary attachment is not a Markdown DocumentSession. Share only the
     // read-only resource, with cancellation and the same per-file appearance.
     void Promise.all([import('./pdf/resource'), import('./pdf/preferences'), import('./mediaFilter'), import('./store')]).then(async ([{ acquirePdfResource }, { pdfDarkPreference }, { bindDarkMedia }, { useStore }]) => {
       if (lifetime.signal.aborted) return;
-      const path = resolved.status === 'resolved' ? resolved.path : (await api.resolve(target, context.sourcePath)).path;
+      const local = localDocumentPath && context.localDocument ? await context.localDocument(localDocumentPath) : undefined;
+      const path = local?.path ?? (resolved.status === 'resolved' ? resolved.path : (await api.resolve(target, context.sourcePath)).path);
       if (lifetime.signal.aborted) return;
       if (!path) { body.textContent = '未找到链接目标'; return; }
-      const acquired = await acquirePdfResource(path, lifetime.signal);
+      const acquired = await acquirePdfResource(path, lifetime.signal, local?.data);
       if (lifetime.signal.aborted) { acquired.release(); return; }
       lifetime.register(acquired.release);
       const canvas = document.createElement('canvas'); canvas.style.cssText = 'max-width:100%;height:auto;filter:var(--embed-filter, none)';
