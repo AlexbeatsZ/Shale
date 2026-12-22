@@ -16,6 +16,16 @@ import { resolveAgentOutput } from '../services/vaultFile.js';
 
 export const searchRouter = Router();
 
+searchRouter.post('/agent-memory-sources', asyncHandler(async (req, res) => {
+  const ids = req.body?.ids;
+  if (!Array.isArray(ids) || ids.length > 512 || ids.some(id => typeof id !== 'string' || !/^msg-u-[a-f0-9]{32}$/.test(id)))
+    throw Object.assign(new Error('Invalid question IDs'), { status: 400 });
+  res.json(ids.map(id => {
+    const result = catalog.resolve('^' + id);
+    return result.status === 'resolved' ? result.path : null;
+  }));
+}));
+
 searchRouter.post('/occupied-content-ids', asyncHandler(async (req, res) => {
   const names = req.body?.names;
   if (!Array.isArray(names) || names.some(id => typeof id !== 'string' || !id))

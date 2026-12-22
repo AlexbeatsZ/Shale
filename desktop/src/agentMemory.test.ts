@@ -1,3 +1,4 @@
+import { readAgentMemory } from './agentMemoryRead';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -152,7 +153,6 @@ it('rejects linked files before the model receives existing records', async () =
 });
 
 it('creates, retrieves and reorganizes dynamic topics without moving manual notes or losing sources', async () => {
-  const { readAgentMemory } = await import('./agentMemoryRead');
   await write(file('甲'), hand + old + '\r\n');
   const memory = path.dirname(path.dirname(file('甲')));
   const summary = path.join(memory, 'memory_summary.md'), archive = path.join(memory, 'MEMORY.md');
@@ -210,4 +210,36 @@ it('rejects paths, hidden scratch names, fabricated archive references and concu
   await expect(m.run()).rejects.toThrow('已变化');
   expect(await fs.readFile(archive, 'utf8')).toBe('手写');
   await expect(fs.stat(file())).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('excludes moved sources from consolidation and summaries while retaining their original lines', async () => {
+  const m = model();
+  await write(file('甲'), hand + old + '\r\n');
+  const paths = new Map([[turn.id, folder + '/甲/课/新名.md'], ['msg-u-' + 'b'.repeat(32), folder + '/其他.md']]);
+  const run = () => maintain({ root, folder }, '甲', [turn], m.infer, m.check, m.approve, async () => paths);
+  await run();
+  expect(m.infer).toHaveBeenCalledTimes(3);
+  expect(JSON.stringify(m.infer.mock.calls)).not.toContain('学完第一章');
+  expect(await fs.readFile(file('甲'), 'utf8')).toContain(old);
+  const read = async () => JSON.stringify(await readAgentMemory(path.join(root, folder), folder, '甲', '第一章', 32768, async () => paths));
+  expect(await read()).toContain('最近学过第二章');
+  expect(await read()).not.toContain('学完第一章');
+  paths.set(turn.id, folder + '/新名.md');
+  expect(await read()).not.toMatch(/第二章|第一章/);
+  expect(await read()).toContain('手写提醒');
+  m.infer.mockClear();
+  expect(await run()).toContain('已移出');
+  expect(m.infer).not.toHaveBeenCalled();
+  paths.set(turn.id, folder + '/甲/移回.md');
+  expect(await read()).toContain('最近学过第二章');
+});
+
+it('rechecks the project after approval and refuses to publish a moved question', async () => {
+  const m = model();
+  const paths = new Map([[turn.id, folder + '/项目/对话.md']]);
+  await expect(maintain({ root, folder }, '项目', [turn], m.infer, m.check, async () => {
+    paths.set(turn.id, folder + '/其他/对话.md');
+    return true;
+  }, async () => paths)).rejects.toThrow('来源已变化');
+  await expect(fs.stat(file('项目'))).rejects.toMatchObject({ code: 'ENOENT' });
 });

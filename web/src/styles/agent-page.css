@@ -705,6 +705,7 @@
   .agent-page .agent-send { width: 40px; height: 40px; min-width: 40px; }
 }
 
+.agent-message.user > .agent-activity { align-self: stretch; }
 .agent-activity {
   color: var(--md-sys-color-on-surface-variant);
   font: var(--ui-type-support);

@@ -115,7 +115,7 @@ class Conversation {
       return;
     }
     this.interjection = undefined;
-    this.update({ draft: '' });
+    this.update({ draft: '', retry: undefined });
     await this.send(name, effort, verbosity, undefined, text);
   }
   answer = (token: string, index: number, reply: Inquiry['replies'][number]) => {
@@ -376,9 +376,14 @@ class Conversation {
       window.clearTimeout(saveTimer);
       await checkpoint;
     };
-    // Fixed references are scoped to the submitted turn and disappear as
-    // soon as the question is sent, including when the request is interrupted.
-    this.update({ pending: id, pins: [], final: false, activity: [], draft: '', error: '', partial, liveId, compacting: false, compactNext: false, plan: undefined, inquiry: undefined });
+    // Progress can precede the first answer token. In that case the question
+    // is the only durable identity available for this interrupted attempt.
+    const previous = this.state.activity;
+    const carried = continuing ? previous : [];
+    const records = !continuing && previous.length && last && (last.role === 'user' || last.id === this.state.liveId)
+      ? { ...this.state.records, [last.id]: [...(this.state.records[last.id] ?? []), ...previous] }
+      : this.state.records;
+    this.update({ pending: id, pins: [], final: false, records, activity: carried, draft: '', error: '', partial, liveId, compacting: false, compactNext: false, plan: undefined, inquiry: undefined });
     const flush = () => {
       window.clearTimeout(saveTimer);
       saveTimer = undefined;
@@ -407,7 +412,7 @@ class Conversation {
           }).catch(e => this.update({ error: String(e) }));
         }
         partial = savedRaw = savedBody = prefix;
-        this.update({ partial, compacting: false, activity: event.data, final: event.final });
+        this.update({ partial, compacting: false, activity: [...carried, ...event.data], final: event.final });
       } else if (event.type === 'plan') this.update({ plan: event.data });
       else this.update({ inquiry: event.data && { ...event.data, replies: event.data.questions.map(() => ({ text: '' })) } });
     });
@@ -420,7 +425,7 @@ class Conversation {
         continuation: prefix || undefined, regenerate: action === 'regenerate', messages: [
         ...prior.map(({ role, text }) => agentInput(role, text)), agentInput('user', draft, pins),
       ] };
-      const change = continuing && last?.state === 'streaming' ? undefined : reuse ? updateAgentPins(doc.analysis, pins)
+      const change = continuing || reuse ? updateAgentPins(doc.analysis, pins)
         : appendAgentMessage(doc.analysis, 'user', draft, '', { pins });
       if (change) doc.edit(version, [change], 'agent-question');
       submitted = true;
@@ -453,16 +458,16 @@ class Conversation {
       checkTurn();
       await write(partial, false, epoch);
       const reply = agentPage(doc.analysis)?.messages.at(-1);
-      const records = activity?.length && reply?.role === 'assistant'
-        ? { ...this.state.records, [reply.id]: activity } : this.state.records;
-      this.update({ records, activity: [], partial: '' });
+      const completed = activity?.length ? [...carried, ...activity] : this.state.activity;
+      const savedRecords = completed.length && reply?.role === 'assistant'
+        ? { ...this.state.records, [reply.id]: completed } : this.state.records;
+      this.update({ records: savedRecords, activity: [], partial: '' });
       if (usage) {
         this.update({ usage: { ...usage, ...addUsage(this.state.usage, usage) } });
         this.persistInfo();
       }
       this.update({ compressed, usedSkills, skillWarning, retry: undefined });
       if (!this.stopped && !doc.snapshot.dirty && !doc.snapshot.conflict && doc.id === originalPath) {
-        this.update({ pins: this.state.pins.filter(pin => !pins.includes(pin)) });
         void host.memorySaved(id, questionId).catch(() => {});
       }
       this.update({ partial: '', error: '' });
@@ -486,7 +491,10 @@ class Conversation {
       const activity: AgentActivity[] = this.state.activity.map(row =>
         row.status === 'running' ? { ...row, status: 'interrupted' } : row);
       this.update({ activity, partial: appended ? '' : (partial || projection()), error: reason,
-        ...(!appended && !this.state.draft && !this.interjection && { draft }),
+        ...(!appended && !this.interjection && {
+          ...(!this.state.draft && { draft }),
+          pins: [...pins, ...this.state.pins.filter(pin => !pins.some(p => samePin(p, pin)))],
+        }),
         retry: submitted && !appended ? { version, draft } : undefined });
     } finally {
       offInteraction(); off(); window.clearTimeout(timer); release?.();

@@ -1,3 +1,4 @@
+import type { MemorySources } from './agentMemorySources';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -180,6 +181,7 @@ description: 按照实验谱图整理特征峰、归属与易错点，适用于�
 type Instruction = (name: string, id?: string) => Promise<string>;
 
 interface Selection {
+  sources?: MemorySources;
   question: string;
   auto: boolean;
   contextWindow: number;
@@ -223,7 +225,7 @@ export async function readAgentPrompts(dataDir: string, expectedVault: string, s
   const project = pagePath === undefined ? undefined : projectName(folder, pagePath);
   const projectFile = project && project + '/Prompts/Agent.md';
   const extra = projectFile && await prompt(home, projectFile);
-  const memory = memoryEnabled ? await readAgentMemory(home, folder, project, selection?.question, selection?.contextWindow) : [];
+  const memory = memoryEnabled ? await readAgentMemory(home, folder, project, selection?.question, selection?.contextWindow, selection?.sources) : [];
   const variables: Record<string, string> = {
     folder: JSON.stringify(folder),
     projectFile: JSON.stringify(projectFile ?? null),

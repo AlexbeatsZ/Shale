@@ -1,3 +1,4 @@
+import { excludedSources, visibleTopics, type MemorySources } from './agentMemorySources';
 import { core, readDraft, topicNames, topicVersion } from './agentMemoryFiles';
 import { constants, promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -47,7 +48,9 @@ async function readText(file: string, limit: number) {
 const byRelevance = (a: Passage, b: Passage) => b.score - a.score || Number(b.project) - Number(a.project) ||
   b.date.localeCompare(a.date) || b.order - a.order;
 
-async function collect(home: string, folder: string, query: Set<string>, project: boolean) {
+async function collect(home: string, root: string, query: Set<string>, lookup?: MemorySources, projectName?: string) {
+  const project = !!projectName;
+  const folder = projectName ? root + '/' + projectName : root;
   const pinned: Passage[] = [], matches: Passage[] = [];
   const directory = path.join(home, 'Memory');
   let manual: string[] = [];
@@ -77,7 +80,12 @@ async function collect(home: string, folder: string, query: Set<string>, project
     texts.set(name, text);
     if (name.startsWith('Topics/')) sources.set(name.slice(7, -3), text);
   }
-  const version = topicVersion(sources);
+  // During a catalog outage, leave manual notes available but omit unverified facts.
+  const safeLookup = lookup && ((ids: string[]) => lookup(ids).catch(() => new Map<string, string>()));
+  const excluded = await excludedSources(sources, root, projectName, safeLookup);
+  const visible = visibleTopics(sources, excluded);
+  const version = topicVersion(visible);
+  for (const [key, text] of visible) texts.set('Topics/' + key + '.md', text);
   for (const [name, raw] of texts) {
     const draft = core.some(file => file === name) ? readDraft(raw, version) : undefined;
     const text = (draft?.content ?? raw).trim();
@@ -127,12 +135,12 @@ async function collect(home: string, folder: string, query: Set<string>, project
 
 // Keep the editable files authoritative. Neither cached summaries of past reads nor
 // raw extraction results can reintroduce text removed from a topic by the user.
-export async function readAgentMemory(home: string, folder: string, project?: string, question = '', contextWindow = 32768) {
+export async function readAgentMemory(home: string, folder: string, project?: string, question = '', contextWindow = 32768, lookup?: MemorySources) {
   if (project && (project.startsWith('.') || /[/\\:\0]/.test(project))) throw Error('学习项目必须是一级目录。');
   const query = terms(question.slice(0, 2048));
   for (const word of stop) query.delete(word);
-  const global = await collect(home, folder, query, false);
-  const local = project ? await collect(path.join(home, project), folder + '/' + project, query, true) : { pinned: [], matches: [] };
+  const global = await collect(home, folder, query, lookup);
+  const local = project ? await collect(path.join(home, project), folder, query, lookup, project) : { pinned: [], matches: [] };
   const matches = [...local.matches, ...global.matches].sort(byRelevance);
   const pinned = [...global.pinned, ...local.pinned];
   if (!pinned.length && !matches.length) return [];

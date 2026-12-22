@@ -590,7 +590,7 @@ function registerDesktopRequests(): McpLauncher {
   const keychainHelper = process.platform === 'darwin' && app.isPackaged && !(customProfile && app.commandLine.hasSwitch('use-mock-keychain'))
     ? path.join(process.resourcesPath, 'mcp-tunnel', 'mcp-keychain') : undefined;
   const agentSecureStorage = createAgentSecureStorage(keychainHelper);
-  installAgentHost(desktopWindow, DATA_DIR(), agentSecureStorage);
+  installAgentHost(desktopWindow, DATA_DIR(), baseUrl(serverPort), agentSecureStorage);
   const mcp = mcpLauncher = new McpLauncher({
     runtimeDir: path.join(app.getPath('userData'), 'mcp'),
     binary: path.join(app.isPackaged ? path.join(process.resourcesPath, 'mcp-tunnel')

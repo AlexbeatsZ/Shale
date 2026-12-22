@@ -1,3 +1,4 @@
+import { memorySources } from './agentMemorySources';
 import { agentDeadline } from './agentDeadline';
 import { memoryQueue, type MemoryWork } from './agentMemoryQueue';
 import { materialize, promptLibrary, runtimeTemplates } from './agentPromptLibrary';
@@ -39,7 +40,7 @@ async function atomic(file: string, data: string) {
     await fs.rename(temp, file);
   } finally { await fs.rm(temp, { force: true }); }
 }
-export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWindow | null | undefined, dataDir: string,
+export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWindow | null | undefined, dataDir: string, server: string,
   secureStorage: AgentSecureStorage = createAgentSecureStorage()) {
   const root = path.join(app.getPath('userData'), 'agent');
   const home = (id: string) => path.join(root, id);
@@ -120,6 +121,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     return library.view(vault);
   });
   const memory = memoryQueue(root, dataDir, {
+    sources: key => memorySources(server, key),
     read: permissions.read, busy: () => active.size > 0,
     async run(win, turn, page, work) {
       const key = shared(turn.account) ? 'page:' + page : turn.account;
@@ -439,7 +441,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       if (typeof question !== 'string' || !turn.messages.at(-1)!.text.endsWith(question)) throw Error('请检查本轮学习问题。');
       const policy = await permissions.read(vault);
       const prompts = await readAgentPrompts(dataDir, page.split('.')[0], {
-        question, auto: !!question && policy.autoSkill, contextWindow: advertisedContextWindow,
+        sources: memorySources(server, vault), question, auto: !!question && policy.autoSkill, contextWindow: advertisedContextWindow,
         choose: async (selector, input) => {
           let result = '';
           await infer([{ role: 'user', text: input }], s => { result += s; }, selector, true);

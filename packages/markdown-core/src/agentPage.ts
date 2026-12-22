@@ -121,7 +121,8 @@ function readQuestion(message: AgentMessage) {
 
 // An explicit pin change before retry replaces only the unanswered question's trailer.
 export function updateAgentPins(model: MarkdownModel, pins: AgentPin[]): SourceChange | undefined {
-  const last = agentPage(model)?.messages.at(-1);
+  const messages = agentPage(model)?.messages;
+  const last = messages?.at(messages.at(-1)?.state === 'streaming' ? -2 : -1);
   if (last?.role !== 'user' || !pins.every(validPin)) throw Error('请检查末条问题与引用。');
   const from = last.from + last.text.length;
   const to = contentTargets(model).targets.find(target => target.id === last.id)!.to;

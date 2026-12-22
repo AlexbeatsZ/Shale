@@ -19,6 +19,7 @@ let root: string, vault: string, mode: AgentMode, busy: boolean;
 const id = 'msg-u-' + 'd'.repeat(32);
 const infer = vi.fn(async () => '{"candidates":[]}');
 const host = {
+  sources: () => async () => new Map([[id, turn.pagePath]]),
   busy: () => busy,
   read: async () => ({ memory: 'auto' as const, mode }),
   run: async (_win: BrowserWindow, _turn: AgentTurn, _page: string, work: MemoryWork) => work(infer, new AbortController().signal),

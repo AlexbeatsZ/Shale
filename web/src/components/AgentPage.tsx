@@ -787,6 +787,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
             regenerate={canRepeat && message.role === 'assistant' && previous?.role === 'user'
               ? () => submit('regenerate', previous.text, previous.pins) : undefined}
             extend={canRepeat && message === last ? () => submit('extend', '请从上一条回答的末尾继续写，不要重复已有内容。') : undefined} />}
+          {user && !!rows?.length && <Activity rows={rows} />}
         </article>;
       })}
       {!partial && retryButton && <div className="agent-msg-actions is-visible">{retryButton}</div>}

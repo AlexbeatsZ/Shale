@@ -92,3 +92,15 @@ it('preserves a full-length generated fact and blocks invalid project names befo
     for (const project of ['..', '../甲', '项目/甲', '项目\\甲', '.hidden'])
       await expect(readAgentMemory(home, '学习', project)).rejects.toThrow('一级目录');
   }));
+
+it('only uses global sources still at the root, omitting unresolved facts without losing manual text', () =>
+  fixture(async (home, write) => {
+    const id = 'msg-u-' + 'a'.repeat(32);
+    await write('Memory/Topics/preferences.md', '手写提醒\n- 喜欢画图 · 2026-12-14' + source);
+    const read = async (file?: string) => JSON.stringify(await readAgentMemory(home, '学习', '甲', '', 32768,
+      async () => { if (!file) throw Error('offline'); return new Map([[id, file]]); }));
+    expect(await read('学习/甲/对话.md')).not.toContain('喜欢画图');
+    expect(await read('学习/对话.md')).toContain('喜欢画图');
+    expect(await read()).toContain('手写提醒');
+    expect(await read()).not.toContain('喜欢画图');
+  }));

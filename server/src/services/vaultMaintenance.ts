@@ -21,7 +21,7 @@ const operations = new AsyncLocalStorage<{ active: boolean; vault?: string }>();
 const requestPath = (req: Request) => (req.originalUrl || req.url).split('?')[0].replace(/\/$/, '');
 const adapterReadRequest = (req: Request) => req.method === 'POST' && requestPath(req) === '/api/plugins/adapter' && isReadOnlyAdapterOperation(req.body?.op);
 const readOnlyRequest = (req: Request) => ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ||
-  req.method === 'POST' && ['/api/attachments/scan', '/api/tags/preview', '/api/search/matches'].includes(requestPath(req)) || adapterReadRequest(req);
+  req.method === 'POST' && ['/api/attachments/scan', '/api/tags/preview', '/api/search/matches', '/api/agent-memory-sources'].includes(requestPath(req)) || adapterReadRequest(req);
 
 export async function assertVaultIdentity(expected: string): Promise<void> {
   if (expected !== (await vaultConfigurationIdentity()).vault)

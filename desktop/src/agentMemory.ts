@@ -1,3 +1,4 @@
+import { excludedSources, inMemoryScope, visibleTopics, type MemorySources } from './agentMemorySources';
 import { core, defaults, factPattern, readDraft, topicNames, topicVersion, updateDraft, validTopic } from './agentMemoryFiles';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
@@ -65,14 +66,22 @@ async function snapshot(file: string) {
 }
 
 export async function maintain(location: Location, project: string | undefined, turns: Exchange[],
-  infer: MemoryInfer, check: () => Promise<void>, approve: (detail: string) => Promise<boolean>) {
+  infer: MemoryInfer, check: () => Promise<void>, approve: (detail: string) => Promise<boolean>, lookup?: MemorySources) {
   const { root, folder } = location;
   const directory = path.join(root, folder, 'Prompts');
   if (project && (project.startsWith('.') || /[/\\:\0]/.test(project))) throw Error('学习项目必须是一级目录。');
   const scope = [folder, project, 'Memory'].filter(Boolean).join('/');
   const home = path.join(root, scope);
   const topics = path.join(home, 'Topics');
-  const safe = turns.filter(t => eligible(t.question)).map(t => ({ ...t, answer: sanitizeForMemory(t.answer) }));
+  const currentTurns = async () => {
+    if (!lookup || !turns.length) return turns;
+    const paths = await lookup(turns.map(t => t.id));
+    if (turns.some(t => !paths.has(t.id))) throw Error('记忆来源尚未就绪。');
+    return turns.filter(t => inMemoryScope(paths.get(t.id), folder, project));
+  };
+  const current = await currentTurns();
+  if (turns.length && !current.length) return '对话已移出，跳过旧目录的记忆';
+  const safe = current.filter(t => eligible(t.question)).map(t => ({ ...t, answer: sanitizeForMemory(t.answer) }));
   if (turns.length && !safe.length) return '没有可整理的内容';
   async function task(file: keyof typeof memoryTemplates, stage: string, data: object) {
     const instructions = await prompt(directory, file, 16) ?? memoryTemplates[file];
@@ -100,7 +109,9 @@ export async function maintain(location: Location, project: string | undefined, 
     files.set(key, { ...current, lines: current.content.split(newline), newline });
   }
   const originals = await Promise.all(core.map(name => snapshot(path.join(home, name))));
-  const before = topicVersion(new Map([...files].map(([key, f]) => [key, f.content])));
+  const originalTopics = new Map([...files].map(([key, f]) => [key, f.content]));
+  const excluded = await excludedSources(originalTopics, folder, project, lookup);
+  const before = topicVersion(visibleTopics(originalTopics, excluded));
   function destination(key: string, heading?: string) {
     let file = files.get(key);
     if (!file) {
@@ -113,7 +124,7 @@ export async function maintain(location: Location, project: string | undefined, 
     const entries: Entry[] = [];
     for (const [topic, file] of files) file.lines.forEach((text, line) => {
       const match = factPattern.exec(text);
-      if (match && match[1].length <= 240 && plain(match[1]))
+      if (match && !excluded.has(match[3]) && match[1].length <= 240 && plain(match[1]))
         entries.push({ topic, line, fact: match[1], date: match[2], source: match[3] });
     });
     return entries;
@@ -189,7 +200,7 @@ export async function maintain(location: Location, project: string | undefined, 
     if (Buffer.byteLength(content) > 512 * 1024) throw Error('记忆文件已满。');
     contents.set(key, content);
   }
-  const version = topicVersion(contents);
+  const version = topicVersion(visibleTopics(contents, excluded));
   const archive = plan.sections.map(({ title, text, refs }) => {
     if (!plain(title) || !plain(text) || refs.some(i => !selected[i])) throw Error('记忆档案引用无效。');
     const links = [...new Set(refs.map(i => '[[^' + selected[i].source + ']]'))];
@@ -214,6 +225,11 @@ export async function maintain(location: Location, project: string | undefined, 
   await check();
   if (!await approve(scope + '\n\n' + preview.join('\n\n'))) return '已跳过本次整理';
   await check();
+  const verified = await currentTurns();
+  const nowExcluded = await excludedSources(originalTopics, folder, project, lookup);
+  if (verified.length !== current.length || verified.some((t, i) => t !== current[i]) ||
+      nowExcluded.size !== excluded.size || [...nowExcluded].some(id => !excluded.has(id)))
+    throw Error('整理期间记忆来源已变化。');
   await ensureFolder(root, scope + '/Topics');
   const conflict = () => Error('整理时记忆已变化。');
   if (JSON.stringify(await topicNames(topics)) !== JSON.stringify(names)) throw conflict();

@@ -205,3 +205,29 @@ it('checks answer names and occupied suffixes across notes, including invalid id
   expect(found.map(item => item.id).sort()).toEqual(['code-x', 'eq-x', 'eq-x-2', 'eq-x-3']);
   expect(found.find(item => item.id === 'eq-x-2')?.paths).toEqual(['b.md']);
 });
+
+it('looks up unique question paths after a move and rejects missing or duplicated anchors', async () => {
+  const id = 'msg-u-' + 'a'.repeat(32);
+  const note = '@我{} ^' + id + '\n\n问题\n';
+  put('学习/甲/会话.md', note);
+  const app = express();
+  app.use(express.json());
+  app.use('/api', searchRouter);
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await new Promise<void>(resolve => server.once('listening', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw Error('Missing address');
+    const lookup = () => fetch('http://127.0.0.1:' + address.port + '/api/agent-memory-sources', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: [id, id.replace(/a/g, 'b')] }),
+    }).then(response => response.json());
+    expect(await lookup()).toEqual(['学习/甲/会话.md', null]);
+    put('学习/会话.md', note);
+    expect(await lookup()).toEqual([null, null]);
+    put('学习/甲/会话.md', '');
+    expect(await lookup()).toEqual(['学习/会话.md', null]);
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});

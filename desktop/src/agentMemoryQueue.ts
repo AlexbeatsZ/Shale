@@ -2,6 +2,7 @@ import { dialog, shell, type BrowserWindow } from 'electron';
 import { promises as fs } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import type { MemorySources } from './agentMemorySources';
 import { agentVault, projectName } from './agentPrompts';
 import { eligible, ensureFolder, maintain, type Exchange, type MemoryInfer } from './agentMemory';
 import type { AgentAccess, AgentTurn } from './agentTypes';
@@ -11,6 +12,7 @@ type Policy = Pick<AgentAccess, 'memory' | 'mode'>;
 type Job = Exchange & { page: string; folder: string; project?: string; model: string; account: string };
 export type MemoryWork = (infer: MemoryInfer, signal: AbortSignal) => Promise<void>;
 interface Host {
+  sources(key: string): MemorySources;
   read(key: string): Promise<Policy>;
   busy(): boolean;
   run(win: BrowserWindow, turn: AgentTurn, page: string, work: MemoryWork): Promise<unknown>;
@@ -138,7 +140,7 @@ export function memoryQueue(root: string, dataDir: string, host: Host, secureSto
           policy.mode === 'full' || (await dialog.showMessageBox(win, {
             type: 'question', message: '将这些变更保存到长期记忆？', detail, signal,
             buttons: ['跳过', '保存'], defaultId: 0, cancelId: 0,
-          })).response === 1);
+          })).response === 1, host.sources(key));
         await check();
         status.set(key, message);
       });
