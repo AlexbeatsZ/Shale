@@ -74,6 +74,9 @@ try {
   let attachment;
   for (const [i, question] of ['什么是整体相位？','再解释一次'].entries()) {
     if (i === 1) {
+      // A rendered reply can precede the document and workspace save. Respect the real unload guard.
+      await expect.poll(async () => fs.readFile(path.join(vault, '我指定的标题.md'), 'utf8')).toContain('OK');
+      await page.waitForFunction(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
       await page.reload();
       await expect(picker.locator('.agent-model-badge')).toHaveText('高', { timeout: 15000 });
       await picker.click();
@@ -108,7 +111,9 @@ try {
   await expect.poll(input.value).toBe('第三问');
   await input.press('Enter');
   await expect(page.locator('.agent-message.assistant')).toHaveCount(3);
-  const doc = await fs.readFile(path.join(vault, '我指定的标题.md'), 'utf8');
+  const readDoc = () => fs.readFile(path.join(vault, '我指定的标题.md'), 'utf8');
+  await expect.poll(async () => ((await readDoc()).match(/ \^msg-a-[a-f0-9]{32}$/gm) ?? []).length).toBe(3);
+  const doc = await readDoc();
   assert.match(doc, /^agent-default-effort: "?high"?$/m);
   assert.equal((doc.match(/modelId=[^;]+;effort=high;verbosity=medium/g) || []).length, 2);
   assert.ok(doc.includes('再解释一次') && !doc.includes('codex-plus') && !doc.includes('shale-endpoint'));

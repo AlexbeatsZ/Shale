@@ -274,12 +274,16 @@ test('Mermaid native source controls retain editable source and exact Undo', asy
   await page.evaluate(() => window.renderHarness.edit(0, [{ from: 0, to: 0, insert: '新增前言\n\n' }]));
   await page.locator('[data-slot="0"] .cm-mermaid .cm-source-toggle').click();
   await expect(page.locator('[data-slot="0"] .cm-content')).toContainText('flowchart TD');
-  await expect(page.locator('[data-slot="0"] .cm-mermaid')).toHaveCount(0);
+  // Source mode keeps the graphic below the editable fence.
+  const preview = page.locator('[data-slot="0"] .cm-mermaid');
+  await expect(preview).toHaveCount(1);
+  await expect(preview.locator('.pele-label')).toHaveText(['原图', '目标']);
   await page.screenshot({ path: info.outputPath('native-mermaid-source.png'), fullPage: true });
   await writeFile(info.outputPath('native-mermaid-source.html'), await page.locator('[data-slot="0"] .cm-content').innerHTML());
   await page.evaluate(() => { const from = window.renderHarness.source(0).indexOf('原图'); window.renderHarness.cursor(0, from, from + 2); window.renderHarness.focus(0); });
   await page.keyboard.insertText('输入');
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe('新增前言\n\n' + source.replace('原图', '输入'));
+  await expect(preview.locator('.pele-label')).toHaveText(['输入', '目标']);
   await page.evaluate(() => window.renderHarness.undo(0));
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe('新增前言\n\n' + source);
   await page.keyboard.press('Escape');

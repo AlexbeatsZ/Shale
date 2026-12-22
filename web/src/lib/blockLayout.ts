@@ -1,6 +1,7 @@
 import { RangeSet, StateField, type Range, type EditorState } from '@codemirror/state';
 import { BlockWrapper, Decoration, EditorView, WidgetType } from '@codemirror/view';
 import { selectionTouches, stripQuotePrefix, sourceLinePrefix, type SourceSpan } from '@shale/markdown-core';
+import { renderContext } from './renderContext';
 import { blockModel } from './syntaxModel';
 import { livePreviewState, livePreviewReadonly } from './renderState';
 import { compositionSelection } from './inlineHtml';
@@ -45,10 +46,17 @@ class PrefixedBlock extends WidgetType {
   destroy(dom: HTMLElement) { this.content.destroy(dom.lastElementChild as HTMLElement); }
 }
 
+// The wrapper and the diagram widget must agree on which source lines stay visible.
+export function diagramLanguage(state: EditorState, block: { language: string; closed?: boolean }) {
+  const language = block.language.toLowerCase();
+  if (language === 'svg' && block.closed) return 'svg';
+  if (language === 'mermaid' && (block.closed || state.facet(renderContext).answerMode !== 'preview')) return 'mermaid';
+}
+
 export const blockLayout = StateField.define<RangeSet<BlockWrapper>>({
   create: build,
   update: (value, transaction) => decorationInputsChanged(transaction, {
-    context: ['allowBlockEffects', 'allowScriptExecution'], latex: false,
+    context: ['allowBlockEffects', 'allowScriptExecution', 'answerMode'], latex: false,
   }) ? build(transaction.state) : value,
   provide: (field) => EditorView.blockWrappers.from(field),
 });
@@ -58,7 +66,7 @@ function build(state: EditorState): RangeSet<BlockWrapper> {
   const ranges: Range<BlockWrapper>[] = [];
   for (const block of state.field(blockModel).containers) {
     if (block.to <= block.from || (block.kind !== 'code' && sourceOwns(state, block)) || blockEffectOwns(state, block)) continue;
-    if (block.kind === 'code' && (block.language.toLowerCase() === 'mermaid' || (block.closed && block.language.toLowerCase() === 'svg')) &&
+    if (block.kind === 'code' && diagramLanguage(state, block) &&
       !selectionTouches(block, state.field(compositionSelection).selection.ranges, readonly)) continue;
     const attributes: Record<string, string> = {
       class: 'md-container md-' + block.kind,

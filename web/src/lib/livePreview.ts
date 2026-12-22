@@ -50,7 +50,7 @@ import { renderMath, readMathMetrics, type MathMetrics, mathDefinitionContext, s
 import { editorMathRegions, mathSourceVisible, mathPreview, mathPreviewTex } from './writing/latex/editor_context/mathPresentation';
 import { decorationInputsChanged } from './decorationDependencies';
 import { blockEffectOwns } from './blocks/model';
-import { sourceBlockReplacement, sourceBlockPresentation } from './blockLayout';
+import { diagramLanguage, sourceBlockReplacement, sourceBlockPresentation } from './blockLayout';
 import { RenderLifetime } from './shale/renderLifetime';
 import { vimAllowsInsert } from './vimState';
 import { vimSettings } from './vimSettings';
@@ -1070,8 +1070,8 @@ function buildDiagrams(state: EditorState): DecorationSet {
   const ranges: Range<Decoration>[] = [];
   for (const block of state.field(blockModel).containers) {
     if (block.kind !== 'code') continue;
-    const language = block.language.toLowerCase();
-    if (language !== 'mermaid' && !(language === 'svg' && block.closed)) continue;
+    const language = diagramLanguage(state, block);
+    if (!language) continue;
     if (blockEffectOwns(state, block)) continue;
     const revealed = sourceIsOpen(state, block) || (!forceRendered(state, block) && selectionTouches(block, state.field(compositionSelection).selection.ranges, ro));
     const source = sourceOf(state);
@@ -1121,7 +1121,7 @@ export const mathBlockField = StateField.define<DecorationSet>({
 export const diagramField = StateField.define<DecorationSet>({
   create: buildDiagrams,
   update(value, tr) {
-    if (decorationInputsChanged(tr, { selection: true, context: ['allowBlockEffects', 'allowScriptExecution'], latex: false })) {
+    if (decorationInputsChanged(tr, { selection: true, context: ['allowBlockEffects', 'allowScriptExecution', 'answerMode'], latex: false })) {
       return buildDiagrams(tr.state);
     }
     return value.map(tr.changes);
