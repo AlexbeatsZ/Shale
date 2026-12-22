@@ -9,12 +9,13 @@ const history = (count: number, length: number): AgentInput[] =>
   }));
 function setup() {
   let saved: PageSummary | undefined;
+  const warning = vi.fn();
   const options: ContextOptions = {
     contextWindow: 4096, signal: new AbortController().signal,
     read: async () => saved, save: async s => { saved = s; },
-    summarize: vi.fn(async () => '最初约定：能量平移量为 c。'), progress: vi.fn(),
+    summarize: vi.fn(async () => '最初约定：能量平移量为 c。'), progress: vi.fn(), warning,
   };
-  return { options, cache: () => saved };
+  return { options, cache: () => saved, warning };
 }
 
 it('keeps more than 100 messages and 64000 characters in original order when they fit', async () => {
@@ -81,13 +82,13 @@ it('splits a single oversized message and keeps the question and pins out of sum
   expect(prepared.messages.at(-1)?.text).toBe('本轮固定资料');
 });
 
-it('fails closed on oversized input, invalid summary, cancellation and explicit overflow', async () => {
+it('falls back on invalid summaries while still failing closed on cancellation and explicit overflow', async () => {
   const { options, cache } = setup();
   await expect(pageContext(history(1, 5000), options)).rejects.toThrow('窗口');
   const messages = history(25, 45);
-  await expect(pageContext(messages, { ...options, summarize: async () => '' })).rejects.toThrow('压缩');
+  await expect(pageContext(messages, { ...options, summarize: async () => '' })).resolves.toMatchObject({ compressed: expect.any(Number) });
   const stop = new AbortController();
-  await expect(pageContext(messages, { ...options, signal: stop.signal, summarize: async () => {
+  await expect(pageContext(messages, { ...options, signal: stop.signal, force: true, summarize: async () => {
     stop.abort(); return '不应保存的内容';
   } })).rejects.toThrow();
   expect(cache()).toBeUndefined();
@@ -100,12 +101,12 @@ it('rebuilds summaries after prompt edits and rejects prompts that exhaust the w
   const messages = history(55, 40);
   await pageContext(messages, options);
   const summarize = vi.fn(async () => '修订摘要');
-  await pageContext(messages, { ...options, summarize, compaction: '只留结论' });
-  expect(summarize).toHaveBeenCalledWith(expect.stringContaining('只留结论\n摘要控制在'));
+  await pageContext(messages, { ...options, summarize, compaction: '只留结论，限制 {{maxTokens}} tokens' });
+  expect(summarize).toHaveBeenCalledWith(expect.stringContaining('只留结论，限制'));
   summarize.mockClear();
-  await pageContext(messages, { ...options, summarize, compaction: '只留结论', instructions: '新教学方式' });
-  expect(summarize).toHaveBeenCalled();
-  await expect(pageContext(messages, { ...options, compaction: '长文本'.repeat(4000) })).rejects.toThrow('压缩提示词');
+  await pageContext(messages, { ...options, summarize, compaction: '只留结论，限制 {{maxTokens}} tokens', instructions: '新教学方式' });
+  expect(summarize).not.toHaveBeenCalled();
+  await expect(pageContext(messages, { ...options, compaction: '长文本'.repeat(4000) })).resolves.toMatchObject({ compressed: expect.any(Number) });
   await expect(pageContext(messages, { ...options, instructions: '长文本'.repeat(4000) })).rejects.toThrow('学习提示词');
 });
 
@@ -127,7 +128,7 @@ it('keeps referenced pictures in context without a byte-based preflight limit', 
 });
 
 it('uses editable compression templates, validates placeholders and invalidates summaries when templates change', async () => {
-  const { options } = setup();
+  const { options, warning } = setup();
   const messages = history(41, 30);
   messages[0].text = '用户原文 {{records}} 和 {{summary}}';
   options.compaction = '保留问题';
@@ -151,7 +152,51 @@ it('uses editable compression templates, validates placeholders and invalidates 
   expect(calls.length).toBeGreaterThan(initial);
   expect(calls[initial][0]).toContain('C  D');
   options.contextTemplates['Instructions/CompactionRecords.md'] = '{{records}} {{records}}';
-  await expect(pageContext(messages, options)).rejects.toThrow('压缩记录模板');
+  await expect(pageContext(messages, options)).resolves.toMatchObject({ compressed: expect.any(Number) });
+  expect(warning).toHaveBeenCalledWith(expect.stringContaining('压缩记录模板'));
   options.contextTemplates['Instructions/CompactionLimit.md'] = '缺少长度';
-  await expect(pageContext(messages, options)).rejects.toThrow('压缩长度提示词');
+  await expect(pageContext(messages, options)).resolves.toMatchObject({ compressed: expect.any(Number) });
+});
+
+it('compresses even a single complete exchange on /compact', async () => {
+  const { options } = setup();
+  const messages = history(3, 2);
+  const result = await pageContext(messages, { ...options, force: true });
+  expect(result.compressed).toBe(2);
+  expect(result.messages.at(-1)).toEqual(messages[2]);
+});
+
+it('never saves a second-pass summary after cancellation', async () => {
+  const { options, cache } = setup();
+  const stop = new AbortController();
+  const summarize = vi.fn().mockResolvedValueOnce('甲'.repeat(5000)).mockImplementationOnce(async () => {
+    stop.abort(Error('停止')); return '过期';
+  });
+  await expect(pageContext(history(5, 3), { ...options, force: true, signal: stop.signal, summarize })).rejects.toThrow('停止');
+  expect(summarize).toHaveBeenCalledTimes(2);
+  expect(cache()).toBeUndefined();
+});
+
+it('retains previous blocks on local fallback and bounds mixed-density head and tail in tokens', async () => {
+  const { options, cache, warning } = setup();
+  const messages = history(23, 50);
+  messages[0].text = '最初约定' + ' x'.repeat(500);
+  messages[21].text = ' x'.repeat(1100) + '🧪'.repeat(800) + '末尾结论';
+  const result = await pageContext(messages, { ...options, force: true, summarize: async () => { throw Error('private note'); } });
+  expect(result.messages[1].text).toMatch(/最初约定[\s\S]*末尾结论/);
+  expect(result.messages[1].text).not.toMatch(/[\uD800-\uDFFF]/u);
+  expect(JSON.stringify(warning.mock.calls)).not.toContain('private note');
+  expect(cache()).toBeUndefined();
+});
+
+it('keeps the current summary in memory when the encrypted cache cannot be saved', async () => {
+  const { options, warning } = setup();
+  const messages = history(3, 3);
+  const prepared = await pageContext(messages, {
+    ...options, force: true, save: async () => { throw Error('sensitive service detail'); },
+  });
+  expect(prepared.compressed).toBe(2);
+  expect(prepared.messages.at(-1)).toEqual(messages.at(-1));
+  expect(warning).toHaveBeenCalledWith(expect.stringContaining('加密缓存'));
+  expect(JSON.stringify(warning.mock.calls)).not.toContain('sensitive service detail');
 });

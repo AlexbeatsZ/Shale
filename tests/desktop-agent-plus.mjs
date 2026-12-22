@@ -39,9 +39,12 @@ try {
     const v = window.app.vault;
     await v.rename(v.getAbstractFileByPath('学习对话.md'), '我指定的标题.md');
   });
-  await page.waitForTimeout(650); // let both sidebars settle after the rename
-  await page.locator('.agent-quota-button').click();
-  await expect(page.locator('.agent-quotas')).toContainText('订阅账号 1');
+  for (const side of ['左', '右']) {
+    const toggle = page.getByLabel('折叠/展开' + side + '侧边栏');
+    if (await toggle.getAttribute('aria-expanded') === 'true') await toggle.click();
+  }
+  await page.getByRole('button', { name: '账号剩余额度' }).click();
+  await expect(page.locator('.agent-quotas')).toContainText('学习一号');
   await page.keyboard.press('Escape');
   await picker.click();
   const effort = page.getByLabel('推理强度', { exact: true });
@@ -91,6 +94,11 @@ try {
     await input.press('Enter');
     await expect(page.locator('.agent-message.assistant')).toHaveCount(i + 1, {timeout:12000});
     await expect(page.locator('.agent-message.assistant').last()).toContainText('OK');
+    await page.locator('.agent-message.assistant .agent-answer-details').last().hover();
+    const who = (await page.locator('.agent-message.assistant .agent-md').last().innerText()).includes('OK (B)') ? '学习二号' : '学习一号';
+    await expect(page.getByRole('tooltip').filter({ hasText: who })).toBeInViewport({ ratio: 1 });
+    await page.mouse.move(10, 10);
+    await expect(page.locator('.agent-answer-details-tooltip')).toHaveCount(0);
   }
   await input.fill('第三问');
   await picker.click();

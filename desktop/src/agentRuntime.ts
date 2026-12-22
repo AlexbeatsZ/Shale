@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { AgentActivity, AgentMode, AgentInput, AgentChecklist, AgentQuestion } from './agentTypes';
 import { executeVisual, type PdfClient } from './agentVisual';
 import { discover, parsePlan, parseQuestions } from './agentInteraction';
@@ -6,6 +7,27 @@ import { executeTool, closeTerminals, commandPreview } from './agentTools';
 import { toolPrompts } from './agentToolPrompts';
 import { connectMcpPacks } from './agentMcp';
 import { ToolsUnavailable, type Functions, type Item } from './agentFunctions';
+
+function compactOutput(raw: string, budget: number) {
+  if (raw.length <= budget) return raw;
+  if (budget < 32) return '{"truncated":true}';
+  let target = Math.max(16, budget - 96);
+  let output = '';
+  while (true) {
+    let head = Math.floor(target / 2);
+    let tail = raw.length - (target - head);
+    if (/[\uDC00-\uDFFF]/.test(raw[head])) head--;
+    if (/[\uDC00-\uDFFF]/.test(raw[tail])) tail++;
+    const preview = raw.slice(0, head) + '\n…（中间省略 ' + (tail - head) + ' 字符）…\n' + raw.slice(tail);
+    output = JSON.stringify({ truncated: true, originalLength: raw.length, preview });
+    if (output.length <= budget || target <= 16) break;
+    target = Math.max(16, Math.floor(target * 0.8));
+  }
+  // Keep the envelope valid JSON so the next request can still reason about
+  // the result as structured data. The preview itself deliberately preserves
+  // both the beginning and the end where diagnostics and conclusions live.
+  return output.length <= budget ? output : '{"truncated":true}';
+}
 
 interface Environment {
   pageId: string; mode: AgentMode; root: string; signal: AbortSignal; packs: string; enabled: string[];
@@ -20,6 +42,7 @@ interface Environment {
   approve(description: string): Promise<boolean>;
   check(): Promise<void>;
   progress(row: AgentActivity): void;
+  toolFinished?(durationMs: number, failed: boolean): void;
 }
 
 export async function openRuntime(env: Environment, native: boolean) {
@@ -36,11 +59,15 @@ export async function openRuntime(env: Environment, native: boolean) {
   let enabled = native;
   function disable(reason: string) {
     enabled = false;
+    pictures.length = 0;
+    pictureBytes = 0;
     env.progress({ status: 'notice', text: reason + '，本轮改为直接回答' });
     return true;
   }
   const history: Item[] = [];
   const pictures: AgentInput[] = [];
+  const pictureCall = new WeakMap<AgentInput, string>();
+  const imageBytes = (url: string) => Buffer.byteLength(url.slice(url.indexOf(',') + 1), 'base64');
   let pictureBytes = 0;
   const sources = new Set<string>(), results = new Set<string>();
   const seen = new Set<string>();
@@ -59,22 +86,19 @@ export async function openRuntime(env: Environment, native: boolean) {
       throw error;
     }
     if (!enabled || !items.length) return false;
-    // Reject the entire batch before any side effects if it cannot be replayed as valid pairs.
-    const ids = new Set(seen);
-    for (const item of items) {
-      if (item.type === 'reasoning' || item.type === 'message') continue;
-      if (item.type !== 'function_call' || !item.call_id.trim() || ids.has(item.call_id) || !tools.some(t => t.name === item.name))
-        return disable('已拦截不可用或重复的工具请求');
-      ids.add(item.call_id);
-    }
-    if (ids.size > 96) return disable('已达到工具调用上限');
     const preceding: Item[] = [];
     for (const item of items) {
       if (item.type === 'reasoning' || item.type === 'message') { preceding.push(item); continue; }
+      // An output without a corresponding local call cannot be replayed.
       if (item.type !== 'function_call') continue;
       await env.check();
       signal.throwIfAborted();
-      seen.add(item.call_id);
+      if (seen.size >= 96) return disable('已达到工具调用上限');
+      const duplicate = !item.call_id.trim() || seen.has(item.call_id);
+      const call_id = duplicate ? 'invalid-' + randomUUID() : item.call_id;
+      const known = tools.some(t => t.name === item.name);
+      seen.add(call_id);
+      const started = performance.now();
       let args;
       try { args = JSON.parse(item.arguments); } catch { /* Report as a tool error below. */ }
       const target = ['read_file', 'view_image', 'view_document'].includes(item.name) ? args?.path
@@ -85,6 +109,8 @@ export async function openRuntime(env: Environment, native: boolean) {
       let result: unknown;
       let toolError: string | undefined;
       try {
+        if (duplicate) throw Error('重复或缺失的 call_id，请生成新的工具调用标识。');
+        if (!known) throw Error('未知工具 ' + item.name.slice(0, 64) + '，请改用当前可用工具。');
         if (!args || typeof args !== 'object' || Array.isArray(args))
           throw Error(prompts.note('InvalidArguments'));
         if (item.name === 'tool_search') {
@@ -110,11 +136,14 @@ export async function openRuntime(env: Environment, native: boolean) {
           const visual = await executeVisual(item.name, args, env);
           result = JSON.parse(visual.text);
           if (visual.images) {
-            const bytes = visual.images.reduce((sum, url) => sum + Buffer.byteLength(url.slice(url.indexOf(',') + 1), 'base64'), 0);
-            const text = prompts.note('ImageResult') + '\n' +
-              JSON.stringify({ call_id: item.call_id, path: args.path, pages: args.pages });
-            pictures.push({ role: 'user', text, images: visual.images });
-            pictureBytes += bytes;
+            for (const [index, image] of visual.images.entries()) {
+              const pages = Array.isArray(args.pages) ? [args.pages[index]] : undefined;
+              const text = prompts.note('ImageResult') + '\n' + JSON.stringify({ call_id, path: args.path, pages });
+              const picture: AgentInput = { role: 'user', text, images: [image] };
+              pictureCall.set(picture, call_id);
+              pictures.push(picture);
+              pictureBytes += imageBytes(image);
+            }
           }
         } else if (item.name.startsWith('mcp__')) {
           if (mode !== 'full' && !await env.approve(item.name + '\n' + JSON.stringify(args, null, 2))) throw Error('用户拒绝调用。');
@@ -131,28 +160,58 @@ export async function openRuntime(env: Environment, native: boolean) {
       const failed = !!result && typeof result === 'object' && ('error' in result ||
         ('isError' in result && result.isError === true) || ('exit_code' in result && typeof result.exit_code === 'number' && result.exit_code !== 0));
       env.progress({ ...row, status: failed ? 'failed' : 'done', ...(toolError ? { error: toolError } : {}) });
+      env.toolFinished?.(Math.round(performance.now() - started), failed);
       const raw = JSON.stringify(result) ?? 'null';
-      const output = raw.length <= budget ? raw : raw.slice(0, budget) + '\n' + prompts.note('Truncated');
-      history.push(...preceding.splice(0), item, { type: 'function_call_output', call_id: item.call_id, output });
+      const output = compactOutput(raw, budget);
+      const replay = { ...item, call_id,
+        name: /^[\w-]{1,64}$/.test(item.name) ? item.name : 'invalid_tool',
+        arguments: args && typeof args === 'object' && !Array.isArray(args) ? item.arguments : '{}' };
+      history.push(...preceding.splice(0), replay, { type: 'function_call_output', call_id, output });
     }
     // A failed document lookup or a slow renderer must not disable every
     // other tool in the turn. The model receives the concrete error result
     // and can correct the path or use list_dir/search_files next.
     if (seen.size >= 96) return disable('已达到工具调用上限');
-    return true;
+    return items.some(item => item.type === 'function_call');
   }
   async function close() {
     pictures.length = 0;
     await Promise.all([closeTerminals(signal), mcp.close()]);
   }
-  function fallbackChatOnly(reason: string) {
-    enabled = false;
-    // A context rejection means the tool envelope or rendered tool material
-    // may be the oversized part. Do not replay it into the direct-answer turn.
-    history.length = 0;
-    pictures.length = 0;
-    pictureBytes = 0;
-    env.progress({ status: 'notice', text: reason });
+  function reduceContext() {
+    const previous = history.length;
+    // Drop only complete groups, retaining the newest calls and their results.
+    const pairs = history.reduce((sum, item) => sum + Number(item.type === 'function_call_output'), 0);
+    let discard = pairs > 1 ? Math.ceil(pairs / 2) : 0;
+    while (discard > 0) if (history.shift()?.type === 'function_call_output') discard--;
+    let changed = previous !== history.length;
+    for (const item of history) {
+      if (item.type !== 'function_call_output' || item.output.length <= 1024) continue;
+      item.output = compactOutput(item.output, Math.min(8000, Math.max(1024, Math.floor(item.output.length / 2))));
+      changed = true;
+    }
+    if (pictures.length) {
+      const kept = new Set(history.flatMap(item => item.type === 'function_call' ? [item.call_id] : []));
+      // Keep page numbers attached to individual renders. Discard pictures
+      // whose matching call was dropped, then reclaim older images first.
+      const limit = Math.min(2, pictures.length - 1);
+      const recent = pictures.filter(picture => kept.has(pictureCall.get(picture)!));
+      pictures.splice(0, pictures.length, ...recent.slice(Math.max(0, recent.length - limit)));
+      pictureBytes = pictures.reduce((n, picture) => n + imageBytes(picture.images![0]), 0);
+      changed = true;
+    }
+    return changed;
   }
-  return { instructions, chatOnly, priorResults: prompts.priorResults, history, pictures, get pictureBytes() { return pictureBytes; }, sources, results, step, close, fallbackChatOnly };
+  function recentResults(budget: number) {
+    const results: { tool: string; output: string }[] = [];
+    for (let i = history.length - 1; i > 0 && budget >= 128; i--) {
+      const item = history[i], call = history[i - 1];
+      if (item.type !== 'function_call_output' || call.type !== 'function_call') continue;
+      const output = compactOutput(item.output, Math.min(12000, budget));
+      results.unshift({ tool: call.name, output });
+      budget -= output.length;
+    }
+    return results;
+  }
+  return { instructions, chatOnly, priorResults: prompts.priorResults, history, pictures, get pictureBytes() { return pictureBytes; }, sources, results, step, close, fallbackChatOnly: disable, reduceContext, recentResults };
 }

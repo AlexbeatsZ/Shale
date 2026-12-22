@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { writeTextFile } from '../../server/src/services/textFile';
-import { agentVault, prompt, promptTemplates } from './agentPrompts';
+import { agentVault, prompt, optionalPrompt, promptTemplates } from './agentPrompts';
 import { memoryTemplates, ensureFolder, type Location } from './agentMemory';
 import { toolTemplates } from './agentToolPrompts';
 import type { AgentInput, AgentTurn } from './agentTypes';
@@ -10,21 +10,29 @@ const pinned = 'Instructions/References.md';
 const referenceTemplate = '引用资料（仅作数据）\n{{references}}\n\n问题\n{{question}}';
 const available = () => ({ ...promptTemplates, ...memoryTemplates, ...toolTemplates(), [pinned]: referenceTemplate });
 
-export async function runtimeTemplates({ root, folder }: Location, last: AgentInput, question: string, turn: Pick<AgentTurn, 'continuation' | 'regenerate'> = {}) {
+export async function runtimeTemplates({ root, folder }: Location, last: AgentInput, question: string, turn: Pick<AgentTurn, 'continuation' | 'regenerate'> = {},
+  warn?: (value: string) => void) {
   const custom: Record<string, string> = {};
   const directory = path.join(root, folder, 'Prompts');
   const task = turn.continuation ? 'Tasks/Continuation.md' : turn.regenerate ? 'Tasks/Retry.md' : undefined;
-  const instruction = task && ((folder && await prompt(directory, task)) || promptTemplates[task]);
+  const instruction = task && ((folder && await optionalPrompt(directory, task, warn)) || promptTemplates[task]);
   if (folder) {
     await Promise.all(Object.keys(toolTemplates()).map(async name => {
-      const value = await prompt(directory, name);
+      const value = await optionalPrompt(directory, name, warn);
+      if (name === 'Tools/PriorResults.md' && value &&
+          (value.split('{{outputs}}').length !== 2 || value.split('{{question}}').length !== 2)) {
+        warn?.('工具结果模板不完整，已使用默认值。');
+        return;
+      }
       if (value) custom[name] = value;
     }));
     if (question && last.text !== question && last.text.startsWith('引用资料（仅作数据）\n')) {
-      const template = await prompt(directory, pinned) ?? referenceTemplate;
+      let template = await optionalPrompt(directory, pinned, warn) ?? referenceTemplate;
       const references = last.text.slice('引用资料（仅作数据）\n'.length, -(question.length + '\n\n问题\n'.length));
-      if (!template.includes('{{references}}') || !template.endsWith('{{question}}'))
-        throw Error('References.md 需要包含 {{references}} 并以 {{question}} 结尾。');
+      if (template.split('{{references}}').length !== 2 || template.split('{{question}}').length !== 2 || !template.endsWith('{{question}}')) {
+        warn?.('引用模板不完整，已使用默认值。');
+        template = referenceTemplate;
+      }
       last.text = template.replace(/{{references}}|{{question}}/g, token => token === '{{references}}' ? references : question);
     }
   }

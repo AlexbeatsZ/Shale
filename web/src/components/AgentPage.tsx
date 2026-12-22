@@ -7,6 +7,7 @@ import AgentTurnNav, { scrollToTurn } from './AgentTurnNav';
 import AgentTabNav from './AgentTabNav';
 import { AgentInquiryForm, AgentPlan } from './AgentInteraction';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import MarkdownView from './MarkdownView';
 import { preserveReadingPosition } from '../lib/agentScroll';
 import { useAgentVim } from '../lib/agentVim';
@@ -49,13 +50,90 @@ function questionTime(value?: string) {
   return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-function AnswerMeta({ at, account }: { at?: string; account?: string }) {
+function formatInteger(value?: number) {
+  return value === undefined ? undefined : value.toLocaleString();
+}
+
+function formatDuration(value?: number) {
+  if (value === undefined) return undefined;
+  if (value < 1000) return `${value} ms`;
+  return `${(value / 1000).toFixed(value < 10000 ? 1 : 0)} 秒`;
+}
+
+function AnswerDetails({ message, at, account, model, rows, answerText, live = false }: {
+  message?: AgentMessage; at?: string; account?: string; model?: string; rows?: AgentActivity[]; answerText?: string; live?: boolean;
+}) {
+  const anchor = useRef<HTMLSpanElement>(null);
+  const panel = useRef<HTMLSpanElement>(null);
+  const timer = useRef<number>();
+  const [open, setOpen] = useState(false);
+  const show = () => { window.clearTimeout(timer.current); setOpen(true); };
+  const hide = () => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setOpen(false), 140);
+  };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useLayoutEffect(() => {
+    if (!open || !panel.current || !anchor.current) return;
+    const trigger = anchor.current, box = panel.current;
+    const place = () => {
+      const rect = trigger.getBoundingClientRect();
+      const below = window.innerHeight - rect.bottom;
+      const above = rect.top > below;
+      box.style.maxHeight = Math.max(0, Math.max(rect.top, below) - 14) + 'px';
+      box.style.top = above ? 'auto' : rect.bottom + 6 + 'px';
+      box.style.bottom = above ? window.innerHeight - rect.top + 6 + 'px' : 'auto';
+      box.style.left = Math.max(8, Math.min(rect.right, window.innerWidth - 8) - box.offsetWidth) + 'px';
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [open]);
+  const source = message?.account === 'codex-plus · 自动' ? undefined : message?.account ?? account;
+  const displayModel = message?.model ?? model;
   const time = questionTime(at);
-  const lines = [time && `问题时间　${time}`, account && `账户来源　${account}`].filter(Boolean) as string[];
-  if (!lines.length) return null;
-  return <span className="agent-answer-meta" tabIndex={0} title={lines.join(' · ')} aria-label={lines.join('，')}>
-    <Icon name="info" size={13} />
-    <span className="agent-answer-meta-tooltip" role="tooltip">{lines.map(line => <span key={line}>{line}</span>)}</span>
+  const covered = message?.cacheReportedInput ?? message?.inputTokens;
+  const cachedRatio = message?.cachedTokens !== undefined && covered
+    ? '（' + Math.round(message.cachedTokens / covered * 100) + '%'+ (message.cacheReportedInput ? '，部分请求' : '') + '）' : '';
+  const total = message?.inputTokens !== undefined && message.outputTokens !== undefined
+    ? message.inputTokens + message.outputTokens : undefined;
+  const rowsData = [
+    source && ['账户', source],
+    displayModel && ['模型', displayModel],
+    message?.modelId && ['模型 ID', message.modelId],
+    message?.effort && ['推理强度', message.effort],
+    message?.verbosity && ['输出风格', message.verbosity],
+    time && ['提问时间', time],
+    message?.inputTokens !== undefined && ['输入 Token', formatInteger(message.inputTokens)!],
+    message?.cachedTokens !== undefined && ['缓存命中', `${formatInteger(message.cachedTokens)} ${cachedRatio}`.trim()],
+    message?.outputTokens !== undefined && ['输出 Token', formatInteger(message.outputTokens)!],
+    total !== undefined && ['已报告总用量', formatInteger(total)!],
+    message?.usedTokens !== undefined && ['末次上下文占用', `${formatInteger(message.usedTokens)}${message.usageEstimated ? '（估算）' : ''}`],
+    message?.contextWindow !== undefined && ['上下文窗口', formatInteger(message.contextWindow)!],
+    message?.durationMs !== undefined && ['耗时', formatDuration(message.durationMs)!],
+    message?.toolCalls !== undefined && ['工具调用', formatInteger(message.toolCalls)!],
+    rows && message?.toolCalls === undefined && ['工具调用', formatInteger(rows.filter(row => 'tool' in row).length)!],
+    answerText !== undefined && ['回答字符', formatInteger(answerText.length)!],
+  ].filter((row): row is [string, string] => !!row);
+  if (!rowsData.length) return null;
+  const label = live ? '生成中详情' : '详细信息';
+  const aria = rowsData.map(([key, value]) => `${key} ${value}`).join('，');
+  return <span className="agent-answer-details" ref={anchor} tabIndex={0} aria-label={aria}
+    onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}
+    onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
+    <span className="agent-answer-details-trigger"><Icon name="info" size={13} /><span>{label}</span></span>
+    {open && createPortal(<span ref={panel} className="agent-answer-details-tooltip" role="tooltip"
+      onMouseEnter={show} onMouseLeave={hide}>
+      <strong>{label}</strong>
+      <span className="agent-answer-details-grid">
+        {rowsData.map(([key, value]) => <span key={key}><small>{key}</small><b>{value}</b></span>)}
+      </span>
+      {message?.usageEstimated && <em>供应商未返回完整用量，本轮部分数值为估算。</em>}
+    </span>, document.body)}
   </span>;
 }
 
@@ -270,8 +348,8 @@ function MessageBody({ id, source, context, prefix, message, preview }: {
   useLayoutEffect(() => {
     const root = host.current;
     if (!preview || !message || !root) return;
-    // streamingAnswer adds a leading newline so '---' cannot become frontmatter.
-    const origin = { model: prefix, from: message.from - 1 };
+    // The preview preserves the original text, including its first character.
+    const origin = { model: prefix, from: message.from };
     const refresh = () => refreshAnswerButtons(root, origin);
     refresh();
     const observer = new MutationObserver(records => {
@@ -405,6 +483,9 @@ export default function AgentPage({ doc, page, context, source, active = true, t
     return { ...focused, selection: false, ranges: undefined, text: note.snapshot.text, label: focused.path.split('/').at(-1)! };
   }, [focused, pins]);
   const selected = groups.find(g => g.account.id === account);
+  // Direct API profile labels include the endpoint. Do not copy it to a synced page.
+  const answerAccount = selected?.account.kind === 'compatible' ? '兼容 API · ' + account.slice(0, 6)
+    : selected?.account.kind === 'plan' ? '订阅账户 · ' + account.slice(0, 6) : selected?.account.label;
   const currentModel = selected?.models.find(m => m.id === model);
   const effort = currentModel && storedEffort && !currentModel.efforts.includes(storedEffort) ? '' : storedEffort;
   const name = currentModel ? modelName(currentModel) : model;
@@ -441,7 +522,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
         const editor = node.querySelector<HTMLElement>('.agent-md .cm-editor');
         const view = editor && EditorView.findFromDOM(editor);
         if (!view) return null;
-        const offset = message.from - (node.classList.contains('agent-turn-live') ? 1 : 0);
+        const offset = message.from;
         const start = from - offset;
         if (start < 0 || start >= view.state.doc.length) return { status: 'missing' };
         revealMessageRange(view, { from: start, to: Math.min(view.state.doc.length, focus.to - offset) });
@@ -665,13 +746,13 @@ export default function AgentPage({ doc, page, context, source, active = true, t
     }
     reader.focus();
     void chat.send(name, effort, currentModel?.verbosity ? state.verbosity : undefined, action, question, originalPins,
-      selected?.account.label || account || undefined);
+      answerAccount);
   };
   const send = () => {
     if (!canSend) return;
     if (pending) {
       void chat.interject(name, effort, currentModel?.verbosity ? state.verbosity : undefined, draft,
-        selected?.account.label || account || undefined);
+        answerAccount);
       return;
     }
     if (instruction) void command(instruction[1].toLowerCase(), instruction[2]?.trim() ?? '');
@@ -779,13 +860,15 @@ export default function AgentPage({ doc, page, context, source, active = true, t
               <span className={`agent-avatar${preview && !pending ? ' is-warn' : ''}`} aria-hidden="true">
                 <Icon name={preview && !pending ? 'triangle-alert' : 'sparkles'} size={13} />
               </span>
-              <span>{preview ? (pending ? name : '未完成的回答') : message.model}</span>
-              <AnswerMeta at={previous?.role === 'user' ? previous.createdAt : undefined}
-                account={message?.account ?? (preview ? selected?.account.label : undefined)} />
+              <span>{preview ? (pending ? name : partial ? '未完成的回答' : '处理过程') : message.model}</span>
             </div>
             {!!rows?.length && <Activity key={preview && !state.final ? 'progress' : 'final'}
               rows={rows} live={preview && !state.final} />}
             {body}
+            {(!preview || partial) && <AnswerDetails message={message} model={preview ? name : message.model}
+              at={previous?.role === 'user' ? previous.createdAt : undefined}
+              account={preview && selected?.account.id !== 'codex-plus' ? answerAccount : undefined} rows={rows}
+              answerText={preview ? partial : message?.text} live={preview && !!pending} />}
           </>}
           {preview ? (
             pending ? !state.inquiry && state.activity.at(-1)?.status !== 'running' &&

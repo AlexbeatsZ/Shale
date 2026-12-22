@@ -61,6 +61,27 @@ it('does not retry explicit broker configuration errors or context errors', asyn
   expect(context).toHaveBeenCalledOnce();
 });
 
+it('keeps the final broker error code and response detail after 5xx retries', async () => {
+  const fetch = vi.fn(async () => Response.json(
+    { error: { code: 'pool_stream_error', message: '上游在首帧前断开' } },
+    { status: 502, headers: { 'x-codex-plus-subscription-error': 'pool_stream_error' } },
+  ));
+  const result = run(fetch).result;
+  const check = expect(result).rejects.toThrow('上游在首帧前断开');
+  await vi.runAllTimersAsync();
+  await check;
+  expect(fetch).toHaveBeenCalledTimes(5);
+});
+
+it('stops on a deterministic pool rejection carried only in the JSON body', async () => {
+  const fetch = vi.fn(async () => Response.json(
+    { error: { code: 'pool_upstream_failed', message: '上游明确拒收请求' } },
+    { status: 502 },
+  ));
+  await expect(run(fetch).result).rejects.toThrow('上游明确拒收请求');
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
 it('stops immediately during a server-directed wait', async () => {
   const fetch = vi.fn(async () => new Response('', { status: 503, headers: { 'Retry-After': '90' } }));
   const { controller, result } = run(fetch);
@@ -88,7 +109,7 @@ it('retries an idle request but never a user abort', async () => {
   const fetch = vi.fn<Transport>().mockImplementationOnce((_, init) => new Promise((_, reject) =>
     init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))).mockResolvedValueOnce(ok());
   const { result } = run(fetch);
-  await vi.advanceTimersByTimeAsync(301000);
+  await vi.advanceTimersByTimeAsync(302000);
   await result;
   expect(fetch).toHaveBeenCalledTimes(2);
 });
@@ -126,4 +147,15 @@ it('recovers a provider interruption but stops at an explicit output limit', asy
   await vi.runAllTimersAsync();
   await check;
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it('diagnoses status and body-only pool codes without persisting provider text', async () => {
+  const events: unknown[] = [];
+  const send = async () => Response.json({ error: {code:'pool_upstream_failed', message:'private notebook'} }, {status:502});
+  await expect(requestAnswer(send, 'https://example.test', {body:'private prompt'}, {
+    broker:true, plan:true, tools:true, delta:vi.fn(), signal:new AbortController().signal,
+    diagnose: e => events.push(e),
+  })).rejects.toThrow(/502.*pool_upstream_failed.*private notebook/);
+  expect(events).toContainEqual(expect.objectContaining({status:502,code:'pool_upstream_failed'}));
+  expect(JSON.stringify(events)).not.toContain('private');
 });

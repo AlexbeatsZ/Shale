@@ -27,12 +27,21 @@ async function promptDirectory(dataDir: string, expectedVault: string) {
 
 // Prompt bodies and configuration share the same file guards, but only the
 // configuration readers should see a leading YAML block.
+class InvalidPrompt extends Error {}
+export async function optionalPrompt(directory: string, name: string, warn?: (value: string) => void) {
+  try { return await prompt(directory, name); }
+  catch (error) {
+    if (!(error instanceof InvalidPrompt)) throw error;
+    warn?.(name + ' 无法使用，已恢复默认提示词。');
+  }
+}
+
 export async function prompt(directory: string, name: string, limitKiB = 32) {
   const raw = await readFileText(directory, name, limitKiB);
   if (raw === undefined) return;
   const header = /^---[ \t]*\r?\n(?:[^\n]*\n)*?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(raw);
   const body = raw.slice(header?.[0].length ?? 0).trim();
-  if (!body) throw Error(name + ' 正文为空，请填写提示词或移除文件以使用默认值。');
+  if (!body) throw new InvalidPrompt(name + ' 正文为空，请填写提示词或移除文件以使用默认值。');
   return body;
 }
 
@@ -44,12 +53,14 @@ async function readFileText(directory: string, name: string, limitKiB = 32) {
     const real = await fs.realpath(file);
     const target = await fs.stat(real);
     if (!target.isFile() || target.nlink > 1) throw Error(name + ' 必须指向不能通过硬链接读取的普通文件。');
-    const tooLarge = () => Error(name + ' 超过 ' + limitKiB + ' KiB，请缩短文件内容。');
+    const tooLarge = () => new InvalidPrompt(name + ' 超过 ' + limitKiB + ' KiB，请缩短文件内容。');
     if (target.size > limitKiB * 1024) throw tooLarge();
     const data = await fs.readFile(real);
     if (data.length > limitKiB * 1024) throw tooLarge();
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(data);
-    if (!text.trim()) throw Error(name + ' 为空，请填写提示词或移除文件以使用默认值。');
+    let text: string;
+    try { text = new TextDecoder('utf-8', { fatal: true }).decode(data); }
+    catch { throw new InvalidPrompt(name + ' 需要使用 UTF-8 编码。'); }
+    if (!text.trim()) throw new InvalidPrompt(name + ' 为空，请填写提示词或移除文件以使用默认值。');
     return text;
   } catch (error: any) {
     if (error.code === 'ENOENT') return undefined;
@@ -191,13 +202,13 @@ interface Prompts {
   instructions: string;
   compaction: string;
   contextTemplates?: typeof contextTemplates;
-  summaryInstructions?: string;
   usedSkills?: string[];
   skillWarning?: string;
   sources?: string[];
   memoryInstructions?: string;
   memorySources?: string[];
   catalog?: string;
+  promptWarning?: string;
 }
 
 export function projectName(folder: string, pagePath: string) {
@@ -214,17 +225,19 @@ export async function readAgentPrompts(dataDir: string, expectedVault: string, s
   const { root, folder } = await agentVault(dataDir, expectedVault);
   if (!folder) return { instructions: studyInstructions, compaction: compactionInstructions };
   const home = path.join(root, folder), directory = path.join(home, 'Prompts');
-  const system = await prompt(directory, 'System.md');
+  let promptWarning = '';
+  const load = (name: string) => optionalPrompt(directory, name, message => { promptWarning ||= message; });
+  const system = await load('System.md');
   const base = system ?? studyInstructions;
-  const compaction = await prompt(directory, 'Tasks/Compaction.md') ?? compactionInstructions;
-  const result: Prompts = { instructions: base, compaction };
+  const compaction = await load('Tasks/Compaction.md') ?? compactionInstructions;
+  const result: Prompts = { instructions: base, compaction, ...(promptWarning ? { promptWarning } : {}) };
   for (const key of Object.keys(contextTemplates) as (keyof typeof contextTemplates)[]) {
-    const replacement = await prompt(directory, key);
+    const replacement = await load(key);
     if (replacement) (result.contextTemplates ??= { ...contextTemplates })[key] = replacement;
   }
   const project = pagePath === undefined ? undefined : projectName(folder, pagePath);
   const projectFile = project && project + '/Prompts/Agent.md';
-  const extra = projectFile && await prompt(home, projectFile);
+  const extra = projectFile && await optionalPrompt(home, projectFile, message => { promptWarning ||= message; });
   const memory = memoryEnabled ? await readAgentMemory(home, folder, project, selection?.question, selection?.contextWindow, selection?.sources) : [];
   const variables: Record<string, string> = {
     folder: JSON.stringify(folder),
@@ -234,7 +247,7 @@ export async function readAgentPrompts(dataDir: string, expectedVault: string, s
   const templates = new Map<string, string>();
   const instruction: Instruction = async (name, id) => {
     const file = 'Instructions/' + name + '.md';
-    const custom = await prompt(directory, file);
+    const custom = await load(file);
     if (custom) templates.set(name, folder + '/Prompts/' + file);
     return (custom ?? promptTemplates[file]).replace(/\{\{(folder|projectFile|projectMemory|id)\}\}/g,
       (token, key) => key === 'id' ? id ?? token : variables[key]);
@@ -242,13 +255,12 @@ export async function readAgentPrompts(dataDir: string, expectedVault: string, s
   const creating = !!selection && authoringSkill(selection.question);
   const overrides = selection?.auto && !creating ? await projectSkills(home, project) : undefined;
   const creationTask = 'Tasks/SkillCreation.md';
-  const creation = creating ? await prompt(directory, creationTask) : undefined;
+  const creation = creating ? await load(creationTask) : undefined;
   const skills = selection ? await skillBodies(result, directory, dataDir, expectedVault, creating ? { ...selection, auto: false } : selection, instruction,
     overrides, pagePath === undefined ? undefined : folder) : '';
   if (extra) result.instructions += '\n\n' + await instruction('Project') + '\n' + extra;
   if (skills) result.instructions += skills;
   if (creating) result.instructions += '\n\n' + (creation ?? promptTemplates[creationTask]);
-  if (creating || extra || skills || memory.length || pagePath !== undefined) result.summaryInstructions = base;
 
   // Selection, titling and compression have separate tasks. Only the final
   // answer receives project instructions, skill bodies and memory data.
@@ -273,6 +285,7 @@ export async function readAgentPrompts(dataDir: string, expectedVault: string, s
       result.sources.push(...result.memorySources);
     }
   }
+  if (promptWarning) result.promptWarning = promptWarning;
   return result;
 }
 
@@ -287,7 +300,7 @@ async function skillBodies(result: Prompts, directory: string, dataDir: string, 
   if (!manual && auto) {
     const available = (await catalog(directory, overrides)).filter(s => s.automatic);
     if (available.length) {
-      const selector = await prompt(directory, 'Tasks/SkillSelection.md') ?? selectionInstructions;
+      const selector = await optionalPrompt(directory, 'Tasks/SkillSelection.md', msg => { result.promptWarning ||= msg; }) ?? selectionInstructions;
       const input = JSON.stringify({ skills: available.map(({ id, description }) => ({ id, description })), question });
       const { countTokens } = await import('gpt-tokenizer/encoding/o200k_base');
       if (countTokens(selector + '\n' + input, { disallowedSpecial: new Set<string>() }) > contextWindow * 0.75 - 256) {

@@ -1,12 +1,12 @@
 import { requestModelTest, type TestRequest } from './agentModelTest';
 import type { TurnMeter } from './agentUsage';
-import type { Functions, Item } from './agentFunctions';
+import type { Functions } from './agentFunctions';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { validWindow } from './agentContext';
-import { requestAnswer, type Recovery } from './agentRetry';
+import { requestAnswer, type Recovery, type RequestDiagnostic } from './agentRetry';
 import { type Transport } from './agentResponses';
 import { studyInstructions, type AgentAccount, type AgentModel, type AgentTurn } from './agentTypes';
 
@@ -18,20 +18,13 @@ export const endpointFile = path.join(homedir(), folder, 'codex-plus', '.codex-p
 const unavailable = '无法连接 codex-plus，请启动支持学习对话的版本后刷新服务。';
 
 interface Route extends AgentModel { subscription: boolean; contextWindow: number; label: string }
-// The broker accepts only reasoning and call/result pairs. Keep public updates
-// separate from the raw result, never promote them into user or system input.
-function brokerItems(items: Item[]) {
-  let progress = '';
-  const result: Item[] = [];
-  for (const item of items) {
-    if (item.type === 'message') progress += item.content;
-    else if (item.type === 'function_call_output' && progress) {
-      result.push({ ...item, output: '你已向用户报告以下进度，仅在有新进展时更新。\n' +
-        JSON.stringify({ assistant_commentary: progress }) + '\n工具结果\n' + item.output });
-      progress = '';
-    } else result.push(item);
-  }
-  return result;
+// The per-process key is used for deduplication only. It never leaves the main process.
+function responseSeat(headers: Headers) {
+  const match = /^([a-f0-9]{64})\.([A-Za-z0-9_-]{1,704})$/.exec(headers.get('x-shale-account') ?? '');
+  if (!match) return;
+  const name = Buffer.from(match[2], 'base64url').toString('utf8').trim();
+  if (!name || /[\u0000-\u001f\u007f\ufffd]/.test(name) || Array.from(name).length > 128) return;
+  return { key: match[1], name };
 }
 export async function connectPlus(fetch: Transport, signal: AbortSignal, file = endpointFile) {
   // The endpoint is private to the desktop host. Never take an origin or credential from Markdown or IPC.
@@ -54,24 +47,40 @@ export async function connectPlus(fetch: Transport, signal: AbortSignal, file = 
     typeof m.label === 'string' && typeof m.subscription === 'boolean' && validWindow(m.contextWindow) &&
     Array.isArray(m.efforts) && m.efforts.every(s => typeof s === 'string'));
   const models = (id: string) => routes.filter(m => m.subscription === (id === plus.id));
+  const seats = new Map<string, string>();
   return {
     async modelTest(request: TestRequest) {
       if (data.modelTest !== true) throw Error('请启动 codex-plus 0.3.55 或更高版本，再刷新测试面板。');
       return requestModelTest(fetch, base, secret, request);
     },
+    get accounts() { return [...seats.values()]; },
     models, quotas: Array.isArray(data.quotas) ? data.quotas : [], functionTools: data.functionTools === true, imageInput: data.imageInput === true,
-    async send(turn: AgentTurn, page: string, delta: (text: string) => void, instructions = studyInstructions, functions?: Functions, meter?: TurnMeter, final?: (isFinal: boolean) => void, recovery?: Recovery) {
+    async send(turn: AgentTurn, page: string, delta: (text: string) => void, instructions = studyInstructions, functions?: Functions,
+      meter?: TurnMeter, final?: (isFinal: boolean) => void, recovery?: Recovery, diagnose?: (event: RequestDiagnostic) => void,
+      onAccounts?: (names: string[]) => void) {
       const route = models(turn.account).find(m => m.id === turn.model);
       if (!route || (turn.effort && !route.efforts.includes(turn.effort))) throw Error('模型配置已变化，请刷新服务。');
       const body = JSON.stringify({
-        ...(functions && { tools: functions.tools, toolItems: brokerItems(functions.toolItems) }),
+        ...(functions && { tools: functions.tools, toolItems: data.assistantCommentary === true
+          ? functions.toolItems : functions.toolItems.filter(item => item.type !== 'message') }),
         page: createHash('sha256').update(page).digest('hex'), model: turn.model, instructions,
         input: turn.messages.map(({role, text, images}) => ({ role, content: text, images })), effort: turn.effort,
         ...(route.verbosity ? { verbosity: turn.verbosity || 'high' } : {}),
       });
-      return requestAnswer(fetch, base + 'responses', { method: 'POST', redirect: 'error', credentials: 'omit',
+      const post: Transport = async (url, init) => {
+        const response = await fetch(url, init);
+        if (response.ok) {
+          const seat = route.subscription ? responseSeat(response.headers) : { key: route.id, name: route.label };
+          if (seat && !seats.has(seat.key)) {
+            seats.set(seat.key, seat.name);
+            onAccounts?.([...seats.values()]);
+          }
+        }
+        return response;
+      };
+      return requestAnswer(post, base + 'responses', { method: 'POST', redirect: 'error', credentials: 'omit',
         headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body },
-        { signal, plan: true, broker: true, tools: !!functions, delta, meter, final, recovery });
+        { signal, plan: true, broker: true, tools: !!functions, delta, meter, final, recovery, diagnose });
     },
   };
 }

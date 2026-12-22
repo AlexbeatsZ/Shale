@@ -275,7 +275,7 @@ interface AppState {
   notify: (msg: string, ms?: number, options?: { busy?: boolean }) => () => void;
   dismissToast: () => void;
 
-  openFile: (path: string, recordHistory?: boolean, viewId?: string, options?: { replaceCurrent?: boolean; preserveHomepage?: boolean; tabId?: string; parkSplit?: boolean }) => Promise<void>;
+  openFile: (path: string, recordHistory?: boolean, viewId?: string, options?: { replaceCurrent?: boolean; tabId?: string; parkSplit?: boolean }) => Promise<void>;
   openHomepage: (viewId?: string) => Promise<void>;
   openWikilink: (target: string, sourcePath?: string, intent?: LinkIntent) => Promise<void>;
   closeTab: (path: string) => Promise<void>;
@@ -541,6 +541,8 @@ function pushHistory(s: AppState, path: string, record: boolean, viewId: string,
   if (!record || history[histIndex]?.path === path) return { history, histIndex };
   const prior = history.slice(0, histIndex + 1);
   if (before) { if (prior.length) prior[prior.length - 1] = before; else prior.push(before); }
+  // A launcher is not a document to resurrect with Back.
+  if (isHomepagePath(prior.at(-1)?.path ?? null)) prior.pop();
   const next = [...prior, { path, viewId }].slice(-100);
   return { history: next, histIndex: next.length - 1 };
 }
@@ -667,7 +669,10 @@ export const useStore = create<AppState>()(
         set(s => {
           const previousKey = paneTabKey(s, viewId);
           const tabs = [...s.tabs];
-          const at = options.replaceCurrent || (!options.preserveHomepage && !isHomepagePath(path) && isHomepagePath(origin))
+          // Parking keeps both members alive. Every actual content replacement
+          // consumes the placeholder, including selection of an existing tab.
+          const consumeHome = isHomepagePath(origin) && (restoring || !isHomepagePath(path));
+          const at = !parking && (options.replaceCurrent || consumeHome)
             ? tabs.findIndex(tab => tabKey(tab) === previousKey) : -1;
           const targetId = restoring ? restoring.mainId : options.tabId ?? (origin === path ? previousKey : null);
           const oppositeKey = paneTabKey(s, otherPane(viewId));
@@ -680,7 +685,8 @@ export const useStore = create<AppState>()(
               ...(matches.length ? { id: requested } : {}),
               ...(tab.type === 'webviewer' ? { webUrl: tab.state.url ?? '' } : {}) };
             const index = tabs.findIndex(item => tabKey(item) === before);
-            tabs.splice(index < 0 ? tabs.length : index, 0, target);
+            if (at >= 0) tabs.splice(at, 1, target);
+            else tabs.splice(index < 0 ? tabs.length : index, 0, target);
           } else if (target && tabKey(target) === oppositeKey && !restoring) {
             if (isWebViewerPath(path) || isHomepagePath(path)) return s;
             target = { path, title: target.title, id: `tab:${crypto.randomUUID()}` };
@@ -733,16 +739,33 @@ export const useStore = create<AppState>()(
         if (remove && survivor.path && !isHomepagePath(pane.path)) {
           // Leave the opposite pane and parked splits intact. Commit the
           // replacement and removal together, only after opening succeeds.
-          const reserved = new Set([...get().parkedSplits.flatMap(splitMembers), paneTabKey(get(), otherPane(viewId))]);
-          const available = get().tabs.filter(tab => !reserved.has(tabKey(tab)));
-          const closing = available.find(tab => tabKey(tab) === key);
+          const candidates = () => {
+            const state = get();
+            const reserved = new Set([...state.parkedSplits.flatMap(splitMembers), paneTabKey(state, otherPane(viewId))]);
+            return state.tabs.filter(tab => !reserved.has(tabKey(tab)));
+          };
           const isChat = (path: string) => {
             const doc = documents.get(path);
             return doc?.snapshot.text.startsWith('---') && agentPage(doc.analysis);
           };
-          // Closing any page should prefer an already-open Agent Page. If none
-          // exists, preserve the ordinary same-group successor order.
-          const chat = available.find(tab => tab.path !== pane.path && isChat(tab.path));
+          const otherChat = (tab: Tab) => tab.path !== pane.path && isChat(tab.path);
+          // Restored and background Markdown tabs can still be waiting for
+          // AgentTabNav to classify them. Share its reads, only when needed.
+          if (/\.(md|markdown)$/i.test(pane.path) && !documents.get(pane.path)) {
+            await documents.open(pane.path).catch(() => undefined);
+            if (!current()) return;
+          }
+          if (isChat(pane.path) && !candidates().some(otherChat)) {
+            for (const tab of candidates()) {
+              if (!/\.(md|markdown)$/i.test(tab.path) || documents.get(tab.path)) continue;
+              await documents.open(tab.path).catch(() => undefined);
+              if (!current()) return;
+              if (candidates().some(otherChat)) break;
+            }
+          }
+          const available = candidates();
+          const closing = available.find(tab => tabKey(tab) === key);
+          const chat = isChat(pane.path) && available.find(otherChat);
           const target = chat || groupNeighbor(available, closing, 1);
           await openPane(viewId, target?.path ?? 'home://' + crypto.randomUUID(), true,
             { replaceCurrent: true, tabId: target && tabKey(target) });
@@ -947,7 +970,9 @@ export const useStore = create<AppState>()(
           if (current?.path === after.path && current.viewId === after.viewId && current.anchor === undefined
             && (before.path !== after.path || before.viewId !== after.viewId)) history[history.length - 1] = after;
           else {
-            if (history.length) history[history.length - 1] = before; else history.push(before);
+            if (isHomepagePath(before.path)) {
+              if (history.at(-1)?.path === before.path) history.pop();
+            } else if (history.length) history[history.length - 1] = before; else history.push(before);
             if (before.path !== after.path || before.viewId !== after.viewId || before.anchor !== after.anchor || before.head !== after.head) history.push(after);
           }
           return historyPatch(state, after.viewId, history.slice(-100), Math.min(history.length, 100) - 1);
@@ -1035,7 +1060,7 @@ export const useStore = create<AppState>()(
           claimPanes(paneIds);
           activateNavigation(key === paneTabKey(s) ? 'main' : 'split'); return;
         }
-        await s.openFile(path, true, 'main', { preserveHomepage: true, tabId: tab ? key : undefined, parkSplit: !!s.panes.split.path });
+        await s.openFile(path, true, 'main', { tabId: tab ? key : undefined, parkSplit: !!s.panes.split.path });
       },
       replacePane: async (viewId, key) => {
         const s = get(), opposite = otherPane(viewId), old = paneTabKey(s, viewId), other = paneTabKey(s, opposite);
@@ -1051,7 +1076,7 @@ export const useStore = create<AppState>()(
           set(st => ({ ...reorder(st), panes: { ...st.panes, [viewId]: movePane(st.panes[opposite], viewId),
             [opposite]: movePane(st.panes[viewId], opposite) } }));
         } else {
-          if (!await openPane(viewId, target.path, true, { preserveHomepage: true, tabId: key })) return;
+          if (!await openPane(viewId, target.path, true, { tabId: key })) return;
           set(reorder);
         }
         activateNavigation(viewId);
@@ -1092,7 +1117,7 @@ export const useStore = create<AppState>()(
         const tabId = s.tabs.some(t => t.path === path) ? 'tab:' + crypto.randomUUID() : path;
         const current = paneTabKey(s, pane);
         const insert = before ?? (s.panes.split.path && target !== 'tabs' ? current ?? undefined : undefined);
-        if (await openPane(pane, path, true, { tabId, preserveHomepage: true, parkSplit: target === 'tabs' },
+        if (await openPane(pane, path, true, { tabId, parkSplit: target === 'tabs' },
           direction, { tab, before: insert })) cancelNavigation(key);
       },
       arrangeSidebarTabs: (side, source, target, mode) => set(s => {

@@ -24,9 +24,12 @@ it('reads only the active Vault prompt files and applies independent defaults', 
     expect(await load()).toEqual({ instructions: '学习要求', compaction: compactionInstructions });
     await expect(readAgentPrompts(root, 'other')).rejects.toThrow('切换');
     await fs.writeFile(file, '   ');
-    await expect(load()).rejects.toThrow('为空');
+    expect((await load()).instructions).toBe(studyInstructions);
+    expect((await load()).promptWarning).toContain('System.md');
+    await fs.writeFile(file, Buffer.from([0xff, 0xfe]));
+    expect(await load()).toMatchObject({ instructions: studyInstructions, promptWarning: expect.stringContaining('System.md') });
     await fs.writeFile(file, '密'.repeat(12000));
-    await expect(load()).rejects.toThrow('32 KiB');
+    expect((await load()).instructions).toBe(studyInstructions);
     if (process.platform !== 'win32') {
       await fs.unlink(file);
       await fs.symlink(path.join(root, 'settings.json'), file);
@@ -67,7 +70,7 @@ it('enforces explicit and automatic invocation, sends only metadata to selection
     const manual = await ask('@tutor @验算 @tutor test');
     expect(manual.usedSkills).toEqual(['tutor', '验算']);
     expect(manual.instructions).toContain('BODY-验算');
-    expect(manual.summaryInstructions).toEqual(studyInstructions);
+    expect(manual.compaction).toEqual(compactionInstructions);
     await expect(ask('@derive test')).rejects.toThrow('不允许');
     await expect(ask('@blocked test')).rejects.toThrow('不允许');
     await expect(ask('@missing test')).rejects.toThrow('找不到');
@@ -170,7 +173,6 @@ it('merges project, selected skills and bounded memory data only into the final 
       expect(JSON.parse(answer.instructions.split('\n').at(-1)!)).toEqual({ source: '学习/Agents/Memory/MEMORY.md', content: memory });
       expect(answer.sources).toEqual(['Prompts/System.md', '物理/Prompts/Agent.md', 'Prompts/Skills/derive/SKILL.md',
         'Memory/MEMORY.md'].map(name => '学习/Agents/' + name));
-      expect(answer.summaryInstructions).toBe('GLOBAL');
       expect(answer.compaction).toBe('COMPACT');
     }
     expect(calls.map(call => JSON.parse(call))).toEqual([{ skills: [{ id: 'derive', description: '示例' }], question: '推导' }]);
@@ -179,7 +181,7 @@ it('merges project, selected skills and bounded memory data only into the final 
       question: '略过', auto: true, contextWindow: 4096,
       choose: async instructions => { expect(instructions).toBe(selectionInstructions); return 'NONE'; },
     }, '学习/Agents/物理/同名.md');
-    expect(skipped.summaryInstructions).toBe('GLOBAL');
+    expect(skipped.compaction).toBe('COMPACT');
     expect(skipped.instructions).toContain('PROJECT');
     expect(skipped.instructions).not.toContain('SKILL-BODY');
     await write('Memory/MEMORY.md', '   ');
@@ -274,7 +276,7 @@ it('uses editable templates only in their matching context and keeps the memory 
     expect(first.instructions).toContain('目录 "学习/Agents"');
     expect(first.instructions).toContain('维护 "甲/Memory/"');
     expect(first.catalog).toContain('其余技能');
-    expect(first.summaryInstructions).toBe('GLOBAL');
+    expect(first.compaction).toBe(compactionInstructions);
     expect(first.memoryInstructions).toContain('以下为资料');
     expect(first.memorySources).toEqual(['学习/Agents/Prompts/Instructions/MemoryData.md', '学习/Agents/甲/Memory/MEMORY.md']);
     expect(first.sources?.slice(-2)).toEqual(first.memorySources);
@@ -297,7 +299,7 @@ it('loads edited compression wrappers without sending them to the answer or sele
     });
     expect(result.instructions).not.toContain('摘要提示');
     expect(result.instructions).not.toContain('{{records}}');
-    expect(result.summaryInstructions).toBe('GLOBAL');
+    expect(result.compaction).toBe(compactionInstructions);
   }));
 
 it('applies a project automatic map in both directions to the menu, chooser and loaded global skill', () =>
@@ -355,6 +357,6 @@ it('strips only leading prompt frontmatter, retaining separators and skill confi
     await write('Prompts/System.md', '---\nno closing delimiter');
     expect((await readAgentPrompts(root, id)).instructions).toBe('---\nno closing delimiter');
     await write('Prompts/System.md', yaml);
-    await expect(readAgentPrompts(root, id)).rejects.toThrow('正文为空');
+    expect((await readAgentPrompts(root, id)).instructions).toBe(studyInstructions);
     for (const kind of ['svg', 'mermaid', 'html', 'code']) expect(studyInstructions).toContain('^' + kind + '-demo');
   }));

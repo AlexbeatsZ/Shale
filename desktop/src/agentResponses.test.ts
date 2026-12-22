@@ -154,3 +154,14 @@ it('continues long answers and consumes the complete stream including trailing e
   await streamAnswer(new Response(frame.repeat(22) + 'data: [DONE]\n\n'), false, text => count += text.length);
   expect(count).toBe(22 * continuation.length);
 });
+
+it('preserves valid calls alongside conflicting and missing IDs, deduplicating the terminal snapshot', async () => {
+  const one = { type:'function_call', name:'read_file', arguments:'{}', call_id:'a' };
+  const output = [one, { ...one, name: 'list_dir' }, { type:'function_call', name:'missing', arguments:'{}' },
+    { ...one, call_id:'ok' }];
+  const stream = sse(...output.map(item => ({ type:'response.output_item.done', item })),
+    { type:'response.completed', response:{ status:'completed', output } });
+  const items = await streamAnswer(stream, true, () => {}, true);
+  expect(items).toHaveLength(4);
+  expect(items.at(-1)).toEqual(output.at(-1));
+});

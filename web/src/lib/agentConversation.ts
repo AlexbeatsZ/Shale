@@ -1,6 +1,6 @@
 import { clipboardImage } from './attachmentImages';
 import { api, vaultRequestIdentity } from './api';
-import { answerParts, resumeAnswer, writeAgentAnswer, answerReferencePlan, contentTargets, agentPage, appendAgentMessage, updateAgentPins, withoutAgentPinTrailers, setAgentEffort, type DocumentSession } from '@shale/markdown-core';
+import { answerParts, resumeAnswer, writeAgentAnswer, answerReferencePlan, contentTargets, agentPage, appendAgentMessage, updateAgentPins, withoutAgentPinTrailers, setAgentEffort, type AgentMessageOptions, type DocumentSession } from '@shale/markdown-core';
 import type { AgentActivity, AgentChecklist, AgentInquiry, AgentInput, AgentTurn, AgentUsage } from '../../../desktop/src/agentTypes';
 import { addUsage } from '../../../desktop/src/agentUsage';
 import { needsAgentTitle, titledPath, titleInput } from './agentTitle';
@@ -305,6 +305,12 @@ class Conversation {
     const reuse = !!matching && last?.role === 'user';
     if ((action === 'continue' && !continuing) || (action === 'retry' && !matching)) return;
     const prefix = continuing ? this.state.partial : '';
+    const priorAccounts = continuing && last?.account ? last.account.split('、') : [];
+    let currentAccounts: string[] = [];
+    const source = () => {
+      const names = [...priorAccounts, ...currentAccounts.filter(label => !priorAccounts.includes(label))];
+      return names.join('、') || (account === 'codex-plus' ? undefined : accountLabel);
+    };
     if (continuing && !prefix) return;
     const id = crypto.randomUUID();
     const liveId = continuing && last?.state === 'streaming' ? last.id : 'msg-a-' + id.replaceAll('-', '');
@@ -337,7 +343,7 @@ class Conversation {
     let savedRaw = prefix, savedBody = prefix;
     const projection = () => partial.startsWith(savedRaw) ? savedBody + partial.slice(savedRaw.length) : partial;
     let lastWrite = 0;
-    const write = async (raw: string, pending: boolean, generation: number) => {
+    const write = async (raw: string, pending: boolean, generation: number, details?: AgentMessageOptions) => {
       if (generation !== epoch || !raw.trim() || (pending && savedRaw === raw)) return;
       checkTurn();
       lastWrite = Date.now();
@@ -346,7 +352,7 @@ class Conversation {
         if (generation !== epoch || (!pending && this.stopped)) return;
         checkTurn();
         const change = writeAgentAnswer(doc.analysis, liveId, resolved, rest, name,
-          { modelId: model, effort, verbosity, account: accountLabel || account }, pending);
+          { modelId: model, effort, verbosity, account: source(), ...details }, pending);
         doc.edit(version, [change], 'agent-answer');
         version = doc.snapshot.version;
         expected = doc.analysis;
@@ -395,7 +401,8 @@ class Conversation {
     };
     const offInteraction = host.onInteraction((key, event) => {
       if (key !== id || this.stopped) return;
-      if (event.type === 'reconnecting') this.update({ reconnecting: event.data });
+      if (event.type === 'accounts') currentAccounts = event.data;
+      else if (event.type === 'reconnecting') this.update({ reconnecting: event.data });
       else if (event.type === 'activity') {
         window.clearTimeout(timer);
         timer = undefined;
@@ -450,7 +457,9 @@ class Conversation {
         schedule(!savedRaw || /(\x60{3}|~{3}|\$\$|\\\]|\n\n|\^[\w-]+\n)/.test(boundary));
         timer ??= window.setTimeout(() => { timer = undefined; this.update({ partial: projection() }); }, 65);
       });
-      const { answer, activity, usage, compressed, usedSkills, skillWarning } = await host.start(turn, pageKey);
+      const startedAt = performance.now();
+      const { answer, accounts, activity, usage, compressed, usedSkills, skillWarning } = await host.start(turn, pageKey);
+      if (accounts?.length) currentAccounts = accounts;
       activeSaves.delete(flush);
       offInteraction();
       release(); release = undefined;
@@ -458,9 +467,21 @@ class Conversation {
       partial = prefix + answer;
       if (this.stopped) throw Error('已停止');
       checkTurn();
-      await write(partial, false, epoch);
-      const reply = agentPage(doc.analysis)?.messages.at(-1);
       const completed = activity?.length ? [...carried, ...activity] : this.state.activity;
+      const toolCalls = completed.filter(row => 'tool' in row).length;
+      const details: AgentMessageOptions = {
+        ...(usage?.input !== undefined ? { inputTokens: String(usage.input) } : {}),
+        ...(usage?.cached !== undefined ? { cachedTokens: String(usage.cached) } : {}),
+        ...(usage?.cacheReportedInput !== undefined ? { cacheReportedInput: String(usage.cacheReportedInput) } : {}),
+        ...(usage?.output !== undefined ? { outputTokens: String(usage.output) } : {}),
+        ...(usage?.used !== undefined ? { usedTokens: String(usage.used) } : {}),
+        ...(usage?.window !== undefined ? { contextWindow: String(usage.window) } : {}),
+        ...(usage ? { usageEstimated: String(usage.estimated) } : {}),
+        durationMs: String(Math.max(0, Math.round(performance.now() - startedAt))),
+        toolCalls: String(toolCalls),
+      };
+      await write(partial, false, epoch, details);
+      const reply = agentPage(doc.analysis)?.messages.at(-1);
       const savedRecords = completed.length && reply?.role === 'assistant'
         ? { ...this.state.records, [reply.id]: completed } : this.state.records;
       this.update({ records: savedRecords, activity: [], partial: '' });
@@ -479,17 +500,13 @@ class Conversation {
       offInteraction(); release?.();
       await drain();
       let reason = error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '请求失败';
-      if (this.stopped) reason = '已停止，可继续写或重新发送。';
+      if (this.stopped) reason = partial.trim() ? '已停止，可继续写或重新发送。' : '已停止，可重试。';
       if (!appended && partial.trim()) {
         try { await write(partial, true, epoch); }
         catch (e) { reason += ' ' + String(e); }
       }
-      const activityText = this.state.activity.filter((row): row is Extract<AgentActivity, { text: string }> => row.status === 'comment')
-        .map(row => row.text.trim()).filter(Boolean);
-      // Prefer actual answer text. Appending status messages to it would
-      // corrupt unfinished Markdown (for example half of a display equation).
-      if (!appended && !partial.trim() && activityText.length)
-        partial = [...new Set(activityText)].join('\n\n');
+      // Tool-stage commentary is progress metadata. Keep it in activity so a
+      // retry does not present a status sentence as an unfinished answer.
       const activity: AgentActivity[] = this.state.activity.map(row =>
         row.status === 'running' ? { ...row, status: 'interrupted' } : row);
       this.update({ activity, partial: appended ? '' : (partial || projection()), error: reason,

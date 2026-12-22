@@ -151,6 +151,20 @@ it('round-trips question time and answer account source metadata', () => {
   expect(page.messages[1]).toMatchObject({ role: 'assistant', account: 'codex-plus · 自动', text: '回答' });
 });
 
+it('round-trips per-answer usage details without changing the answer body', () => {
+  const doc = analyzeMarkdown(newAgentPage());
+  const question = appendAgentMessage(doc, 'user', '问题', '', { createdAt: '2026-12-22T08:15:00.000Z' });
+  const withQuestion = analyzeMarkdown(doc.text + question.insert);
+  const answer = appendAgentMessage(withQuestion, 'assistant', '回答正文', 'Codex/GPT-6.3 Astra', {
+    account: 'codex-plus · 自动', modelId: 'gpt-6.3', inputTokens: '1200', cachedTokens: '800',
+    outputTokens: '240', usedTokens: '1440', contextWindow: '128000', usageEstimated: 'false',
+    durationMs: '1850', toolCalls: '3',
+  });
+  const page = agentPage(analyzeMarkdown(withQuestion.text + answer.insert))!;
+  expect(page.messages[1]).toMatchObject({ inputTokens: 1200, cachedTokens: 800, outputTokens: 240,
+    usedTokens: 1440, contextWindow: 128000, usageEstimated: false, durationMs: 1850, toolCalls: 3, text: '回答正文' });
+});
+
 it('preserves earlier Markdown while quoting incomplete and active fences during generation', () => {
   const prefix = '# 讲解安排\n\n|讲次|主题|\n|---|---|\n|第一讲|**光化学**|\n\n';
   for (const tail of ['```python\nprint(1)', '```html\n<iframe></iframe>\n```', '```mermaid\ngraph TD\nA-->B']) {

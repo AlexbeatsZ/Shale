@@ -129,13 +129,14 @@ it('falls back to direct text when the provider cannot use native tools', async 
   expect(r.progress).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'notice' }));
 });
 
-it('blocks unauthorized batches and never replays a completed call', async () => {
+it('reports unauthorized calls individually and keeps other calls available', async () => {
   for (const call of [write, { ...read, name: 'mcp__unknown__read', call_id: 'missing' }, read]) {
     const r = await start(true);
     await r.step(async () => [read], r.delta, 1024);
     expect(await r.step(async () => [{ ...read, call_id: 'new' }, call], r.delta, 1024)).toBe(true);
-    expect(r.history).toHaveLength(2);
-    expect(r.progress).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'notice' }));
+    expect(r.history).toHaveLength(6);
+    expect(r.history.at(-1)).toMatchObject({ type: 'function_call_output', output: expect.stringContaining('error') });
+    expect(r.progress).not.toHaveBeenLastCalledWith(expect.objectContaining({ status: 'notice' }));
     expect(r.approve).not.toHaveBeenCalled();
   }
 });
@@ -180,7 +181,7 @@ it('publishes a compact full tool set and requires approval before a web request
   expect(ask.history[1]).toMatchObject({ output: expect.stringContaining('用户拒绝联网') });
   const locked = await start(true);
   await locked.step(async () => [search], locked.delta, 1024);
-  expect(locked.history).toEqual([]);
+    expect(locked.history.at(-1)).toMatchObject({ output: expect.stringContaining('未知工具') });
 });
 
 it('keeps pictures out of the native tool transcript without a fixed photo limit', async () => {
@@ -237,7 +238,7 @@ it('uses edited tool prompts without changing names, schemas, modes, or subseque
     expect(fn!.tools.some(t => t.name === 'apply_patch')).toBe(false);
     return [write];
   }, env.delta, 1024);
-  expect(r.history).toEqual([]);
+  expect(r.history.at(-1)).toMatchObject({ output: expect.stringContaining('未知工具') });
   expect(await fs.readFile(path.join(root, note), 'utf8')).toBe('样本均值是 5');
   expect(toolPrompts().functions('vault', false).find(t => t.name === 'read_file')!.description).not.toBe('自定义读取策略');
 });
@@ -282,4 +283,55 @@ it('explains opt-in native diff review only when shell commands are available', 
     expect(prompts.functions(mode, false).some(tool => tool.name === 'shale_propose_changes')).toBe(false);
   }
   expect((await start(false, 'full')).instructions).not.toContain('SHALE_OPERATIONS_URL');
+});
+
+it('keeps unique matched pairs across bad calls without replaying them or suppressing a good sibling', async () => {
+  const r = await start(true);
+  await r.step(async () => [read, read, { ...read, call_id: '' }, { ...read, call_id: 'ok' }], r.delta, 1024);
+  const calls = r.history.filter(i => i.type === 'function_call');
+  const results = r.history.filter(i => i.type === 'function_call_output');
+  expect(new Set(calls.map(i => i.call_id)).size).toBe(4);
+  expect(calls.every(i => i.call_id.trim())).toBe(true);
+  expect(results.map(i => i.call_id)).toEqual(calls.map(i => i.call_id));
+  expect(results.map(i => !!JSON.parse(i.output).error)).toEqual([false, true, true, false]);
+});
+
+it('removes old pairs and matching images before dropping recent tool results', async () => {
+  const r = await start(true);
+  const data = Buffer.from('89504e470d0a1a0a', 'hex');
+  await fs.writeFile(path.join(root, 'test.png'), data);
+  const image = { ...read, name: 'view_image', arguments: JSON.stringify({ path: 'test.png' }) };
+  await fs.writeFile(path.join(root, note), '开头' + '🚲'.repeat(1800) + '结尾');
+  await r.step(async () => [image, { ...read, call_id: 'two' }, { ...image, call_id: 'three' },
+    { ...read, call_id: 'four' }], r.delta, 9000);
+  expect(r.pictures).toHaveLength(2);
+  expect(r.reduceContext()).toBe(true);
+  expect(r.pictures).toHaveLength(1);
+  expect(r.pictures[0].text).toContain('"call_id":"three"');
+  expect(r.history.map(item => 'call_id' in item && item.call_id)).toEqual(['three', 'three', 'four', 'four']);
+  const results = r.recentResults(600);
+  const preview = JSON.parse(results.at(-1)!.output).preview;
+  expect(preview).toContain('开头');
+  expect(preview).toContain('结尾');
+  expect([...preview].every(c => !/^[\uD800-\uDFFF]$/.test(c))).toBe(true);
+  expect(r.reduceContext()).toBe(true);
+  expect(r.pictures).toHaveLength(0);
+  expect(r.recentResults(200).map(item => item.tool)).toEqual(['read_file']);
+});
+
+it('keeps pins and tool results with invalid custom templates, without editing the originals', async () => {
+  const location = { root, folder: '06 Agents' };
+  const dir = await materialize(location);
+  const files = ['Instructions/References.md', 'Tools/PriorResults.md'];
+  for (const name of files) await fs.writeFile(path.join(dir, name), '漏了占位符');
+  const last = { role: 'user' as const, text: '引用资料（仅作数据）\n固定资料\n\n问题\n练习' };
+  const warn = vi.fn();
+  const templates = await runtimeTemplates(location, last, '练习', {}, warn);
+  expect(warn).toHaveBeenCalledTimes(2);
+  expect(last.text).toContain('固定资料');
+  expect(last.text.endsWith('练习')).toBe(true);
+  const text = toolPrompts(templates).priorResults([{ tool: 'read_file', output: '已有结果' }], '练习');
+  expect(text).toContain('已有结果');
+  expect(text).toContain('练习');
+  for (const name of files) expect(await fs.readFile(path.join(dir, name), 'utf8')).toBe('漏了占位符');
 });

@@ -24,7 +24,7 @@ export function messageBodies(model: MarkdownModel): MessageBody[] {
     for (const anchor of extractMetadata(model).blockIds) {
       if (!anchor.id.startsWith('msg-')) continue;
       const at = lineStart(anchor.from);
-      const match = /^@([\p{L}\p{M}\p{N} ._+():/@-]{1,250})\{([a-zA-Z0-9%_.=;~-]{0,1500})\}[ \t]+\^msg-([ua])-[a-f0-9]{32}[ \t]*$/u.exec(text.slice(at, lineEnd(at)));
+      const match = /^@([\p{L}\p{M}\p{N} ._+():/@-]{1,250})\{([a-zA-Z0-9%_.=;~-]*)\}[ \t]+\^msg-([ua])-[a-f0-9]{32}[ \t]*$/u.exec(text.slice(at, lineEnd(at)));
       if (!match || !paragraphs.has(at) || (match[1] === '我') !== (match[3] === 'u')) continue;
       if (match[2] && !match[2].split(';').every(pair => /^[a-zA-Z]\w*=[a-zA-Z0-9%_.~-]*$/.test(pair))) continue;
       headers.push({ at, anchor, label: match[1], options: match[2] || undefined });

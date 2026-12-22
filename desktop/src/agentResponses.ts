@@ -38,7 +38,7 @@ export function validateTurn(request: AgentTurn) {
     throw Error('请检查模型、消息和上下文长度。');
 }
 export class ContextExceeded extends Error {
-  constructor() { super('模型上下文窗口不足，请缩小固定资料或换用更大窗口。'); }
+  constructor(message = '模型上下文窗口不足，请缩小固定资料或换用更大窗口。') { super(message); }
 }
 function toolError(error?: { param?: string; code?: string; message?: string }) {
   return /^(tools|tool_choice|functions)\b/.test(error?.param ?? '') ||
@@ -75,17 +75,26 @@ function failedEvent(error: ResponseFailure | undefined, enabled: boolean) {
 export async function streamAnswer(response: Response, plan: boolean, delta: (s: string) => void, enabled = false, meter?: TurnMeter, final?: (isFinal: boolean) => void, progress?: () => void): Promise<Item[]> {
   const calls = new FunctionStream();
   if (!response.ok || !response.body) {
+    const data = await response.json().catch(() => null);
+    const code = data?.error?.code ?? data?.error?.type ?? response.headers.get('x-codex-plus-subscription-error');
+    const raw = data?.error?.message ?? data?.message;
+    const detail = typeof raw === 'string' ? raw.slice(0, 1000) : '';
     if ([400, 413, 422].includes(response.status)) {
-      const data = await response.json().catch(() => null);
       if (data?.error?.code === 'context_length_exceeded' || data?.error?.type === 'context_length_exceeded')
         throw new ContextExceeded();
       if (enabled && response.status !== 413 && toolError(data?.error ?? data))
         throw new ToolsUnavailable();
     }
+    if (code === 'pool_disabled') throw Error('codex-plus 账户池或所选模型已停用。');
+    if (code === 'pool_proxy_invalid') throw Error('codex-plus 账户池网络配置无效。');
+    if (code === 'pool_upstream_failed' || code === 'pool_invalid_response')
+      throw Error('codex-plus 账户池请求失败' + (detail ? '：' + detail : '。'));
+    if (code === 'pool_network_error' || code === 'pool_stream_error')
+      throw Error('codex-plus 账户池暂时不可用' + (detail ? '：' + detail : '，可稍后自动重连。'));
     if (response.status === 429) throw Error('当前账号达到限额，请稍后再试。');
     if (response.status === 403) throw Error('当前账号或工作区未获此模型的使用权限。');
     if (response.status === 401) throw Error('授权已失效，请重新登录。');
-    throw Error('模型请求失败（HTTP ' + response.status + '）');
+    throw Error('模型请求失败（HTTP ' + response.status + '）' + (detail ? '：' + detail : ''));
   }
   const reader = response.body.getReader(), decoder = new TextDecoder();
   let rest = '', emitted = 0, finished = false;

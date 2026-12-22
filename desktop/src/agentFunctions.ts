@@ -14,7 +14,8 @@ export class FunctionStream {
   private items: Item[] = [];
   private chat = new Map<number, Call>();
   get hasChatCalls() { return this.chat.size > 0; }
-  private seen = new Set<string>();
+  private reasoning = new Set<string>();
+  private completedCalls = new Map<string, number>();
   // Only text actually streamed to the UI can become a public progress message.
   private publicText = '';
   text(piece: string) { this.publicText += piece; }
@@ -23,19 +24,24 @@ export class FunctionStream {
       this.items.push({ type: 'message', role: 'assistant', phase: 'commentary', content: this.publicText });
     this.publicText = '';
   }
-  private add(item: Item | undefined) {
+  private add(item: Item | undefined, snapshot = false) {
     if (!item) return;
-    if (item.type === 'function_call' && typeof item.call_id === 'string' && typeof item.name === 'string' &&
-        typeof item.arguments === 'string' && !this.seen.has(item.call_id)) {
-      this.seen.add(item.call_id);
+    if (item.type === 'function_call') {
+      const call: Call = { type: 'function_call',
+        name: typeof item.name === 'string' ? item.name : '',
+        arguments: typeof item.arguments === 'string' ? item.arguments : '',
+        call_id: typeof item.call_id === 'string' ? item.call_id : '' };
+      // Only the terminal snapshot mirrors output_item.done. Conflicting or
+      // repeated IDs inside one batch are separate (rejected) calls.
+      const key = JSON.stringify(call);
+      const count = this.completedCalls.get(key) ?? 0;
+      if (snapshot && count) { this.completedCalls.set(key, count - 1); return; }
+      if (!snapshot) this.completedCalls.set(key, count + 1);
       this.flushText();
-      this.items.push({ type: 'function_call', name: item.name, arguments: item.arguments, call_id: item.call_id });
-    } else if (item.type === 'function_call') {
-      // Some providers repeat the same completed item in the last event.
-      if (!this.items.some(i => i.type === 'function_call' && i.call_id === item.call_id &&
-          i.name === item.name && i.arguments === item.arguments)) throw new ToolsUnavailable();
-    } else if (item.type === 'reasoning' && typeof item.encrypted_content === 'string' && !this.seen.has(item.encrypted_content)) {
-      this.seen.add(item.encrypted_content);
+      this.items.push(call);
+    } else if (item.type === 'reasoning' && typeof item.encrypted_content === 'string' &&
+        item.encrypted_content.trim() && !this.reasoning.has(item.encrypted_content)) {
+      this.reasoning.add(item.encrypted_content);
       this.flushText();
       this.items.push({ type: 'reasoning', encrypted_content: item.encrypted_content, summary: [] });
     }
@@ -46,7 +52,7 @@ export class FunctionStream {
     if (responses) {
       if (event.type === 'response.output_item.done') this.add(event.item);
       if (event.type === 'response.completed' && Array.isArray(event.response?.output))
-        for (const item of event.response.output) this.add(item);
+        for (const item of event.response.output) this.add(item, true);
     } else {
       for (const part of event.choices?.[0]?.delta?.tool_calls ?? []) {
         const call: Call = this.chat.get(part.index) ?? { type: 'function_call', name: '', arguments: '', call_id: '' };

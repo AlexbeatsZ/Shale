@@ -28,18 +28,32 @@ export interface AgentMessage {
   verbosity?: string;
   createdAt?: string;
   account?: string;
+  inputTokens?: number;
+  cachedTokens?: number;
+  cacheReportedInput?: number;
+  outputTokens?: number;
+  usedTokens?: number;
+  contextWindow?: number;
+  usageEstimated?: boolean;
+  durationMs?: number;
+  toolCalls?: number;
   text: string;
   from: number;
 }
 export interface AgentPage { id: string; messages: AgentMessage[]; effort?: string; error?: string }
-export interface AgentMessageOptions { state?: string; tail?: string; pins?: AgentPin[]; modelId?: string; effort?: string; verbosity?: string; createdAt?: string; account?: string }
+export interface AgentMessageOptions {
+  state?: string; tail?: string; pins?: AgentPin[]; modelId?: string; effort?: string; verbosity?: string; createdAt?: string; account?: string;
+  inputTokens?: string; cachedTokens?: string; cacheReportedInput?: string; outputTokens?: string; usedTokens?: string; contextWindow?: string;
+  usageEstimated?: string; durationMs?: string; toolCalls?: string;
+}
 const effortPattern = /^[\w-]{0,32}$/;
-const optionKeys = ['modelId', 'effort', 'verbosity', 'state', 'tail', 'createdAt', 'account'] as const;
+const optionKeys = ['modelId', 'effort', 'verbosity', 'state', 'tail', 'createdAt', 'account',
+  'inputTokens', 'cachedTokens', 'cacheReportedInput', 'outputTokens', 'usedTokens', 'contextWindow', 'usageEstimated', 'durationMs', 'toolCalls'] as const;
 function messageOptions(options?: AgentMessageOptions) {
   const fields: string[] = [];
   for (const key of optionKeys) {
     const value = options?.[key];
-    if (value === undefined || value.length > 128 || /[\r\n]/.test(value)) continue;
+    if (value === undefined || value.length > (key === 'account' ? 16384 : key === 'modelId' ? 250 : 128) || /[\r\n]/.test(value)) continue;
     const encoded = encodeURIComponent(value).replace(/[!'()*]/g, ch => '%' + ch.charCodeAt(0).toString(16));
     fields.push(key + '=' + encoded);
   }
@@ -153,9 +167,21 @@ function readPage(model: MarkdownModel): AgentPage | null {
   if (result.issues.some(issue => issue.id.startsWith('msg-')))
     return { id, messages: [], error: '消息标识、角色或正文有误，请在源码模式中修复。' };
   const messages: AgentMessage[] = result.targets.filter(t => t.kind === 'message').map(t => {
+    const options = readAgentMessageOptions(t.messageOptions);
+    const { inputTokens, cachedTokens, cacheReportedInput, outputTokens, usedTokens, contextWindow, usageEstimated, durationMs, toolCalls, ...metadata } = options;
+    const integer = (value?: string) => value !== undefined && /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : undefined;
     return {
       ...(t.id.startsWith('msg-a-') && t.messageAuthor !== '助手' ? { model: t.messageAuthor } : {}),
-      ...readAgentMessageOptions(t.messageOptions),
+      ...metadata,
+      ...(integer(inputTokens) !== undefined ? { inputTokens: integer(inputTokens) } : {}),
+      ...(integer(cachedTokens) !== undefined ? { cachedTokens: integer(cachedTokens) } : {}),
+      ...(integer(cacheReportedInput) !== undefined ? { cacheReportedInput: integer(cacheReportedInput) } : {}),
+      ...(integer(outputTokens) !== undefined ? { outputTokens: integer(outputTokens) } : {}),
+      ...(integer(usedTokens) !== undefined ? { usedTokens: integer(usedTokens) } : {}),
+      ...(integer(contextWindow) !== undefined ? { contextWindow: integer(contextWindow) } : {}),
+      ...(integer(durationMs) !== undefined ? { durationMs: integer(durationMs) } : {}),
+      ...(integer(toolCalls) !== undefined ? { toolCalls: integer(toolCalls) } : {}),
+      ...(usageEstimated === 'true' ? { usageEstimated: true } : usageEstimated === 'false' ? { usageEstimated: false } : {}),
       id: t.id, role: t.id.startsWith('msg-u-') ? 'user' : 'assistant', from: t.from, text: model.text.slice(t.from, t.to),
     };
   });

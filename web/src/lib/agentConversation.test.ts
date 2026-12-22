@@ -91,3 +91,32 @@ it('reuses an unanswered question on Enter and allows removing a restored pin', 
   expect(messages()[0].id).toBe(first);
   expect(messages()[0].pins).toBeUndefined();
 });
+
+
+it('retries a tool-stage failure without turning commentary into a draft answer', async () => {
+  const { chat, agent, progress, messages } = setup();
+  agent.start.mockImplementationOnce(async ({ id }) => { progress(id, ''); throw Error('failed'); });
+  await chat.send('模型', '');
+  expect(chat.snapshot().partial).toBe('');
+  expect(chat.snapshot().activity).toContainEqual({ status: 'comment', text: '公开进度' });
+  expect(chat.snapshot().pins).toEqual([pin]);
+  await chat.send('模型', '', undefined, 'continue', '第一问');
+  expect(agent.start).toHaveBeenCalledOnce();
+  await chat.send('模型', '', undefined, 'retry', '第一问');
+  expect(agent.start.mock.calls[1][0].messages.at(-1)?.text).toContain('引用快照');
+  expect(messages().map(m => m.text)).toEqual(['第一问', '完成']);
+});
+
+it('keeps all actual account names even when the encoded message header exceeds 1500 bytes', async () => {
+  const { chat, agent, messages } = setup();
+  const accounts = ['甲'.repeat(80), '乙'.repeat(80), '丙'.repeat(80)];
+  agent.start.mockImplementationOnce(async () => ({
+    accounts, answer: '课堂记录', compressed: 0, usedSkills: [],
+    usage: { input: 900, output: 80, cached: 65, cacheReportedInput: 130, used: 360, window: 8192, estimated: false },
+  }));
+  chat.update({ account: 'codex-plus' });
+  await chat.send('模型', '', undefined, undefined, undefined, undefined, 'codex-plus · 自动');
+  expect(messages().at(-1)).toMatchObject({ account: accounts.join('、'), inputTokens: 900, outputTokens: 80,
+    cacheReportedInput: 130, usedTokens: 360, text: '课堂记录' });
+  expect(doc.snapshot.text).not.toContain('codex-plus');
+});
