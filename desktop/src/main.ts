@@ -4,6 +4,8 @@ import { ImeHistory, type MacContext } from './imeMonitor';
 import { InputMethodService, inputMethodBackend } from './inputMethod';
 import { performDesktopAction } from './nativeActions';
 import { performNativeEdit } from './editShortcuts';
+import { startRemote } from './agentRemote';
+import { pdfClient } from './agentVisual';
 import { installAgentHost } from './agentHost';
 import { app, powerMonitor, session, BrowserWindow, Menu, dialog, ipcMain, shell, safeStorage, clipboard, webContents, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { configureWebViewer } from './webViewer';
@@ -58,6 +60,7 @@ const rendererReady = new WeakSet<BrowserWindow>();
 let serverPort = 0;
 let mainWindow: BrowserWindow | null = null;
 let desktopConfig: DesktopConfig | undefined;
+let remoteAgent: Awaited<ReturnType<typeof startRemote>>;
 let mcpLauncher: McpLauncher | undefined;
 let userscripts: UserscriptService | undefined;
 let inputMethodService: InputMethodService | undefined;
@@ -115,6 +118,7 @@ function requestWindowClose(window: BrowserWindow, quit: boolean): Promise<void>
       // Keep HTTP/WS, script IPC and browser helpers alive until it really closes.
       if (!await closePreparedWindow(window)) return;
       if (quitRequested) {
+        remoteAgent?.stop();
         const helpers = await Promise.allSettled([mcpLauncher?.stop(), userscripts?.stop()]);
         for (const helper of helpers) if (helper.status === 'rejected') console.error('[desktop shutdown]', helper.reason);
         try { await serverProcess?.stop(); } catch (error) { console.error('[desktop shutdown]', error); }
@@ -387,6 +391,29 @@ function createWindow(starting = false): void {
 <body><div class="drag"></div><div role="status" aria-label="正在打开笔记库">${startupLoaderMarkup}</div></body></html>`)}` : baseUrl(serverPort));
 }
 
+function remoteMenu() {
+  const service = remoteAgent;
+  if (!service || !mainWindow) return;
+  const connections = service.list();
+  const actions: MenuItemConstructorOptions[] = [
+    { label: '复制 MCP 地址', click: () => clipboard.writeText(service.url) },
+    { label: '复制一次性配对码（10 分钟）', click: () => {
+      const value = service.invite();
+      clipboard.writeText(value);
+    } },
+    { type: 'separator' },
+    { label: '已授权的连接（' + connections.length + '）', enabled: false },
+    ...connections.map(({ label, id }) => ({ label: '撤销 ' + label + ' · ' + id.slice(0, 6), click: () => service.revoke(id) })),
+    { type: 'separator' },
+    { label: '停用远程学习助手', click: () => {
+      service.disable();
+      remoteAgent = undefined;
+      buildMenu();
+    } },
+  ];
+  Menu.buildFromTemplate(actions).popup({ window: mainWindow });
+}
+
 function buildMenu(): void {
   const isMac = process.platform === 'darwin';
   // Native menus dispatch the same registered commands as the palette/hotkeys.
@@ -423,6 +450,7 @@ function buildMenu(): void {
           },
         },
         { type: 'separator' },
+        ...(remoteAgent ? [{ label: '远程学习助手', click: remoteMenu }] : []),
         { label: "打开数据文件夹", click: () => shell.openPath(DATA_DIR()) },
         { label: "打开日志", click: () => shell.openPath(LOG_FILE()) },
         ...(isMac ? [{ label: '保存输入法诊断', click: async () => {
@@ -699,6 +727,24 @@ if (!app.requestSingleInstanceLock()) {
         window: () => mainWindow, hostAllowed: event => !!desktopWindow(event) });
       await userscripts.start();
       if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(baseUrl(serverPort));
+      try {
+        remoteAgent = await startRemote({
+          dataDir: DATA_DIR(), server: baseUrl(serverPort),
+          pdf: async (request, signal) => {
+            const contents = mainWindow?.webContents;
+            if (!contents || contents.isDestroyed() || new URL(contents.getURL()).origin !== baseUrl(serverPort))
+              throw Error('请打开 Shale 窗口。');
+            return pdfClient(contents)(request, signal);
+          },
+          approve: async (detail, signal) => {
+            if (!mainWindow) return false;
+            const answer = await dialog.showMessageBox(mainWindow, { type: 'question', message: '允许本次远程操作？',
+              detail, buttons: ['取消', '允许一次'], defaultId: 0, cancelId: 0, signal });
+            return answer.response === 1;
+          },
+        });
+        if (remoteAgent) buildMenu();
+      } catch { serverProcess?.record('远程学习助手启动失败，请检查配置与端口。'); }
       launcher.start();
       powerMonitor.on('resume', () => launcher.start());
     } catch (err) {

@@ -4,9 +4,11 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-22（对话恢复与工作区复核）
+Cập nhật lần cuối: 2026-12-22（学习助手远程 MCP）
 
-- [x] PRD 1.197 按原始对话复核主页替换、分屏、学习请求、压缩和回答详情。Mac 签名实包已隔离验收，日用安装仍为 PRD 1.196。
+- [x] PRD 1.198 独立授权的学习助手远程 MCP 与 codex-plus。
+
+- [x] PRD 1.197 按原始对话复核主页替换、分屏、学习请求、压缩和回答详情。Mac 签名实包已隔离验收，当时日用安装为 PRD 1.196。
 
 - [x] PRD 1.196 桌面 Agent Page 底部模型指纹测试与后台历史，Mac 0.2.78 已原位更新。
 
@@ -1419,6 +1421,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-22 PRD 1.198 复用桌面学习权限、工作目录、工具与文档视图，按连接隔离和撤销。
 
 - 2026-12-22 PRD 1.197 对照对话复核强制压缩、工具恢复、账户明细和工作区回归。
 
