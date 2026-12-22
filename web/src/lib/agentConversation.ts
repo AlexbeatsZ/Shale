@@ -99,7 +99,7 @@ class Conversation {
   };
   /** Stop the active answer and submit a new question after its partial text
    * has been committed, keeping the normal recovery path intact. */
-  async interject(name: string, effort: string, verbosity: string | undefined, question: string) {
+  async interject(name: string, effort: string, verbosity: string | undefined, question: string, accountLabel?: string) {
     const text = question.trim();
     if (!text || !this.state.pending || this.interjection) return;
     this.interjection = text;
@@ -116,7 +116,7 @@ class Conversation {
     }
     this.interjection = undefined;
     this.update({ draft: '', retry: undefined });
-    await this.send(name, effort, verbosity, undefined, text);
+    await this.send(name, effort, verbosity, undefined, text, undefined, accountLabel);
   }
   answer = (token: string, index: number, reply: Inquiry['replies'][number]) => {
     const { inquiry } = this.state;
@@ -286,7 +286,7 @@ class Conversation {
     const next = titledPath(from, titleCandidate, (folder?.children ?? []).map(node => node.name), allowCustom);
     if (next) await state.renamePath(from, next, revision);
   }
-  async send(name: string, effort: string, verbosity?: string, action?: AnswerAction, question?: string, originalPins?: Pin[]) {
+  async send(name: string, effort: string, verbosity?: string, action?: AnswerAction, question?: string, originalPins?: Pin[], accountLabel?: string) {
     const { pending, account, model, retry, compactNext } = this.state;
     const pins = originalPins?.length
       ? [...originalPins, ...this.state.pins.filter(pin => !originalPins.some(p => samePin(p, pin)))]
@@ -345,7 +345,7 @@ class Conversation {
         if (generation !== epoch || (!pending && this.stopped)) return;
         checkTurn();
         const change = writeAgentAnswer(doc.analysis, liveId, resolved, rest, name,
-          { modelId: model, effort, verbosity }, pending);
+          { modelId: model, effort, verbosity, account: accountLabel || account }, pending);
         doc.edit(version, [change], 'agent-answer');
         version = doc.snapshot.version;
         expected = doc.analysis;
@@ -426,7 +426,7 @@ class Conversation {
         ...prior.map(({ role, text }) => agentInput(role, text)), agentInput('user', draft, pins),
       ] };
       const change = continuing || reuse ? updateAgentPins(doc.analysis, pins)
-        : appendAgentMessage(doc.analysis, 'user', draft, '', { pins });
+        : appendAgentMessage(doc.analysis, 'user', draft, '', { pins, createdAt: new Date().toISOString() });
       if (change) doc.edit(version, [change], 'agent-question');
       submitted = true;
       version = doc.snapshot.version;

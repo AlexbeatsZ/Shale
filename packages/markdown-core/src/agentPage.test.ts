@@ -138,6 +138,19 @@ it('keeps per-answer model settings outside message text and later changes to th
   expect(agentPage(analyzeMarkdown(doc.snapshot.raw.replace('%2F', '%XX')))?.messages[0].text).toBe('**正文**');
 });
 
+it('round-trips question time and answer account source metadata', () => {
+  const doc = analyzeMarkdown(newAgentPage());
+  const createdAt = '2026-12-22T08:15:00.000Z';
+  const question = appendAgentMessage(doc, 'user', '问题', '', { createdAt });
+  const withQuestion = analyzeMarkdown(doc.text + question.insert);
+  const answer = appendAgentMessage(withQuestion, 'assistant', '回答', 'Codex/GPT-6.3 Astra', {
+    account: 'codex-plus · 自动', modelId: 'gpt-6.3', effort: 'high', verbosity: 'high',
+  });
+  const page = agentPage(analyzeMarkdown(withQuestion.text + answer.insert))!;
+  expect(page.messages[0]).toMatchObject({ role: 'user', createdAt, text: '问题' });
+  expect(page.messages[1]).toMatchObject({ role: 'assistant', account: 'codex-plus · 自动', text: '回答' });
+});
+
 it('preserves earlier Markdown while quoting incomplete and active fences during generation', () => {
   const prefix = '# 讲解安排\n\n|讲次|主题|\n|---|---|\n|第一讲|**光化学**|\n\n';
   for (const tail of ['```python\nprint(1)', '```html\n<iframe></iframe>\n```', '```mermaid\ngraph TD\nA-->B']) {

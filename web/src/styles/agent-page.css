@@ -144,6 +144,43 @@
   background: var(--md-sys-color-error-container);
   color: var(--md-sys-color-on-error-container);
 }
+.agent-answer-meta {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: .72;
+  cursor: help;
+  outline: none;
+}
+.agent-answer-meta-tooltip {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: calc(100% + 7px);
+  display: grid;
+  gap: 3px;
+  min-width: max-content;
+  max-width: min(360px, calc(100vw - 28px));
+  padding: 7px 10px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-small);
+  background: var(--background-primary);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: var(--shadow-l);
+  font: var(--ui-type-support);
+  font-weight: 400;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -3px);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+.agent-answer-meta:hover .agent-answer-meta-tooltip,
+.agent-answer-meta:focus-visible .agent-answer-meta-tooltip {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
 
 .agent-page .agent-md .markdown-embedded-view {
   background: transparent;

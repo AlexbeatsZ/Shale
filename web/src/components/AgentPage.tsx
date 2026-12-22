@@ -41,6 +41,23 @@ const toolLabels: Record<string, string> = {
 
 const activityStatus = { running: '执行中', failed: '失败', done: '完成', interrupted: '已中断' };
 
+function questionTime(value?: string) {
+  if (!value) return;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return;
+  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function AnswerMeta({ at, account }: { at?: string; account?: string }) {
+  const time = questionTime(at);
+  const lines = [time && `问题时间　${time}`, account && `账户来源　${account}`].filter(Boolean) as string[];
+  if (!lines.length) return null;
+  return <span className="agent-answer-meta" tabIndex={0} title={lines.join(' · ')} aria-label={lines.join('，')}>
+    <Icon name="info" size={13} />
+    <span className="agent-answer-meta-tooltip" role="tooltip">{lines.map(line => <span key={line}>{line}</span>)}</span>
+  </span>;
+}
+
 function Activity({ rows, live = false }: { rows: AgentActivity[]; live?: boolean }) {
   const [expanded, toggle] = useState(live);
   const panel = useRef<HTMLDivElement>(null);
@@ -646,12 +663,14 @@ export default function AgentPage({ doc, page, context, source, active = true, t
       if (positionKey) useStore.getState().setTabPosition(positionKey, { kind: 'agent', atBottom: true });
     }
     reader.focus();
-    void chat.send(name, effort, currentModel?.verbosity ? state.verbosity : undefined, action, question, originalPins);
+    void chat.send(name, effort, currentModel?.verbosity ? state.verbosity : undefined, action, question, originalPins,
+      selected?.account.label || account || undefined);
   };
   const send = () => {
     if (!canSend) return;
     if (pending) {
-      void chat.interject(name, effort, currentModel?.verbosity ? state.verbosity : undefined, draft);
+      void chat.interject(name, effort, currentModel?.verbosity ? state.verbosity : undefined, draft,
+        selected?.account.label || account || undefined);
       return;
     }
     if (instruction) void command(instruction[1].toLowerCase(), instruction[2]?.trim() ?? '');
@@ -760,6 +779,8 @@ export default function AgentPage({ doc, page, context, source, active = true, t
                 <Icon name={preview && !pending ? 'triangle-alert' : 'sparkles'} size={13} />
               </span>
               <span>{preview ? (pending ? name : '未完成的回答') : message.model}</span>
+              <AnswerMeta at={previous?.role === 'user' ? previous.createdAt : undefined}
+                account={message?.account ?? (preview ? selected?.account.label : undefined)} />
             </div>
             {!!rows?.length && <Activity key={preview && !state.final ? 'progress' : 'final'}
               rows={rows} live={preview && !state.final} />}

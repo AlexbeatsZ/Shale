@@ -26,13 +26,15 @@ export interface AgentMessage {
   modelId?: string;
   effort?: string;
   verbosity?: string;
+  createdAt?: string;
+  account?: string;
   text: string;
   from: number;
 }
 export interface AgentPage { id: string; messages: AgentMessage[]; effort?: string; error?: string }
-export interface AgentMessageOptions { state?: string; tail?: string; pins?: AgentPin[]; modelId?: string; effort?: string; verbosity?: string }
+export interface AgentMessageOptions { state?: string; tail?: string; pins?: AgentPin[]; modelId?: string; effort?: string; verbosity?: string; createdAt?: string; account?: string }
 const effortPattern = /^[\w-]{0,32}$/;
-const optionKeys = ['modelId', 'effort', 'verbosity', 'state', 'tail'] as const;
+const optionKeys = ['modelId', 'effort', 'verbosity', 'state', 'tail', 'createdAt', 'account'] as const;
 function messageOptions(options?: AgentMessageOptions) {
   const fields: string[] = [];
   for (const key of optionKeys) {
@@ -286,7 +288,7 @@ export function appendAgentMessage(model: MarkdownModel, role: AgentMessage['rol
   const user = role === 'user';
   const label = name.replace(/[^\p{L}\p{M}\p{N} ._+():/@-]/gu, ' ').replace(/ +/g, ' ').slice(0, 250).trim();
   const author = user ? '我' : label && label !== '我' ? label : '助手';
-  const options = messageOptions(user ? undefined : metadata);
+  const options = messageOptions(metadata);
   const id = !user && answerId ? answerId : 'msg-' + (user ? 'u-' : 'a-') + crypto.randomUUID().replaceAll('-', '');
   const trailer = user ? pinTrailer(id, metadata?.pins) : '';
   const raw = input.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
