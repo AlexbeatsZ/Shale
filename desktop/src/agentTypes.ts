@@ -54,6 +54,7 @@ export interface AgentBridge {
   /** Copy a user-selected local file into the current Vault without overwriting existing files. */
   importLocal(path: string): Promise<string | undefined>;
   pageInfo(key: string, value?: AgentPageInfo): Promise<AgentPageInfo>;
+  modelTest(request: import('./agentModelTest').TestRequest): Promise<import('./agentModelTest').TestReply>;
   quotas(): Promise<AgentQuota[]>;
   access(vault: string, change?: AccessChange): Promise<AgentAccess>;
   prompts(vault: string, action: 'view' | 'open'): Promise<Record<string, string>>;

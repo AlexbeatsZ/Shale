@@ -100,3 +100,33 @@ it('sends rendered pages through the existing image input separately from tool h
         { type: 'function_call_output', call_id: 'a', output: '{"pages":[2]}' }],
     });
   }));
+
+it('shares only fixed model-test actions with a verified broker and never retries a lost start', () => fixture(async (file, secret) => {
+  const { testRequest } = await import('./agentModelTest');
+  const start = testRequest.parse({ action: 'start', model: 'gpt-6.3-astra', sources: ['b'.repeat(64)], rounds: 1, effort: 'high' });
+  expect(testRequest.safeParse({ ...start, sources: [] }).success).toBe(false);
+  expect(testRequest.safeParse({ ...start, prompt: 'notes' }).success).toBe(false);
+  expect(testRequest.safeParse({ action: 'accounts/list' }).success).toBe(false);
+  let calls = 0, supported = false;
+  const transport: Transport = async (url, init) => {
+    const headers = new Headers(init.headers);
+    if (url.endsWith('/models')) return Response.json({ models: [], modelTest: supported,
+      proof: createHmac('sha256', secret).update('server:' + headers.get('x-shale-nonce')).digest('hex') });
+    expect(url).toBe('http://127.0.0.1:43121/shale/v1/model-test');
+    expect(headers.get('authorization')).toBe('Bearer ' + secret);
+    expect(init.redirect).toBe('error');
+    calls++;
+    if (JSON.parse(String(init.body)).action === 'overview')
+      return Response.json({ sources: [], history: [], running: null, private: 'redact' });
+    expect(JSON.parse(String(init.body))).toEqual(start);
+    throw Error('lost');
+  };
+  const connect = () => connectPlus(transport, AbortSignal.timeout(3000), file);
+  await expect((await connect()).modelTest(start)).rejects.toThrow('0.3.55');
+  expect(calls).toBe(0);
+  supported = true;
+  const broker = await connect();
+  expect(await broker.modelTest({ action: 'overview' })).toEqual({ sources: [], history: [], running: null });
+  await expect(broker.modelTest(start)).rejects.toThrow('无法确认是否启动');
+  expect(calls).toBe(2);
+}));

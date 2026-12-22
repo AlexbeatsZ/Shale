@@ -7,9 +7,10 @@ import Icon from './Icon';
 import LoadingIndicator from './LoadingIndicator';
 import '../styles/agent-usage.css';
 
-function UsagePopover({ label, trigger, children, refresh }: {
-  label: string; trigger: ReactNode; children: ReactNode; refresh?: () => void;
+export function UsagePopover({ label, trigger, children, refresh, panelClass }: {
+  label: string; trigger: ReactNode; children: ReactNode; refresh?: () => void; panelClass?: string;
 }) {
+  const footer = !!(refresh || panelClass);
   const [state, show] = useState<'closed' | 'hover' | 'open'>('closed');
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -26,7 +27,7 @@ function UsagePopover({ label, trigger, children, refresh }: {
     const box = panel.current!, anchor = button.current!;
     const place = () => {
       const rect = anchor.getBoundingClientRect();
-      const left = refresh ? rect.left : rect.left + (rect.width - box.offsetWidth) / 2;
+      const left = footer ? rect.left : rect.left + (rect.width - box.offsetWidth) / 2;
       box.style.left = Math.max(8, Math.min(left, window.innerWidth - box.offsetWidth - 8)) + 'px';
       const above = rect.top > window.innerHeight - rect.bottom;
       box.style.top = above ? 'auto' : rect.bottom + 6 + 'px';
@@ -59,13 +60,13 @@ function UsagePopover({ label, trigger, children, refresh }: {
       document.removeEventListener('focusin', outside);
       document.removeEventListener('keydown', escape, true);
     };
-  }, [visible, !!refresh]);
+  }, [visible, footer]);
   return <>
-    <button type="button" ref={button} className={refresh ? 'agent-quota-button' : 'agent-context-button'}
+    <button type="button" ref={button} className={footer ? 'agent-quota-button' : 'agent-context-button'}
       aria-label={label} aria-expanded={visible}
       onPointerEnter={e => {
         clear();
-        if (!refresh && e.pointerType === 'mouse' && state === 'closed') show('hover');
+        if (!footer && e.pointerType === 'mouse' && state === 'closed') show('hover');
       }}
       onPointerLeave={leave}
       onClick={() => {
@@ -73,7 +74,7 @@ function UsagePopover({ label, trigger, children, refresh }: {
         if (state === 'open') show('closed');
         else { show('open'); refresh?.(); }
       }}>{trigger}</button>
-    {visible && createPortal(<div ref={panel} className={'agent-usage-panel ' + (refresh ? 'agent-quotas' : 'agent-context')}
+    {visible && createPortal(<div ref={panel} className={'agent-usage-panel ' + (panelClass ?? (refresh ? 'agent-quotas' : 'agent-context'))}
       aria-label={label} onPointerEnter={clear} onPointerLeave={leave}>{children}</div>, document.body)}
   </>;
 }

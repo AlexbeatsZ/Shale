@@ -1,0 +1,76 @@
+.agent-model-test {
+  width: min(400px, 100vw - 16px);
+  --fp-tint: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
+  --fp-line: color-mix(in srgb, currentColor 18%, transparent);
+  --fp-accent: var(--md-sys-color-primary);
+  accent-color: var(--fp-accent);
+}
+.agent-model-test .fp-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.agent-model-test header { margin: -4px -4px 6px 0; }
+.agent-model-test header strong { font-size: 14px; }
+.agent-model-test p { margin: 10px 0; font: 400 12px/1.6 var(--font-ui); }
+.agent-model-test [role=alert] { color: var(--md-sys-color-error); }
+.agent-model-test progress { width: 100%; height: 6px; }
+.agent-model-test :is(button, select, summary, .fp-sources label) { cursor: pointer; }
+.agent-model-test :is(button, select) {
+  font: inherit;
+  color: inherit;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+}
+.agent-model-test select {
+  background: var(--md-sys-color-surface-container);
+  border: 1px solid var(--fp-line);
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px 7px;
+}
+.agent-model-test .fp-line > select { flex: 1; }
+.agent-model-test .fp-line label select, .agent-model-test label > select { margin-left: 6px; }
+.agent-model-test .fp-tabs {
+  display: flex;
+  gap: 4px;
+  background: var(--md-sys-color-surface-container);
+  border-radius: 10px;
+  margin-bottom: 12px;
+  padding: 3px;
+}
+.agent-model-test .fp-tabs button { flex: 1; padding: 4px 0; }
+.agent-model-test .fp-tabs [aria-pressed=true] { color: var(--fp-accent); background: var(--fp-tint); font-weight: 550; }
+.agent-model-test .fp-link { color: var(--fp-accent); padding: 3px 5px; font-size: 12px; }
+.agent-model-test strong + .fp-link { margin-left: auto; }
+.agent-model-test .fp-sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(134px, 100%), 1fr));
+  margin: 5px -4px 0;
+  max-height: 150px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.agent-model-test .fp-sources label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  padding: 5px;
+  border-radius: 6px;
+}
+.agent-model-test input[type=checkbox] { margin: 0; flex: none; }
+.agent-model-test .fp-start {
+  padding: 6px 14px;
+  color: var(--md-sys-color-on-primary);
+  background: var(--fp-accent);
+  font-weight: 550;
+}
+.agent-model-test :disabled { opacity: .5; cursor: default; }
+.agent-model-test :is(.fp-link:enabled, .fp-sources label, .fp-tabs button[aria-pressed=false]:enabled):hover {
+  background: var(--md-state-hover);
+}
+.agent-model-test summary { color: var(--fp-accent); font-size: 12px; margin-top: 3px; }
+.agent-model-test details[open] summary { margin-bottom: 5px; }

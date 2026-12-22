@@ -17,7 +17,7 @@
 ## Current State
 - **仓库与身份**：远程 `AlexbeatsZ/Shale`；Mac 主检出 `/Users/meta/Developer/Shale`，OMEN 主检出 `C:\Users\Meta\source\repos\Shale`。原生 `identifier/applicationId=io.github.alexbeatsz.shale`，profile=`<appData>/Shale`，Vault 配置=`.shale/`，同步路径=`/shale-sync/v1/`。
 - **各端当前版本（截至 2026-12-22）**：
-  - **Mac arm64（日用）**：`0.2.77`（含 PRD 1.195，已原位更新）。
+  - **Mac arm64（日用）**：`0.2.78`（含 PRD 1.196，已原位更新）。
   - **Windows（OMEN / ROG）**：`0.2.59`（正式 Release `v0.2.59`）。
   - **Android（K70 / 小米平板 6 Pro）**：`android-v0.2.24`（非调试 `release`/`tabletRelease`，1024MiB 堆，跳过全文 JSON 缓存；原签名密钥在 OMEN）。
   - **ROG 独立同步服务**：`sync-server-v0.6.0` / `file-sync-core v0.4.0`，端口 `18744`，`workspaceId=76fcca29-885b-4dd1-832e-cfac4f07cc09`（同一数据根/凭据/回执必须保留）。
@@ -28,11 +28,12 @@
 - **历史发版明细**：2026-11-23 至 2026-12-19 历次版本与验收记录已完整归档至 `docs/log/2026-11.md`、`docs/log/2026-12.md` 与 `tests/reports/`。
 
 ## Active Work
+- **模型指纹测试（2026-12-22）**：桌面 Agent Page 底部「测试」与「额度」并列。需本机运行 codex-plus 0.3.55 以上，0.3.56 开始统一显示账户别名。实包回归 `node tests/desktop-agent-model-test.mjs <Shale 可执行文件> <调试版 codex-plus>`，仅使用临时账号和本机模拟服务。
 - **大库验收（2026-12-22）**：首次 healthz 成功后仍可能因延迟序列化耗尽内存。索引改动应在实包大库中等到 search index loaded，再跨过 30 秒缓存写入窗口，复核同一进程、实际笔记读取和全文搜索。
 - **学习请求自动恢复（2026-12-22）**：每次模型推理单独管理请求失败和断流重连，禁止外层重跑工具，替换片段须等新流成功结束。实包回归 `node tests/desktop-agent-stream-end.mjs <exe>`。旧版同样出现的网页主页计数、跨项目图片联调问题见月度日志。
 - **对话中断与记忆（2026-12-22）**：插话保留本页公开处理过程，失败后重试或续写恢复图钉。跨项目移动后按来源问题 ID 跳过旧范围记忆，不自动搬迁。实包回归 `node tests/desktop-agent-interrupt.mjs <exe>`。
 - **Agent 后端可靠性修复（2026-12-20）**：记忆敏感片段按候选过滤并保留数学/代码事实；完全访问支持选定本机/局域网网页与模型服务，提示词预算为 128 KiB；选定学习目录、技能、记忆和 MCP 目录支持软链，MCP 指纹基于解析后的启动配置；工作成品支持本轮工作/成品目录来源，完整访问恢复目录检索工具。desktop Agent 测试 121 项通过。
-- **跨平台同步发版**：Mac 已演进至 `0.2.77`，Windows（`0.2.59`）与 Android（`0.2.24`）尚未合并打包更新；后续合并发布需按最新 `main` 重建。
+- **跨平台同步发版**：Mac 已演进至 `0.2.78`，Windows（`0.2.59`）与 Android（`0.2.24`）尚未合并打包更新；后续合并发布需按最新 `main` 重建。
 - **Android 遗留与待验收**：K70 锁屏启动 `healthz` 超时、两台 Android Git 自动同步报 `spawn git EACCES`；真机触控、PPT/图表显示、系统终止恢复与真实远端同步失败仍待验收。
 - **OMEN 同步现场（用户 2026-11-26 要求暂停仅记录）**：OMEN 同步检查点 revision 445 与部分配置基线 469 冲突，连同两份 CSS 冲突保留待手动恢复，禁止自动覆盖。
 - **未复现/待观察问题**：连续撤回白屏、实体 Fn 偶发失联、WebViewer 访客偶发卡死、ChatGPT 对话重启后偶发跳回主页（再现时用 `logs/ime.json` 或访客诊断续查，勿宣称已根治）。

@@ -1,3 +1,4 @@
+import { requestModelTest, type TestRequest } from './agentModelTest';
 import type { TurnMeter } from './agentUsage';
 import type { Functions, Item } from './agentFunctions';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
@@ -54,6 +55,10 @@ export async function connectPlus(fetch: Transport, signal: AbortSignal, file = 
     Array.isArray(m.efforts) && m.efforts.every(s => typeof s === 'string'));
   const models = (id: string) => routes.filter(m => m.subscription === (id === plus.id));
   return {
+    async modelTest(request: TestRequest) {
+      if (data.modelTest !== true) throw Error('请启动 codex-plus 0.3.55 或更高版本，再刷新测试面板。');
+      return requestModelTest(fetch, base, secret, request);
+    },
     models, quotas: Array.isArray(data.quotas) ? data.quotas : [], functionTools: data.functionTools === true, imageInput: data.imageInput === true,
     async send(turn: AgentTurn, page: string, delta: (text: string) => void, instructions = studyInstructions, functions?: Functions, meter?: TurnMeter, final?: (isFinal: boolean) => void, recovery?: Recovery) {
       const route = models(turn.account).find(m => m.id === turn.model);

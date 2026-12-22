@@ -108,3 +108,11 @@
 }
 .agent-source-links a:hover { text-decoration-thickness: 2px; }
 .agent-usage-source { font-size: 12px; margin-top: 5px; overflow-wrap: anywhere; }
+
+/* Keep the two diagnostic buttons clear of the floating left dock. The
+   centered column already provides half of the unused pane width per side. */
+.app:not(.mobile):has(> .dock-left.is-open) > .workspace .main-pane .agent-foot {
+  padding-inline-start: clamp(4px,
+    calc(var(--sidebar-width) + var(--ribbon-width) + 8px - (100cqi - 100%) / 2),
+    max(4px, 100% - 144px));
+}

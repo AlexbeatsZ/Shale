@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-22（大库启动与搜索）
+Cập nhật lần cuối: 2026-12-22（模型指纹测试）
+
+- [x] PRD 1.196 桌面 Agent Page 底部模型指纹测试与后台历史，Mac 0.2.78 已原位更新。
 
 - [x] PRD 1.195 大库启动与搜索缓存内存上限，Mac 0.2.77 已原位更新。
 
@@ -1415,6 +1417,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-22 PRD 1.196 接入 codex-plus 的模型测试、历史与重算，实包验证空选、后台采样和别名。
 
 - 2026-12-22 PRD 1.195 验收覆盖全文索引完成、延迟写缓存与重启。
 
