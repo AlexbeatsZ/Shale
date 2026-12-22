@@ -5,7 +5,8 @@ import { promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { validWindow } from './agentContext';
-import { streamAnswer, type Transport } from './agentResponses';
+import { requestAnswer, type Recovery } from './agentRetry';
+import { type Transport } from './agentResponses';
 import { studyInstructions, type AgentAccount, type AgentModel, type AgentTurn } from './agentTypes';
 
 export const plus: AgentAccount = { id: 'codex-plus', kind: 'plus', label: 'codex-plus · 自动', enabled: true };
@@ -54,7 +55,7 @@ export async function connectPlus(fetch: Transport, signal: AbortSignal, file = 
   const models = (id: string) => routes.filter(m => m.subscription === (id === plus.id));
   return {
     models, quotas: Array.isArray(data.quotas) ? data.quotas : [], functionTools: data.functionTools === true, imageInput: data.imageInput === true,
-    async send(turn: AgentTurn, page: string, delta: (text: string) => void, instructions = studyInstructions, functions?: Functions, meter?: TurnMeter, final?: (isFinal: boolean) => void) {
+    async send(turn: AgentTurn, page: string, delta: (text: string) => void, instructions = studyInstructions, functions?: Functions, meter?: TurnMeter, final?: (isFinal: boolean) => void, recovery?: Recovery) {
       const route = models(turn.account).find(m => m.id === turn.model);
       if (!route || (turn.effort && !route.efforts.includes(turn.effort))) throw Error('模型配置已变化，请刷新服务。');
       const body = JSON.stringify({
@@ -63,11 +64,9 @@ export async function connectPlus(fetch: Transport, signal: AbortSignal, file = 
         input: turn.messages.map(({role, text, images}) => ({ role, content: text, images })), effort: turn.effort,
         ...(route.verbosity ? { verbosity: turn.verbosity || 'high' } : {}),
       });
-      const response = await fetch(base + 'responses', { method: 'POST', signal, redirect: 'error', credentials: 'omit',
-        headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body });
-      if ([401, 404].includes(response.status) || (response.status === 422 && !functions)) throw Error('codex-plus 服务或模型已变化，请刷新服务。');
-      if (response.status === 503) throw Error('codex-plus 暂无可用额度或服务，请检查账号池和保留额度。');
-      return streamAnswer(response, true, delta, !!functions, meter, final);
+      return requestAnswer(fetch, base + 'responses', { method: 'POST', redirect: 'error', credentials: 'omit',
+        headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body },
+        { signal, plan: true, broker: true, tools: !!functions, delta, meter, final, recovery });
     },
   };
 }

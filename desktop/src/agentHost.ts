@@ -22,7 +22,8 @@ import path from 'node:path';
 import { login, renew, type Grant } from './agentLogin';
 import { runCodex } from './agentCodex';
 import { pageContext, validWindow } from './agentContext';
-import { ContextExceeded, endpoint, openAI, permission, requestBody, streamAnswer, validateTurn, type Transport } from './agentResponses';
+import { requestAnswer, type Recovery } from './agentRetry';
+import { ContextExceeded, endpoint, openAI, permission, requestBody, validateTurn, type Transport } from './agentResponses';
 import type { AgentActivity, AgentInput, AgentAccount, AgentModel, AgentTurn } from './agentTypes';
 import { createAgentSecureStorage, type AgentSecureStorage } from './agentSecureStorage';
 import { effectiveVaultPath, openExistingPath } from './paths';
@@ -405,23 +406,51 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           else commentary = true;
         } : undefined;
         deadline.progress();
-        const receive = (text: string) => {
-          if (text) deadline.progress();
-          stream(text);
-        };
-        if (connection) return connection.send(request, page, receive, instructions, functions, meter, final);
-        if (p.kind === 'codex') {
-          await runCodex(home(p.id), signal, request, receive, n => {
+        if (!connection && p.kind === 'codex') {
+          // The CLI owns its own retries.
+          await runCodex(home(p.id), signal, request, text => {
+            if (text) deadline.progress();
+            stream(text);
+          }, n => {
             if (validWindow(n)) windows.set(modelKey, n);
           }, instructions, meter);
           return [];
         }
-        const plan = p.kind === 'plan', token = await auth(p);
-        if (plan && !verbosityModels.has(modelKey)) delete request.verbosity;
-        const url = plan ? openAI + '/responses' : endpoint(p.base!) + '/chat/completions';
-        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream',
-          ...(token ? { Authorization: 'Bearer ' + token } : {}) }, signal, body: requestBody(request, plan, instructions, functions) });
-        return streamAnswer(res, plan, receive, !!functions, meter, final);
+        const before = activity.length;
+        let internal = '';
+        const receive = (text: string) => {
+          if (text) deadline.progress();
+          if (stream === delta) delta(text);
+          else internal += text;
+        };
+        const recovery: Recovery = {
+          status: data => {
+            if (!work && !naming && !win.isDestroyed() && !signal.aborted)
+              win.webContents.send('agent:interaction', turn.id, { type: 'reconnecting', data });
+          },
+          replace: () => {
+            internal = '';
+            if (stream !== delta) return;
+            answer = '';
+            commentary = false;
+            activity.length = before;
+            if (!win.isDestroyed())
+              win.webContents.send('agent:interaction', turn.id, { type: 'activity', data: activity, final: false });
+          },
+        };
+        const sendDirect = async () => {
+          const plan = p.kind === 'plan', token = await auth(p);
+          if (plan && !verbosityModels.has(modelKey)) delete request.verbosity;
+          const url = plan ? openAI + '/responses' : endpoint(p.base!) + '/chat/completions';
+          return requestAnswer(fetch, url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream',
+            ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: requestBody(request, plan, instructions, functions) },
+            { signal, plan, tools: !!functions, delta: receive, meter, final, recovery });
+        };
+        const result = connection
+          ? await connection.send(request, page, receive, instructions, functions, meter, final, recovery)
+          : await sendDirect();
+        if (internal) stream(internal);
+        return result;
       };
       if (work) {
         await work(async (stage, instructions, text) => {

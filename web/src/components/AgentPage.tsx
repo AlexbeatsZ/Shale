@@ -718,7 +718,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   </button>;
   const hasPinsBar = pins.length > 0 || !!candidate;
   const previewIsCandidate = !!preview && !!candidate && same(preview, candidate) && !pins.some(p => same(p, candidate));
-  const hasFootMeta = Boolean(state.uploading || compacting || compactNext || compressed > 0 || state.usedSkills.length > 0 || state.skillWarning || pins.length > 0);
+  const hasFootMeta = Boolean(state.reconnecting || state.uploading || compacting || compactNext || compressed > 0 || state.usedSkills.length > 0 || state.skillWarning || pins.length > 0);
 
   return <section className="agent-page" data-agent-page={page.id} data-agent-path={doc.id} data-agent-view={context.navigationId}>
     <AgentPath path={doc.id} />
@@ -917,6 +917,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
               .catch(error => update({ error: reason(error) }))}><Icon name="folder" size={14} /><span>生成文件</span></button>}
           <button type="button" className="agent-source-btn" onClick={source}><Icon name="code" size={14} /><span>源码模式</span></button>
           {hasFootMeta && <div className="agent-foot-meta">
+            {state.reconnecting && <span className="agent-meta-pill is-warn" role="status">{state.reconnecting}</span>}
             {state.uploading && <span className="agent-meta-pill" role="status"><LoadingIndicator size="inline" label="正在保存图片" /><span>正在保存图片…</span></span>}
             {compacting
               ? <span className="agent-meta-pill" role="status"><LoadingIndicator size="inline" label="正在压缩早期对话" /><span>正在压缩早期对话…</span></span>

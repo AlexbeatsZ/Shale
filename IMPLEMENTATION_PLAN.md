@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-22（学习回答元信息悬浮）
+Cập nhật lần cuối: 2026-12-22（学习请求自动恢复）
+
+- [x] PRD 1.194 学习请求自动恢复和断流验收，Mac 0.2.76 已原位更新。
 
 - [x] PRD 1.193 学习回答悬停显示问题时间和实际账户来源，消息重载后保留元数据并兼容旧对话。
 
@@ -1411,6 +1413,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-22 PRD 1.194 对照 Codex 0.162.1 分开处理请求重试和流重连，保留当前工具上下文。
 
 - 2026-12-20 PRD 1.188 删除误判公式逗号数字的粘贴规则，清理注册、执行、设置、语言和测试引用，保留 `n_{A,0}` 粘贴回归。
 

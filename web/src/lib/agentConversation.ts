@@ -60,6 +60,7 @@ interface State {
   usedSkills: string[]; skillWarning?: string;
   liveId?: string; draft: string; partial: string; error: string; pending: string; pins: Pin[];
   account: string; model: string; verbosity: string; compacting: boolean; compressed: number; compactNext: boolean;
+  reconnecting?: string;
   retry?: { version: number; draft: string };
 }
 const activeSaves = new Set<() => Promise<void>>();
@@ -394,7 +395,8 @@ class Conversation {
     };
     const offInteraction = host.onInteraction((key, event) => {
       if (key !== id || this.stopped) return;
-      if (event.type === 'activity') {
+      if (event.type === 'reconnecting') this.update({ reconnecting: event.data });
+      else if (event.type === 'activity') {
         window.clearTimeout(timer);
         timer = undefined;
         window.clearTimeout(saveTimer);
@@ -498,7 +500,7 @@ class Conversation {
         retry: submitted && !appended ? { version, draft } : undefined });
     } finally {
       offInteraction(); off(); window.clearTimeout(timer); release?.();
-      this.update({ plan: undefined, inquiry: undefined, compacting: false });
+      this.update({ plan: undefined, inquiry: undefined, compacting: false, reconnecting: undefined });
       this.update({ pending: '' });
     }
     // A failed or preempted title must never mark a saved answer as failed.

@@ -46,7 +46,33 @@ function toolError(error?: { param?: string; code?: string; message?: string }) 
     ['unsupported_tools', 'invalid_tool_call', 'tools_not_supported'].includes(error?.code ?? '');
 }
 const interrupted = '回答中断，未收到完整结束事件。';
-export async function streamAnswer(response: Response, plan: boolean, delta: (s: string) => void, enabled = false, meter?: TurnMeter, final?: (isFinal: boolean) => void): Promise<Item[]> {
+export class StreamInterrupted extends Error {
+  constructor(readonly retryAfter: string | null = null, message = interrupted) { super(message); }
+}
+interface ResponseFailure {
+  code?: string; type?: string; headers?: Record<string, unknown>; retry_after?: number; message?: string;
+}
+function failedEvent(error: ResponseFailure | undefined, enabled: boolean) {
+  const code = error?.code ?? error?.type ?? '';
+  if (code === 'context_length_exceeded') throw new ContextExceeded();
+  if (['insufficient_quota', 'credit_balance_exhausted', 'organization_spend_limit_exceeded',
+    'project_spend_limit_exceeded', 'usage_not_included', 'usage_limit_reached'].includes(code))
+    throw Error('当前账号没有可用额度，请检查用量或切换账号。');
+  if (/policy|content_filter|access_denied|permission|unauthorized|authentication/.test(code))
+    throw Error('模型拒绝了本次请求，请检查权限和请求内容。');
+  const header = Object.entries(error?.headers ?? {}).find(([key]) => key.toLowerCase() === 'retry-after')?.[1];
+  let after = typeof header === 'string' || typeof header === 'number' ? String(header) :
+    typeof error?.retry_after === 'number' ? String(error.retry_after) : null;
+  if (code === 'rate_limit_exceeded' || code === 'slow_down') {
+    const hint = /try again in ([\d.]+)\s*(ms|seconds?|s)\b/i.exec(error?.message ?? '');
+    if (!after && hint) after = String(Number(hint[1]) / (hint[2].toLowerCase() === 'ms' ? 1000 : 1));
+  }
+  if (code === 'server_is_overloaded' && !after) throw Error('模型服务繁忙，请稍后再试。');
+  if (enabled && toolError(error)) throw new ToolsUnavailable();
+  if (/^invalid_|^unsupported_|^model_not_found$|^cancel[le]+d$/.test(code)) throw Error('模型未完成回答，请检查请求。');
+  throw new StreamInterrupted(after);
+}
+export async function streamAnswer(response: Response, plan: boolean, delta: (s: string) => void, enabled = false, meter?: TurnMeter, final?: (isFinal: boolean) => void, progress?: () => void): Promise<Item[]> {
   const calls = new FunctionStream();
   if (!response.ok || !response.body) {
     if ([400, 413, 422].includes(response.status)) {
@@ -65,7 +91,10 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
   let rest = '', emitted = 0, finished = false;
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      const { done, value } = await reader.read().catch(error => {
+        throw new StreamInterrupted(null, error instanceof Error ? error.message : interrupted);
+      });
+      progress?.();
       // A relay can close after the terminal data line, before the SSE blank line.
       // Flush only on clean EOF and apply the same event/status checks as usual.
       if (done) {
@@ -85,10 +114,15 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
           throw Error('模型未返回回答。');
         }
         let event;
-        try { event = JSON.parse(data); } catch { throw Error(done ? interrupted : '无法解析模型事件。'); }
-        if ((event.error ?? event.response?.error)?.code === 'context_length_exceeded') throw new ContextExceeded();
-        if (enabled && toolError(event.error ?? event.response?.error)) throw new ToolsUnavailable();
-        if (event.error || event.response?.error || ['error', 'response.failed', 'response.incomplete'].includes(event.type)) throw Error('模型未完成回答。');
+        try { event = JSON.parse(data); } catch { throw new StreamInterrupted(); }
+        if (event.error || event.response?.error || event.type === 'error' || event.type === 'response.failed')
+          failedEvent(event.error ?? event.response?.error ?? event, enabled);
+        if (event.type === 'response.incomplete' || event.response?.status === 'incomplete') {
+          const reason = event.response?.incomplete_details?.reason;
+          if (reason === 'max_output_tokens') throw Error('回答达到输出上限，可继续写。');
+          if (reason === 'content_filter') throw Error('模型因内容限制停止生成。');
+          throw new StreamInterrupted();
+        }
         if (plan && event.type === 'response.completed') meter?.record(event.response?.usage);
         if (!plan) meter?.record(event.usage);
         if (enabled) calls.event(event, plan);
@@ -119,7 +153,7 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
       const items = calls.finish();
       if (emitted || items.length) return items;
     }
-    throw Error(interrupted);
+    throw new StreamInterrupted();
   } finally { await reader.cancel().catch(() => {}); }
 }
 export function requestBody(turn: AgentTurn, plan: boolean, instructions = studyInstructions, functions?: Functions) {

@@ -21,7 +21,7 @@ const server = createServer(async (req, res) => {
   for await (const chunk of req) body += chunk;
   const request = JSON.parse(body);
   requests.push(request);
-  if (requests.length === 1) { res.writeHead(500); res.end('offline'); return; }
+  if (requests.length === 1) { res.writeHead(400); res.end('offline'); return; }
   res.writeHead(200, { 'Content-Type': 'text/event-stream' });
   const delta = value => res.write('data: ' + JSON.stringify({ choices: [{ delta: value }] }) + '\n\n');
   const last = request.messages.at(-1);
@@ -75,7 +75,7 @@ try {
   const read = () => fs.readFile(path.join(vault,file),'utf8');
   const retry = page.getByTitle('从头重试这个问题');
   await retry.click();
-  await expect(page.locator('.agent-bottom [role=alert]')).toContainText('500');
+  await expect(page.locator('.agent-bottom [role=alert]')).toContainText('400');
   await expect(page.locator('.agent-chip.fixed')).toHaveCount(1);
   await retry.click();
   await expect(log.locator('.assistant')).toContainText('重试成功。');

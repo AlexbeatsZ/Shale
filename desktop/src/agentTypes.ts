@@ -40,7 +40,7 @@ export interface AgentInquiry { token: string; questions: AgentQuestion[] }
 export type AgentActivity =
   | { status: 'comment' | 'notice'; text: string }
   | { status: 'running' | 'done' | 'failed' | 'interrupted'; tool: string; file?: string; error?: string; command?: { cmd: string; workdir: string } };
-export type AgentEvent = { type: 'activity'; data: AgentActivity[]; final: boolean } | { type: 'plan'; data: AgentChecklist } | { type: 'questions'; data?: AgentInquiry };
+export type AgentEvent = { type: 'reconnecting'; data?: string } | { type: 'activity'; data: AgentActivity[]; final: boolean } | { type: 'plan'; data: AgentChecklist } | { type: 'questions'; data?: AgentInquiry };
 export interface AgentBridge {
   onPdf?(handle: (request: { name: string; input: {path: string}; data?: Uint8Array }) => Promise<object>): void;
   onInteraction(listener: (id: string, event: AgentEvent) => void): () => void;

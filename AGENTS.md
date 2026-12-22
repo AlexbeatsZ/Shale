@@ -17,17 +17,18 @@
 ## Current State
 - **仓库与身份**：远程 `AlexbeatsZ/Shale`；Mac 主检出 `/Users/meta/Developer/Shale`，OMEN 主检出 `C:\Users\Meta\source\repos\Shale`。原生 `identifier/applicationId=io.github.alexbeatsz.shale`，profile=`<appData>/Shale`，Vault 配置=`.shale/`，同步路径=`/shale-sync/v1/`。
 - **各端当前版本（截至 2026-12-22）**：
-  - **Mac arm64（日用）**：`0.2.75`（含 PRD 1.192，已原位更新）。
+  - **Mac arm64（日用）**：`0.2.76`（含 PRD 1.194，已原位更新）。
   - **Windows（OMEN / ROG）**：`0.2.59`（正式 Release `v0.2.59`）。
   - **Android（K70 / 小米平板 6 Pro）**：`android-v0.2.24`（非调试 `release`/`tabletRelease`，1024MiB 堆，跳过全文 JSON 缓存；原签名密钥在 OMEN）。
   - **ROG 独立同步服务**：`sync-server-v0.6.0` / `file-sync-core v0.4.0`，端口 `18744`，`workspaceId=76fcca29-885b-4dd1-832e-cfac4f07cc09`（同一数据根/凭据/回执必须保留）。
 - **核心现状摘要**：
-  - **Agent Page（0.2.63–0.2.75）**：统一格式 3（`@名称{参数}`）消息头；回答流式与保存均原样保留，不再自动套 `text` 围栏或因嵌入改写正文，阅读时仅等长恢复旧回答误加围栏；支持分批流式写入、生成中引用完整图表、`/compact`/`/rename`/`/dive`、动态 Topics 长期记忆、原生工具/MCP 与 sandbox 成品定位复制；macOS Agent/MCP 密文统一迁至固定签名 `mcp-keychain` 助手。
+  - **Agent Page（0.2.63–0.2.76）**：统一格式 3（`@名称{参数}`）消息头；回答流式与保存均原样保留，不再自动套 `text` 围栏或因嵌入改写正文，阅读时仅等长恢复旧回答误加围栏；支持分批流式写入、生成中引用完整图表、`/compact`/`/rename`/`/dive`、动态 Topics 长期记忆、原生工具/MCP 与 sandbox 成品定位复制；macOS Agent/MCP 密文统一迁至固定签名 `mcp-keychain` 助手。
   - **编辑与排版（0.2.56–0.2.68）**：`noteTypography` 统一外置粗体/斜体/高亮尾标点；行内高亮为无底色实线框；支持显式/隐式内容引用与 PDF/PPT 分页引用、HTML/SVG/Mermaid 隔离渲染与交互导出、阅读/问答共用只读 Vim 及 macOS 输入法联动、标签阅读位置持久化（`uistate.json`）。升级 CodeMirror 时须复查 `scripts/patch-codemirror-view.mjs` 的独占行图表保留补丁。
   - **运行时与外壳**：Electron 45.5.0（Chromium 156），保留 WebViewer/用户脚本、原生文件同步 v2（含文件夹条目）与冲突审阅。
 - **历史发版明细**：2026-11-23 至 2026-12-19 历次版本与验收记录已完整归档至 `docs/log/2026-11.md`、`docs/log/2026-12.md` 与 `tests/reports/`。
 
 ## Active Work
+- **学习请求自动恢复（2026-12-22）**：每次模型推理单独管理请求失败和断流重连，禁止外层重跑工具，替换片段须等新流成功结束。实包回归 `node tests/desktop-agent-stream-end.mjs <exe>`。旧版同样出现的网页主页计数、跨项目图片联调问题见月度日志。
 - **对话中断与记忆（2026-12-22）**：插话保留本页公开处理过程，失败后重试或续写恢复图钉。跨项目移动后按来源问题 ID 跳过旧范围记忆，不自动搬迁。实包回归 `node tests/desktop-agent-interrupt.mjs <exe>`。
 - **Agent 后端可靠性修复（2026-12-20）**：记忆敏感片段按候选过滤并保留数学/代码事实；完全访问支持选定本机/局域网网页与模型服务，提示词预算为 128 KiB；选定学习目录、技能、记忆和 MCP 目录支持软链，MCP 指纹基于解析后的启动配置；工作成品支持本轮工作/成品目录来源，完整访问恢复目录检索工具。desktop Agent 测试 121 项通过。
 - **跨平台同步发版**：Mac 已演进至 `0.2.75`，Windows（`0.2.59`）与 Android（`0.2.24`）尚未合并打包更新；后续合并发布需按最新 `main` 重建。

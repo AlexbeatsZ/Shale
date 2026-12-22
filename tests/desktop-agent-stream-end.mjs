@@ -37,7 +37,17 @@ const server = createServer(async (req, res) => {
   for await (const chunk of req) chunks.push(chunk);
   const request = JSON.parse(Buffer.concat(chunks));
   turns.push(request);
-  const next = ++requests;
+  ++requests;
+  if (requests === commands.length + 1) {
+    res.writeHead(502, { 'Retry-After': '1' });
+    return res.end('gateway error');
+  }
+  if (requests === commands.length + 2) {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.write('data: {"type":"response.output_text.delta","delta":"暂存旧片段"}\n\n');
+    return res.end('data: {"type":"response.failed","response":{"error":{"code":"upstream_stream_error"}}}\n\n');
+  }
+  const next = requests > commands.length ? requests - 2 : requests;
   res.writeHead(200, { 'Content-Type': 'text/event-stream' });
   const delta = text => res.write('data: ' + JSON.stringify({ type: 'response.output_text.delta', delta: text }) + '\n\n');
   if (next <= commands.length) {
@@ -93,9 +103,11 @@ try {
     await window.shaleDesktop.agent.access(vault, 'choose');
   });
   await draft.fill('第一讲'); await draft.press('Enter');
+  await expect(page.getByText(/HTTP 502，自动重连/)).toBeVisible({ timeout: 15000 });
   await expect.poll(() => typeof finishTools, { timeout: 15000 }).toBe('function');
   for (const [index, turn] of turns.entries()) {
-    assert.equal(turn.toolItems.length, 2 * index);
+    assert.equal(turn.toolItems.length, 2 * Math.min(index, commands.length));
+    if (index > commands.length) assert.deepEqual(turn, turns[commands.length]);
     assert.equal(JSON.stringify(turn.toolItems).split(progress).length, index ? 2 : 1);
     assert.equal(JSON.stringify(turn.toolItems).split(update).length, index >= 3 ? 2 : 1);
     if (index >= 3) assert.ok(turn.toolItems[5].output.includes(update));
@@ -123,7 +135,8 @@ try {
   await saved.locator('summary').nth(1).click();
   await expect(saved.locator('.agent-command[open]')).toContainText('仓库根目录');
   await expect(saved.locator('.agent-command[open] pre')).toHaveText(commands[1]);
-  assert.doesNotMatch(await read(), /找到了六张图|echo check|step-1/);
+  await expect(page.getByText(/自动重连/)).toHaveCount(0);
+  assert.doesNotMatch(await read(), /暂存旧片段|找到了六张图|echo check|step-1/);
   console.log('PASS three commands, public progress once per follow-up, live and folded details, clean Markdown');
   await draft.fill('第二讲'); await draft.press('Enter');
   await expect(page.getByText(/未收到完整结束事件/)).toBeVisible({ timeout: 15000 });
@@ -135,8 +148,8 @@ try {
   await expect(page.locator('.agent-log')).toBeFocused();
   const doc = await read();
   assert.equal(doc.split(lesson).length, 2);
-  assert.equal(doc.includes(partial), true);
-  assert.equal(requests, commands.length + 2);
+  assert.equal(doc.split(partial).length, 2);
+  assert.equal(requests, commands.length + 3 + 6);
   assert.doesNotMatch(JSON.stringify(turns.at(-1)), /找到了六张图|echo check|step-1/);
   console.log('PASS complete long lesson saved once, truncated response recovered after reload, no replay');
 } finally {

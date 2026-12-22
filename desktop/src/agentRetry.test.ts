@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { requestAnswer } from './agentRetry';
+import { ContextExceeded, type Transport } from './agentResponses';
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
+const piece = (text: string) => 'data: ' + JSON.stringify({ type: 'response.output_text.delta', delta: text }) + '\n\n';
+const done = 'data: {"type":"response.completed","response":{"status":"completed"}}\n\n';
+const ok = () => new Response(piece('完成') + done);
+function run(fetch: Transport, broker = true) {
+  const controller = new AbortController();
+  const status = vi.fn(), delta = vi.fn(), replace = vi.fn();
+  const result = requestAnswer(fetch, 'https://example.test/responses', { method: 'POST', body: 'fixed' }, {
+    broker, plan: true, tools: true, signal: controller.signal, delta, recovery: { status, replace },
+  });
+  return { controller, status, result, delta, replace };
+}
+
+it('honors Retry-After, reuses the request, and budgets HTTP and SSE separately', async () => {
+  let calls = 0;
+  const { result, status, delta } = run(async (_, init) => {
+    expect(init.body).toBe('fixed');
+    calls++;
+    if (calls === 1) return new Response('', { status: 502, headers: { 'Retry-After': '2' } });
+    if (calls === 2) throw Error('net::ERR_CONNECTION_RESET');
+    if (calls <= 4) return new Response('', { status: 504 });
+    if (calls <= 9) return new Response('');
+    return ok();
+  });
+  await vi.advanceTimersByTimeAsync(1999);
+  expect(calls).toBe(1);
+  await vi.runAllTimersAsync();
+  await result;
+  expect(calls).toBe(10);
+  expect(status).toHaveBeenCalledWith(expect.stringContaining('5/5'));
+  expect(status).toHaveBeenLastCalledWith();
+  expect(delta.mock.calls).toEqual([['完成']]);
+});
+
+it('does not multiply exhausted HTTP attempts by stream attempts', async () => {
+  const fetch = vi.fn(async () => new Response('private', { status: 502 }));
+  const check = expect(run(fetch).result).rejects.toThrow(/HTTP 502.*4 次/);
+  await vi.runAllTimersAsync();
+  await check;
+  expect(fetch).toHaveBeenCalledTimes(5);
+});
+
+it.each([400, 401, 403, 404, 413, 422, 429])('stops on HTTP %i', async status => {
+  const fetch = vi.fn(async () => new Response('private', { status }));
+  await expect(run(fetch).result).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+it('does not retry explicit broker configuration errors or context errors', async () => {
+  const fetch = vi.fn(async () => new Response('', { status: 502,
+    headers: { 'x-codex-plus-subscription-error': 'pool_proxy_invalid' } }));
+  await expect(run(fetch).result).rejects.toThrow('网络配置无效');
+  expect(fetch).toHaveBeenCalledOnce();
+  const context = vi.fn(async () => Response.json({error: {code:'context_length_exceeded'}}, {status:413}));
+  await expect(run(context).result).rejects.toBeInstanceOf(ContextExceeded);
+  expect(context).toHaveBeenCalledOnce();
+});
+
+it('stops immediately during a server-directed wait', async () => {
+  const fetch = vi.fn(async () => new Response('', { status: 503, headers: { 'Retry-After': '90' } }));
+  const { controller, result } = run(fetch);
+  await vi.advanceTimersByTimeAsync(1000);
+  controller.abort(Error('停止'));
+  await expect(result).rejects.toThrow('停止');
+  await vi.runAllTimersAsync();
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+it('keeps the initial fragment until a complete replacement and drops incomplete tool calls', async () => {
+  const fetch = vi.fn<Transport>()
+    .mockResolvedValueOnce(new Response(piece('保留') + 'data: {"type":"response.output_item.done","item":{"type":"function_call","call_id":"a","name":"run","arguments":"{}"}}\n\n'))
+    .mockResolvedValueOnce(new Response(piece('丢弃') + 'data: {"type":"response.failed","response":{"error":{"code":"upstream_stream_error"}}}\n\n'))
+    .mockResolvedValueOnce(ok());
+  const { result, delta, replace } = run(fetch);
+  await vi.runAllTimersAsync();
+  expect(await result).toEqual([]);
+  expect(delta.mock.calls).toEqual([['保留'], ['完成']]);
+  expect(replace).toHaveBeenCalledOnce();
+  expect(replace.mock.invocationCallOrder[0]).toBeLessThan(delta.mock.invocationCallOrder[1]);
+});
+
+it('retries an idle request but never a user abort', async () => {
+  const fetch = vi.fn<Transport>().mockImplementationOnce((_, init) => new Promise((_, reject) =>
+    init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))).mockResolvedValueOnce(ok());
+  const { result } = run(fetch);
+  await vi.advanceTimersByTimeAsync(301000);
+  await result;
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it.each(['insufficient_quota', 'invalid_prompt', 'server_is_overloaded', 'policy_violation',
+  'invalid_api_key', 'usage_not_included', 'usage_limit_reached'])('stops on explicit failure %s', async code => {
+  const fetch = vi.fn(async () => new Response('data: ' +
+    JSON.stringify({ type: 'response.failed', response: { error: { code } } }) + '\n\n'));
+  await expect(run(fetch).result).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+it.each([
+  [{ code: 'server_is_overloaded', headers: { 'Retry-After': '2' } }, 2000],
+  [{ code: 'slow_down', message: 'Please try again in 750ms.' }, 750],
+  [{ code: 'rate_limit_exceeded', message: 'Please try again in 1.5 seconds.' }, 1500],
+] as const)('uses the stream retry advice for %j', async (error, ms) => {
+  const fetch = vi.fn<Transport>().mockResolvedValueOnce(new Response('data: ' +
+    JSON.stringify({ type: 'response.failed', response: { error } }) + '\n\n')).mockResolvedValueOnce(ok());
+  const { result } = run(fetch);
+  await vi.advanceTimersByTimeAsync(ms - 1);
+  expect(fetch).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1);
+  await result;
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it('recovers a provider interruption but stops at an explicit output limit', async () => {
+  const incomplete = (reason: string) => new Response('data: ' + JSON.stringify({
+    type: 'response.incomplete', response: { incomplete_details: { reason } },
+  }) + '\n\n');
+  const fetch = vi.fn<Transport>().mockResolvedValueOnce(incomplete('interrupted'))
+    .mockResolvedValueOnce(incomplete('max_output_tokens'));
+  const check = expect(run(fetch).result).rejects.toThrow('输出上限');
+  await vi.runAllTimersAsync();
+  await check;
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
