@@ -106,20 +106,27 @@ it('reports a malformed native argument to the model and accepts a correction', 
   expect(r.history.at(-1)).toMatchObject({ output: expect.stringContaining('样本均值是 5') });
 });
 
-it('disables tools for the rest of this turn after repeated failures or unsupported schemas', async () => {
-  for (const unsupported of [true, false]) {
-    const r = await start(true);
-    if (unsupported) await r.step(async () => { throw new ToolsUnavailable(); }, r.delta, 1024);
-    else for (let i = 0; i < 3; i++)
-      await r.step(async () => [{ ...read, arguments: 'null', call_id: String(i) }], r.delta, 1024);
-    expect(await r.step(async (emit, fn) => {
-      expect(fn).toBeUndefined();
-      emit('直接回答');
-      return [];
-    }, r.delta, 1024)).toBe(false);
-    expect(r.delta).toHaveBeenCalledWith('直接回答');
-    expect(r.progress).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'notice' }));
-  }
+it('keeps other tools available after repeated document or argument failures', async () => {
+  const r = await start(true);
+  for (let i = 0; i < 3; i++)
+    await r.step(async () => [{ ...read, arguments: 'null', call_id: String(i) }], r.delta, 1024);
+  await r.step(async (_, fn) => {
+    expect(fn?.tools.map(tool => tool.name)).toContain('list_dir');
+    return [];
+  }, r.delta, 1024);
+  expect(r.progress).not.toHaveBeenLastCalledWith(expect.objectContaining({ status: 'notice', text: '工具连续调用失败，本轮改为直接回答' }));
+});
+
+it('falls back to direct text when the provider cannot use native tools', async () => {
+  const r = await start(true);
+  await r.step(async () => { throw new ToolsUnavailable(); }, r.delta, 1024);
+  expect(await r.step(async (emit, fn) => {
+    expect(fn).toBeUndefined();
+    emit('直接回答');
+    return [];
+  }, r.delta, 1024)).toBe(false);
+  expect(r.delta).toHaveBeenCalledWith('直接回答');
+  expect(r.progress).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'notice' }));
 });
 
 it('blocks unauthorized batches and never replays a completed call', async () => {

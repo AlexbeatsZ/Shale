@@ -72,6 +72,14 @@ it('routes Vault reads by relative path and preserves page selection and order',
     data: undefined }, ctx.signal);
 });
 
+it('resolves a unique document basename inside the Vault', async () => {
+  const ctx = context();
+  pdf.mockResolvedValueOnce({ page_count: 2 });
+  const result = await executeVisual('view_document', { action: 'info', path: 'sample.pdf' }, ctx);
+  expect(result.text).toContain('sample.pdf');
+  expect(pdf).toHaveBeenCalledOnce();
+});
+
 it('passes a normalized single-page rectangle without creating an attachment', async () => {
   const ctx = context();
   pdf.mockResolvedValueOnce({ pages: [{ page: 2, rect: [0.1, 0.2, 0.5, 0.4] }], images: [{ mimeType: 'image/jpeg', data: '/9j/AA==' }] });

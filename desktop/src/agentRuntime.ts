@@ -33,7 +33,7 @@ export async function openRuntime(env: Environment, native: boolean) {
   const tools = prompts.functions(mode, mcp.tools.length > 0);
   const chatOnly = prompts.note('ChatOnly') + '\n' + prompts.note('Citations');
   const instructions = native ? prompts.instructions(mode, mcp.errors.map(e => e.id)) : chatOnly;
-  let enabled = native, failures = 0;
+  let enabled = native;
   function disable(reason: string) {
     enabled = false;
     env.progress({ status: 'notice', text: reason + '，本轮改为直接回答' });
@@ -68,7 +68,6 @@ export async function openRuntime(env: Environment, native: boolean) {
       ids.add(item.call_id);
     }
     if (ids.size > 96) return disable('已达到工具调用上限');
-    let successful = false;
     const preceding: Item[] = [];
     for (const item of items) {
       if (item.type === 'reasoning' || item.type === 'message') { preceding.push(item); continue; }
@@ -84,6 +83,7 @@ export async function openRuntime(env: Environment, native: boolean) {
       const row = { tool: item.name, file, command: item.name === 'exec_command' ? commandPreview(args) : undefined };
       env.progress({ ...row, status: 'running' });
       let result: unknown;
+      let toolError: string | undefined;
       try {
         if (!args || typeof args !== 'object' || Array.isArray(args))
           throw Error(prompts.note('InvalidArguments'));
@@ -124,19 +124,20 @@ export async function openRuntime(env: Environment, native: boolean) {
       } catch (e) {
         signal.throwIfAborted();
         const code = (e as NodeJS.ErrnoException)?.code;
-        result = { error: code || (e instanceof Error ? e.message : '调用失败。') };
+        toolError = code || (e instanceof Error ? e.message : '调用失败。');
+        result = { error: toolError };
       }
       signal.throwIfAborted();
       const failed = !!result && typeof result === 'object' && ('error' in result ||
         ('isError' in result && result.isError === true) || ('exit_code' in result && typeof result.exit_code === 'number' && result.exit_code !== 0));
-      env.progress({ ...row, status: failed ? 'failed' : 'done' });
-      if (!failed) successful = true;
+      env.progress({ ...row, status: failed ? 'failed' : 'done', ...(toolError ? { error: toolError } : {}) });
       const raw = JSON.stringify(result) ?? 'null';
       const output = raw.length <= budget ? raw : raw.slice(0, budget) + '\n' + prompts.note('Truncated');
       history.push(...preceding.splice(0), item, { type: 'function_call_output', call_id: item.call_id, output });
     }
-    failures = successful ? 0 : failures + 1;
-    if (failures >= 3) return disable('工具连续调用失败');
+    // A failed document lookup or a slow renderer must not disable every
+    // other tool in the turn. The model receives the concrete error result
+    // and can correct the path or use list_dir/search_files next.
     if (seen.size >= 96) return disable('已达到工具调用上限');
     return true;
   }

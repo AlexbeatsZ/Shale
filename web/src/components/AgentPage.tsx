@@ -77,6 +77,7 @@ function Activity({ rows, live = false }: { rows: AgentActivity[]; live?: boolea
           <span>{toolLabels[row.tool] ?? '调用工具'}{row.file && ' ' + row.file}</span>
           <code>{row.tool}</code>
           {(row.status === 'failed' || row.status === 'interrupted') && <span>{activityStatus[row.status]}</span>}
+          {row.error && <span className="agent-activity-error" title={row.error}>{row.error}</span>}
         </>}
       </>}
     </li>)}</ol>}

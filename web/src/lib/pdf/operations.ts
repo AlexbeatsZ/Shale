@@ -17,8 +17,10 @@ export async function runPdfOperation(name: string, input: PdfInput, data?: Uint
   if (!input || typeof input.path !== 'string' || !isPagedDocument(input.path)) throw new Error('无效分页文档请求');
   busy = true;
   const controller = new AbortController(), { signal } = controller;
-  const started = performance.now();
-  const timeout = setTimeout(() => controller.abort(), 22000);
+  // Opening a legacy .ppt may parse many slides and embedded media on the
+  // first request. Keep a generous transport guard and let the agent's idle
+  // deadline handle a genuinely stuck renderer.
+  const timeout = setTimeout(() => controller.abort(), 300000);
   let release: (() => void) | undefined;
   const work = async () => {
     const vault = await vaultRequestIdentity();
@@ -130,8 +132,7 @@ export async function runPdfOperation(name: string, input: PdfInput, data?: Uint
           }
           if (count) matches.push({ page, ...citation({ page }), count, excerpts });
           last = page;
-          // Return a useful partial batch before the hard request deadline.
-          if (performance.now() - started > 18000) break;
+          // Do not cut a valid search at an arbitrary short wall-clock limit.
         }
         result = { ...base, query, matches, scanned_from: start, scanned_to: last,
           next_page: last < total ? last + 1 : null };
