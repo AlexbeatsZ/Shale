@@ -69,8 +69,48 @@
   font-weight: 550;
 }
 .agent-model-test :disabled { opacity: .5; cursor: default; }
-.agent-model-test :is(.fp-link:enabled, .fp-sources label, .fp-tabs button[aria-pressed=false]:enabled):hover {
+.agent-model-test :is(.fp-link:enabled, .fp-sources label, .fp-tabs button[aria-pressed=false]:enabled, .fp-astra-btn:enabled):hover {
   background: var(--md-state-hover);
 }
 .agent-model-test summary { color: var(--fp-accent); font-size: 12px; margin-top: 3px; }
 .agent-model-test details[open] summary { margin-bottom: 5px; }
+.agent-model-test .fp-astra-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+  max-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.agent-model-test .fp-astra-row {
+  background: var(--md-sys-color-surface-container);
+  border-radius: 8px;
+  padding: 6px 9px;
+}
+.agent-model-test .fp-astra-label {
+  font-size: 13px;
+  font-weight: 500;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.agent-model-test .fp-astra-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--fp-accent);
+  flex: none;
+}
+.agent-model-test .fp-astra-result {
+  margin-top: 4px;
+  font: 400 12px/1.5 var(--font-ui);
+  opacity: .84;
+  overflow-wrap: anywhere;
+}
+.agent-model-test .fp-astra-result[data-warn=true] {
+  color: var(--md-sys-color-error);
+  opacity: 1;
+}

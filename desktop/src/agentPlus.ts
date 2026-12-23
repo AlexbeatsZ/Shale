@@ -51,6 +51,9 @@ export async function connectPlus(fetch: Transport, signal: AbortSignal, file = 
   return {
     async modelTest(request: TestRequest) {
       if (data.modelTest !== true) throw Error('请启动 codex-plus 0.3.55 或更高版本，再刷新测试面板。');
+      if (request.action === 'astraCheck' && data.astraCheck !== true) {
+        throw Error('请启动支持 Astra 快测的新版 codex-plus，再刷新测试面板。');
+      }
       return requestModelTest(fetch, base, secret, request);
     },
     get accounts() { return [...seats.values()]; },

@@ -130,3 +130,37 @@ it('shares only fixed model-test actions with a verified broker and never retrie
   await expect(broker.modelTest(start)).rejects.toThrow('无法确认是否启动');
   expect(calls).toBe(2);
 }));
+
+it('gates and parses astraCheck actions with the verified broker', () => fixture(async (file, secret) => {
+  const { testRequest } = await import('./agentModelTest');
+  const check = testRequest.parse({ action: 'astraCheck', account: 'c'.repeat(64), batch: true });
+  expect(testRequest.safeParse({ action: 'astraCheck', account: 'short' }).success).toBe(false);
+  let astraSupported = false;
+  let status = 200;
+  const transport: Transport = async (url, init) => {
+    const headers = new Headers(init.headers);
+    if (url.endsWith('/models')) return Response.json({
+      models: [], modelTest: true, astraCheck: astraSupported,
+      proof: createHmac('sha256', secret).update('server:' + headers.get('x-shale-nonce')).digest('hex'),
+    });
+    expect(url).toBe('http://127.0.0.1:43121/shale/v1/model-test');
+    expect(JSON.parse(String(init.body))).toEqual(check);
+    if (status !== 200) return new Response('{}', { status });
+    return Response.json({
+      status: 'ok', model: 'gpt-6.3-astra',
+      topP: { status: 'ok', value: 1 },
+      audio: { status: 'rejected', http: 200, stream: true },
+    });
+  };
+  const connect = () => connectPlus(transport, AbortSignal.timeout(3000), file);
+  await expect((await connect()).modelTest(check)).rejects.toThrow('Astra 快测');
+  astraSupported = true;
+  const broker = await connect();
+  expect(await broker.modelTest(check)).toEqual({
+    status: 'ok', model: 'gpt-6.3-astra',
+    topP: { status: 'ok', value: 1 },
+    audio: { status: 'rejected', http: 200, stream: true },
+  });
+  status = 409;
+  await expect(broker.modelTest(check)).rejects.toThrow('账户列表已变化');
+}));

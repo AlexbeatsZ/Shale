@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import type { TestOverview, TestReport, TestRequest } from '../../../desktop/src/agentModelTest';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { AstraCheckReply, TestOverview, TestReport, TestRequest } from '../../../desktop/src/agentModelTest';
 import { UsagePopover } from './AgentUsage';
 import LoadingIndicator from './LoadingIndicator';
 import Icon from './Icon';
@@ -12,6 +12,156 @@ const date = (ms: number | null) => ms ? new Date(ms).toLocaleString('zh-CN', {
 const verdicts: Record<string, string> = {
   NO_MAJORITY: '没有过半候选', INSUFFICIENT: '有效样本不足', NOT_MODEL: '数字序列异常',
 };
+
+interface AstraCheckEntry {
+  busy?: boolean;
+  text: string;
+  warn?: boolean;
+  time?: string;
+}
+
+interface AstraSnapshot {
+  checks: ReadonlyMap<string, AstraCheckEntry>;
+  batch: { done: number; total: number } | null;
+}
+
+const astraListeners = new Set<() => void>();
+let astraSnapshot: AstraSnapshot = { checks: new Map(), batch: null };
+
+function updateAstra(next: Partial<AstraSnapshot>) {
+  astraSnapshot = { ...astraSnapshot, ...next };
+  for (const listener of astraListeners) listener();
+}
+
+function setAstraEntry(id: string, entry: AstraCheckEntry) {
+  const checks = new Map(astraSnapshot.checks);
+  checks.set(id, entry);
+  updateAstra({ checks });
+}
+
+function pruneAstraEntries(ids: string[]) {
+  const valid = new Set(ids);
+  let changed = false;
+  for (const key of astraSnapshot.checks.keys()) {
+    if (!valid.has(key)) { changed = true; break; }
+  }
+  if (!changed) return;
+  const checks = new Map<string, AstraCheckEntry>();
+  for (const [key, value] of astraSnapshot.checks) {
+    if (valid.has(key)) checks.set(key, value);
+  }
+  updateAstra({ checks });
+}
+
+function useAstraState() {
+  return useSyncExternalStore(
+    cb => { astraListeners.add(cb); return () => astraListeners.delete(cb); },
+    () => astraSnapshot,
+  );
+}
+
+function formatAstraResult(reply: AstraCheckReply): Pick<AstraCheckEntry, 'text' | 'warn'> {
+  if (reply.status === 'error') {
+    return { text: `Astra 快测 · ${reply.message || '请求失败'}`, warn: true };
+  }
+  const topP = reply.topP;
+  const audio = reply.audio;
+  const top = topP.status === 'ok'
+    ? (topP.value === 1 ? 'top_p 1.0' : topP.value === 0.98 ? 'top_p 0.98（异常）' : `top_p ${topP.value}`)
+    : `top_p 未获取（${topP.message || '无返回值'}）`;
+  let sound = `请求失败（${audio.status === 'error' ? audio.message || '无返回值' : '无返回值'}）`;
+  if (audio.status === 'ok') sound = `通过（HTTP ${audio.http}）`;
+  if (audio.status === 'rejected') {
+    sound = audio.stream ? `被拒（HTTP ${audio.http}，流内拒绝）` : `被拒（HTTP ${audio.http}）`;
+  }
+  return {
+    text: `${top} · 1 秒静音${sound}`,
+    warn: (topP.status === 'ok' && topP.value === 0.98) || audio.status === 'rejected',
+  };
+}
+
+function AstraPanel({ accounts, busy }: { accounts: TestOverview['astraAccounts']; busy: boolean }) {
+  const { checks, batch } = useAstraState();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const host = window.shaleDesktop!.agent!;
+
+  if (accounts === undefined) {
+    return <p>当前 codex-plus 版本暂不支持在 Shale 中运行 Astra 快测，请更新并重启 codex-plus 后刷新。</p>;
+  }
+  if (!accounts.length) {
+    return <p>暂无已保存订阅账户，请在 codex-plus 添加账户。</p>;
+  }
+  const list = accounts;
+
+  async function runOne(id: string, isBatch = false) {
+    if (astraSnapshot.checks.get(id)?.busy) return;
+    setAstraEntry(id, { busy: true, text: '' });
+    try {
+      const reply = await host.modelTest({ action: 'astraCheck', account: id, batch: isBatch });
+      if (!('status' in reply)) throw Error('Astra 快测数据无效。');
+      setAstraEntry(id, { ...formatAstraResult(reply), time: date(Date.now()) });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message.replace(/^.*?Error: /, '') : '请求失败';
+      setAstraEntry(id, { text: `Astra 快测 · ${msg}`, warn: true, time: date(Date.now()) });
+    }
+  }
+
+  async function runBatch() {
+    if (astraSnapshot.batch) return;
+    const queue = list.map(a => a.id).filter(id => !astraSnapshot.checks.get(id)?.busy);
+    if (!queue.length) return;
+    const state = { done: 0, total: queue.length };
+    updateAstra({ batch: { ...state } });
+    async function worker() {
+      while (queue.length && mounted.current) {
+        const id = queue.shift()!;
+        await runOne(id, true);
+        state.done++;
+        updateAstra({ batch: { ...state } });
+      }
+    }
+    try { await Promise.all([worker(), worker()]); }
+    finally { updateAstra({ batch: null }); }
+  }
+
+  return <>
+    <div className="fp-line">
+      <strong>全部已保存账户 · {accounts.length}</strong>
+      <button type="button" className="fp-start" disabled={busy || !!batch} onClick={() => void runBatch()}
+        title="测试全部已保存账户，不受 GPT-6.3 Astra 模型勾选或参与状态影响。每账户最多两次请求。">
+        {batch ? `快测 ${batch.done}/${batch.total}` : `全部快测 · ${accounts.length}`}
+      </button>
+    </div>
+    <div className="fp-astra-list">
+      {accounts.map(account => {
+        const entry = checks.get(account.id);
+        return <div className="fp-astra-row" key={account.id}>
+          <div className="fp-line">
+            <span className="fp-astra-label">{account.label}</span>
+            <button type="button" className="fp-astra-btn" disabled={busy || !!batch || !!entry?.busy}
+              aria-label={`快测 ${account.label} 的 GPT-6.3 Astra`}
+              title="快测 GPT-6.3 Astra 的 top_p 和 1 秒静音，不受模型勾选或参与状态影响"
+              onClick={() => void runOne(account.id)}>
+              {entry?.busy ? <LoadingIndicator size="inline" /> : (
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M14 2 4 14h7l-1 8 10-12h-7z" />
+                </svg>
+              )}
+            </button>
+          </div>
+          {entry?.text && <div className="fp-astra-result" role="status" data-warn={String(!!entry.warn)} title={entry.time}>
+            {entry.text}
+          </div>}
+        </div>;
+      })}
+    </div>
+    <p>覆盖全部已保存账户，不受 GPT-6.3 Astra 勾选、账户池参与状态或额度保留阈值影响。每账户最多 2 次请求，结果仅为经验信号，不能证明模型身份。</p>
+  </>;
+}
 
 function Results({ report }: { report: TestReport }) {
   if (report.state === 'failed') return <p role="alert">测试未完成，请在 codex-plus 检查 CLI 和评分器。</p>;
@@ -51,6 +201,8 @@ function Ranking({ row }: { row: TestReport['rows'][number] }) {
   </div>)}</>;
 }
 
+type PanelTab = 'new' | 'astra' | 'history';
+
 function TestPanel() {
   const [catalog, setCatalog] = useState<TestOverview>();
   const [model, setModel] = useState('');
@@ -58,7 +210,7 @@ function TestPanel() {
   const [rounds, setRounds] = useState(1);
   const [effort, setEffort] = useState<'high' | 'low'>('high');
   const [report, setReport] = useState<TestReport>();
-  const [history, showHistory] = useState(false);
+  const [tab, setTab] = useState<PanelTab>('new');
   const [busy, wait] = useState(true);
   const [error, fail] = useState('');
   const [rescored, mark] = useState(false);
@@ -74,7 +226,7 @@ function TestPanel() {
   const running = report?.state === 'running';
   const entry = catalog?.history.find(h => h.jobId === report?.jobId);
 
-  async function load(request: TestRequest, openHistory = false) {
+  async function load(request: TestRequest, targetTab: PanelTab = 'new') {
     const seq = ++sequence.current;
     window.clearTimeout(timer.current);
     fail(''); wait(true);
@@ -83,24 +235,28 @@ function TestPanel() {
       if (seq !== sequence.current) return;
       if ('sources' in reply) {
         setCatalog(reply);
+        if (reply.astraAccounts) pruneAstraEntries(reply.astraAccounts.map(a => a.id));
         const all = reply.sources.flatMap(s => s.models);
         setModel(old => all.includes(old) ? old : all.includes('gpt-6.3-astra') ? 'gpt-6.3-astra' : all[0] ?? '');
         select(old => old.filter(id => reply.sources.some(s => s.id === id)));
-        if (reply.running) return void load({ action: 'status', jobId: reply.running });
-        if (openHistory && reply.history.length) return void load({ action: 'status', jobId: reply.history[0].jobId });
-        setReport(undefined);
-        showHistory(openHistory);
-      } else if (!('rows' in reply)) {
-        return void load({ action: 'status', jobId: reply.jobId });
-      } else {
+        if (reply.running && targetTab !== 'astra') return void load({ action: 'status', jobId: reply.running }, 'history');
+        if (targetTab === 'history' && reply.history.length) return void load({ action: 'status', jobId: reply.history[0].jobId }, 'history');
+        if (targetTab !== 'astra') setReport(undefined);
+        setTab(targetTab);
+      } else if ('jobId' in reply && !('rows' in reply)) {
+        return void load({ action: 'status', jobId: reply.jobId }, 'history');
+      } else if ('rows' in reply) {
         setReport(reply);
-        showHistory(true);
+        setTab('history');
         mark(request.action === 'rescore');
         if (reply.state === 'running') {
-          timer.current = window.setTimeout(() => void load({ action: 'status', jobId: reply.jobId }), 1800);
+          timer.current = window.setTimeout(() => void load({ action: 'status', jobId: reply.jobId }, 'history'), 1800);
         } else if (!catalog?.history.some(h => h.jobId === reply.jobId)) {
           const next = await host.modelTest({ action: 'overview' });
-          if (seq === sequence.current && 'sources' in next) setCatalog(next);
+          if (seq === sequence.current && 'sources' in next) {
+            setCatalog(next);
+            if (next.astraAccounts) pruneAstraEntries(next.astraAccounts.map(a => a.id));
+          }
         }
       }
     } catch (e) {
@@ -113,7 +269,7 @@ function TestPanel() {
     }
   }
   useEffect(() => {
-    void load({ action: 'overview' });
+    void load({ action: 'overview' }, 'new');
     return () => { ++sequence.current; window.clearTimeout(timer.current); };
   }, []);
 
@@ -121,35 +277,38 @@ function TestPanel() {
     <header className="fp-line">
       <strong>模型指纹测试</strong>
       <button type="button" aria-label="刷新模型测试" disabled={busy}
-        onClick={() => void load({ action: 'overview' }, history)}>
+        onClick={() => void load({ action: 'overview' }, tab)}>
         {busy && !running ? <LoadingIndicator size="inline" /> : <Icon name="refresh-cw" size={15} />}
       </button>
     </header>
     {error && <p role="alert">{error}</p>}
     {catalog && <>
       <div className="fp-tabs">
-        <button type="button" aria-pressed={!history} disabled={busy || running}
-          onClick={() => { showHistory(false); fail(''); }}>新测试</button>
-        <button type="button" aria-pressed={history} disabled={busy || running}
-          onClick={() => void load({ action: 'overview' }, true)}>
+        <button type="button" aria-pressed={tab === 'new'} disabled={busy || running}
+          onClick={() => { setTab('new'); fail(''); }}>新测试</button>
+        <button type="button" aria-pressed={tab === 'astra'} disabled={busy}
+          onClick={() => { setTab('astra'); fail(''); }}>Astra 快测</button>
+        <button type="button" aria-pressed={tab === 'history'} disabled={busy || running}
+          onClick={() => void load({ action: 'overview' }, 'history')}>
           {running ? '进行中' : '历史记录 · ' + catalog.history.length}
         </button>
       </div>
-      {history ? running ? <section>
+      {tab === 'astra' ? <AstraPanel accounts={catalog.astraAccounts} busy={busy} />
+      : tab === 'history' ? running ? <section>
         <div className="fp-line"><strong>后台测试中</strong><span>{report.done} / {report.total}</span></div>
         <progress value={report.done ?? 0} max={report.total || 1} />
         <p>关闭面板后继续测试，请保持 codex-plus 运行。</p>
       </section> : <>
         {!!catalog.history.length && <div className="fp-line">
           <select aria-label="测试记录" value={entry?.jobId ?? ''} disabled={busy}
-            onChange={e => void load({ action: 'status', jobId: e.target.value })}>
+            onChange={e => void load({ action: 'status', jobId: e.target.value }, 'history')}>
             {!entry && <option disabled value="">选择历史记录</option>}
             {catalog.history.map(h => <option key={h.jobId} value={h.jobId}>
               {date(h.completedAt)} · {h.targetCount ?? '—'} 组 · {h.rounds ? h.rounds + ' 轮' : '旧版'} {h.effort}
             </option>)}
           </select>
           {entry?.canRescore && <button type="button" className="fp-link" disabled={busy}
-            onClick={() => void load({ action: 'rescore', jobId: entry.jobId })}>离线重算</button>}
+            onClick={() => void load({ action: 'rescore', jobId: entry.jobId }, 'history')}>离线重算</button>}
         </div>}
         {rescored && <p>已重算，未消耗模型额度，原记录保留。</p>}
         {report ? <Results report={report} /> : <p>暂无测试记录</p>}
@@ -181,7 +340,7 @@ function TestPanel() {
         <div className="fp-line">
           {count > 64 ? <span role="alert">来源数 × 轮数不能超过 64</span> : <span>最多 {count * 3} 条探针</span>}
           <button type="button" className="fp-start" disabled={busy || !count || count > 64}
-            onClick={() => void load({ action: 'start', model, sources: selected.map(s => s.id), rounds, effort })}>开始测试</button>
+            onClick={() => void load({ action: 'start', model, sources: selected.map(s => s.id), rounds, effort }, 'history')}>开始测试</button>
         </div>
       </>}
     </>}

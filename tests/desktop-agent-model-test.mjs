@@ -85,9 +85,21 @@ try {
   await expect(panel).toContainText('reported-fixture', { timeout: 15000 });
   await panel.getByText('离线重算').click();
   await expect(panel).toContainText('已重算', { timeout: 15000 });
+  await panel.getByRole('button', { name: 'Astra 快测', exact: true }).click();
+  await expect(panel).toContainText('全部已保存账户 · 2');
+  await expect(panel).toContainText('学习主号');
+  await expect(panel).toContainText('订阅账号 2');
+  await panel.getByRole('button', { name: '快测 学习主号 的 GPT-6.3 Astra' }).click();
+  await expect(panel.locator('.fp-astra-result')).toContainText('Astra 快测 ·', { timeout: 15000 });
+  assert.equal((await panel.textContent())?.includes(ids[0]), false);
+  await trigger.click();
+  await expect(panel).toHaveCount(0);
+  await trigger.click();
+  await panel.getByRole('button', { name: 'Astra 快测', exact: true }).click();
+  await expect(panel.locator('.fp-astra-result')).toContainText('Astra 快测 ·');
   await shot('after');
   assert.equal(calls, 3);
-  console.log('PASS model test selection, background processing, history, offline rescoring and three loopback probes');
+  console.log('PASS model test selection, background processing, history, offline rescoring, Astra quick check and three loopback probes');
 } finally {
   await app?.close().catch(() => {});
   broker?.kill();
