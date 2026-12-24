@@ -95,5 +95,5 @@ export interface ReviewProposal {
 }
 export const operationNames = ['shale_get_context', 'shale_list_files', 'shale_search', 'shale_read_file',
   'shale_find_targets', 'shale_propose_changes', 'shale_get_change_status',
-  'shale_read_pdf_pages', 'shale_render_pdf_pages', 'shale_get_pdf_metadata', 'shale_search_pdf_text'] as const;
+  'shale_read_pdf_pages', 'shale_render_pdf_pages', 'shale_get_pdf_metadata', 'shale_search_pdf_text', 'shale_list_pdf_images'] as const;
 export type OperationName = typeof operationNames[number];

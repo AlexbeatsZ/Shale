@@ -25,9 +25,11 @@ export async function operationBaseUrl(explicitUrl?: string): Promise<string> {
   return parsed.origin;
 }
 export async function operationHttp(endpoint: string, body?: unknown, baseUrl?: string): Promise<unknown> {
+  const name = body && typeof body === 'object' && 'name' in body ? body.name : undefined;
+  const documentOperation = typeof name === 'string' && /^shale_(?:read_pdf_pages|render_pdf_pages|get_pdf_metadata|search_pdf_text|list_pdf_images)$/.test(name);
   const response = await fetch((await operationBaseUrl(baseUrl)) + '/api/operations/' + endpoint,
     { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+      body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(documentOperation ? 310000 : 30000) });
   const value = await response.json() as { error?: string };
   if (!response.ok) throw new Error(value.error ?? `HTTP ${response.status}`);
   return value;

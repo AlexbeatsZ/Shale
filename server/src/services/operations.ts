@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { SourceDocument, reviewHunks, materializeReview, rebaseReview, mergeReview, isGlobalContentTarget, validContentTargetId,
-  operationNames, type OperationName, type TextProposalInput, type ReviewProposal, type ReviewHunk } from '@shale/markdown-core';
+  operationNames, isPagedDocumentPath, validPageRect, type OperationName, type TextProposalInput, type ReviewProposal, type ReviewHunk } from '@shale/markdown-core';
 import { config } from '../config.js';
 import { operationContract } from '../operations/contract.js';
 import * as vault from './vault.js';
@@ -392,13 +392,18 @@ export async function callOperation(name: OperationName, raw: unknown): Promise<
     case 'shale_read_pdf_pages':
     case 'shale_render_pdf_pages':
     case 'shale_get_pdf_metadata':
-    case 'shale_search_pdf_text': {
+    case 'shale_search_pdf_text':
+    case 'shale_list_pdf_images': {
       const file = visible(args.path);
-      if (!/\.pdf$/i.test(file)) fail('PDF 工具仅支持 PDF 文件', 400);
+      if (!isPagedDocumentPath(file)) fail('文档工具仅支持 PDF、PPT 与 PPTX 文件', 400);
+      if ((name === 'shale_list_pdf_images' || args.object) && !/\.pdf$/i.test(file)) fail('仅 PDF 支持图片对象', 400);
+      if (args.rect !== undefined && !validPageRect(args.rect)) fail('无效矩形区域', 400);
+      if ((args.rect || args.object) && (name !== 'shale_render_pdf_pages' || args.pages?.length !== 1 || (args.rect && args.object)))
+        fail('局部区域或图片对象必须单页渲染且不能同时指定', 400);
       const stat = await fs.stat(await resolveInVault(file));
-      if (!stat.isFile()) fail('目标不是 PDF 文件', 400);
+      if (!stat.isFile()) fail('目标不是分页文档文件', 400);
       const result = await readPdfInWorkspace(name, { ...args, path: file });
-      if (await getVaultRoot() !== root) fail('Vault 已切换，请重新读取 PDF');
+      if (await getVaultRoot() !== root) fail('Vault 已切换，请重新读取文档');
       return { ...result, vault: vaultId, path: file };
     }
     case 'shale_list_files': {

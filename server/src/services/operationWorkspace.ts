@@ -48,11 +48,11 @@ async function ask(clientId: string, kind: string, args: object, timeout = 15000
     catch (error) { pending.delete(id); clearTimeout(timer); reject(error); }
   });
 }
-/** Read-only PDF work needs one native renderer, without capturing/consuming note context. */
+/** Read-only paged document work uses one native renderer without consuming note context. */
 export async function readPdfInWorkspace(name: string, args: object): Promise<object> {
   const clientId = [...clients.keys()].find(id => clients.get(id)?.readyState === 1);
-  if (!clientId) throw failure('PDF 工具需要打开 Shale 工作区');
-  return z.record(z.unknown()).parse(await ask(clientId, 'pdf', { name, input: args }, 25000));
+  if (!clientId) throw failure('文档工具需要打开 Shale 工作区');
+  return z.record(z.unknown()).parse(await ask(clientId, 'pdf', { name, input: args }, 305000));
 }
 export async function captureWorkspaces(path?: string): Promise<WorkspaceCapture[]> {
   const ids = [...clients.keys()];

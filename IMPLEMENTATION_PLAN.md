@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-22（学习助手远程 MCP）
+Cập nhật lần cuối: 2026-12-23（原生 Context MCP 课件阅读）
+
+- [x] PRD 1.199 增强 Context MCP 分页文档阅读；Mac 0.2.81 签名实包 HTTP/stdio 全部通过，已原位安装；ChatGPT 真实 77 页 PPTX 元数据、文字、检索、整页视觉通过，日用本地 HTTP MCP 的区域视觉通过。ChatGPT 工具目录仍为旧参数，需刷新后调用新增对象接口。
 
 - [x] PRD 1.198 独立授权的学习助手远程 MCP 与 codex-plus。
 

@@ -7,8 +7,8 @@ does not restore accounts, JWT, API keys, public shares, a model client, or a
 Tunnel. The reference obsidian-context-mcp checkout is read-only provenance;
 its plugin deployments and connection profiles remain independent.
 
-The native contract contains eleven tools: context, saved file list, native
-search, ranged read, reference-target lookup, propose, status, and four PDF tools. Each proposal contains exactly one
+The native contract contains twelve tools: context, saved file list, native
+search, ranged read, reference-target lookup, propose, status, and five paged-document tools. Each proposal contains exactly one
 Markdown note operation: edit, create, or rename. File/folder deletion, folder
 operations and multiple-operation groups fail schema validation.
 
@@ -453,11 +453,11 @@ shale_find_targets新增figure kind，fig-ID和实际Callout类型前缀由统�
 无别名用Fig./Eq./Table/实际类型标签与编号；空或~别名为ID首个连字符后的名称。
 AI仍先查询真实ID，不猜编号作身份；候选修改仍通过本地审阅。无额外保存或索引系统。
 
-## PDF tools (2026-12-01, PRD 1.97)
+## Paged document tools (2026-12-23, PRD 1.199; originally PRD 1.97)
 
-Four read-only tools join the shared native contract: `shale_read_pdf_pages`,
+Four existing read-only tools in the shared native contract retain their public names: `shale_read_pdf_pages`,
 `shale_render_pdf_pages`, `shale_get_pdf_metadata`, `shale_search_pdf_text`.
-Paths are visible Vault-relative PDF files and pass the normal realpath guard.
+They now support PDF, PPT and PPTX. A fifth tool, shale_list_pdf_images, lists embedded bitmap IDs on one PDF page only. The render tool accepts a normalized single-page rect or a PDF-only object ID, never both. Paths remain visible Vault-relative files and pass the normal realpath guard.
 A connected native workspace is required; its existing application socket runs
 PDF work without opening tabs or moving the user's selection. The resource uses
 Vault identity on raw requests, the existing PDF.js worker/assets, resource
@@ -468,7 +468,7 @@ per-page truncation. Render returns at most three bounded JPEG images as native
 MCP image content in requested order, with page/dimension metadata in text and
 structuredContent; binary data is not duplicated into structuredContent.
 Metadata reports page count, PDF information, labels, outline and a bounded
-page-size window. Search is literal, optionally case-sensitive, with page-level
+page-size window (slide aspect ratios for PPT/PPTX). The Agent and native MCP reuse the same renderer; legacy PPT fidelity is limited to the existing native parser. Search is literal, optionally case-sensitive, with page-level
 excerpts/counts and `next_page` for a full-document scan in bounded batches.
 Image-only pages return empty extracted text; no OCR is claimed.
 
@@ -477,7 +477,7 @@ Vault identity changes. Metadata/scan operations paginate; timeout errors never
 pretend the unscanned remainder has no matches. Existing Mac/Windows GPT entries
 are refreshed in place, preserving Tunnel IDs and credentials. Local tools/list,
 packaged execution, Tunnel reachability and GPT catalog refresh are validated
-separately.
+separately. Mac 0.2.81 retains the four existing names for old registered catalog clients; those clients can read/render/search slides immediately, but must refresh the catalog to discover rect/object parameters and the new object-list tool.
 
 ## 2026-12-19 共享的钥匙串助手
 
