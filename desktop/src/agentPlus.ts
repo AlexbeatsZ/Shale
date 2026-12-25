@@ -1,3 +1,4 @@
+import { requestAccountManage, type AccountManageRequest } from './agentAccountManage';
 import { requestModelTest, type TestRequest } from './agentModelTest';
 import type { TurnMeter } from './agentUsage';
 import type { Functions } from './agentFunctions';
@@ -55,6 +56,12 @@ export async function connectPlus(fetch: Transport, signal: AbortSignal, file = 
         throw Error('请启动支持 Astra 快测的新版 codex-plus，再刷新测试面板。');
       }
       return requestModelTest(fetch, base, secret, request);
+    },
+    async accountManage(request: AccountManageRequest) {
+      if (data.accountManagement !== true) {
+        throw Error('请启动支持账户管理的新版 codex-plus 后重试。');
+      }
+      return requestAccountManage(fetch, base, secret, request);
     },
     get accounts() { return [...seats.values()]; },
     models, quotas: Array.isArray(data.quotas) ? data.quotas : [], functionTools: data.functionTools === true, imageInput: data.imageInput === true,

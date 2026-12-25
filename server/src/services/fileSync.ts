@@ -15,8 +15,17 @@ let current: { root: string; signature: string; engine: FileSyncEngine } | undef
 let recovering = false;
 let timer: NodeJS.Timeout | undefined;
 let debounce: NodeJS.Timeout | undefined;
+let deferredRetry: NodeJS.Timeout | undefined;
+let deferredAttempts = 0;
 let lastAttempt = 0;
 let stopping = false;
+
+function clearDeferredRetry() {
+  if (deferredRetry) {
+    clearTimeout(deferredRetry);
+    deferredRetry = undefined;
+  }
+}
 
 export { fileSyncPreferences } from './fileSyncPreferences.js';
 
@@ -59,14 +68,31 @@ export async function saveFileSyncPreferences(value: unknown): Promise<void> {
     catch (error) { throw Object.assign(error as Error, { status: 400 }); }
   }
   await writeVaultConfiguration({ ...previous.source, content: JSON.stringify(preferences, null, 2) + '\n' });
+  clearDeferredRetry();
+  deferredAttempts = 0;
   current = undefined;
 }
 
 /** `rescan` walks the whole Vault first; only the explicit sync button asks for it. */
 export async function runFileSync(options: { rescan?: boolean } = {}) {
+  clearDeferredRetry();
   const engine = await fileSyncEngine(); lastAttempt = Date.now();
   if (options.rescan) engine.requestFullScan();
-  const status = await engine.run(); broadcast({ type: 'file-sync', ...status }); return status;
+  const status = await engine.run(); broadcast({ type: 'file-sync', ...status });
+  if (!stopping && status.phase === 'idle' && status.deferredPaths?.length) {
+    if (deferredAttempts < 5) {
+      const delay = Math.min(15000, 2000 * 2 ** Math.min(deferredAttempts, 3));
+      deferredAttempts += 1;
+      deferredRetry = setTimeout(() => {
+        deferredRetry = undefined;
+        void runFileSync().catch(error => console.warn('[file-sync]', error.message));
+      }, delay);
+      deferredRetry.unref();
+    }
+  } else {
+    deferredAttempts = 0;
+  }
+  return status;
 }
 
 export async function recoverFileSync(): Promise<void> {
@@ -81,6 +107,8 @@ export function noteFileSyncChange(relative: string): void {
   current.engine.noteChanged(relative);
   if (stopping) return;
   if (!current.engine.preferences.enabled) return;
+  clearDeferredRetry();
+  deferredAttempts = 0;
   if (debounce) clearTimeout(debounce);
   debounce = setTimeout(() => {
     debounce = undefined;
@@ -105,6 +133,8 @@ export function startFileSync(): void {
 export async function stopFileSync(): Promise<void> {
   stopping = true;
   clearInterval(timer);
+  clearDeferredRetry();
+  deferredAttempts = 0;
   const pending = Boolean(debounce);
   clearTimeout(debounce);
   debounce = undefined;

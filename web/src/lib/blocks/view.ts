@@ -124,7 +124,7 @@ class EffectWidget extends WidgetType {
 function build(state: EditorState, previous?: DecorationSet, tr?: Transaction): DecorationSet {
   if (!state.field(livePreviewState) || !state.facet(renderContext).allowBlockEffects) return Decoration.none;
   const model = state.field(syntaxModel), replacements = activeBlockReplacements(state);
-  const imageReferences = JSON.stringify([imageEmbeds(sourceOf(state).model).map(image => [image.target, numbered(state, image).number, image.alias]), academicBlocks(sourceOf(state).model).filter(block=>block.kind==='table').map(block=>[block.from,numbered(state, block).number,block.caption]),contentTargets(sourceOf(state).model).targets.filter(target=>target.kind==='table').map(target=>target.id)]);
+  const imageReferences = JSON.stringify([imageEmbeds(sourceOf(state).model).map(image => [image.target, numbered(state, image).number, image.alias]), academicBlocks(sourceOf(state).model).filter(block=>block.kind==='table').map(block=>[numbered(state, block).number,block.caption]),contentTargets(sourceOf(state).model).targets.filter(target=>target.kind==='table').map(target=>target.id)]);
   const prior = new Map<string, EffectWidget>();
   previous?.between(0, tr?.startState.doc.length ?? state.doc.length, (from, to, d) => {
     if (d.spec.widget instanceof EffectWidget) prior.set(`${tr?.changes.mapPos(from, 1) ?? from}:${tr?.changes.mapPos(to, -1) ?? to}`, d.spec.widget);

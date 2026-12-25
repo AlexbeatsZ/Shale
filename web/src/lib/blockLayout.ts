@@ -26,6 +26,7 @@ export function sourceBlockPresentation(state: EditorState, range: SourceSpan, w
 
 class PrefixedBlock extends WidgetType {
   constructor(readonly content: WidgetType, readonly prefix: string) { super(); }
+  get estimatedHeight() { return this.content.estimatedHeight; }
   eq(other: PrefixedBlock) {
     return this.prefix === other.prefix && this.content.constructor === other.content.constructor && this.content.eq(other.content);
   }

@@ -193,6 +193,7 @@ export class FileSyncEngine {
         !item.ready && (manifest.files[item.path]?.version !== item.entry.version || identityOf(manifest.files[item.path]) !== identityOf(item.entry))))
         .flatMap(group => group.map(item => item.path)));
       if (superseded.size) {
+        for (const name of superseded) this.deferred.delete(name);
         const next = { ...this.state, incoming: this.state.incoming.filter(item => !superseded.has(item.path)) };
         if (!next.incoming.length) delete (next as Checkpoint).incoming;
         await this.saveState(next);
@@ -274,6 +275,12 @@ export class FileSyncEngine {
       const next = await this.pass(followUp + 1);
       if (automatic.length && next.phase === 'idle') next.message = this.automaticMessage(automatic);
       this.snapshot.message = next.message; return this.status();
+    }
+    if (this.deferred.size) {
+      const incomingPaths = new Set((this.state.incoming ?? []).map(item => item.path));
+      for (const name of [...this.deferred]) {
+        if (!this.dirty.has(name) && !incomingPaths.has(name)) this.deferred.delete(name);
+      }
     }
     this.state.lastProgress = new Date().toISOString();
     if (!this.state.incoming?.length && !this.state.outbox && !this.state.conflict && !this.deferred.size && !this.failures.size &&
@@ -448,8 +455,15 @@ export class FileSyncEngine {
     const full = !this.scanned || this.fullScanRequested;
     const requested = full ? [''] : [...this.dirty]; this.dirty.clear();
     const previous = this.files;
-    if (full) { this.files = new Map(); this.scanFailures.clear(); }
+    if (full) {
+      this.files = new Map(); this.scanFailures.clear();
+      const incomingPaths = new Set((this.state.incoming ?? []).map(item => item.path));
+      for (const name of [...this.deferred]) if (!incomingPaths.has(name)) this.deferred.delete(name);
+    }
     const listings = new Map<string, Set<string>>();
+    const clearDeferred = (relative: string) => {
+      for (const name of [...this.deferred]) if (name === relative || name.startsWith(`${relative}/`)) this.deferred.delete(name);
+    };
     // Case-insensitive file systems resolve `Note.md` for `note.md`; only the exact on-disk spelling exists.
     const exactPath = async (relative: string): Promise<boolean> => {
       let parent = this.root;
@@ -467,14 +481,17 @@ export class FileSyncEngine {
     const forget = (relative: string) => {
       for (const name of [...this.files.keys()]) if (name === relative || name.startsWith(`${relative}/`)) { this.files.delete(name); delete this.state.cache[name]; }
       for (const name of [...this.scanFailures.keys()]) if (name === relative || name.startsWith(`${relative}/`)) this.scanFailures.delete(name);
+      clearDeferred(relative);
     };
     // A skipped item keeps its last known identity so it is neither uploaded as new nor treated as deleted.
     const hold = (relative: string, reason: string) => {
       for (const [name, value] of previous) if (name === relative || name.startsWith(`${relative}/`)) this.files.set(name, value);
       this.scanFailures.set(relative, reason);
+      clearDeferred(relative);
     };
     const inspect = async (relative: string, listed: boolean): Promise<void> => {
       if (relative && relative !== '.shale' && !validPath(relative)) {
+        clearDeferred(relative);
         if (!excludedPath(relative) && (listed || await exactPath(relative))) this.scanFailures.set(relative, '名称含有 \\ : * ? " < > | 或以空格、句点结尾，其他设备无法保存');
         return;
       }
@@ -493,6 +510,7 @@ export class FileSyncEngine {
       if (info.isSymbolicLink()) { hold(relative, '符号链接或联接不同步，已跳过'); return; }
       if (info.isDirectory()) {
         delete this.state.cache[relative];
+        if (relative) this.deferred.delete(relative);
         const names = await fs.readdir(absolute);
         if (relative && names.includes('.stfolder')) { hold(relative, '此文件夹由 Syncthing 管理，已跳过'); return; }
         if (relative) {
@@ -511,6 +529,7 @@ export class FileSyncEngine {
       let digest: string;
       try { digest = cached ? cachedEntry.hash : await stageLocalFile(absolute, this.blobs, signature); }
       catch (error) {
+        if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException)?.code ?? '')) { forget(relative); return; }
         if (!(error instanceof SyncFileBusyError)) throw errorAtPath(error, relative);
         // Keep the last known identity so a half-written file is neither uploaded nor treated as deleted.
         const known = previous.get(relative); if (known) this.files.set(relative, known);
@@ -663,7 +682,7 @@ export class FileSyncEngine {
     try { await this.applyIncomingGroupNow(next, group, conflicted); }
     catch (error) {
       if (!(error instanceof SyncFileBusyError)) throw error;
-      for (const item of group) this.deferred.add(item.path);
+      for (const item of group) { this.deferred.add(item.path); this.dirty.add(item.path); }
       return false;
     }
     for (const item of group) this.deferred.delete(item.path);

@@ -99,7 +99,7 @@ function fixture(platform = 'win32', switches: string[] = []) {
   });
   runInNewContext(compiled + '\nexports.fixture = { startServer, createWindow, requestWindowClose, initialize: (launcher, server) => { serverPort = 8787; serverProcess = server; registerDesktopRequests(); mcpLauncher = launcher; } };', {
     exports: moduleExports,
-    require: (id: string) => id === './agentSecureStorage' ? agentStorage : id === './vimShortcuts' ? { karabinerVim } : id === './agentHost' ? agentExports : id === './imeMonitor' ? { ImeHistory } : id === './startupLoader' ? startupLoader : id === './editShortcuts' ? { performNativeEdit } : id === 'electron' ? electron : id === './inputMethod' ? { InputMethodService, inputMethodBackend: () => inputBackend } : id === './nativeActions' ? actionExports : id === './mcpLauncher' ? { McpLauncher } : id === './paths' ? {} : id === './files' ? { writeJson } : id === './serverProcess' ? { ServerProcess: class { start = server.start; stop = server.stop; } } : id === './userscripts/service' ? {} : id === './webViewer' ? { configureWebViewer: () => {} } : nativeRequire(id),
+    require: (id: string) => id === './agentSecureStorage' ? agentStorage : id === './agentRemote' ? { startRemote: vi.fn().mockResolvedValue(undefined) } : id === './agentVisual' ? { pdfClient: vi.fn() } : id === './vimShortcuts' ? { karabinerVim } : id === './agentHost' ? agentExports : id === './imeMonitor' ? { ImeHistory } : id === './startupLoader' ? startupLoader : id === './editShortcuts' ? { performNativeEdit } : id === 'electron' ? electron : id === './inputMethod' ? { InputMethodService, inputMethodBackend: () => inputBackend } : id === './nativeActions' ? actionExports : id === './mcpLauncher' ? { McpLauncher } : id === './paths' ? {} : id === './files' ? { writeJson } : id === './serverProcess' ? { ServerProcess: class { start = server.start; stop = server.stop; } } : id === './userscripts/service' ? {} : id === './webViewer' ? { configureWebViewer: () => {} } : nativeRequire(id),
     process: { platform, arch: 'x64', execPath: 'Shale', env: {} },
     __dirname: fileURLToPath(new URL('../../../desktop/src', import.meta.url)),
     URL, Buffer, setTimeout, clearTimeout, console,
@@ -212,7 +212,7 @@ describe('desktop close coordinator against the production main implementation',
       { sender: host.window.webContents, senderFrame: null },
     ];
     for (const event of denied) for (const channel of ['desktop:mcp-inspect', 'desktop:mcp-enabled', 'desktop:mcp-connect', 'desktop:mcp-configure', 'desktop:mcp-copy-config',
-      'agent:access', 'agent:outputs', 'agent:open-local', 'agent:import-local', 'agent:local-image', 'agent:page-info', 'agent:quotas', 'agent:model-test', 'agent:skills', 'agent:login', 'agent:accounts', 'agent:import', 'agent:models', 'agent:start', 'agent:stop', 'agent:importFragment', 'agent:remove']) {
+      'agent:access', 'agent:outputs', 'agent:open-local', 'agent:import-local', 'agent:local-image', 'agent:page-info', 'agent:quotas', 'agent:model-test', 'agent:account-manage', 'agent:skills', 'agent:login', 'agent:accounts', 'agent:import', 'agent:models', 'agent:start', 'agent:stop', 'agent:importFragment', 'agent:remove']) {
       await expect(host.invoke(channel, event, 'Start')).rejects.toThrow('Local application frame');
     }
     frame.url = 'https://untrusted.example/';

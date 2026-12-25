@@ -1,7 +1,7 @@
 import { agentModes, type AgentActivity, type AgentMode } from '../../../desktop/src/agentTypes';
 import { api, vaultRequestIdentity } from '../lib/api';
 import { agentTitle } from '../lib/agentTabs';
-import { ContextUsage, AccountQuotas } from './AgentUsage';
+import { ContextUsage, AccountQuotas, AccountManagerButton } from './AgentUsage';
 import AgentModelTest from './AgentModelTest';
 import AgentTurnNav, { scrollToTurn } from './AgentTurnNav';
 import AgentTabNav from './AgentTabNav';
@@ -996,6 +996,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
         </>}
         <div className="agent-foot">
           <AccountQuotas />
+          <AccountManagerButton />
           <AgentModelTest />
           {host && page.id && <button type="button" className="agent-source-btn" title="打开本对话的生成文件夹"
             onClick={() => void vaultRequestIdentity().then(key => host.outputs(key + '.' + page.id))

@@ -55,6 +55,7 @@ export interface AgentBridge {
   importLocal(path: string): Promise<string | undefined>;
   pageInfo(key: string, value?: AgentPageInfo): Promise<AgentPageInfo>;
   modelTest(request: import('./agentModelTest').TestRequest): Promise<import('./agentModelTest').TestReply>;
+  accountManage(request: import('./agentAccountManage').AccountManageRequest): Promise<import('./agentAccountManage').AccountManageReply>;
   quotas(): Promise<AgentQuota[]>;
   access(vault: string, change?: AccessChange): Promise<AgentAccess>;
   prompts(vault: string, action: 'view' | 'open'): Promise<Record<string, string>>;

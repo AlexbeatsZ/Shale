@@ -213,6 +213,44 @@ describe('native file synchronization', { timeout: 30000 }, () => {
     expect(await fs.readFile(path.join(sender.root, 'busy.md'), 'utf8')).toBe('half written');
   });
 
+  it('clears deferred paths when a deferred file is deleted or renamed on incremental and full scans', async () => {
+    const sender = await client('deferred-gone-sender'), receiver = await client('deferred-gone-receiver');
+    await sender.write('06 Agents/temp-title.md', 'streaming draft');
+    busyFiles.add(path.join(sender.root, '06 Agents/temp-title.md'));
+    expect(await sender.engine.run()).toMatchObject({
+      phase: 'idle',
+      deferredPaths: ['06 Agents/temp-title.md'],
+      lastSuccess: null,
+    });
+
+    // Rename the deferred file (exact pattern when an Agent Page auto-titles after streaming).
+    await fs.rename(
+      path.join(sender.root, '06 Agents/temp-title.md'),
+      path.join(sender.root, '06 Agents/final-title.md'),
+    );
+    sender.engine.noteChanged('06 Agents/temp-title.md');
+    sender.engine.noteChanged('06 Agents/final-title.md');
+    busyFiles.clear();
+    const afterRename = await sender.engine.run();
+    expect(afterRename).toMatchObject({ phase: 'idle', deferredPaths: [], message: '同步完成' });
+    expect(afterRename.lastSuccess).not.toBeNull();
+
+    // Also verify a full scan clears a deferred file that vanished without an incremental unlink event.
+    await sender.write('06 Agents/vanish.md', 'draft');
+    busyFiles.add(path.join(sender.root, '06 Agents/vanish.md'));
+    expect(await sender.engine.run()).toMatchObject({ phase: 'idle', deferredPaths: ['06 Agents/vanish.md'] });
+    await fs.unlink(path.join(sender.root, '06 Agents/vanish.md'));
+    busyFiles.clear();
+    sender.engine.requestFullScan();
+    const afterFull = await sender.engine.run();
+    expect(afterFull).toMatchObject({ phase: 'idle', deferredPaths: [], message: '同步完成' });
+    expect(afterFull.lastSuccess).not.toBeNull();
+
+    await receiver.engine.run();
+    expect(await fs.readFile(path.join(receiver.root, '06 Agents/final-title.md'), 'utf8')).toBe('streaming draft');
+    await expect(fs.access(path.join(receiver.root, '06 Agents/temp-title.md'))).rejects.toThrow();
+  });
+
   it('replans superseded downloads after an old blob has been garbage collected', async () => {
     const sender = await client('sender'), receiver = await client('receiver');
     await sender.write('note.md', 'old remote content'); await sender.engine.run();

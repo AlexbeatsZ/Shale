@@ -10,7 +10,7 @@ const date = (ms: number | null) => ms ? new Date(ms).toLocaleString('zh-CN', {
   month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
 }) : '历史测试';
 const verdicts: Record<string, string> = {
-  NO_MAJORITY: '没有过半候选', INSUFFICIENT: '有效样本不足', NOT_MODEL: '数字序列异常',
+  NO_MAJORITY: '没有过半候选', INSUFFICIENT: '有效样本不足', NOT_MODEL: '数字序列异常', PARTIAL: '部分样本排名',
 };
 
 interface AstraCheckEntry {
@@ -173,8 +173,14 @@ function Results({ report }: { report: TestReport }) {
     {report.rows.map((row, i) => {
       const ranked = row.candidate && row.rounds.length > 0;
       const best = row.rounds[0]?.candidates[0];
+      const isPartial = row.decision === 'PARTIAL' || row.rounds.some(r => r.partial);
       const label = row.state === 'skipped' ? '已跳过' : row.state === 'failed' ? '请求失败'
         : verdicts[row.decision ?? ''] ?? (row.candidate ? '旧版首选 ' + row.candidate : '未评分');
+      const summaryLead = row.rounds.length === 1 && best
+        ? (best.probability != null ? '库内概率 ' + probability(best.probability)
+          : '部分样本（' + (row.rounds[0]?.usedProbes ?? row.valid ?? 0) + '/3 有效，未校准概率）')
+        : row.hits + '/' + (row.scoredRounds || row.rounds.length) + ' 轮首选' + (isPartial ? '（含部分样本）' : '');
+      const stability = isPartial ? '样本不足 3 条' : row.stable ? '排名稳定' : '排名对样本敏感';
       return <section key={i}>
         <div className="fp-line"><strong>{row.label}</strong>
           <span>{row.valid ?? '—'}/{(report.rounds ?? 1) * 3} 有效</span></div>
@@ -182,8 +188,7 @@ function Results({ report }: { report: TestReport }) {
         {ranked ? <>
           <div>指纹首选 <b>{row.candidate}</b> · {row.requested === row.candidate ? '与请求一致' : '与请求不一致'}</div>
           <details>
-            <summary>{row.rounds.length === 1 && best ? '库内概率 ' + probability(best.probability)
-              : row.hits + '/' + row.rounds.length + ' 轮首选'} · {row.stable ? '排名稳定' : '排名对样本敏感'}</summary>
+            <summary>{summaryLead} · {stability}</summary>
             <Ranking row={row} />
           </details>
         </> : <><b>{label}</b>{row.rounds.some(r => r.candidates.length > 0) &&
@@ -196,8 +201,10 @@ function Results({ report }: { report: TestReport }) {
 
 function Ranking({ row }: { row: TestReport['rows'][number] }) {
   return <>{row.rounds.map((r, i) => <div key={i}>
-    {row.rounds.length > 1 && <strong>第 {i + 1} 轮{!r.candidates.length && ' · 未评分'}</strong>}
-    {r.candidates.map(c => <div className="fp-line" key={c.model}><span>{c.model}</span>{probability(c.probability)}</div>)}
+    {row.rounds.length > 1 && <strong>第 {i + 1} 轮{r.partial ? `（${r.usedProbes ?? 0}/3 有效）` : ''}{!r.candidates.length && ' · 未评分'}</strong>}
+    {r.candidates.map(c => <div className="fp-line" key={c.model}><span>{c.model}</span>
+      {c.probability != null ? probability(c.probability) : c.score != null ? `分 ${c.score.toFixed(3)}` : '—'}
+    </div>)}
   </div>)}</>;
 }
 

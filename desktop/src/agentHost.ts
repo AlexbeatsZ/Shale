@@ -1,3 +1,4 @@
+import { accountManageRequest } from './agentAccountManage';
 import { testRequest } from './agentModelTest';
 import { memorySources } from './agentMemorySources';
 import { agentDeadline } from './agentDeadline';
@@ -235,6 +236,12 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     if (!request.success) throw Error('模型测试参数无效。');
     const service = await connectPlus(fetch, AbortSignal.timeout(10000));
     return service.modelTest(request.data);
+  });
+  handle('account-manage', async (_win, input: unknown) => {
+    const request = accountManageRequest.safeParse(input);
+    if (!request.success) throw Error('账户管理参数无效。');
+    const service = await connectPlus(fetch, AbortSignal.timeout(10000));
+    return service.accountManage(request.data);
   });
   handle('quotas', async () => {
     if (!await fs.stat(endpointFile).catch(() => null)) return [];

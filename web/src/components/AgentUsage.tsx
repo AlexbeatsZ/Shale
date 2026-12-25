@@ -5,10 +5,11 @@ import { bindLinkActions } from '../lib/linkHotkeys';
 import { useStore } from '../lib/store';
 import Icon from './Icon';
 import LoadingIndicator from './LoadingIndicator';
+import { AgentAccountManagerModal } from './AgentAccountManager';
 import '../styles/agent-usage.css';
 
 export function UsagePopover({ label, trigger, children, refresh, panelClass }: {
-  label: string; trigger: ReactNode; children: ReactNode; refresh?: () => void; panelClass?: string;
+  label: string; trigger: ReactNode; children: ReactNode | ((close: () => void) => ReactNode); refresh?: () => void; panelClass?: string;
 }) {
   const footer = !!(refresh || panelClass);
   const [state, show] = useState<'closed' | 'hover' | 'open'>('closed');
@@ -75,7 +76,9 @@ export function UsagePopover({ label, trigger, children, refresh, panelClass }: 
         else { show('open'); refresh?.(); }
       }}>{trigger}</button>
     {visible && createPortal(<div ref={panel} className={'agent-usage-panel ' + (panelClass ?? (refresh ? 'agent-quotas' : 'agent-context'))}
-      aria-label={label} onPointerEnter={clear} onPointerLeave={leave}>{children}</div>, document.body)}
+      aria-label={label} onPointerEnter={clear} onPointerLeave={leave}>
+      {typeof children === 'function' ? children(() => show('closed')) : children}
+    </div>, document.body)}
   </>;
 }
 
@@ -144,6 +147,7 @@ export function AccountQuotas() {
   const [accounts, set] = useState<AgentQuota[]>([]);
   const [busy, wait] = useState(false);
   const [failed, fail] = useState(false);
+  const [managerOpen, setManagerOpen] = useState(false);
   const host = window.shaleDesktop?.agent;
   if (!host?.quotas) return null;
   const refresh = async () => {
@@ -156,36 +160,63 @@ export function AccountQuotas() {
     } catch { fail(true); }
     finally { wait(false); }
   };
-  return <UsagePopover label="账号剩余额度" refresh={refresh} trigger={<>
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" aria-hidden="true">
-      <path d="M2.8 12a6.5 6.5 0 1 1 10.4 0M8 9l3-3" />
-    </svg>
-    额度
-  </>}>
-    <header>
-      <strong>账号剩余额度</strong>
-      <button type="button" aria-label="刷新额度" onClick={refresh} disabled={busy}>
-        {busy ? <LoadingIndicator size="inline" label="正在刷新额度" /> : <Icon name="refresh-cw" size={16} />}
-      </button>
-    </header>
-    {failed && <div role="alert">{accounts.length ? '刷新失败，显示上次结果。' : '无法获取额度，请检查模型服务。'}</div>}
-    {!failed && !busy && !accounts.length && <div>暂无额度数据</div>}
-    {accounts.map((account, i) => {
-      const updated = time(account.updatedAt);
-      const windows = account.windows.filter(w => w && typeof w.name === 'string' && numeric(w.remaining));
-      return <section key={i}>
-        <strong>{account.label}</strong>
-        {windows.length === 0 && <div>暂无额度数据</div>}
-        {windows.map((w, j) => {
-          const reset = time(w.resetsAt);
-          const remaining = percentage(w.remaining);
-          return <div className="agent-quota-window" key={j}>
-            <div><span>{w.name}</span>{reset && <small>{reset} 重置</small>}<b>{Math.round(remaining * 10) / 10}%</b></div>
-            <div className="agent-quota-track"><span style={{ width: remaining + '%' }} /></div>
-          </div>;
+  return <>
+    <UsagePopover label="账号剩余额度" refresh={refresh} trigger={<>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" aria-hidden="true">
+        <path d="M2.8 12a6.5 6.5 0 1 1 10.4 0M8 9l3-3" />
+      </svg>
+      额度
+    </>}>
+      {close => <>
+        <header>
+          <strong>账号剩余额度</strong>
+          <div className="agent-quotas-head-actions">
+            <button
+              type="button"
+              className="agent-quotas-manage-btn"
+              onClick={() => { close(); setManagerOpen(true); }}
+            >
+              管理账户
+            </button>
+            <button type="button" aria-label="刷新额度" onClick={refresh} disabled={busy}>
+              {busy ? <LoadingIndicator size="inline" label="正在刷新额度" /> : <Icon name="refresh-cw" size={16} />}
+            </button>
+          </div>
+        </header>
+        {failed && <div role="alert">{accounts.length ? '刷新失败，显示上次结果。' : '无法获取额度，请检查模型服务。'}</div>}
+        {!failed && !busy && !accounts.length && <div>暂无额度数据</div>}
+        {accounts.map((account, i) => {
+          const updated = time(account.updatedAt);
+          const windows = account.windows.filter(w => w && typeof w.name === 'string' && numeric(w.remaining));
+          return <section key={i}>
+            <strong>{account.label}</strong>
+            {windows.length === 0 && <div>暂无额度数据</div>}
+            {windows.map((w, j) => {
+              const reset = time(w.resetsAt);
+              const remaining = percentage(w.remaining);
+              return <div className="agent-quota-window" key={j}>
+                <div><span>{w.name}</span>{reset && <small>{reset} 重置</small>}<b>{Math.round(remaining * 10) / 10}%</b></div>
+                <div className="agent-quota-track"><span style={{ width: remaining + '%' }} /></div>
+              </div>;
+            })}
+            {updated && <small>更新于 {updated}</small>}
+          </section>;
         })}
-        {updated && <small>更新于 {updated}</small>}
-      </section>;
-    })}
-  </UsagePopover>;
+      </>}
+    </UsagePopover>
+    <AgentAccountManagerModal open={managerOpen} onClose={() => setManagerOpen(false)} />
+  </>;
+}
+
+export function AccountManagerButton() {
+  const [open, setOpen] = useState(false);
+  const host = window.shaleDesktop?.agent;
+  if (!host) return null;
+  return <>
+    <button type="button" className="agent-quota-button" aria-label="账户管理" onClick={() => setOpen(true)}>
+      <Icon name="sliders" size={14} />
+      <span>账户管理</span>
+    </button>
+    <AgentAccountManagerModal open={open} onClose={() => setOpen(false)} />
+  </>;
 }

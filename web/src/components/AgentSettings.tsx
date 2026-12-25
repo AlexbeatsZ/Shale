@@ -4,6 +4,7 @@ import { agentModes, agentMemoryModes, type AgentAccount, type AgentAccess, type
   type AgentMemoryMode, type AgentMemoryStatus } from '../../../desktop/src/agentTypes';
 import { SettingGroup, SettingRow as Row, SettingError } from './SettingRow';
 import LoadingIndicator from './LoadingIndicator';
+import { AgentAccountManagerModal } from './AgentAccountManager';
 import { refreshAgentModels, useAgentModels } from '../lib/agentModels';
 import { useStore } from '../lib/store';
 
@@ -120,6 +121,7 @@ export default function AgentSettings() {
   const [accounts, set] = useState<AgentAccount[]>([]);
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
+  const [managerOpen, setManagerOpen] = useState(false);
   const run = async (operation: () => Promise<unknown>, reload = true) => {
     wait(true); fail('');
     try {
@@ -180,9 +182,11 @@ export default function AgentSettings() {
     <SettingGroup title="模型服务与账号" desc="所选模型服务会收到对话、固定资料和按需检索的笔记内容。外部 API 可能单独计费。">
       <Row name="模型服务" desc="刷新后，所有可用模型都会出现在对话的模型选择器中。">
         {busy && <LoadingIndicator size="inline" label="处理中" />}
+        <button className="btn secondary" disabled={busy} onClick={() => setManagerOpen(true)}>管理账户</button>
         <button className="btn secondary" disabled={busy} onClick={() => void run(async () => {})}>刷新服务</button>
       </Row>
       {accounts.map(a => <Row key={a.id} name={a.label} desc={!a.enabled ? '请检查授权' : a.kind === 'codex' ? '独立 Codex 运行时可能附加工具和协作指令。' : undefined}>
+        {a.kind === 'plus' && <button className="btn secondary" disabled={busy} onClick={() => setManagerOpen(true)}>账户池管理</button>}
         {a.kind === 'plan' && <button className="btn secondary" disabled={busy} onClick={() => void run(() => host.login(a.id))}>重新授权</button>}
         {a.kind !== 'plus' && <button className="btn secondary" disabled={busy} onClick={() => void run(() => host.remove(a.id))}>移除账号</button>}
       </Row>)}
@@ -191,5 +195,12 @@ export default function AgentSettings() {
         <button className="btn secondary" disabled={busy} onClick={() => void run(() => host.importFile())}>导入 auth.json 或服务配置</button>
       </Row>
     </SettingGroup>
+    <AgentAccountManagerModal
+      open={managerOpen}
+      onClose={() => {
+        setManagerOpen(false);
+        void run(async () => {});
+      }}
+    />
   </div>;
 }

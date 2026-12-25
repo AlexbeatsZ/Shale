@@ -10,12 +10,21 @@ export interface RenderMenuItem {
   submenu?: RenderMenuItem[]; separator?: boolean;
 }
 export interface PropertySuggestion { key: string; type: string; count: number }
+export interface FragmentController {
+  update: (next: {
+    source: string;
+    sourceFrom?: number;
+    equations?: EquationContext;
+    mathSource?: { model: MarkdownModel; from: number };
+  }) => void;
+}
 export interface FragmentOptions {
   answerPreview?: boolean;
   edit?: FragmentEditBinding;
   id: string; mode?: 'live' | 'reading'; sourceFrom?: number; autoFocus?: boolean;
   context?: RenderContext; onCommit?: (source: string) => void;
   onReady?: () => void;
+  onController?: (controller: FragmentController) => void;
   onError?: (error: Error) => void;
   equations?: EquationContext;
   /** Re-applies host instance numbers to contexts the fragment recomputes while editing. */

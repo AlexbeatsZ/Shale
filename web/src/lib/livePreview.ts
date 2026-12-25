@@ -42,7 +42,7 @@ import { answerCopyButton, blockActionButton, blockControls, knownReferenceButto
 import { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
 export { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
 import { BODY_HEADING_NODE, BODY_HEADING_LEVEL, bodyHeadingParts, changeTable, deleteTableSelection, editTableCell, type SourceChange, type TableModel, type TableOperation, type MathRegion, type SourceSpan, stripQuotePrefix, sourceLinePrefix, selectionTouches, sanitizeHtmlFragment as sanitizeHtml } from '@shale/markdown-core';
-import { contextOf, renderContext, type RenderMenuItem as LpMenuItem } from './renderContext';
+import { contextOf, renderContext, type FragmentController, type RenderMenuItem as LpMenuItem } from './renderContext';
 import { followRenderedLink, revealNavigation } from './fragmentNavigation';
 import { bindLinkActions } from './linkHotkeys';
 import { bindRenderedLink } from './linkPreview';
@@ -1349,7 +1349,26 @@ export const calloutFoldDeco = StateField.define<DecorationSet>({
 
 type TableBlock = TableModel;
 
-const tableMounts = new WeakMap<HTMLElement, RenderLifetime>();
+interface TableMount {
+  lifetime: RenderLifetime;
+  block: TableBlock;
+  sync: (next: TableBlock, view: EditorView) => void;
+}
+
+const tableMounts = new WeakMap<HTMLElement, TableMount>();
+const tableHeights = new Map<string, number>();
+const MAX_TABLE_HEIGHT_CACHE = 200;
+
+function rememberTableHeight(key: string, height: number) {
+  if (!Number.isFinite(height) || height <= 0) return;
+  const rounded = Math.ceil(height);
+  if (tableHeights.has(key)) tableHeights.delete(key);
+  else if (tableHeights.size >= MAX_TABLE_HEIGHT_CACHE) {
+    const oldest = tableHeights.keys().next().value;
+    if (oldest !== undefined) tableHeights.delete(oldest);
+  }
+  tableHeights.set(key, rounded);
+}
 
 function editAfterTable(view: EditorView, table: TableBlock): boolean {
   const { state } = view;
@@ -1416,32 +1435,98 @@ function scheduleTableCaptionMeasure(view: EditorView) {
   } });
 }
 class TableWidget extends WidgetType {
-  constructor(readonly block: TableBlock, readonly ro: boolean, readonly mathDependencies: string) { super(); }
-  eq(o: TableWidget) { return o.block.key === this.block.key && o.block.from === this.block.from && o.ro === this.ro && o.mathDependencies === this.mathDependencies; }
+  constructor(
+    readonly block: TableBlock,
+    readonly ro: boolean,
+    readonly mathDependencies: string,
+    readonly captionKey = '',
+  ) { super(); }
+  eq(o: TableWidget) {
+    return o.block.key === this.block.key
+      && o.block.from === this.block.from
+      && o.ro === this.ro
+      && o.mathDependencies === this.mathDependencies
+      && o.captionKey === this.captionKey;
+  }
+  get estimatedHeight() { return tableHeights.get(this.block.key) ?? -1; }
   ignoreEvent() { return true; }
-  destroy(dom: HTMLElement) { const lifetime = tableMounts.get(dom); tableMounts.delete(dom); lifetime?.unload(); }
+  destroy(dom: HTMLElement) {
+    const mount = tableMounts.get(dom);
+    tableMounts.delete(dom);
+    if (mount && !dom.querySelector('[data-render-pending]')) {
+      rememberTableHeight(mount.block.key, dom.getBoundingClientRect().height);
+    }
+    mount?.lifetime.unload();
+  }
+  updateDOM(dom: HTMLElement, view: EditorView, prev: TableWidget) {
+    const mount = tableMounts.get(dom);
+    if (!mount) return false;
+    if (this.ro !== prev.ro
+      || this.block.editable !== prev.block.editable
+      || this.block.align.length !== prev.block.align.length
+      || this.mathDependencies !== prev.mathDependencies) {
+      return false;
+    }
+    mount.sync(this.block, view);
+    return true;
+  }
   toDOM(view: EditorView) {
-    const b = this.block, context = contextOf(view);
-    const wrap = document.createElement('div'); wrap.className = 'cm-table-wrap'; wrap.dataset.tableFrom = String(b.from);
-    const controls = blockControls(view, { range: () => b, kind: 'table' }, this.ro ? undefined : sourceButton(view, b, '表格'));
+    const context = contextOf(view);
+    const ro = this.ro;
+    const wrap = document.createElement('div');
+    wrap.className = 'cm-table-wrap';
+    wrap.dataset.tableFrom = String(this.block.from);
+    const cachedHeight = tableHeights.get(this.block.key);
+    if (cachedHeight && cachedHeight > 0) wrap.style.minHeight = `${cachedHeight}px`;
+    const lifetime = new RenderLifetime();
+    let currentBlock = this.block;
+    const controls = blockControls(view, { range: () => currentBlock, kind: 'table' }, ro ? undefined : sourceButton(view, () => currentBlock, '表格'));
     const frame = document.createElement('div'); frame.className = 'cm-table-frame';
     frame.appendChild(controls); wrap.appendChild(frame);
-    const lifetime = new RenderLifetime(); tableMounts.set(wrap, lifetime);
     const table = document.createElement('table'); table.className = 'cm-table'; frame.appendChild(table);
-    const source = sourceOf(view.state), academic = numbered(view.state, academicBlocks(source.model).find(block => block.kind === 'table' && block.from === b.from + source.from));
-    const target = contentTargets(source.model).targets.find(target => target.kind === 'table' && target.focus.from === b.from + source.from);
-    if (academic) {
-      const caption = document.createElement('caption'); caption.className = 'cm-table-caption';
+    let captionEl: HTMLTableCaptionElement | null = null;
+    let captionTextNode: Text | null = null;
+    const resolveCaption = (block: TableBlock, targetView: EditorView) => {
+      const source = sourceOf(targetView.state);
+      const academic = numbered(targetView.state, academicBlocks(source.model).find(item => item.kind === 'table' && item.from === block.from + source.from));
+      if (!academic) return null;
+      const target = contentTargets(source.model).targets.find(item => item.kind === 'table' && item.focus.from === block.from + source.from);
       const title = academic.caption?.trim() === '~' ? '' : academic.caption?.trim() ?? '';
-      caption.textContent = target ? contentCaption({ ...target, number: academic.number }) : `Table ${academic.number}${title ? ' ' + title : ''}`;
-      caption.appendChild(controls);
-      table.prepend(caption);
-    }
-    const apply = (changes: SourceChange[], model = b) => {
+      return target ? contentCaption({ ...target, number: academic.number }) : `Table ${academic.number}${title ? ' ' + title : ''}`;
+    };
+    const syncCaption = (block: TableBlock, targetView: EditorView) => {
+      const nextText = resolveCaption(block, targetView);
+      if (nextText != null) {
+        if (!captionEl) {
+          captionEl = document.createElement('caption');
+          captionEl.className = 'cm-table-caption';
+          captionTextNode = document.createTextNode(nextText);
+          captionEl.append(captionTextNode, controls);
+          table.prepend(captionEl);
+          return true;
+        }
+        if (captionTextNode && captionTextNode.data !== nextText) {
+          captionTextNode.data = nextText;
+          return true;
+        }
+        return false;
+      }
+      if (captionEl) {
+        frame.prepend(controls);
+        captionEl.remove();
+        captionEl = null;
+        captionTextNode = null;
+        return true;
+      }
+      return false;
+    };
+    syncCaption(currentBlock, view);
+
+    const apply = (changes: SourceChange[], model = currentBlock) => {
       if (!view.dom.isConnected || view.state.readOnly || view.state.sliceDoc(model.from, model.to) !== model.key) return;
       if (changes.length) view.dispatch({ changes, userEvent: 'input.table' });
     };
-    const structural = (operation: TableOperation) => apply(changeTable(b, operation));
+    const structural = (operation: TableOperation) => apply(changeTable(currentBlock, operation));
     const cellAt = (target: EventTarget | null) => {
       const cell = target instanceof Element ? target.closest<HTMLTableCellElement>('td,th') : null;
       return cell?.closest('table') === table ? cell : null;
@@ -1458,144 +1543,296 @@ class TableWidget extends WidgetType {
       if (!anchor || !end) return;
       for (let row = Math.min(anchor.row, end.row); row <= Math.max(anchor.row, end.row); row++) {
         for (let col = Math.min(anchor.col, end.col); col <= Math.max(anchor.col, end.col); col++) {
-          const cell = table.rows[row].cells[col];
+          const cell = table.rows[row]?.cells[col];
+          if (!cell) continue;
           cell.classList.add('cm-cell-selected');
           selected.push(cell);
         }
       }
     };
     const tableCells = () => selected.map(position);
-    const clearCells = (model: TableBlock, cells: Cell[]) => apply(cells
+    const clearCells = (model: TableBlock, list: Cell[]) => apply(list
       .filter(({ row, col }) => model.rows[row]?.cells[col]?.text)
       .map(({ row, col }) => editTableCell(model, row, col, '')), model);
     let dragSelected = false;
-    b.rows.forEach((row, ri) => {
-      const section = ri === 0 ? document.createElement('thead') : table.querySelector('tbody') ?? document.createElement('tbody');
-      const tr = document.createElement('tr');
-      for (let col = 0; col < b.align.length; col++) {
-        const cell = document.createElement(ri === 0 ? 'th' : 'td');
-        cell.className = 'cm-cell-edit'; cell.style.textAlign = b.align[col] ?? '';
-        const content = document.createElement('div'); content.className = 'cm-table-cell-content'; cell.appendChild(content);
-        const token = row.cells[col];
-        const raw = token?.text ?? '';
-        let fragment: RenderLifetime | undefined;
-        let editing = false;
-        const info = { parent: view, from: b.from, to: b.to, offset: token?.from ?? row.to };
-        cells.set(cell, info);
-        const mount = (mode: 'live' | 'reading', pos?: number) => {
-          fragment?.unload();
-          if (lifetime.signal.aborted) return;
-          const rendering = fragment = new RenderLifetime();
-          content.replaceChildren();
-          const host = document.createElement('div'); content.appendChild(host);
-          const source = sourceOf(view.state);
-          const stop = context.mountFragment?.(host, raw, {
-            context: { ...context, cellNumbers: projectedNumbers(view.state) } as ProjectionContext,
-            id: context.sourcePath + ':cell:' + ri + ':' + col, sourceFrom: token?.from ?? row.to,
-            equations: { ...projectedNumbers(view.state).equations, from: projectedNumbers(view.state).equations.from + (token?.from ?? row.to) },
-            mathSource: { model: source.model, from: source.from + (token?.from ?? row.to) },
-            mode, autoFocus: mode === 'live',
-            onReady: () => {
-              if (mode === 'live' && pos !== undefined && !rendering.signal.aborted) {
-                const inner = cellView(cell);
-                if (inner) inner.dispatch({ selection: { anchor: Math.min(pos, inner.state.doc.length) }, scrollIntoView: true });
-              }
-              if (mode === 'reading' && !this.ro && token && !rendering.signal.aborted)
-              rendering.register(bindFragmentImageResize(host, view, token.from, raw)); },
-            onCommit: mode === 'live' ? (value) => {
-              if (lifetime.signal.aborted || rendering.signal.aborted) return;
-              rendering.unload(); editing = false;
-              if (value !== raw) apply([editTableCell(b, ri, col, value)]); else mount('reading');
-            } : undefined,
-          });
-          if (stop) rendering.register(stop);
-          if (!stop) host.textContent = raw;
-        };
-        lifetime.register(() => fragment?.unload()); mount('reading');
-        if (!this.ro && b.editable) {
-          if (ri === 0 || col === 0) {
-            const handle = document.createElement('button'); handle.type = 'button';
-            handle.className = ri === 0 ? 'cm-col-handle' : 'cm-row-handle';
-            handle.dataset.axis = ri === 0 ? 'column' : 'row';
-            handle.dataset.index = String(ri === 0 ? col : ri - 1);
-            handle.textContent = '⠿';
-            handle.title = ri === 0 ? `Move column ${col + 1}` : `Move row ${ri}`;
-            handle.setAttribute('aria-label', handle.title);
-            handle.setAttribute('aria-keyshortcuts', ri === 0 ? 'ArrowLeft ArrowRight' : 'ArrowUp ArrowDown');
-            handle.setAttribute('aria-pressed', 'false');
-            cell.appendChild(handle);
-          }
-          const edit = (pos?: number) => {
-            if (editing) return;
-            editing = true; mount('live', pos);
-          };
-          cells.set(cell, { ...info, edit });
-          cell.addEventListener('click', (e) => {
-            if ((e.target as HTMLElement).closest('a,button,input,.cm-image-resize') || e.shiftKey || dragSelected) return;
-            edit();
-          });
-          cell.addEventListener('keydown', (e) => {
-            if ((e.target as HTMLElement).closest('.cm-col-handle,.cm-row-handle')) return;
-            if ((e.key === 'Enter' && !e.shiftKey || e.key === 'Escape') && !e.isComposing) {
-              e.preventDefault(); e.stopPropagation();
-              // With Vim, Escape means "leave Insert": keep the draft and return
-              // to the document's single Vim engine in Normal mode.
-              if (e.key === 'Escape' && !vimSettings().vimEnabled) { editing = false; mount('reading'); }
-              else {
-                (wrap.ownerDocument.activeElement as HTMLElement)?.blur();
-                if (e.key === 'Escape') queueMicrotask(() => { if (view.dom.isConnected) { view.focus(); enterVimNormal(view); } });
-              }
+
+    const releaseMinHeight = () => {
+      if (!wrap.style.minHeight) return;
+      if (!wrap.querySelector('[data-render-pending]')) wrap.style.minHeight = '';
+    };
+    if (cachedHeight && cachedHeight > 0) {
+      const releaseTimer = window.setTimeout(() => { wrap.style.minHeight = ''; }, 400);
+      lifetime.register(() => window.clearTimeout(releaseTimer));
+    }
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(() => {
+        if (lifetime.signal.aborted || wrap.querySelector('[data-render-pending]')) return;
+        rememberTableHeight(currentBlock.key, wrap.getBoundingClientRect().height);
+      });
+      observer.observe(wrap);
+      lifetime.register(() => observer.disconnect());
+    }
+
+    interface CellMount {
+      cell: HTMLTableCellElement;
+      sync: (block: TableBlock, row: TableBlock['rows'][number], col: number, targetView: EditorView) => void;
+      dispose: () => void;
+    }
+    interface RowMount {
+      tr: HTMLTableRowElement;
+      cells: CellMount[];
+    }
+    const rowMounts: RowMount[] = [];
+
+    const createCell = (ri: number, col: number, row: TableBlock['rows'][number]): CellMount => {
+      const cell = document.createElement(ri === 0 ? 'th' : 'td');
+      cell.className = 'cm-cell-edit';
+      cell.style.textAlign = currentBlock.align[col] ?? '';
+      const content = document.createElement('div');
+      content.className = 'cm-table-cell-content';
+      cell.appendChild(content);
+      let token = row.cells[col];
+      let rowTo = row.to;
+      let raw = token?.text ?? '';
+      let fragment: RenderLifetime | undefined;
+      let controller: FragmentController | undefined;
+      let hostEl: HTMLDivElement | undefined;
+      let editing = false;
+      const info: { parent: EditorView; from: number; to: number; offset: number; edit?: (pos?: number) => void } = {
+        parent: view, from: currentBlock.from, to: currentBlock.to, offset: token?.from ?? rowTo,
+      };
+      cells.set(cell, info);
+      const mount = (mode: 'live' | 'reading', pos?: number) => {
+        fragment?.unload();
+        controller = undefined;
+        if (lifetime.signal.aborted) return;
+        const rendering = fragment = new RenderLifetime();
+        content.replaceChildren();
+        const host = hostEl = document.createElement('div');
+        content.appendChild(host);
+        const source = sourceOf(view.state);
+        const offset = token?.from ?? rowTo;
+        const stop = context.mountFragment?.(host, raw, {
+          context: { ...context, cellNumbers: projectedNumbers(view.state) } as ProjectionContext,
+          id: context.sourcePath + ':cell:' + ri + ':' + col,
+          sourceFrom: offset,
+          equations: { ...projectedNumbers(view.state).equations, from: projectedNumbers(view.state).equations.from + offset },
+          mathSource: { model: source.model, from: source.from + offset },
+          mode,
+          autoFocus: mode === 'live',
+          onController: mode === 'reading' ? (ctrl) => {
+            if (!rendering.signal.aborted) controller = ctrl;
+          } : undefined,
+          onReady: () => {
+            if (mode === 'live' && pos !== undefined && !rendering.signal.aborted) {
+              const inner = cellView(cell);
+              if (inner) inner.dispatch({ selection: { anchor: Math.min(pos, inner.state.doc.length) }, scrollIntoView: true });
             }
-          }, true);
-          cell.addEventListener('contextmenu', (e) => {
-            const image = (e.target as Element).closest<HTMLElement>('.cm-image-wrap');
-            e.preventDefault(); e.stopPropagation();
-            if (!editing && image && token) {
-              const editor = image.closest<HTMLElement>('.cm-editor');
-              const fragment = editor ? EditorView.findFromDOM(editor) : undefined;
-              const position = fragment ? token.from + fragment.posAtDOM(image) : undefined;
-              const items = position === undefined ? undefined : imageMenuItems(view, image, position);
-              if (items) {
-                context.openMenu({ x: e.clientX, y: e.clientY, items });
-                return;
-              }
+            if (mode === 'reading' && !ro && token && !rendering.signal.aborted) {
+              rendering.register(bindFragmentImageResize(host, view, () => token?.from ?? rowTo, () => raw));
             }
-            const cells = selected.includes(cell) ? tableCells() : [{ row: ri, col }];
-            const active = wrap.ownerDocument.activeElement;
-            if (active instanceof HTMLElement && wrap.contains(active) && active.isContentEditable) active.blur();
-            // The fragment commits on blur. Resolve the new table before taking
-            // the snapshot that menu actions must still match when invoked.
-            queueMicrotask(() => {
-              const model = view.state.field(blockModel).tables.find(item => item.from === b.from);
-              if (!model?.editable || !model.rows[ri]?.cells[col] || !view.dom.isConnected) return;
-              const item = (label: string, op: TableOperation, disabled = false, danger = false) => ({
-                label, disabled, danger, onClick: () => apply(changeTable(model, op), model),
-              });
-              context.openMenu({ x: e.clientX, y: e.clientY, items: [
-                item('在上方插入行', { kind: 'insertRow', row: ri - 1 }, ri === 0),
-                item('在下方插入行', { kind: 'insertRow', row: ri }),
-                item('删除行', { kind: 'deleteRow', row: ri - 1 }, ri === 0, true),
-                { label: '', separator: true },
-                item('在左侧插入列', { kind: 'insertColumn', column: col }),
-                item('在右侧插入列', { kind: 'insertColumn', column: col + 1 }),
-                item('删除列', { kind: 'deleteColumn', column: col }, model.align.length === 1, true),
-                { label: '', separator: true },
-                item('上移行', { kind: 'moveRow', row: ri - 1, to: ri - 2 }, ri <= 1),
-                item('下移行', { kind: 'moveRow', row: ri - 1, to: ri }, ri === 0 || ri === model.rows.length - 1),
-                item('左移列', { kind: 'moveColumn', column: col, to: col - 1 }, col === 0),
-                item('右移列', { kind: 'moveColumn', column: col, to: col + 1 }, col === model.align.length - 1),
-                ...(['left', 'center', 'right'] as const).map((align, i) =>
-                  item(['左对齐', '居中对齐', '右对齐'][i], { kind: 'align', column: col, align })),
-                { label: cells.length > 1 ? '清空选中的单元格' : '清空单元格', onClick: () => clearCells(model, cells) },
-              ] });
-            });
-          }, true);
+            if (mode === 'reading') releaseMinHeight();
+          },
+          onCommit: mode === 'live' ? (value) => {
+            if (lifetime.signal.aborted || rendering.signal.aborted) return;
+            rendering.unload();
+            editing = false;
+            controller = undefined;
+            if (value !== raw) {
+              apply([editTableCell(currentBlock, ri, col, value)]);
+              if (!lifetime.signal.aborted && !editing && fragment === rendering) mount('reading');
+            } else {
+              mount('reading');
+            }
+          } : undefined,
+        });
+        if (stop) rendering.register(stop);
+        if (!stop) {
+          host.textContent = raw;
+          releaseMinHeight();
         }
-        tr.appendChild(cell);
+      };
+      mount('reading');
+      if (!ro && currentBlock.editable) {
+        if (ri === 0 || col === 0) {
+          const handle = document.createElement('button'); handle.type = 'button';
+          handle.className = ri === 0 ? 'cm-col-handle' : 'cm-row-handle';
+          handle.dataset.axis = ri === 0 ? 'column' : 'row';
+          handle.dataset.index = String(ri === 0 ? col : ri - 1);
+          handle.textContent = '⠿';
+          handle.title = ri === 0 ? `Move column ${col + 1}` : `Move row ${ri}`;
+          handle.setAttribute('aria-label', handle.title);
+          handle.setAttribute('aria-keyshortcuts', ri === 0 ? 'ArrowLeft ArrowRight' : 'ArrowUp ArrowDown');
+          handle.setAttribute('aria-pressed', 'false');
+          cell.appendChild(handle);
+        }
+        const edit = (pos?: number) => {
+          if (editing) return;
+          editing = true; mount('live', pos);
+        };
+        info.edit = edit;
+        cell.addEventListener('click', (e) => {
+          if ((e.target as HTMLElement).closest('a,button,input,.cm-image-resize') || e.shiftKey || dragSelected) return;
+          edit();
+        });
+        cell.addEventListener('keydown', (e) => {
+          if ((e.target as HTMLElement).closest('.cm-col-handle,.cm-row-handle')) return;
+          if ((e.key === 'Enter' && !e.shiftKey || e.key === 'Escape') && !e.isComposing) {
+            e.preventDefault(); e.stopPropagation();
+            // With Vim, Escape means "leave Insert": keep the draft and return
+            // to the document's single Vim engine in Normal mode.
+            if (e.key === 'Escape' && !vimSettings().vimEnabled) { editing = false; mount('reading'); }
+            else {
+              (wrap.ownerDocument.activeElement as HTMLElement)?.blur();
+              if (e.key === 'Escape') queueMicrotask(() => { if (view.dom.isConnected) { view.focus(); enterVimNormal(view); } });
+            }
+          }
+        }, true);
+        cell.addEventListener('contextmenu', (e) => {
+          const image = (e.target as Element).closest<HTMLElement>('.cm-image-wrap');
+          e.preventDefault(); e.stopPropagation();
+          if (!editing && image && token) {
+            const editor = image.closest<HTMLElement>('.cm-editor');
+            const frag = editor ? EditorView.findFromDOM(editor) : undefined;
+            const pos = frag ? token.from + frag.posAtDOM(image) : undefined;
+            const items = pos === undefined ? undefined : imageMenuItems(view, image, pos);
+            if (items) {
+              context.openMenu({ x: e.clientX, y: e.clientY, items });
+              return;
+            }
+          }
+          const targetCells = selected.includes(cell) ? tableCells() : [{ row: ri, col }];
+          const active = wrap.ownerDocument.activeElement;
+          if (active instanceof HTMLElement && wrap.contains(active) && active.isContentEditable) active.blur();
+          // The fragment commits on blur. Resolve the new table before taking
+          // the snapshot that menu actions must still match when invoked.
+          queueMicrotask(() => {
+            const model = view.state.field(blockModel).tables.find(item => item.from === currentBlock.from);
+            if (!model?.editable || !model.rows[ri]?.cells[col] || !view.dom.isConnected) return;
+            const item = (label: string, op: TableOperation, disabled = false, danger = false) => ({
+              label, disabled, danger, onClick: () => apply(changeTable(model, op), model),
+            });
+            context.openMenu({ x: e.clientX, y: e.clientY, items: [
+              item('在上方插入行', { kind: 'insertRow', row: ri - 1 }, ri === 0),
+              item('在下方插入行', { kind: 'insertRow', row: ri }),
+              item('删除行', { kind: 'deleteRow', row: ri - 1 }, ri === 0, true),
+              { label: '', separator: true },
+              item('在左侧插入列', { kind: 'insertColumn', column: col }),
+              item('在右侧插入列', { kind: 'insertColumn', column: col + 1 }),
+              item('删除列', { kind: 'deleteColumn', column: col }, model.align.length === 1, true),
+              { label: '', separator: true },
+              item('上移行', { kind: 'moveRow', row: ri - 1, to: ri - 2 }, ri <= 1),
+              item('下移行', { kind: 'moveRow', row: ri - 1, to: ri }, ri === 0 || ri === model.rows.length - 1),
+              item('左移列', { kind: 'moveColumn', column: col, to: col - 1 }, col === 0),
+              item('右移列', { kind: 'moveColumn', column: col, to: col + 1 }, col === model.align.length - 1),
+              ...(['left', 'center', 'right'] as const).map((align, i) =>
+                item(['左对齐', '居中对齐', '右对齐'][i], { kind: 'align', column: col, align })),
+              { label: targetCells.length > 1 ? '清空选中的单元格' : '清空单元格', onClick: () => clearCells(model, targetCells) },
+            ] });
+          });
+        }, true);
       }
-      section.appendChild(tr); if (!section.parentNode) table.appendChild(section);
+      return {
+        cell,
+        sync(nextBlock, nextRow, nextCol, targetView) {
+          cell.style.textAlign = nextBlock.align[nextCol] ?? '';
+          const nextToken = nextRow.cells[nextCol];
+          const nextRowTo = nextRow.to;
+          const nextOffset = nextToken?.from ?? nextRowTo;
+          const nextRaw = nextToken?.text ?? '';
+          token = nextToken;
+          rowTo = nextRowTo;
+          info.from = nextBlock.from;
+          info.to = nextBlock.to;
+          info.offset = nextOffset;
+          if (nextRaw !== raw) {
+            raw = nextRaw;
+            if (!editing) {
+              if (controller) {
+                const source = sourceOf(targetView.state);
+                const projected = projectedNumbers(targetView.state);
+                controller.update({
+                  source: nextRaw,
+                  sourceFrom: nextOffset,
+                  equations: { ...projected.equations, from: projected.equations.from + nextOffset },
+                  mathSource: { model: source.model, from: source.from + nextOffset },
+                });
+              } else if (!context.mountFragment && hostEl) {
+                hostEl.textContent = nextRaw;
+              } else {
+                mount('reading');
+              }
+            }
+          } else if (!editing && hostEl) {
+            hostEl.dataset.sourceFrom = String(nextOffset);
+          }
+        },
+        dispose() {
+          fragment?.unload();
+          fragment = undefined;
+          controller = undefined;
+        },
+      };
+    };
+
+    const appendRow = (ri: number, row: TableBlock['rows'][number]) => {
+      const section = ri === 0
+        ? table.tHead ?? document.createElement('thead')
+        : table.tBodies[0] ?? document.createElement('tbody');
+      const tr = document.createElement('tr');
+      const mountedCells: CellMount[] = [];
+      for (let col = 0; col < currentBlock.align.length; col++) {
+        const cm = createCell(ri, col, row);
+        mountedCells.push(cm);
+        tr.appendChild(cm.cell);
+      }
+      section.appendChild(tr);
+      if (!section.parentNode) table.appendChild(section);
+      rowMounts.push({ tr, cells: mountedCells });
+    };
+
+    currentBlock.rows.forEach((row, ri) => appendRow(ri, row));
+    lifetime.register(() => {
+      for (const rm of rowMounts) {
+        for (const cm of rm.cells) cm.dispose();
+      }
+      rowMounts.length = 0;
     });
-    if (!this.ro && b.editable) {
+
+    const mountRecord: TableMount = {
+      lifetime,
+      block: currentBlock,
+      sync(nextBlock, targetView) {
+        currentBlock = nextBlock;
+        mountRecord.block = nextBlock;
+        wrap.dataset.tableFrom = String(nextBlock.from);
+        if (syncCaption(nextBlock, targetView)) scheduleTableCaptionMeasure(targetView);
+        const shared = Math.min(rowMounts.length, nextBlock.rows.length);
+        for (let ri = 0; ri < shared; ri++) {
+          const row = nextBlock.rows[ri];
+          const mounted = rowMounts[ri];
+          for (let col = 0; col < nextBlock.align.length; col++) {
+            mounted.cells[col]?.sync(nextBlock, row, col, targetView);
+          }
+        }
+        if (nextBlock.rows.length > rowMounts.length) {
+          for (let ri = rowMounts.length; ri < nextBlock.rows.length; ri++) {
+            appendRow(ri, nextBlock.rows[ri]);
+          }
+        } else if (nextBlock.rows.length < rowMounts.length) {
+          wrap.style.minHeight = '';
+          while (rowMounts.length > nextBlock.rows.length) {
+            const removed = rowMounts.pop()!;
+            for (const cm of removed.cells) cm.dispose();
+            removed.tr.remove();
+          }
+          select();
+        }
+      },
+    };
+    tableMounts.set(wrap, mountRecord);
+
+    if (!ro && currentBlock.editable) {
       frame.tabIndex = -1;
       let selecting: number | undefined;
       const document = wrap.ownerDocument;
@@ -1638,8 +1875,8 @@ class TableWidget extends WidgetType {
         if (event.key === 'Escape') select();
         else if ((event.key === 'Delete' || event.key === 'Backspace') && !event.isComposing) {
           const selection = tableCells();
-          const changes = event.key === 'Delete' && deleteTableSelection(b, selection[0], selection.at(-1)!);
-          if (changes) apply(changes); else clearCells(b, selection);
+          const changes = event.key === 'Delete' && deleteTableSelection(currentBlock, selection[0], selection.at(-1)!);
+          if (changes) apply(changes); else clearCells(currentBlock, selection);
           view.focus();
         }
         else return;
@@ -1650,7 +1887,7 @@ class TableWidget extends WidgetType {
         const rows = new Map<number, string[]>();
         for (const { row, col } of tableCells()) {
           if (!rows.has(row)) rows.set(row, []);
-          rows.get(row)!.push(b.rows[row].cells[col].text);
+          rows.get(row)!.push(currentBlock.rows[row]?.cells[col]?.text ?? '');
         }
         event.clipboardData.setData('text/plain', [...rows.values()].map(columns => columns.join('\t')).join('\n'));
         event.preventDefault(); event.stopPropagation();
@@ -1665,8 +1902,8 @@ class TableWidget extends WidgetType {
           element.classList.remove('cm-cell-dragging', 'cm-table-drop-before', 'cm-table-drop-after'));
         if (!drag) return;
         const { axis, from, to, items } = drag;
-        const cells = axis === 'row' ? [...items[from].children] : [...table.rows].map(row => row.cells[from]);
-        cells.forEach(cell => cell.classList.add('cm-cell-dragging'));
+        const dragCells = axis === 'row' ? [...items[from].children] : [...table.rows].map(row => row.cells[from]);
+        dragCells.forEach(cell => cell.classList.add('cm-cell-dragging'));
         if (to !== from && to >= 0) items[to].classList.add(to < from ? 'cm-table-drop-before' : 'cm-table-drop-after');
       };
       const finish = (commit: boolean) => {
@@ -1720,7 +1957,7 @@ class TableWidget extends WidgetType {
         event.preventDefault(); event.stopPropagation();
         const to = from + step;
         structural(axis === 'row' ? { kind: 'moveRow', row: from, to } : { kind: 'moveColumn', column: from, to });
-        view.dom.querySelector<HTMLButtonElement>(`.cm-table-wrap[data-table-from="${b.from}"] button[data-axis="${axis}"][data-index="${to}"]`)?.focus();
+        view.dom.querySelector<HTMLButtonElement>(`.cm-table-wrap[data-table-from="${currentBlock.from}"] button[data-axis="${axis}"][data-index="${to}"]`)?.focus();
       });
       for (const [className, title, operation] of [
         ['cm-table-addrow', 'Add row', (model: TableBlock): TableOperation => ({ kind: 'insertRow', row: model.rows.length - 1 })],
@@ -1730,14 +1967,14 @@ class TableWidget extends WidgetType {
         button.setAttribute('aria-label', title);
         button.onmousedown = event => event.preventDefault();
         button.onclick = () => {
-          if (!view.dom.isConnected || view.state.sliceDoc(b.from, b.to) !== b.key) return;
+          if (!view.dom.isConnected || view.state.sliceDoc(currentBlock.from, currentBlock.to) !== currentBlock.key) return;
           const active = document.activeElement;
           if (active instanceof HTMLElement && wrap.contains(active) && active.isContentEditable) active.blur();
           // A cell commits in a blur microtask and may replace this widget. Use
           // the latest source model after that commit, rather than dropping the
           // click or applying a structural patch to the pre-edit snapshot.
           queueMicrotask(() => {
-            const model = view.state.field(blockModel).tables.find(item => item.from === b.from);
+            const model = view.state.field(blockModel).tables.find(item => item.from === currentBlock.from);
             if (model?.editable) apply(changeTable(model, operation(model)), model);
           });
         };
@@ -2711,7 +2948,7 @@ function buildTables(state: EditorState): DecorationSet {
   // definitions and reference presentation, not unrelated paragraph edits.
   const referenceKey = tables.some(t => t.key.includes('[[')) ? JSON.stringify(
     [equations.equations.map(e => [e.id, e.number, e.ambiguous, e.tex]), equations.occurrences.map(o => [o.id, o.number, o.embed]),
-      [...projectedNumbers(state).references], imageEmbeds(model).map(image => [image.from, image.to, image.target, numbered(state, image).number, image.alias])]) : '';
+      [...projectedNumbers(state).references], imageEmbeds(model).map(image => [image.target, numbered(state, image).number, image.alias])]) : '';
   // Like Shale, tables are ALWAYS shown as the interactive widget (never as raw
   // pipes) — editing happens in-cell, so the selection no longer reveals raw.
   const ranges: Range<Decoration>[] = tables.map((t) => {
@@ -2723,9 +2960,12 @@ function buildTables(state: EditorState): DecorationSet {
       target.from === source.from && target.to === source.from + state.doc.length;
     const range = { from: academic?.captionRange ? academic.captionRange.from - source.from : t.from,
       to: compact ? state.doc.length : t.to };
-    return sourceBlockReplacement(state, range, new TableWidget(t, ro, JSON.stringify([
-      t.key.includes('[[') ? referenceKey : '', mathDefinitionContext(model, t.to + source.from), academic?.number, academic?.caption, target?.id,
-    ])), { sourceNavigation: false, tableFrom: t.from });
+    return sourceBlockReplacement(state, range, new TableWidget(
+      t,
+      ro,
+      JSON.stringify([t.key.includes('[[') ? referenceKey : '', mathDefinitionContext(model, t.to + source.from)]),
+      JSON.stringify([academic?.number, academic?.caption, target?.id]),
+    ), { sourceNavigation: false, tableFrom: t.from });
   });
   return Decoration.set(ranges, true);
 }

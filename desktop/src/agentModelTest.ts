@@ -41,8 +41,15 @@ const report = z.object({
   rows: z.array(z.object({
     state: z.string().nullable(), label: z.string(), requested: z.string(), reported: z.array(z.string()),
     valid: count.nullable(), reason: z.string(), decision: z.string().nullable(), candidate: z.string().nullable(),
-    hits: count.nullable(), stable: z.boolean(), rounds: z.array(z.object({
-      stable: z.boolean(), candidates: z.array(z.object({ model, probability: z.number().min(0).max(1) })).max(5),
+    hits: count.nullable(), scoredRounds: count.nullable().optional(), stable: z.boolean(), rounds: z.array(z.object({
+      stable: z.boolean(),
+      partial: z.boolean().optional(),
+      usedProbes: count.nullable().optional(),
+      candidates: z.array(z.object({
+        model,
+        probability: z.number().min(0).max(1).nullable(),
+        score: z.number().nullable().optional(),
+      })).max(5),
     })).max(10),
   })),
 });

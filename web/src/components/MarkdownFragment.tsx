@@ -26,6 +26,26 @@ export function mountMarkdownFragment(host: HTMLElement, source: string, options
   const session = options.edit?.session ?? new DocumentSession(options.id, source, undefined, async () => ({}));
   let displayedVersion = session.snapshot.version;
   let composing = false, ownWrite = false, notify: (() => void) | undefined;
+  let currentEquations = options.equations;
+  let currentMathSource = options.mathSource;
+  let metaRevision = 0;
+  if (!projection && options.onController) {
+    options.onController({
+      update(next) {
+        if (destroyed) return;
+        if (next.sourceFrom !== undefined) host.dataset.sourceFrom = String(next.sourceFrom);
+        const metaChanged = next.equations !== currentEquations || next.mathSource !== currentMathSource;
+        currentEquations = next.equations;
+        currentMathSource = next.mathSource;
+        if (metaChanged) metaRevision += 1;
+        if (next.source !== session.snapshot.raw) {
+          session.edit(session.snapshot.version, [{ from: 0, to: session.snapshot.raw.length, insert: next.source }], 'external');
+        } else if (metaChanged) {
+          notify?.();
+        }
+      },
+    });
+  }
   const subscribe = (listener: () => void) => {
     notify = listener;
     let version = session.snapshot.version;
@@ -75,9 +95,9 @@ export function mountMarkdownFragment(host: HTMLElement, source: string, options
       const model = projection ? session.analysis : undefined;
       if (from !== undefined) host.dataset.sourceFrom = String(from);
       return { ...options.context, sourceFragment: true,
-        equations: model && from !== undefined ? (options.projectEquations ?? (context => context))(equationContext(model, from)) : options.equations,
-        mathSource: model && from !== undefined ? { model, from } : options.mathSource };
-    }, [snapshot.version]);
+        equations: model && from !== undefined ? (options.projectEquations ?? (context => context))(equationContext(model, from)) : currentEquations,
+        mathSource: model && from !== undefined ? { model, from } : currentMathSource };
+    }, [snapshot.version, metaRevision]);
     if (projection && !projection.range) return <span role="alert">找不到嵌入的章节或块</span>;
     return <div onBlurCapture={() => {
       queueMicrotask(() => {

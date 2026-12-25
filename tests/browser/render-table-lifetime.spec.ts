@@ -118,6 +118,82 @@ test('equal table widget retains DOM cleanup and invalidates before disposing fr
   expect(result.afterLate).toBe(result.expected);
 });
 
+test('editing above a table or streaming rows updates in-place without remounting existing cells', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { EditorView } = await import('/node_modules/.vite/deps/@codemirror_view.js');
+    const { EditorState } = await import('/node_modules/.vite/deps/@codemirror_state.js');
+    const { tableField } = await import('/src/lib/livePreview.ts');
+    const { syntaxModel, blockModel } = await import('/src/lib/syntaxModel.ts');
+    const { compositionSelection } = await import('/src/lib/editorSelection.ts');
+    const { livePreviewState, livePreviewReadonly } = await import('/src/lib/renderState.ts');
+    const { renderContext } = await import('/src/lib/renderContext.ts');
+    const source = 'Intro\n\n| Col A | Col B |\n| --- | --- |\n| r1a | r1b |\n';
+    let mounts = 0, disposes = 0, inPlaceUpdates = 0;
+    const host = document.createElement('div'); document.body.append(host);
+    const view = new EditorView({ parent: host, state: EditorState.create({ doc: source, extensions: [
+      syntaxModel, blockModel, compositionSelection, livePreviewState, livePreviewReadonly,
+      renderContext.of({ sourcePath: 'streaming-table.md', mountFragment(fragment, raw, options) {
+        mounts++;
+        fragment.textContent = raw;
+        options.onController?.({
+          update(next) {
+            inPlaceUpdates++;
+            fragment.textContent = next.source;
+          },
+        });
+        options.onReady?.();
+        return () => { disposes++; };
+      } }), tableField,
+    ] }) });
+
+    const wrapBefore = host.querySelector<HTMLElement>('.cm-table-wrap')!;
+    const firstRowBefore = host.querySelector<HTMLElement>('tbody tr')!;
+    const initialFrom = wrapBefore.dataset.tableFrom;
+    const mountsAfterInitial = mounts;
+
+    // 1) Typing above the table shifts block.from without remounting any cell.
+    view.dispatch({ changes: { from: 0, insert: 'Prefix line\n' } });
+    const wrapAfterShift = host.querySelector<HTMLElement>('.cm-table-wrap')!;
+    const firstRowAfterShift = host.querySelector<HTMLElement>('tbody tr')!;
+    const shiftedFrom = wrapAfterShift.dataset.tableFrom;
+    const mountsAfterShift = mounts;
+    const disposesAfterShift = disposes;
+
+    // 2) Streaming appends a new row and updates its last cell in-place.
+    view.dispatch({ changes: { from: view.state.doc.length, insert: '| r2a | r2' } });
+    const mountsAfterAppend = mounts;
+    const disposesAfterAppend = disposes;
+    view.dispatch({ changes: { from: view.state.doc.length, insert: 'b |' } });
+    const wrapAfterStream = host.querySelector<HTMLElement>('.cm-table-wrap')!;
+    const firstRowAfterStream = host.querySelector<HTMLElement>('tbody tr')!;
+    const cellTexts = [...host.querySelectorAll('tbody td .cm-table-cell-content')].map(el => el.textContent);
+    const mountsAfterStream = mounts;
+    const disposesAfterStream = disposes;
+
+    view.destroy(); host.remove();
+    return {
+      reusedOnShift: wrapBefore === wrapAfterShift && firstRowBefore === firstRowAfterShift,
+      fromShifted: Number(shiftedFrom) === Number(initialFrom) + 'Prefix line\n'.length,
+      mountsAfterInitial, mountsAfterShift, disposesAfterShift,
+      reusedOnStream: wrapBefore === wrapAfterStream && firstRowBefore === firstRowAfterStream,
+      mountsAfterAppend, disposesAfterAppend, mountsAfterStream, disposesAfterStream,
+      inPlaceUpdates, cellTexts,
+    };
+  });
+  expect(result.reusedOnShift).toBe(true);
+  expect(result.fromShifted).toBe(true);
+  expect(result.mountsAfterInitial).toBe(4);
+  expect(result.mountsAfterShift).toBe(4);
+  expect(result.disposesAfterShift).toBe(0);
+  expect(result.reusedOnStream).toBe(true);
+  expect(result.mountsAfterAppend).toBe(6);
+  expect(result.disposesAfterAppend).toBe(0);
+  expect(result.mountsAfterStream).toBe(6);
+  expect(result.disposesAfterStream).toBe(0);
+  expect(result.inPlaceUpdates).toBe(1);
+  expect(result.cellTexts).toEqual(['r1a', 'r1b', 'r2a', 'r2b']);
+});
+
 test('actual table cell Escape, commit, source restore and Undo preserve raw bytes', async ({ page }, info) => {
   const source = '\uFEFF> [!info]+ 表格\r\n>\r\n> | Head | Other |\r\n> | :--- | ---: |\r\n> |  value  | untouched 😀 |\r\n\r\nTail';
   await page.evaluate(source => window.renderHarness.reset(source), source);

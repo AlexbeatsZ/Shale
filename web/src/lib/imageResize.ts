@@ -112,15 +112,22 @@ export function bindImageResize(view: EditorView, wrap: HTMLElement, position?: 
 }
 
 /** Read-only presentation fragments may delegate edits only to their validated parent source. */
-export function bindFragmentImageResize(host: HTMLElement, parent: EditorView, sourceFrom: number, text: string): () => void {
+export function bindFragmentImageResize(
+  host: HTMLElement,
+  parent: EditorView,
+  sourceFrom: number | (() => number),
+  text: string | (() => string),
+): () => void {
   const cleanups = [...host.querySelectorAll<HTMLElement>('.cm-image-wrap')].map(wrap => bindImageResize(parent, wrap, () => {
-    if (parent.state.sliceDoc(sourceFrom, sourceFrom + text.length) !== text) return;
+    const from = typeof sourceFrom === 'function' ? sourceFrom() : sourceFrom;
+    const raw = typeof text === 'function' ? text() : text;
+    if (parent.state.sliceDoc(from, from + raw.length) !== raw) return;
     const element = wrap.closest<HTMLElement>('.cm-editor'), fragment = element ? EditorView.findFromDOM(element) : undefined;
     if (!fragment || contextOf(fragment).sourcePath !== contextOf(parent).sourcePath) return;
     try {
       const absolute = sourceOf(fragment.state).from + fragment.posAtDOM(wrap);
       const local = absolute - sourceOf(parent.state).from;
-      return local >= sourceFrom && local < sourceFrom + text.length ? local : undefined;
+      return local >= from && local < from + raw.length ? local : undefined;
     } catch { return; }
   }));
   return () => cleanups.forEach(stop => stop());
