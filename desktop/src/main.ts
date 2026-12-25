@@ -21,6 +21,7 @@ import { ServerProcess } from './serverProcess';
 import { type DesktopCommand } from './bridge';
 import { startupLoaderCss, startupLoaderMarkup } from './startupLoader';
 import { createAgentSecureStorage } from './agentSecureStorage';
+import { exportHtmlToPdf } from './pdfExport';
 
 // ---------------------------------------------------------------------------
 // Paths & persisted desktop config
@@ -438,6 +439,7 @@ function buildMenu(): void {
         { label: '新建笔记', click: command('new') },
         { label: '打开笔记…', click: command('files') },
         { label: '保存', click: command('save') },
+        { label: '导出为 PDF…', click: command('workspace:export-pdf') },
         { type: 'separator' },
         { label: "信任原生插件 (下次启动生效)", type: 'checkbox', checked: !!desktopConfig?.trustedPlugins,
           click: async (item) => { const cfg = await readConfig(); cfg.trustedPlugins = item.checked; await writeConfig(cfg); } },
@@ -681,6 +683,11 @@ function registerDesktopRequests(): McpLauncher {
     if (!desktopWindow(event)) throw new Error('Local application frame required');
     if (typeof requested !== 'string') throw new Error('文件路径无效');
     await revealVaultItem(DATA_DIR(), requested, desktopConfig?.vaultPath);
+  });
+  ipcMain.handle('desktop:export-pdf', async (event, request: unknown) => {
+    const window = desktopWindow(event);
+    if (!window) throw new Error('Local application frame required');
+    return exportHtmlToPdf({ parent: window, serverUrl: baseUrl(serverPort), request });
   });
   return mcp;
 }

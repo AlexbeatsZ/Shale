@@ -158,6 +158,12 @@ async function main() {
 
   // Local readiness endpoint for the desktop launcher.
   app.get('/healthz', (_req, res) => res.status(ready ? 200 : 503).json({ ok: ready, pid: process.pid }));
+  // Blank same-origin host for desktop PDF export so frozen print HTML can load local assets.
+  app.get('/__print-host', (req, res) => {
+    if (!/\bShaleDesktop\b/.test(req.get('User-Agent') ?? '')) { res.sendStatus(404); return; }
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('html').send('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>');
+  });
   app.use((_req, res, next) => {
     if (ready) next();
     else res.status(503).json({ error: stopping ? '本地服务正在关闭' : '正在准备笔记库索引' });

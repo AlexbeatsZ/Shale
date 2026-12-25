@@ -1,8 +1,6 @@
 import type { NativeCommand } from './commands';
 import { useStore, viewKey } from './store';
-import { documents } from './documents';
-import { printDocument } from './printDocument';
-import { createVaultRenderContext } from './vaultRenderContext';
+import { exportMarkdownToPdf } from './exportPdf';
 import { requestHotkeySettings } from './search';
 import { currentPdf, pdfFilterCommand } from './pdf/commands';
 import { contentReferenceCommands } from './contentReferenceCommands';
@@ -135,10 +133,15 @@ export const nativeWorkspaceCommands: NativeCommand[] = [
     const { path } = currentWorkspaceTarget(); if (path && /\.(?:md|markdown)$/i.test(path)) await deleteWorkspaceFile(path);
   } },
   { id: 'workspace:export-pdf', title: '导出当前文档为 PDF…', available: context => /\.(?:md|markdown)$/i.test(context.path), run: async () => {
-    const { path } = currentWorkspaceTarget(); if (!path) return;
-    const snapshot = documents.get(path)?.snapshot; if (!snapshot) return;
-    const context = createVaultRenderContext(path, { openLink: () => {}, openMenu: () => {}, files: () => [], reportError: useStore.getState().notify });
-    await printDocument(snapshot, context);
+    const { path } = currentWorkspaceTarget();
+    if (!path || !/\.(?:md|markdown)$/i.test(path)) {
+      useStore.getState().notify('请先打开要导出的 Markdown 笔记或对话页面');
+      return;
+    }
+    try { await exportMarkdownToPdf(path); }
+    catch (error) {
+      if (!(error instanceof Error && error.name === 'AbortError')) useStore.getState().notify(String(error));
+    }
   } },
   { id: 'hotkeys', title: '打开快捷键设置', run: () => { useStore.getState().setSettings(true); requestHotkeySettings(); } },
 ];

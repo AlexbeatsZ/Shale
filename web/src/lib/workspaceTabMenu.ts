@@ -10,9 +10,7 @@ import { fileManagerMenuItems } from './revealInFileManager';
 import { nativeBatchTagMenuItems } from './tags/actions';
 import { editorFind, getActiveEditor, setActiveEditorMode } from './activeEditor';
 import { triggerAddProperty } from './livePreview';
-import { documents } from './documents';
-import { printDocument } from './printDocument';
-import { createVaultRenderContext } from './vaultRenderContext';
+import { exportMarkdownToPdf } from './exportPdf';
 import { promptInput } from './shale/ui';
 import { deleteWorkspaceFile, duplicateWorkspaceFile } from './workspaceFileActions';
 
@@ -61,11 +59,7 @@ export function openWorkspaceTabMenu(event: { clientX: number; clientY: number; 
           if (view && useStore.getState().currentPath() === realPath) triggerAddProperty(view);
         }, 80);
       }) },
-      { id: 'file:export-pdf', label: '导出为 PDF…', icon: 'file-pdf', onClick: handle(async () => {
-        const session = documents.get(realPath) ?? await documents.open(realPath);
-        const context = createVaultRenderContext(realPath, { openLink: () => {}, openMenu: () => {}, files: () => [], reportError: state.notify });
-        await printDocument(session.snapshot, context);
-      }) },
+      { id: 'file:export-pdf', label: '导出为 PDF…', icon: 'file-pdf', onClick: handle(() => exportMarkdownToPdf(realPath)) },
     );
     if (kind === 'text') items.push({ id: 'editor:find', label: '查找…', icon: 'search', onClick: () => void inTab(() => {
       if (!editorFind()) state.notify('打开笔记以在其中搜索');

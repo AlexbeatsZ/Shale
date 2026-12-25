@@ -327,9 +327,12 @@ class ImageWidget extends WidgetType {
     const local = context.localImage && localFilePath(this.target, context.agentPageId);
     if (local) {
       wrap.dataset.localTarget = this.target;
+      wrap.dataset.renderPending = 'true';
       void context.localImage!(local).then(src => {
+        delete wrap.dataset.renderPending;
         if (!lifetime.signal.aborted) img.src = src;
       }).catch(() => {
+        delete wrap.dataset.renderPending;
         if (!lifetime.signal.aborted) img.dispatchEvent(new Event('error'));
       });
     } else img.src = this.src;

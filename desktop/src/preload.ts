@@ -108,6 +108,7 @@ const desktopApi: DesktopBridge = {
   },
   openVaultPath: (path: string): Promise<void> => ipcRenderer.invoke('desktop:open-vault-path', path),
   revealVaultPath: (path: string): Promise<void> => ipcRenderer.invoke('desktop:reveal-vault-path', path),
+  exportPdf: input => ipcRenderer.invoke('desktop:export-pdf', input),
   setChrome: (dark, workspace) => {
     document.documentElement.dataset.nativeDark = String(dark);
     document.documentElement.dataset.nativeWorkspace = String(workspace);

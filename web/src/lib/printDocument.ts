@@ -1,14 +1,138 @@
-import type { DocumentSnapshot } from '@shale/markdown-core';
+import { agentPage, analyzeMarkdown, type DocumentSnapshot, type MarkdownModel } from '@shale/markdown-core';
+import { mountAgentPrintDocument } from '../components/AgentPrintDocument';
 import { mountMarkdownFragment } from '../components/MarkdownFragment';
 import { nonExecutingContext, type RenderContext } from './renderContext';
 import { RenderLifetime } from './shale/renderLifetime';
 
-type PrintOptions = { document?: Document; signal?: AbortSignal; timeoutMs?: number };
+type PrintOptions = {
+  document?: Document;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  analysis?: MarkdownModel;
+};
+
+export interface PreparedPrintDocument {
+  frame: HTMLIFrameElement;
+  html: string;
+  backgroundColor: string;
+  dispose: () => void;
+}
+
+function rgbToHex(color: string, fallback: string): string {
+  const match = color.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)/i);
+  if (!match) return fallback;
+  if (match[4] !== undefined && parseFloat(match[4]) === 0) return fallback;
+  const hex = match.slice(1, 4).map(value => Math.max(0, Math.min(255, Math.round(Number(value)))).toString(16).padStart(2, '0')).join('');
+  return '#' + hex;
+}
+
+function resolvePageBackground(win: Window, host: HTMLElement, isDark: boolean): string {
+  const fallback = isDark ? '#1e1e1e' : '#ffffff';
+  const target = host.querySelector<HTMLElement>('.agent-page, .markdown-source-view') ?? host;
+  const direct = rgbToHex(win.getComputedStyle(target).backgroundColor, '');
+  if (direct) return direct;
+  const probe = target.ownerDocument.createElement('div');
+  probe.style.cssText = 'position:absolute;width:0;height:0;visibility:hidden;background:var(--background-primary);';
+  target.appendChild(probe);
+  const resolved = rgbToHex(win.getComputedStyle(probe).backgroundColor, fallback);
+  probe.remove();
+  return resolved;
+}
+
+async function blobUrlToDataUrl(url: string): Promise<string | null> {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    return await new Promise<string | null>(resolve => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function freezeDynamicMedia(liveRoot: HTMLElement, frozenRoot: HTMLElement): Promise<void> {
+  const liveCanvases = [...liveRoot.querySelectorAll('canvas')];
+  const frozenCanvases = [...frozenRoot.querySelectorAll('canvas')];
+  for (let i = 0; i < liveCanvases.length && i < frozenCanvases.length; i++) {
+    const live = liveCanvases[i], target = frozenCanvases[i];
+    try {
+      const dataUrl = live.toDataURL('image/png');
+      const img = frozenRoot.ownerDocument.createElement('img');
+      img.src = dataUrl;
+      if (live.className) img.className = live.className;
+      const css = live.getAttribute('style');
+      if (css) img.setAttribute('style', css);
+      const rect = live.getBoundingClientRect();
+      if (rect.width > 0) img.style.width = rect.width + 'px';
+      if (rect.height > 0) img.style.height = rect.height + 'px';
+      img.style.maxWidth = '100%';
+      img.style.display = 'block';
+      target.replaceWith(img);
+    } catch {
+      // Leave canvas untouched if tainted.
+    }
+  }
+
+  const liveImages = [...liveRoot.querySelectorAll<HTMLImageElement>('img')];
+  const frozenImages = [...frozenRoot.querySelectorAll<HTMLImageElement>('img')];
+  for (let i = 0; i < liveImages.length && i < frozenImages.length; i++) {
+    const src = liveImages[i].currentSrc || liveImages[i].getAttribute('src') || '';
+    if (!src.startsWith('blob:')) continue;
+    const dataUrl = await blobUrlToDataUrl(src);
+    if (dataUrl) frozenImages[i].setAttribute('src', dataUrl);
+  }
+}
+
+function buildPrintStyles(backgroundColor: string, isDark: boolean): string {
+  const refBlue = isDark ? '#58a6ff' : '#086ddd';
+  return [
+    `@page { size: A4; margin: 14mm; background: ${backgroundColor}; }`,
+    `html, body { margin: 0 !important; padding: 0 !important; height: auto !important; min-height: 0 !important; overflow: visible !important; background: ${backgroundColor} !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }`,
+    `* { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }`,
+    `.cm-host, .cm-editor, .cm-scroller, .cm-content { height: auto !important; overflow: visible !important; max-height: none !important; min-height: 0 !important; }`,
+    `.cm-content { padding: 0 !important; }`,
+    `.cm-line, pre, .md-callout, .cm-image-wrap, .cm-mermaid, table tr { break-inside: avoid; }`,
+    `html[data-export-theme] { --print-ref-blue: ${refBlue}; }`,
+    `html[data-export-theme] .internal-link, html[data-export-theme] .cm-wikilink, html[data-export-theme] .cm-hmd-internal-link, html[data-export-theme] .cm-md-link, html[data-export-theme] .external-link, html[data-export-theme] .cm-footref, html[data-export-theme] a { color: var(--print-ref-blue) !important; text-decoration: underline !important; text-underline-offset: 2px; text-decoration-thickness: 1px; cursor: default; }`,
+    `html[data-export-theme] .agent-print-page { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; container-type: normal !important; background: ${backgroundColor} !important; }`,
+    `html[data-export-theme] .agent-print-header { padding: 0 0 12px; margin: 0 0 18px; border-bottom: 1px solid var(--document-border, var(--md-sys-color-outline-variant)); break-after: avoid; }`,
+    `html[data-export-theme] .agent-print-folder { display: block; margin-bottom: 4px; font: var(--ui-type-support); color: var(--md-sys-color-on-surface-variant, var(--text-muted)); }`,
+    `html[data-export-theme] .agent-print-title { margin: 0; font: var(--ui-type-title); font-size: 20px; font-weight: 600; color: var(--text-normal); }`,
+    `html[data-export-theme] .agent-print-page .agent-column { max-width: 100% !important; padding-inline: 0 !important; }`,
+    `html[data-export-theme] .agent-print-page .agent-log-inner { min-height: 0 !important; padding-block: 0 !important; }`,
+    `html[data-export-theme] .agent-print-page .agent-message.user { margin-bottom: 16px; }`,
+    `html[data-export-theme] .agent-print-page .agent-message.assistant { margin-bottom: 22px; }`,
+    `html[data-export-theme] .agent-print-page .agent-bubble { max-width: 84%; }`,
+    `html[data-export-theme] .agent-print-page .agent-byline { break-inside: avoid; break-after: avoid; }`,
+    `html[data-export-theme] .agent-print-page .agent-byline-meta { margin-left: auto; font-weight: 400; opacity: .78; }`,
+    `html[data-export-theme] .agent-print-refs { display: flex; flex-direction: column; gap: 5px; margin-bottom: 8px; padding-bottom: 7px; border-bottom: 1px solid color-mix(in srgb, var(--text-normal) 14%, transparent); }`,
+    `html[data-export-theme] .agent-print-ref { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 6px; font: var(--ui-type-support); line-height: 1.4; }`,
+    `html[data-export-theme] .agent-print-ref > svg { flex: none; align-self: center; color: var(--print-ref-blue); }`,
+    `html[data-export-theme] .agent-print-ref-link { color: var(--print-ref-blue); text-decoration: underline; text-underline-offset: 2px; font-weight: 500; overflow-wrap: anywhere; }`,
+    `html[data-export-theme] .agent-print-ref-meta { color: var(--text-muted); font-size: 0.9em; }`,
+    `html[data-export-theme] .agent-print-empty { color: var(--text-muted); font: var(--ui-type-body); }`,
+  ].join('\n');
+}
 
 /** A dedicated output host gives the shared engine a viewport for every line. */
-export async function preparePrintDocument(snapshot: DocumentSnapshot, context: RenderContext, options: PrintOptions = {}): Promise<{ frame: HTMLIFrameElement; dispose: () => void }> {
+export async function preparePrintDocument(
+  snapshot: DocumentSnapshot,
+  context: RenderContext,
+  options: PrintOptions = {},
+): Promise<PreparedPrintDocument> {
   if (options.signal?.aborted) throw new DOMException('打印已取消', 'AbortError');
   const sourceDoc = options.document ?? document, win = sourceDoc.defaultView!;
+  const isDark = sourceDoc.body.classList.contains('theme-dark')
+    ? true
+    : sourceDoc.body.classList.contains('theme-light')
+      ? false
+      : !!sourceDoc.querySelector('.theme-dark');
+  const themeClass = isDark ? 'theme-dark' : 'theme-light';
   const lifetime = new RenderLifetime(); void lifetime.load();
   const frame = sourceDoc.createElement('iframe'); frame.className = 'note-print-frame';
   Object.assign(frame.style, { position: 'fixed', width: '800px', height: '2000px', left: '0', top: '0', opacity: '0', pointerEvents: 'none', zIndex: '-1', border: '0' });
@@ -53,38 +177,110 @@ export async function preparePrintDocument(snapshot: DocumentSnapshot, context: 
   };
   try {
     doc.title = snapshot.id.split('/').pop() ?? 'Note';
+    doc.documentElement.className = themeClass;
+    doc.documentElement.dataset.exportTheme = isDark ? 'dark' : 'light';
+    doc.body.className = themeClass;
     await wait(copyStyles());
+
+    const initialBg = isDark ? '#1e1e1e' : '#ffffff';
     const style = doc.createElement('style');
-    style.textContent = 'html,body{height:auto!important;overflow:visible!important} .cm-host,.cm-editor,.cm-scroller,.cm-content{height:auto!important;overflow:visible!important;max-height:none!important;min-height:0!important}.cm-line{break-inside:avoid}.cm-content{padding:0!important}@page{margin:16mm}';
+    style.dataset.shalePrint = 'true';
+    style.textContent = buildPrintStyles(initialBg, isDark);
     doc.head.appendChild(style);
-    const host = doc.createElement('div'); host.className = sourceDoc.querySelector('.theme-dark') ? 'theme-dark' : 'theme-light'; doc.body.appendChild(host);
-    await wait(new Promise<void>((resolve, reject) => { stop = mountMarkdownFragment(host, snapshot.text, { id: snapshot.id,
-      equations: context.equations, mathSource: context.mathSource, context: nonExecutingContext(context), onReady: resolve, onError: reject }); }));
+
+    const host = doc.createElement('div');
+    host.className = themeClass;
+    doc.body.appendChild(host);
+
+    const model = options.analysis ?? analyzeMarkdown(snapshot.text, snapshot.id, snapshot.version);
+    const page = agentPage(model);
+    if (page && !page.error) {
+      await wait(new Promise<void>((resolve, reject) => {
+        stop = mountAgentPrintDocument(host, snapshot, model, page, context, { onReady: resolve, onError: reject });
+      }));
+    } else {
+      await wait(new Promise<void>((resolve, reject) => {
+        stop = mountMarkdownFragment(host, snapshot.text, {
+          id: snapshot.id,
+          equations: context.equations,
+          mathSource: context.mathSource,
+          context: nonExecutingContext(context),
+          onReady: resolve,
+          onError: reject,
+        });
+      }));
+    }
+
     let stable = 0;
     while (stable < 3) {
       lifetime.assertActive();
       const height = Math.ceil(Math.max(doc.body.scrollHeight + 2000, 2000));
-      if (host.querySelector('.cm-gap') && height > parseFloat(frame.style.height)) { frame.style.height = height + 'px'; frame.contentWindow!.dispatchEvent(new Event('resize')); stable = 0; }
+      if (host.querySelector('.cm-gap') && height > parseFloat(frame.style.height)) {
+        frame.style.height = height + 'px';
+        frame.contentWindow!.dispatchEvent(new Event('resize'));
+        stable = 0;
+      }
       await wait(nextFrame());
       await wait(copyStyles());
       const images = [...host.querySelectorAll<HTMLImageElement>('img:not(.cm-widgetBuffer)')];
-      if (host.querySelector('[data-render-error],.cm-mermaid.mod-error') || images.some(img => img.complete && !img.naturalWidth)) throw new Error('打印图片或图表加载失败');
-      const pending = host.querySelector('[data-render-pending],.cm-gap') || images.some(img => !img.complete) || doc.fonts.status === 'loading';
+      const brokenImage = images.some(img => !img.closest('[data-render-pending]') && img.complete && !img.naturalWidth);
+      if (host.querySelector('[data-render-error],.cm-mermaid.mod-error') || brokenImage) {
+        throw new Error('打印图片或图表加载失败');
+      }
+      const pending = host.querySelector('[data-render-pending],.cm-gap')
+        || images.some(img => !img.complete || !img.getAttribute('src'))
+        || doc.fonts.status === 'loading';
       stable = pending ? 0 : stable + 1;
     }
+
     await wait(doc.fonts.ready);
     if ([...doc.fonts].some(font => font.status === 'error')) throw new Error('打印字体加载失败');
+
+    const backgroundColor = resolvePageBackground(frame.contentWindow!, host, isDark);
+    style.textContent = buildPrintStyles(backgroundColor, isDark);
+    await wait(nextFrame());
+
     const frozen = host.cloneNode(true) as HTMLElement;
-    frozen.querySelectorAll('.cm-cursorLayer,.cm-selectionLayer,.cm-panels,.cm-tooltip,.cm-source-toggle,.cm-image-resize').forEach(el => el.remove());
+    await wait(freezeDynamicMedia(host, frozen));
+    frozen.querySelectorAll('.cm-cursorLayer,.cm-selectionLayer,.cm-panels,.cm-tooltip,.cm-source-toggle,.cm-image-resize,.cm-block-controls,script').forEach(el => el.remove());
     frozen.querySelectorAll('[contenteditable]').forEach(el => el.setAttribute('contenteditable', 'false'));
-    stop?.(); stop = undefined; host.remove(); doc.body.appendChild(frozen);
-    frame.style.height = '600px'; win.clearTimeout(timeout);
-    return { frame, dispose };
+    frozen.querySelectorAll<HTMLAnchorElement>('a').forEach(anchor => {
+      const href = anchor.getAttribute('href') ?? '';
+      if (!/^https?:\/\//i.test(href) || anchor.classList.contains('internal-link') || anchor.classList.contains('cm-wikilink')) {
+        anchor.removeAttribute('href');
+      }
+    });
+
+    stop?.(); stop = undefined;
+    host.remove();
+    doc.body.appendChild(frozen);
+    doc.querySelectorAll('script').forEach(el => el.remove());
+
+    const html = '<!doctype html>\n' + doc.documentElement.outerHTML;
+    frame.style.height = '600px';
+    win.clearTimeout(timeout);
+    return { frame, html, backgroundColor, dispose };
   } catch (error) { dispose(); throw error; }
 }
 
-export async function printDocument(snapshot: DocumentSnapshot, context: RenderContext): Promise<void> {
-  const prepared = await preparePrintDocument(snapshot, context);
-  try { prepared.frame.contentWindow!.focus(); prepared.frame.contentWindow!.print(); }
-  finally { prepared.dispose(); }
+export async function printDocument(
+  snapshot: DocumentSnapshot,
+  context: RenderContext,
+  options: PrintOptions = {},
+): Promise<{ canceled?: boolean; savedPath?: string }> {
+  const prepared = await preparePrintDocument(snapshot, context, options);
+  try {
+    if (window.shaleDesktop?.exportPdf) {
+      return await window.shaleDesktop.exportPdf({
+        html: prepared.html,
+        defaultFilename: snapshot.id.split('/').pop() ?? 'Shale.pdf',
+        backgroundColor: prepared.backgroundColor,
+      });
+    }
+    prepared.frame.contentWindow!.focus();
+    prepared.frame.contentWindow!.print();
+    return {};
+  } finally {
+    prepared.dispose();
+  }
 }

@@ -28,7 +28,7 @@ export const desktopActions = [
   { id: 'native:stop-speaking', title: '停止朗读', macOnly: true },
 ] as const;
 export type DesktopAction = typeof desktopActions[number]['id'];
-export const desktopCommands = ['new', 'files', 'save', 'settings', 'vault-switch', 'editor:undo', 'editor:redo', ...desktopActions.map(action => action.id)] as const;
+export const desktopCommands = ['new', 'files', 'save', 'workspace:export-pdf', 'settings', 'vault-switch', 'editor:undo', 'editor:redo', ...desktopActions.map(action => action.id)] as const;
 export type DesktopCommand = typeof desktopCommands[number];
 
 export interface DesktopBridge {
@@ -61,6 +61,7 @@ export interface DesktopBridge {
   };
   openVaultPath(path: string): Promise<void>;
   revealVaultPath(path: string): Promise<void>;
+  exportPdf(input: { html: string; defaultFilename: string; backgroundColor?: string }): Promise<{ canceled?: boolean; savedPath?: string }>;
   setChrome(dark: boolean, workspace: boolean): void;
   onBeforeClose(listener: () => Promise<void>): () => void;
 }

@@ -1,5 +1,6 @@
 import { confirmAction } from '../lib/shale/ui';
 import { copyWorkspaceFile, deleteWorkspaceFile, duplicateWorkspaceFile, parentDir } from '../lib/workspaceFileActions';
+import { exportMarkdownToPdf } from '../lib/exportPdf';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, type TreeSort, type ContextMenuItem } from '../lib/store';
 import { extendFileMenu } from '../lib/shale/menus';
@@ -291,6 +292,16 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
           { label: '', separator: true },
           { id: 'file:bookmark', label: bookmarks.includes(node.path) ? "移除书签" : "添加书签", onClick: () => toggleBookmark(node.path) },
           { id: 'file:duplicate', label: "创建副本", onClick: () => duplicateWorkspaceFile(node.path) },
+          ...(/\.(?:md|markdown)$/i.test(node.path) ? [{
+            id: 'file:export-pdf',
+            label: '导出为 PDF…',
+            icon: 'file-pdf',
+            onClick: () => {
+              void exportMarkdownToPdf(node.path).catch(error => {
+                if (!(error instanceof Error && error.name === 'AbortError')) notify(formatUserError(error));
+              });
+            },
+          }] : []),
           { label: '', separator: true },
           { id: 'file:copy', label: "复制", onClick: doClipboard('copy') },
           { id: 'file:cut', label: "剪切", onClick: doClipboard('cut') },

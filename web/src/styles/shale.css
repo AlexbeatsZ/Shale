@@ -1905,12 +1905,12 @@ html[data-desktop-titlebar] .app.mobile::after { top: 32px; }
 @media print {
   .sidebar-dock, .tab-bar,
   .status-bar, .toast, .context-menu, .modal-bg, .drawer-backdrop { display: none !important; }
-  html, body, #root, .app, .workspace, .editor-area { height: auto !important; overflow: visible !important;
+  html:not([data-export-theme]), html:not([data-export-theme]) body, #root, .app, .workspace, .editor-area { height: auto !important; overflow: visible !important;
     display: block !important; background: #fff !important; }
-  .markdown-source-view, .markdown-preview { color: #000 !important; --document-pure: #000; }
+  html:not([data-export-theme]) .markdown-source-view, html:not([data-export-theme]) .markdown-preview { color: #000 !important; --document-pure: #000; }
   .cm-host { height: auto !important; }
-  .cm-image-wrap[data-image-dark] > img { filter: none !important; }
-  .cm-host .chem-cell svg { filter: invert(100%) hue-rotate(180deg) contrast(1.3); }
+  html:not([data-export-theme]) .cm-image-wrap[data-image-dark] > img { filter: none !important; }
+  html:not([data-export-theme]) .cm-host .chem-cell svg { filter: invert(100%) hue-rotate(180deg) contrast(1.3); }
   @page { margin: 16mm; }
 }
 
