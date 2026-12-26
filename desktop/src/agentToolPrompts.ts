@@ -68,9 +68,10 @@ export function toolPrompts(custom: Record<string, string> = {}) {
       return { ...tool, description, type: 'function', strict: false };
     });
   }
-  function instructions(mode: AgentMode, unavailable: string[]) {
+  function instructions(mode: AgentMode, unavailable: string[], options?: { review?: boolean }) {
+    const includeReview = options?.review !== false;
     return [note('Instructions'), note(permission[mode]), note('Media'), note('Citations'),
-      mode === 'ask' || mode === 'full' ? [note('Workspace'), note('Review')].join('\n') : '',
+      mode === 'ask' || mode === 'full' ? [note('Workspace'), includeReview ? note('Review') : ''].filter(Boolean).join('\n') : '',
       unavailable.length ? note('UnavailablePacks').replaceAll('{{packs}}', () => unavailable.join('、')) : '',
     ].filter(Boolean).join('\n');
   }

@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-25（Mac 0.2.83 部署：批量移动/归档/置顶、_Prompts/_Memory/_work、墨笺阅读）
+Cập nhật lần cuối: 2026-12-25（Mac 0.2.84 部署：移除旧原生 Context MCP，统一为双入口学习助手 MCP）
+
+- [x] 移除旧原生 Context MCP 端点、stdio 服务与 `mcp-tunnel` 隧道（保留 `mcp-keychain`、右侧栏「上下文」与「候选修改」面板）；将远程学习助手 MCP 升级为公网 OAuth + 本机 `127.0.0.1` 直连双入口，原生接入 `get_context`/`search_notes`/`read_note`/`find_targets`/`propose_changes`/`get_change_status`，移除 `update_plan`/`request_user_input`/`web_search`，放宽请求超时至 6 分钟并接入右侧栏与设置 UI。Mac arm64 0.2.84 实包回归与原位部署通过。
 
 - [x] 批量移动（`PATCH /api/files/rename-batch`、`DocumentRegistry.changePaths`、`store.movePaths`）与虚拟文档目录扫描优化，新增文件树/标签/命令面板「归档至 99 归档」与 `_` 前缀置顶/取消置顶，统一学习目录为 `_Prompts`/`_Memory`/`_work`。已随 Mac 0.2.83 原位部署。
 

@@ -5,7 +5,7 @@ import { installDesktopIme } from './imePreload';
 import { contextBridge, ipcRenderer } from 'electron';
 import { installTitleBar } from './titlebar';
 import type { DesktopBridge } from './bridge';
-import type { McpConnectionInput } from './mcpLauncher';
+import type { RemoteMcpConfigInput } from './agentRemote';
 
 const nativeArg = process.argv.find(arg => arg.startsWith('--shale-native-vault='));
 const desktopApi: DesktopBridge = {
@@ -102,9 +102,12 @@ const desktopApi: DesktopBridge = {
     },
     inspect: () => ipcRenderer.invoke('desktop:mcp-inspect'),
     setEnabled: (enabled: boolean) => ipcRenderer.invoke('desktop:mcp-enabled', enabled),
-    configure: (input: McpConnectionInput) => ipcRenderer.invoke('desktop:mcp-configure', input),
-    copyConfig: () => ipcRenderer.invoke('desktop:mcp-copy-config'),
-    connect: () => ipcRenderer.invoke('desktop:mcp-connect'),
+    configure: (input: RemoteMcpConfigInput) => ipcRenderer.invoke('desktop:mcp-configure', input),
+    copyLocalConfig: () => ipcRenderer.invoke('desktop:mcp-copy-local'),
+    copyRemoteUrl: () => ipcRenderer.invoke('desktop:mcp-copy-remote'),
+    createInvite: () => ipcRenderer.invoke('desktop:mcp-invite'),
+    revoke: (id: string) => ipcRenderer.invoke('desktop:mcp-revoke', id),
+    resetLocalToken: () => ipcRenderer.invoke('desktop:mcp-reset-local'),
   },
   openVaultPath: (path: string): Promise<void> => ipcRenderer.invoke('desktop:open-vault-path', path),
   revealVaultPath: (path: string): Promise<void> => ipcRenderer.invoke('desktop:reveal-vault-path', path),

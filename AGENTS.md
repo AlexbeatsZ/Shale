@@ -17,7 +17,7 @@
 ## Current State
 - **仓库与身份**：远程 `AlexbeatsZ/Shale`；Mac 主检出 `/Users/meta/Developer/Shale`，OMEN 主检出 `C:\Users\Meta\source\repos\Shale`。原生 `identifier/applicationId=io.github.alexbeatsz.shale`，profile=`<appData>/Shale`，Vault 配置=`.shale/`，同步路径=`/shale-sync/v1/`。
 - **各端当前版本（截至 2026-12-25）**：
-  - **Mac arm64（日用）**：`0.2.83`（批量移动与目录扫描优化、归档至 `99 归档` 与 `_` 置顶、`_Prompts`/`_Memory`/`_work` 学习目录规范、Callout/公式独立源码入口、墨笺 `.mojian` 阅读）。
+  - **Mac arm64（日用）**：`0.2.84`（移除旧原生 Context MCP 壳子与 `mcp-tunnel`，保留「上下文」与「候选修改」面板；统一为双入口「远程学习助手 MCP」，新增本机 `127.0.0.1` 直连与原生笔记/上下文/审阅工具并移除 `update_plan`/`request_user_input`/`web_search`）。
   - **Windows（OMEN / ROG）**：`0.2.59`（正式 Release `v0.2.59`）。
   - **Android（K70 / 小米平板 6 Pro）**：`android-v0.2.24`（非调试 `release`/`tabletRelease`，1024MiB 堆，跳过全文 JSON 缓存；原签名密钥在 OMEN）。
   - **ROG 独立同步服务**：`sync-server-v0.6.0` / `file-sync-core v0.4.0`，端口 `18744`，`workspaceId=76fcca29-885b-4dd1-832e-cfac4f07cc09`（同一数据根/凭据/回执必须保留）。
@@ -33,10 +33,9 @@
 - **学习请求自动恢复（2026-12-22）**：每次模型推理单独管理请求失败和断流重连，禁止外层重跑工具，替换片段须等新流成功结束。实包回归 `node tests/desktop-agent-stream-end.mjs <exe>`。主页替换、图表显式引用和剪贴板图片重放已通过隔离回归。联调时等待文档落盘及工作区允许重载，不能跳过未保存保护。
 - **对话中断与记忆（2026-12-22）**：插话保留本页公开处理过程，失败后重试或续写恢复图钉。跨项目移动后按来源问题 ID 跳过旧范围记忆，不自动搬迁。实包回归 `node tests/desktop-agent-interrupt.mjs <exe>`。
 - **墨笺笔记阅读（2026-12-25，Mac 0.2.83 已部署）**：Mac `view_document` 复用 Mojian 0.3.4 的只读原生 PDF 导出，现有 info/read/search/render 不变；需本机读取权限，不新增 AI 工具。见 agent-remote-mcp.md。
-- **原生 Context MCP（2026-12-23）**：现有 PDF 工具同样支持 PPT/PPTX 的信息、文字、搜索、整页与区域渲染；新增 PDF 图片对象工具。隔离实包 HTTP/stdio 十二工具通过，日用真实 PPTX 77 页的 ChatGPT 远程与本地裁剪验证通过；ChatGPT 已注册目录需刷新以显示新参数。
-- **远程学习助手 MCP（2026-12-22）**：独立 OAuth HTTPS 入口绑定当前 Vault 和学习权限，提供本地 Agent 工具、已批准扩展、PDF/PPT、终端与选配 codex-plus。菜单「文件 → 远程学习助手」生成地址、一次性配对码并逐连接撤销。公网转发与权限边界见 [远程学习助手](docs/design/agent-remote-mcp.md)。
+- **统一学习助手 MCP（2026-12-25，Mac 0.2.84 已部署）**：移除旧原生 Context MCP（`/mcp`、stdio 与 `mcp-tunnel`），保留右侧栏「上下文（`Cmd+Shift+M`）」与「候选修改（diff 审阅）」及 `mcp-keychain`；远程学习助手 MCP 同时支持公网 OAuth HTTPS（ChatGPT/Claude 等）与本机 `127.0.0.1` 直连令牌（Codex/Claude Code），原生接入 `get_context`/`search_notes`/`read_note`/`find_targets`/`propose_changes`/`get_change_status`，移除不适合远程的 `update_plan`/`request_user_input`/`web_search`，放宽请求超时至 6 分钟，并在右侧栏与设置中提供图形化管理。见 [远程学习助手](docs/design/agent-remote-mcp.md)。
 - **Agent 后端可靠性修复（2026-12-20）**：记忆敏感片段按候选过滤并保留数学/代码事实；完全访问支持选定本机/局域网网页与模型服务，提示词预算为 128 KiB；选定学习目录、技能、记忆和 MCP 目录支持软链，MCP 指纹基于解析后的启动配置；工作成品支持本轮工作/成品目录来源，完整访问恢复目录检索工具。desktop Agent 测试 121 项通过。
-- **跨平台同步发版**：Mac 已演进至 `0.2.83`，Windows（`0.2.59`）与 Android（`0.2.24`）尚未合并打包更新；后续合并发布需按最新 `main` 重建。
+- **跨平台同步发版**：Mac 已演进至 `0.2.84`，Windows（`0.2.59`）与 Android（`0.2.24`）尚未合并打包更新；后续合并发布需按最新 `main` 重建。
 - **Android 遗留与待验收**：K70 锁屏启动 `healthz` 超时、两台 Android Git 自动同步报 `spawn git EACCES`；真机触控、PPT/图表显示、系统终止恢复与真实远端同步失败仍待验收。
 - **OMEN 同步现场（用户 2026-11-26 要求暂停仅记录）**：OMEN 同步检查点 revision 445 与部分配置基线 469 冲突，连同两份 CSS 冲突保留待手动恢复，禁止自动覆盖。
 - **未复现/待观察问题**：连续撤回白屏、实体 Fn 偶发失联、WebViewer 访客偶发卡死、ChatGPT 对话重启后偶发跳回主页（再现时用 `logs/ime.json` 或访客诊断续查，勿宣称已根治）。

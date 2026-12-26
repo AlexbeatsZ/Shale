@@ -1,4 +1,4 @@
-import type { McpConnectionInput, McpLauncherState } from './mcpLauncher';
+import type { RemoteMcpConfigInput, RemoteMcpState } from './agentRemote';
 import type { UserscriptBridge } from '../../web/src/lib/userscripts/types';
 
 /** App-owned menu actions: the shortcut catalog is their only keyboard authority. */
@@ -53,11 +53,14 @@ export interface DesktopBridge {
   };
   mcp: {
     subscribe(listener: () => void): () => void;
-    inspect(): Promise<McpLauncherState>;
-    setEnabled(enabled: boolean): Promise<McpLauncherState>;
-    configure(input: McpConnectionInput): Promise<McpLauncherState>;
-    copyConfig(): Promise<void>;
-    connect(): Promise<McpLauncherState>;
+    inspect(): Promise<RemoteMcpState>;
+    setEnabled(enabled: boolean): Promise<RemoteMcpState>;
+    configure(input: RemoteMcpConfigInput): Promise<RemoteMcpState>;
+    copyLocalConfig(): Promise<void>;
+    copyRemoteUrl(): Promise<void>;
+    createInvite(): Promise<string>;
+    revoke(id: string): Promise<RemoteMcpState>;
+    resetLocalToken(): Promise<RemoteMcpState>;
   };
   openVaultPath(path: string): Promise<void>;
   revealVaultPath(path: string): Promise<void>;

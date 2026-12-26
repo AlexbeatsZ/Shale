@@ -169,8 +169,8 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
     { name: '插件文件夹', desc: '第三方插件所在的文件夹', keywords: 'plugin plugins' },
   ]),
   ...rows('mcp', [
-    { name: '启用 MCP', desc: '允许外部应用访问本机笔记', keywords: '开关 自动连接 隧道 tunnel' },
-    { name: '说明笔记', desc: '通过 MCP 连接的 AI 遵守的固定说明', keywords: 'ai 指令 claude' }]),
+    { name: '启用学习助手 MCP', desc: '同时提供本机直连（Codex / Claude Code）与公网 OAuth（ChatGPT / Claude 网页端）', keywords: '开关 MCP 远程学习助手 本机直连 OAuth 配对码' },
+    { name: '说明笔记', desc: '通过学习助手 MCP 连接的 AI 遵守的固定说明', keywords: 'ai 指令 claude chatgpt codex' }]),
   ...rows('sync', [
     '启用文件同步',
     { name: '同步地址', desc: '每行一个地址，按顺序依次尝试连接。' },

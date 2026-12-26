@@ -111,10 +111,21 @@ try {
   const page = await app.firstWindow();
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 60000 });
   await expect.poll(async () => (await send('/.well-known/oauth-authorization-server').catch(() => ({}))).status, { timeout: 20000 }).toBe(200);
-  assert.equal(await menu('复制 MCP 地址'), resource);
+  assert.equal(await menu('复制公网 MCP 地址'), resource);
   assert.equal((await send('/mcp', {})).status, 401);
   assert.equal((await send('/api/operations/call', {})).status, 404);
-  if (!process.env.SHALE_TEST_PUBLIC) assert.equal((await send('/mcp', {}, null, false, 'other.invalid')).status, 403);
+  if (!process.env.SHALE_TEST_PUBLIC) {
+    assert.equal((await send('/mcp', {}, null, false, 'other.invalid')).status, 403);
+    // Verify loopback direct entry with local-token works without OAuth.
+    const localCfg = JSON.parse(await menu('复制本机直连配置'));
+    const localToken = localCfg.mcpServers.shale.headers.Authorization.replace(/^Bearer /, '');
+    const loopbackHost = `127.0.0.1:${port}`;
+    assert.equal((await send('/mcp', { jsonrpc: '2.0', id: ++n, method: 'tools/list', params: {} }, 'bad-token', false, loopbackHost)).status, 401);
+    const localList = parse(await send('/mcp', { jsonrpc: '2.0', id: ++n, method: 'tools/list', params: {} }, localToken, false, loopbackHost));
+    assert(localList.result.tools.some(tool => tool.name === 'get_context'));
+    assert(localList.result.tools.some(tool => tool.name === 'propose_changes'));
+    assert(!localList.result.tools.some(tool => ['update_plan', 'request_user_input', 'web_search'].includes(tool.name)));
+  }
   assert.equal(parse(await send('/.well-known/oauth-protected-resource/mcp')).resource, resource);
   assert.equal((await send('/register', { redirect_uris: ['https://example.org/callback'] })).status, 400);
   const one = await pair('First', 'none'), two = await pair('Second', 'client_secret_post');
@@ -125,7 +136,19 @@ try {
   const tools = await names(t);
   console.log('Discovered', tools.length, 'tools:', tools.filter(x => !x.startsWith('mcp__')).join(', '));
   assert(!tools.some(name => name.startsWith('shale_')));
+  for (const removed of ['update_plan', 'request_user_input', 'web_search']) assert(!tools.includes(removed));
+  for (const added of ['get_context', 'search_notes', 'read_note', 'find_targets', 'propose_changes', 'get_change_status']) assert(tools.includes(added));
   assert.equal((await value(t, 'read_file', { path: 'Sample.md' })).content, 'Temporary fixture');
+  const noteRead = await value(t, 'read_note', { path: 'Sample.md' });
+  assert.equal(noteRead.content, 'Temporary fixture');
+  assert(noteRead.revision);
+  const proposed = await value(t, 'propose_changes', {
+    request_id: 'remote-review-1',
+    title: '远程修改提案',
+    operations: [{ kind: 'edit', path: 'Sample.md', base_revision: noteRead.revision, edits: [{ from: { line: 1, ch: 0 }, to: { line: 1, ch: 9 }, expected_text: 'Temporary', replacement: 'Updated' }] }],
+  });
+  assert.equal(proposed.status, 'awaiting_user_review');
+  assert.equal((await value(t, 'get_change_status', { proposal_id: proposed.proposal_id })).status, 'awaiting_user_review');
   assert.equal((await value(t, 'view_document', { path: 'test.pdf', action: 'info' })).page_count, 6);
   assert.equal((await call(t, 'view_document', { path: 'test.pdf', action: 'render', pages: [1] })).content[1]?.type, 'image');
   await value(t, 'apply_patch', { patch: '*** Begin Patch\n*** Add File: patch.md\n+ok\n*** End Patch' });
@@ -153,7 +176,7 @@ try {
   assert((await names(u)).includes('read_file'));
   const saved = await fs.readFile(path.join(profile, 'agent-remote/access.json'), 'utf8');
   for (const secret of [t, u, one.refresh_token, two.auth.client_secret]) assert(!saved.includes(secret));
-  await menu('停用远程学习助手');
+  await menu('停用学习助手 MCP');
   assert.equal(JSON.parse(await fs.readFile(path.join(profile, 'agent-remote/config.json'))).enabled, false);
   console.log('PASS OAuth, tools, PDF, terminals, revocation, permissions and shutdown');
 } finally {

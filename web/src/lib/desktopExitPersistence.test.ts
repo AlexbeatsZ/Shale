@@ -12,7 +12,6 @@ import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { transpileModule, ModuleKind, ScriptTarget } from 'typescript';
 import { writeJson } from '../../../desktop/src/files';
-import { McpLauncher } from '../../../desktop/src/mcpLauncher';
 import * as startupLoader from '../../../desktop/src/startupLoader';
 
 const sourceFile = fileURLToPath(new URL('../../../desktop/src/main.ts', import.meta.url));
@@ -38,7 +37,7 @@ function fixture(platform = 'win32', switches: string[] = []) {
     getVersion: () => '0.1.67',
   });
   const ipc = Object.assign(new EventEmitter(), { handle: vi.fn() });
-  const launcher = { stop: vi.fn().mockResolvedValue(undefined) };
+  const launcher = { stop: vi.fn(), inspect: vi.fn(() => ({ enabled: false, running: false, port: 18749, origin: '', localUrl: '', remoteUrl: '', localConfig: '', connections: [], vaultMismatch: false, error: '' })), setEnabled: vi.fn(), configure: vi.fn(), createInvite: vi.fn(), revoke: vi.fn(), resetLocalToken: vi.fn() };
   const inputBackend = { list: vi.fn().mockResolvedValue([{ id: 'english', label: 'English', english: true }]),
     select: vi.fn().mockResolvedValue(undefined) };
   const server = { start: vi.fn().mockResolvedValue(8787), stop: vi.fn().mockResolvedValue(undefined) };
@@ -97,9 +96,9 @@ function fixture(platform = 'win32', switches: string[] = []) {
   runInNewContext(transpileModule(readFileSync(actionSource, 'utf8'), { compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 } }).outputText, {
     exports: actionExports, require: (id: string) => id === 'electron' ? electron : { desktopActions }, process: { platform },
   });
-  runInNewContext(compiled + '\nexports.fixture = { startServer, createWindow, requestWindowClose, initialize: (launcher, server) => { serverPort = 8787; serverProcess = server; registerDesktopRequests(); mcpLauncher = launcher; } };', {
+  runInNewContext(compiled + '\nexports.fixture = { startServer, createWindow, requestWindowClose, initialize: (launcher, server) => { serverPort = 8787; serverProcess = server; registerDesktopRequests(); remoteMcp = launcher; } };', {
     exports: moduleExports,
-    require: (id: string) => id === './pdfExport' ? { exportHtmlToPdf: vi.fn() } : id === './agentSecureStorage' ? agentStorage : id === './agentRemote' ? { startRemote: vi.fn().mockResolvedValue(undefined) } : id === './agentVisual' ? { pdfClient: vi.fn() } : id === './vimShortcuts' ? { karabinerVim } : id === './agentHost' ? agentExports : id === './imeMonitor' ? { ImeHistory } : id === './startupLoader' ? startupLoader : id === './editShortcuts' ? { performNativeEdit } : id === 'electron' ? electron : id === './inputMethod' ? { InputMethodService, inputMethodBackend: () => inputBackend } : id === './nativeActions' ? actionExports : id === './mcpLauncher' ? { McpLauncher } : id === './paths' ? {} : id === './files' ? { writeJson } : id === './serverProcess' ? { ServerProcess: class { start = server.start; stop = server.stop; } } : id === './userscripts/service' ? {} : id === './webViewer' ? { configureWebViewer: () => {} } : nativeRequire(id),
+    require: (id: string) => id === './pdfExport' ? { exportHtmlToPdf: vi.fn() } : id === './agentSecureStorage' ? agentStorage : id === './agentRemote' ? { RemoteMcpService: class { constructor() { return launcher; } } } : id === './agentVisual' ? { pdfClient: vi.fn() } : id === './vimShortcuts' ? { karabinerVim } : id === './agentHost' ? agentExports : id === './imeMonitor' ? { ImeHistory } : id === './startupLoader' ? startupLoader : id === './editShortcuts' ? { performNativeEdit } : id === 'electron' ? electron : id === './inputMethod' ? { InputMethodService, inputMethodBackend: () => inputBackend } : id === './nativeActions' ? actionExports : id === './paths' ? {} : id === './files' ? { writeJson } : id === './serverProcess' ? { ServerProcess: class { start = server.start; stop = server.stop; } } : id === './userscripts/service' ? {} : id === './webViewer' ? { configureWebViewer: () => {} } : nativeRequire(id),
     process: { platform, arch: 'x64', execPath: 'Shale', env: {} },
     __dirname: fileURLToPath(new URL('../../../desktop/src', import.meta.url)),
     URL, Buffer, setTimeout, clearTimeout, console,
@@ -211,18 +210,16 @@ describe('desktop close coordinator against the production main implementation',
       { sender: host.window.webContents, senderFrame: { url: frame.url } },
       { sender: host.window.webContents, senderFrame: null },
     ];
-    for (const event of denied) for (const channel of ['desktop:mcp-inspect', 'desktop:mcp-enabled', 'desktop:mcp-connect', 'desktop:mcp-configure', 'desktop:mcp-copy-config',
+    for (const event of denied) for (const channel of ['desktop:mcp-inspect', 'desktop:mcp-enabled', 'desktop:mcp-configure', 'desktop:mcp-copy-local', 'desktop:mcp-copy-remote', 'desktop:mcp-invite', 'desktop:mcp-revoke', 'desktop:mcp-reset-local',
       'agent:access', 'agent:outputs', 'agent:open-local', 'agent:import-local', 'agent:local-image', 'agent:page-info', 'agent:quotas', 'agent:model-test', 'agent:account-manage', 'agent:skills', 'agent:login', 'agent:accounts', 'agent:import', 'agent:models', 'agent:start', 'agent:stop', 'agent:importFragment', 'agent:remove']) {
       await expect(host.invoke(channel, event, 'Start')).rejects.toThrow('Local application frame');
     }
     frame.url = 'https://untrusted.example/';
     await expect(host.invoke('agent:start', { sender: host.window.webContents, senderFrame: frame })).rejects.toThrow('Local application frame');
-    await expect(host.invoke('desktop:mcp-connect', { sender: host.window.webContents, senderFrame: frame })).rejects.toThrow('Local application frame');
+    await expect(host.invoke('desktop:mcp-invite', { sender: host.window.webContents, senderFrame: frame })).rejects.toThrow('Local application frame');
   });
-  it('intercepts the native close, ignores stale or guest replies and stops the server after renderer and Tunnel acknowledgements', async () => {
+  it('intercepts the native close, ignores stale or guest replies and stops the server and remote MCP after renderer acknowledgement', async () => {
     const host = fixture();
-    let finishLauncher!: () => void;
-    host.launcher.stop.mockReturnValueOnce(new Promise<void>(resolve => { finishLauncher = resolve; }));
     host.window.close();
     const closing = host.close(true);
     expect(host.window.destroyed).toBe(false);
@@ -232,11 +229,8 @@ describe('desktop close coordinator against the production main implementation',
     await vi.advanceTimersByTimeAsync(0);
     expect(host.launcher.stop).not.toHaveBeenCalled();
     host.reply({ ok: true });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(host.launcher.stop).toHaveBeenCalledOnce();
-    expect(host.application.quit).not.toHaveBeenCalled();
-    finishLauncher();
     await closing;
+    expect(host.launcher.stop).toHaveBeenCalledOnce();
     expect(host.application.quit).toHaveBeenCalledOnce();
     expect(host.server.stop).toHaveBeenCalledOnce();
   });

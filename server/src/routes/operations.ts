@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import { requireMcpEnabled } from './mcp.js';
 import { z } from 'zod';
 import { asyncHandler } from '../middleware/error.js';
 import { operationNames, type OperationName } from '@shale/markdown-core';
@@ -10,8 +9,7 @@ import type { McpContextItem } from '../contracts.js';
 
 export const operationsRouter = Router();
 operationsRouter.get('/tools', (_req, res) => res.json({ tools: operationNames.map(name => ({ name, description: operationContract[name].description })) }));
-const dispatch = (mcp: boolean) => asyncHandler(async (req, res) => {
-  if (mcp) await requireMcpEnabled();
+const dispatch = () => asyncHandler(async (req, res) => {
   const input = z.object({ name: z.enum(operationNames), arguments: z.unknown().optional() }).parse(req.body);
   const send = async () => {
     if (res.destroyed) return;
@@ -30,10 +28,8 @@ const dispatch = (mcp: boolean) => asyncHandler(async (req, res) => {
   if (input.name === 'shale_get_context') await mcpContext.deliver(send);
   else await send();
 });
-operationsRouter.post('/call', dispatch(false));
-operationsRouter.post('/mcp-call', dispatch(true));
+operationsRouter.post('/call', dispatch());
 operationsRouter.get('/instructions', asyncHandler(async (_req, res) => {
-  await requireMcpEnabled();
   res.json({ notes: await mcpInstructionNotes(false) });
 }));
 operationsRouter.get('/context', asyncHandler(async (_req, res) => res.json(await mcpContext.list())));

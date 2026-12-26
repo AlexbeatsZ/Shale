@@ -4,7 +4,7 @@ import { ImeHistory, type MacContext } from './imeMonitor';
 import { InputMethodService, inputMethodBackend } from './inputMethod';
 import { performDesktopAction } from './nativeActions';
 import { performNativeEdit } from './editShortcuts';
-import { startRemote } from './agentRemote';
+import { RemoteMcpService } from './agentRemote';
 import { pdfClient } from './agentVisual';
 import { installAgentHost } from './agentHost';
 import { app, powerMonitor, session, BrowserWindow, Menu, dialog, ipcMain, shell, safeStorage, clipboard, webContents, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
@@ -15,7 +15,6 @@ import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { effectiveVaultPath, openExistingPath, revealVaultItem } from './paths';
-import { McpLauncher } from './mcpLauncher';
 import { writeJson } from './files';
 import { ServerProcess } from './serverProcess';
 import { type DesktopCommand } from './bridge';
@@ -61,8 +60,7 @@ const rendererReady = new WeakSet<BrowserWindow>();
 let serverPort = 0;
 let mainWindow: BrowserWindow | null = null;
 let desktopConfig: DesktopConfig | undefined;
-let remoteAgent: Awaited<ReturnType<typeof startRemote>>;
-let mcpLauncher: McpLauncher | undefined;
+let remoteMcp: RemoteMcpService | undefined;
 let userscripts: UserscriptService | undefined;
 let inputMethodService: InputMethodService | undefined;
 const imeHistory = new ImeHistory();
@@ -119,8 +117,8 @@ function requestWindowClose(window: BrowserWindow, quit: boolean): Promise<void>
       // Keep HTTP/WS, script IPC and browser helpers alive until it really closes.
       if (!await closePreparedWindow(window)) return;
       if (quitRequested) {
-        remoteAgent?.stop();
-        const helpers = await Promise.allSettled([mcpLauncher?.stop(), userscripts?.stop()]);
+        remoteMcp?.stop();
+        const helpers = await Promise.allSettled([userscripts?.stop()]);
         for (const helper of helpers) if (helper.status === 'rejected') console.error('[desktop shutdown]', helper.reason);
         try { await serverProcess?.stop(); } catch (error) { console.error('[desktop shutdown]', error); }
         finishingQuit = true;
@@ -219,7 +217,7 @@ async function startServer(cfg: DesktopConfig): Promise<void> {
     },
     onExit: (error: Error) => {
       serverReady = false;
-      void mcpLauncher?.stop().catch(() => console.error('MCP 连接无法停止'));
+      remoteMcp?.stop();
       dialog.showErrorBox('本地服务已停止', `${error.message}\n请重新启动 Shale，当前页面的编辑仍保留在窗口中。`);
       mainWindow?.webContents.send('desktop:server-stopped');
     },
@@ -393,24 +391,27 @@ function createWindow(starting = false): void {
 }
 
 function remoteMenu() {
-  const service = remoteAgent;
+  const service = remoteMcp;
   if (!service || !mainWindow) return;
-  const connections = service.list();
+  const state = service.inspect();
   const actions: MenuItemConstructorOptions[] = [
-    { label: '复制 MCP 地址', click: () => clipboard.writeText(service.url) },
-    { label: '复制一次性配对码（10 分钟）', click: () => {
-      const value = service.invite();
-      clipboard.writeText(value);
-    } },
-    { type: 'separator' },
-    { label: '已授权的连接（' + connections.length + '）', enabled: false },
-    ...connections.map(({ label, id }) => ({ label: '撤销 ' + label + ' · ' + id.slice(0, 6), click: () => service.revoke(id) })),
-    { type: 'separator' },
-    { label: '停用远程学习助手', click: () => {
-      service.disable();
-      remoteAgent = undefined;
-      buildMenu();
-    } },
+    {
+      label: state.enabled ? '停用学习助手 MCP' : '启用学习助手 MCP',
+      click: () => { void service.setEnabled(!state.enabled).then(() => buildMenu()); },
+    },
+    ...(state.running ? [
+      { type: 'separator' as const },
+      { label: '复制本机直连配置（127.0.0.1）', click: () => { if (state.localConfig) clipboard.writeText(state.localConfig); } },
+      { label: '重置本机令牌', click: () => { service.resetLocalToken(); } },
+      ...(state.remoteUrl ? [
+        { type: 'separator' as const },
+        { label: '复制公网 MCP 地址', click: () => clipboard.writeText(state.remoteUrl) },
+        { label: '复制一次性配对码（10 分钟）', click: () => { clipboard.writeText(service.createInvite()); } },
+        { type: 'separator' as const },
+        { label: '已授权的公网连接（' + state.connections.length + '）', enabled: false },
+        ...state.connections.map(({ label, id }) => ({ label: '撤销 ' + label + ' · ' + id.slice(0, 6), click: () => { service.revoke(id); } })),
+      ] : []),
+    ] : []),
   ];
   Menu.buildFromTemplate(actions).popup({ window: mainWindow });
 }
@@ -452,7 +453,7 @@ function buildMenu(): void {
           },
         },
         { type: 'separator' },
-        ...(remoteAgent ? [{ label: '远程学习助手', click: remoteMenu }] : []),
+        ...(remoteMcp ? [{ label: '远程学习助手', click: remoteMenu }] : []),
         { label: "打开数据文件夹", click: () => shell.openPath(DATA_DIR()) },
         { label: "打开日志", click: () => shell.openPath(LOG_FILE()) },
         ...(isMac ? [{ label: '保存输入法诊断', click: async () => {
@@ -567,7 +568,7 @@ function registerTitleBar(): void {
 // ---------------------------------------------------------------------------
 // App lifecycle
 // ---------------------------------------------------------------------------
-function registerDesktopRequests(): McpLauncher {
+function registerDesktopRequests(): RemoteMcpService {
   ipcMain.handle('desktop:theme-colors', event => {
     if (!desktopWindow(event)) throw new Error('Local application frame required');
     if (process.platform !== 'darwin' && process.platform !== 'win32') return { label: '当前桌面未提供系统主题色' };
@@ -621,37 +622,67 @@ function registerDesktopRequests(): McpLauncher {
     ? path.join(process.resourcesPath, 'mcp-tunnel', 'mcp-keychain') : undefined;
   const agentSecureStorage = createAgentSecureStorage(keychainHelper);
   installAgentHost(desktopWindow, DATA_DIR(), baseUrl(serverPort), agentSecureStorage);
-  const mcp = mcpLauncher = new McpLauncher({
-    runtimeDir: path.join(app.getPath('userData'), 'mcp'),
-    binary: path.join(app.isPackaged ? path.join(process.resourcesPath, 'mcp-tunnel')
-      : path.join(__dirname, '..', '.gen', 'tunnel', process.arch), process.platform === 'win32' ? 'tunnel-client.exe' : 'tunnel-client'),
-    mcpEntry: path.join(path.dirname(serverEntry()), 'mcp.cjs'),
-    executable: process.execPath, endpointFile: path.join(DATA_DIR(), 'operations-endpoint.json'),
-    serverUrl: baseUrl(serverPort), secrets: safeStorage,
-    keychainHelper,
-    changed: () => mainWindow?.webContents.send('desktop:mcp-changed'),
-    log: event => serverProcess?.record('mcp ' + event),
-    resolveProxy: () => session.defaultSession.resolveProxy('https://api.openai.com/v1/tunnels/'),
+  const remote = remoteMcp = new RemoteMcpService({
+    dataDir: DATA_DIR(),
+    server: baseUrl(serverPort),
+    pdf: async (request, signal) => {
+      const contents = mainWindow?.webContents;
+      if (!contents || contents.isDestroyed() || new URL(contents.getURL()).origin !== baseUrl(serverPort))
+        throw Error('请打开 Shale 窗口。');
+      return pdfClient(contents)(request, signal);
+    },
+    approve: async (detail, signal) => {
+      if (!mainWindow) return false;
+      const answer = await dialog.showMessageBox(mainWindow, {
+        type: 'question', message: '允许本次远程操作？',
+        detail, buttons: ['取消', '允许一次'], defaultId: 0, cancelId: 0, signal,
+      });
+      return answer.response === 1;
+    },
+    changed: () => {
+      mainWindow?.webContents.send('desktop:mcp-changed');
+      buildMenu();
+    },
+    log: event => serverProcess?.record(event),
   });
   ipcMain.handle('desktop:mcp-inspect', async event => {
     if (!desktopWindow(event)) throw new Error('Local application frame required');
-    return mcp.inspect();
+    return remote.inspect();
   });
   ipcMain.handle('desktop:mcp-enabled', async (event, enabled) => {
     if (!desktopWindow(event)) throw new Error('Local application frame required');
-    return mcp.setEnabled(enabled);
+    return remote.setEnabled(enabled === true);
   });
   ipcMain.handle('desktop:mcp-configure', async (event, input) => {
     if (!desktopWindow(event)) throw new Error('Local application frame required');
-    return mcp.configure(input);
+    return remote.configure(input && typeof input === 'object' ? input : {});
   });
-  ipcMain.handle('desktop:mcp-copy-config', async event => {
+  ipcMain.handle('desktop:mcp-copy-local', async event => {
     if (!desktopWindow(event)) throw new Error('Local application frame required');
-    clipboard.writeText((await mcp.inspect()).clientConfig);
+    const cfg = remote.inspect().localConfig;
+    if (!cfg) throw new Error('请先启用学习助手 MCP。');
+    clipboard.writeText(cfg);
   });
-  ipcMain.handle('desktop:mcp-connect', async event => {
+  ipcMain.handle('desktop:mcp-copy-remote', async event => {
     if (!desktopWindow(event)) throw new Error('Local application frame required');
-    return mcp.connect();
+    const url = remote.inspect().remoteUrl;
+    if (!url) throw new Error('尚未配置公网 HTTPS 域名。');
+    clipboard.writeText(url);
+  });
+  ipcMain.handle('desktop:mcp-invite', async event => {
+    if (!desktopWindow(event)) throw new Error('Local application frame required');
+    const code = remote.createInvite();
+    clipboard.writeText(code);
+    return code;
+  });
+  ipcMain.handle('desktop:mcp-revoke', async (event, id) => {
+    if (!desktopWindow(event)) throw new Error('Local application frame required');
+    if (typeof id !== 'string' || !id) throw new Error('无效的连接标识。');
+    return remote.revoke(id);
+  });
+  ipcMain.handle('desktop:mcp-reset-local', async event => {
+    if (!desktopWindow(event)) throw new Error('Local application frame required');
+    return remote.resetLocalToken();
   });
   ipcMain.on('desktop:renderer-ready', (event, ready: unknown) => {
     const window = desktopWindow(event);
@@ -689,7 +720,7 @@ function registerDesktopRequests(): McpLauncher {
     if (!window) throw new Error('Local application frame required');
     return exportHtmlToPdf({ parent: window, serverUrl: baseUrl(serverPort), request });
   });
-  return mcp;
+  return remote;
 }
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -729,33 +760,15 @@ if (!app.requestSingleInstanceLock()) {
       createWindow(true);
       await startServer(cfg);
       buildMenu();
-      const launcher = registerDesktopRequests();
+      const remote = registerDesktopRequests();
+      buildMenu();
       userscripts = new UserscriptService({ dataDir: DATA_DIR(), fallbackVault: cfg.vaultPath,
         window: () => mainWindow, hostAllowed: event => !!desktopWindow(event) });
       await userscripts.start();
       if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(baseUrl(serverPort));
-      try {
-        remoteAgent = await startRemote({
-          dataDir: DATA_DIR(), server: baseUrl(serverPort),
-          pdf: async (request, signal) => {
-            const contents = mainWindow?.webContents;
-            if (!contents || contents.isDestroyed() || new URL(contents.getURL()).origin !== baseUrl(serverPort))
-              throw Error('请打开 Shale 窗口。');
-            return pdfClient(contents)(request, signal);
-          },
-          approve: async (detail, signal) => {
-            if (!mainWindow) return false;
-            const answer = await dialog.showMessageBox(mainWindow, { type: 'question', message: '允许本次远程操作？',
-              detail, buttons: ['取消', '允许一次'], defaultId: 0, cancelId: 0, signal });
-            return answer.response === 1;
-          },
-        });
-        if (remoteAgent) buildMenu();
-      } catch { serverProcess?.record('远程学习助手启动失败，请检查配置与端口。'); }
-      launcher.start();
-      powerMonitor.on('resume', () => launcher.start());
+      await remote.start();
     } catch (err) {
-      await mcpLauncher?.stop().catch(() => console.error('MCP 连接无法停止'));
+      remoteMcp?.stop();
       await serverProcess?.stop();
       if (!quitRequested && !finishingQuit) dialog.showErrorBox('Shale failed to start', String(err instanceof Error ? err.stack ?? err.message : err));
       app.quit();
@@ -772,10 +785,11 @@ if (!app.requestSingleInstanceLock()) {
       void requestWindowClose(mainWindow, true);
       return;
     }
-    if (!finishingQuit && (mcpLauncher || serverProcess || userscripts)) {
+    if (!finishingQuit && (remoteMcp || serverProcess || userscripts)) {
       event.preventDefault();
       if (!quitRequest) quitRequest = Promise.resolve().then(async () => {
-        await Promise.all([mcpLauncher?.stop(), userscripts?.stop()]);
+        remoteMcp?.stop();
+        await Promise.all([userscripts?.stop()]);
         await serverProcess?.stop();
         finishingQuit = true;
         app.quit();

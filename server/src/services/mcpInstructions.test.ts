@@ -19,7 +19,6 @@ vi.mock('./operationWorkspace.js', () => ({
 }));
 import { callOperation, mcpInstructionNotes } from './operations.js';
 import { readMcpPreferences, saveMcpPreferences } from './mcpPreferences.js';
-import { standingInstructionText } from '../operations/mcpServer.js';
 
 const base = path.join(os.tmpdir(), '.agents');
 let directory = '';
@@ -71,6 +70,4 @@ it('connection instructions list links only, and long notes are truncated with a
   const [note] = await mcpInstructionNotes(true);
   expect(note.content).toHaveLength(32768);
   expect(note.truncated).toBe(true);
-  expect(standingInstructionText([])).toBe('');
-  expect(standingInstructionText([{ path: 'long.md', link: '[[long]]' }])).toContain('[[long]] (long.md)');
 });

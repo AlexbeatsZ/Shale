@@ -1,10 +1,13 @@
-# 学习助手远程 MCP
+# 学习助手 MCP（远程 OAuth + 本机直连）
 
 ## 入口与部署
 
-Mac Shale 0.2.79（2026-12-22 验证）支持为多个 ChatGPT 账号提供同一个 HTTPS 地址。桌面主进程按本机配置启动独立的 Streamable HTTP 监听器，默认绑定 `127.0.0.1:18749`。Tailscale Funnel 将 HTTPS 请求转发给这个端口。公网只挂载 OAuth、配对流程与 `/mcp`，不挂载 Shale SPA、本机 API、WebSocket 或原生审阅 MCP。原生 MCP 的开关独立。
+Mac Shale 0.2.84（2026-12-25 验证）移除旧原生 Context MCP 入口与 `mcp-tunnel`，统一为单一的「学习助手 MCP」服务，监听本机回环端口（默认 `127.0.0.1:18749`），同时提供两种入口：
 
-首次配置前确认当前打开的是要授权的仓库。使用已有 Node 运行时从项目根目录执行以下命令，把示例域名换成独占的 HTTPS 域名。已配置的机器不重复执行。
+1. **本机直连（Codex / Claude Code / 本机 MCP 客户端）**：访问 `http://127.0.0.1:<port>/mcp`，通过 `Authorization: Bearer <local-token>` 鉴权，无需公网域名或 OAuth。令牌单独保存在 `<profile>/agent-remote/local-token`（`0600`），可在右侧栏 MCP 面板或「文件 → 远程学习助手」一键复制配置或重置令牌。
+2. **公网 OAuth HTTPS（ChatGPT / Claude 网页端等）**：在界面或配置中指定公网 HTTPS `origin` 并通过 Tailscale Funnel 等反向代理转发至该端口。公网只挂载 OAuth、配对流程与 `/mcp`，不挂载 Shale SPA、本机 API、WebSocket 或本地路由。
+
+可在右侧栏 MCP 面板或「设置 → MCP」直接启用、修改端口与公网域名（留空则仅启用本机直连），也可使用脚本初始化（可选接入 `codex-plus`）：
 
 ```sh
 node desktop/scripts/setup-agent-remote.mjs \
@@ -13,33 +16,25 @@ node desktop/scripts/setup-agent-remote.mjs \
   --plus "$HOME/Developer/codex-plus"
 ```
 
-脚本在桌面 profile 的 `agent-remote/` 内以独占方式创建配置，将入口绑定到当前仓库路径。省略 `--plus` 可不接入 codex-plus。安装包不携带任何已启用配置。公网转发需保留原始 Host，指向独立监听端口，不能指向 Shale 主服务。启动后从「文件 → 远程学习助手 → 复制 MCP 地址」取得 URL。Mac 须保持唤醒，Shale 需打开对应仓库，公网转发需在线。
+复用其他项目代码前，须重新审查 `docs/design/` 中的权限、本地审阅与 OAuth 边界。
 
 ## 连接与授权
 
-1. 在 ChatGPT 创建使用该地址和 OAuth 的应用。服务器支持动态客户端注册、PKCE S256 和受限的 ChatGPT 回调。
-2. 打开「连接 Shale」授权页后，在本机「文件 → 远程学习助手 → 复制一次性配对码（10 分钟）」生成配对码。在授权页填入别名与配对码。每个连接使用新码。不要在聊天、日志、URL 或仓库中存放配对码，使用后可覆盖剪贴板。
-3. 每个连接有独立的标签、授权 ID 与令牌。配对码和授权码保存在进程内，落盘的访问令牌、刷新令牌和动态客户端密钥仅保存摘要。访问令牌有效期一小时，刷新时轮换令牌并将续期窗口向后延长 90 天。
-4. 同一菜单可逐个撤销连接。停用远程学习助手会写入 `enabled: false` 并关闭监听器，已保存的授权仍保留。需要永久清除某个连接时先撤销。重新启用需在本机配置恢复 `enabled` 并重启。停用应用监听器后 Funnel 转发仍在，如确定该 HTTPS 端口仅供本服务使用，可用 `tailscale funnel --https=443 off` 一并关闭转发。
+1. **公网客户端**：支持动态客户端注册、PKCE S256 与受限回调（ChatGPT、Claude 及本机回环 OAuth 回调）。授权页需输入 Shale 本机生成的 10 分钟一次性配对码和连接别名。访问令牌有效期一小时，刷新时轮换令牌并将续期窗口向后延长 90 天。
+2. **撤销与停用**：可在右侧栏 MCP 面板或「文件 → 远程学习助手」逐个撤销公网连接、重置本机令牌或实时停用监听。`access.json` 与 `local-token` 分开保存，启用本机直连不会破坏已配对的公网 OAuth 连接。
 
-## 权限与数据边界
+## 工具与权限边界
 
-每次调用复核连接、仓库和本地学习权限。后台约每两秒复核活跃会话，空闲半小时释放运行时。切换仓库、变更权限和撤销连接会使相关缓存失效。操作前询问模式沿用本机确认，完全访问模式不追加本机确认。网页客户端仍可要求用户确认操作。
+每次调用复核连接、仓库与本机学习助手权限；空闲 30 分钟释放会话与终端。HTTP 服务端 `requestTimeout` 为 360 秒，以兼容 `.ppt`/`.mojian` 首次导出、命令执行和委托模型推理。
 
-连接之间分开管理终端会话和工作目录，同一连接的多个会话共用工作目录。所有连接共享本机用户的文件和服务。完全访问可执行本机命令，并可能经扩展操作其他电脑。只配对可信账号，撤销不能撤回已完成的操作。
-
-远程目录复用 `agentToolPrompts`、本地工具执行器、文档阅读器和已批准的扩展。计划与提问返回给当前聊天展示。本地对话历史、记忆和交互界面不自动迁移。原生 `shale_*` 工具不加入远程目录。
-
-选配的 codex-plus 工具包校验启动配置指纹，默认本机根目录为用户主目录。其本地工具可涉及 Mac、OMEN 和 ROG。`codex_plus_models` 查询本机服务的模型与额度，`codex_plus_ask` 将本次传入的单个问题发给所选模型，可能消耗额度。它不自动附带会话历史、文件或工具记录。模型调用依赖本机 codex-plus 在线。
+- **原生笔记与审阅工具（绑定当前 Vault）**：`get_context`（读取 `Cmd+Shift+M` 上下文队列、当前活动笔记与 `.shale/mcp.jsonc` 常驻说明笔记）、`search_notes`（原生全文与拼音索引）、`read_note`（优先读未保存编辑器草稿并返回 `revision`）、`find_targets`（全局公式/图表/Callout `^id`）、`propose_changes`（提交单篇编辑/新建/重命名到右侧栏「候选修改」供人工逐块审阅，绝不直接写盘）、`get_change_status`。
+- **通用文件、视觉与执行工具**：按当前四档权限提供 `read_file`、`view_image`、`view_document`（PDF/PPT/PPTX 及 Mac 本机只读以上的 `.mojian`）、`list_dir`、`search_files`、`apply_patch`、`exec_command`、`write_stdin`、`save_artifact`、`tool_search`、已批准扩展，以及选配的 `codex_plus_models` / `codex_plus_ask`。
+- **已为远程客户端裁剪**：移除只适合本地界面的 `update_plan`、`request_user_input` 以及容易与远程客户端内置联网冲突的 `web_search`。
 
 ### 墨笺笔记阅读（Mac）
 
-`view_document` 沿用同名工具和现有参数，额外接受 `.mojian`。调用已安装的
-Mojian.app 原生只读 PDF 导出，将结果只在内存中交给既有 PDF 阅读器；不改写
-Vault 或墨笺源文件。页码为导出的物理分页，手写笔迹用 render 阅读，文本层使用
-read/search（不承诺手写 OCR）。依赖笔记库隐藏的页面资产，故仓库限定权限不得绕过，
-本机只读及以上权限才可使用。PDF 图片对象功能保留给 PDF 源文件，不添加其他 AI 工具。
+`view_document` 沿用同名工具和现有参数，额外接受 `.mojian`。调用已安装的 `Mojian.app` 原生只读 PDF 导出，将结果只在内存中交给既有 PDF 阅读器；不改写 Vault 或墨笺源文件。页码为导出的物理分页，手写笔迹用 `render` 阅读，文本层使用 `read`/`search`（不承诺手写 OCR）。依赖笔记库隐藏资产，仅本机只读及以上权限可用。
 
 ## 回归验证
 
-`node tests/desktop-agent-remote.mjs <实包可执行文件>` 使用隔离配置、临时仓库和随机回环端口。可用 `SHALE_TEST_PLUS` 指定已有的 codex-plus 项目。覆盖 OAuth、PKCE、双连接、权限降级、撤销、补丁与成品、PDF 信息和渲染、终端续接及模型目录发现。单轮模型调用用模拟服务验证。公网回归需使用空闲且已转发的测试端口，并显式设置 `SHALE_TEST_PUBLIC=1`、`SHALE_TEST_ORIGIN` 和 `SHALE_TEST_PORT`。测试不登录用户的 ChatGPT 账号。
+`node tests/desktop-agent-remote.mjs <实包可执行文件>` 使用隔离配置、临时仓库和随机回环端口，覆盖公网 OAuth、PKCE、本机直连 `local-token`、原生上下文/审阅工具（`read_note`/`propose_changes`/`get_change_status`）、旧工具剔除、权限降级、撤销、补丁、PDF 渲染、终端隔离与停用。

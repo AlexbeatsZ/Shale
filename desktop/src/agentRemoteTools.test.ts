@@ -70,3 +70,78 @@ it('gates codex-plus on the approved tool fingerprint and rechecks grants, mode 
     await fs.rm(dir, { force: true, recursive: true });
   }
 });
+
+it('omits local interactive/web tools and proxies native Shale note, context and review tools', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'remote-note-tools-'));
+  const dataDir = path.join(dir, 'server-data');
+  const root = await fs.realpath(dir);
+  const vault = createHash('sha256').update(process.platform === 'win32' ? root.toLowerCase() : root).digest('base64url');
+  const id = 'local';
+  const calls: { url: string; body?: unknown }[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+    calls.push({ url, body });
+    if (url.endsWith('/api/operations/instructions')) {
+      return new Response(JSON.stringify({ notes: [{ path: '00 规则.md' }] }), { status: 200 });
+    }
+    if (url.endsWith('/api/operations/call')) {
+      return new Response(JSON.stringify({ ok: true, echoed: body }), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  }) as typeof fetch;
+
+  const tools = remoteTools({
+    dataDir, dir, vault, server: 'http://127.0.0.1:8000',
+    pdf: async () => ({}), authorized: key => key === id, approve: async () => false,
+  });
+  try {
+    await fs.mkdir(dataDir);
+    await fs.mkdir(path.join(dir, 'agent', 'permissions'), { recursive: true });
+    await fs.writeFile(path.join(dataDir, 'settings.json'), JSON.stringify({ vault: { path: root } }));
+    await fs.writeFile(path.join(dir, 'agent', 'permissions', vault + '.json'), JSON.stringify({ mode: 'full' }));
+    const session = await tools.open(id, '本机客户端');
+    const names = session.catalog.map(t => t.name);
+    for (const removed of ['update_plan', 'request_user_input', 'web_search']) {
+      expect(names).not.toContain(removed);
+    }
+    for (const added of ['get_context', 'search_notes', 'read_note', 'find_targets', 'propose_changes', 'get_change_status']) {
+      expect(names).toContain(added);
+    }
+    expect(session.instructions).toContain('00 规则.md');
+    expect(session.instructions).not.toContain('SHALE_OPERATIONS_URL');
+
+    const ctxOut = await session.call('get_context', { nearby_lines: 8 });
+    expect(JSON.parse((ctxOut.content[0] as { text: string }).text)).toEqual({
+      ok: true,
+      echoed: { name: 'shale_get_context', arguments: { nearby_lines: 8 } },
+    });
+    const searchOut = await session.call('search_notes', { query: '物理化学', mode: 'pinyin' });
+    expect(JSON.parse((searchOut.content[0] as { text: string }).text)).toEqual({
+      ok: true,
+      echoed: { name: 'shale_search', arguments: { query: '物理化学', mode: 'pinyin' } },
+    });
+    const readOut = await session.call('read_note', { path: '笔记.md', start_line: 2, line_count: 50 });
+    expect(JSON.parse((readOut.content[0] as { text: string }).text)).toEqual({
+      ok: true,
+      echoed: { name: 'shale_read_file', arguments: { path: '笔记.md', start_line: 2, line_count: 50 } },
+    });
+    const proposeOut = await session.call('propose_changes', {
+      request_id: 'req-1',
+      title: '测试修改',
+      operations: [{ kind: 'create', path: '新笔记.md', content: '# 标题\n' }],
+    });
+    expect(JSON.parse((proposeOut.content[0] as { text: string }).text)).toEqual({
+      ok: true,
+      echoed: {
+        name: 'shale_propose_changes',
+        arguments: { request_id: 'req-1', title: '测试修改', operations: [{ kind: 'create', path: '新笔记.md', content: '# 标题\n' }] },
+      },
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+    tools.close();
+    await fs.rm(dir, { force: true, recursive: true });
+  }
+});

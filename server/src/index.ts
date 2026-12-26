@@ -16,7 +16,6 @@ import { requireLocal, isLocalRequest } from './middleware/localAccess.js';
 import { filesRouter } from './routes/files.js';
 import { draftsRouter } from './routes/drafts.js';
 import { operationsRouter } from './routes/operations.js';
-import { mcpRouter } from './routes/mcp.js';
 import { bindOperationClient, operationWorkspaceMessage } from './services/operationWorkspace.js';
 import { searchRouter } from './routes/search.js';
 import { settingsRouter, configureVaultSwitch, assertVaultPathAllowed } from './routes/settings.js';
@@ -177,7 +176,6 @@ async function main() {
   app.use('/api/files', filesRouter);
   app.use('/api/drafts', draftsRouter);
   app.use('/api/operations', operationsRouter);
-  app.use(mcpRouter);
   app.use('/api/settings', settingsRouter);
   app.use('/api/writing', writingRouter);
   app.use('/api/callouts', calloutsRouter);

@@ -1,6 +1,6 @@
 {
   "name": "@shale/desktop",
-  "version": "0.2.83",
+  "version": "0.2.84",
   "private": true,
   "description": "Shale native desktop application",
   "author": "xnohat <xnohat@gmail.com>",
@@ -53,7 +53,10 @@
       },
       {
         "from": ".gen/tunnel/${arch}",
-        "to": "mcp-tunnel"
+        "to": "mcp-tunnel",
+        "filter": [
+          "mcp-keychain"
+        ]
       },
       {
         "from": ".gen/input-method/${arch}",
