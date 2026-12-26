@@ -34,9 +34,31 @@ it('protects message boundaries and inactive content', () => {
   expect(agentPage(analyzeMarkdown(complete.replace('^msg-a-', '^msg-u-')))?.error).toBeTruthy();
 });
 
-it('repairs provider LaTeX commands with a missing opening brace', () => {
-  expect(safeAnswer('固体酸的参数是 \\(\\mathrm p}K_{\\mathrm a}\\)。')).toBe('固体酸的参数是 \\(\\mathrm{p}K_{\\mathrm a}\\)。');
-  expect(safeAnswer('\\(V_{\\mathrm p}\\)')).toBe('\\(V_{\\mathrm p}\\)');
+it('stores malformed provider LaTeX verbatim without blocking saving', () => {
+  const tex = '固体酸的参数是 \\(\\mathrm p}K_{\\mathrm a}\\)，以及 \\(V_{\\mathrm p}\\)。';
+  expect(safeAnswer(tex)).toBe(tex);
+  const model = analyzeMarkdown(newAgentPage());
+  const inserted = appendAgentMessage(model, 'assistant', tex);
+  expect(agentPage(analyzeMarkdown(model.text + inserted.insert))?.messages[0].text).toBe(tex);
+});
+
+it('auto-closes unclosed fences, display math and HTML blocks instead of wrapping into text fences', () => {
+  const cases: [string, string][] = [
+    ['说明\n\n```python\nprint(1)', '说明\n\n```python\nprint(1)\n```'],
+    ['````js\nconst x = 1', '````js\nconst x = 1\n````'],
+    ['~~~mermaid\nflowchart TD\nA-->B', '~~~mermaid\nflowchart TD\nA-->B\n~~~'],
+    ['结论：\n\n$$\nE = mc^2', '结论：\n\n$$\nE = mc^2\n$$'],
+    ['注释\n\n<!-- 未闭合', '注释\n\n<!-- 未闭合\n-->'],
+    ['片段\n\n<pre>raw', '片段\n\n<pre>raw\n</pre>'],
+  ];
+  for (const [input, expected] of cases) {
+    const model = analyzeMarkdown(newAgentPage());
+    const inserted = appendAgentMessage(model, 'assistant', input);
+    const saved = analyzeMarkdown(model.text + inserted.insert);
+    expect(agentPage(saved)?.messages[0].text, input).toBe(expected);
+    const followUp = appendAgentMessage(saved, 'user', '继续');
+    expect(agentPage(analyzeMarkdown(saved.text + followUp.insert))?.messages.map(m => m.text), input).toEqual([expected, '继续']);
+  }
 });
 
 it('resolves only the message body, protecting example headers in code and math', () => {

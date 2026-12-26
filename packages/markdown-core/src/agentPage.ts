@@ -1,7 +1,8 @@
 import { blockContainers } from './blocks.js';
 import { contentTargets } from './contentTargets.js';
+import { mathRegions } from './math.js';
 import { parseYamlSource } from './properties.js';
-import { analyzeMarkdown, type MarkdownModel } from './syntax.js';
+import { analyzeMarkdown, markdownComments, type MarkdownModel } from './syntax.js';
 import { changesBetween, type SourceChange } from './source.js';
 
 export const agentPinLimit = 60000;
@@ -208,21 +209,51 @@ function localFileReference(target: string) {
 }
 
 
-// Parse as a message body, not a standalone file with possible frontmatter.
-// Repair the unambiguous single-letter form that some providers emit as
-// `\mathrm p}`. It has a closing brace without a matching opening brace and
-// otherwise renders as broken TeX. Valid subscript forms such as
-// `V_{\mathrm p}` are excluded by the left-context check.
-function repairLatexCommandBraces(body: string) {
-  return body.replace(/(^|[^\\A-Za-z0-9_{])\\(mathrm|mathbf|mathit|mathsf|mathtt) ([A-Za-z])}/g,
-    (_, prefix, command, argument) => prefix + '\\' + command + '{' + argument + '}');
-}
-
-// Answer content is stored verbatim apart from the malformed command repair
-// above. Renderers decide how to isolate active content, and message parsing
-// still validates the next header separately.
+// Answer content is stored verbatim. Renderers decide how to isolate active
+// content or tolerate malformed TeX, and message saving validates the next
+// header separately.
 export function safeAnswer(body: string) {
-  return repairLatexCommandBraces(body);
+  return body;
+}
+function closeUnclosedMarkdown(input: string) {
+  let text = input;
+  for (let pass = 0; pass < 3; pass++) {
+    const model = analyzeMarkdown(text);
+    const openCode = blockContainers(model)
+      .filter(block => block.kind === 'code' && !block.closed && block.to === text.length)
+      .at(-1);
+    if (openCode) {
+      const firstEnd = text.indexOf('\n', openCode.from);
+      const firstLine = text.slice(openCode.from, firstEnd < 0 ? text.length : firstEnd);
+      const prefix = firstLine.match(/^(?:[ \t]*>[ \t]?)*[ \t]*/)?.[0] ?? '';
+      const fence = firstLine.slice(prefix.length).match(/^(`{3,}|~{3,})/)?.[1];
+      if (fence) {
+        text += '\n' + prefix + fence;
+        continue;
+      }
+    }
+    const openMath = mathRegions(model)
+      .filter(region => !region.closed && region.kind === 'dollar' && region.display && region.to === text.length)
+      .at(-1);
+    if (openMath) {
+      text += '\n$$';
+      continue;
+    }
+    const openHtml = [...model.htmlBlocks, ...markdownComments(model)]
+      .filter(span => span.to === text.length)
+      .sort((a, b) => a.from - b.from)
+      .at(-1);
+    if (openHtml) {
+      const snippet = text.slice(openHtml.from);
+      if (snippet.startsWith('<!--') && !snippet.includes('-->')) { text += '\n-->'; continue; }
+      if (snippet.startsWith('<?') && !snippet.includes('?>')) { text += '\n?>'; continue; }
+      if (snippet.startsWith('<![CDATA[') && !snippet.includes(']]>')) { text += '\n]]>'; continue; }
+      const tag = snippet.match(/^<(script|style|pre|textarea)(?=[\s>]|$)/i)?.[1]?.toLowerCase();
+      if (tag && !new RegExp(`</${tag}\\s*>`, 'i').test(snippet)) { text += `\n</${tag}>`; continue; }
+    }
+    break;
+  }
+  return text;
 }
 function literalAnswer(body: string, language = 'text') {
   let width = 3;
@@ -284,20 +315,25 @@ export function writeAgentAnswer(model: MarkdownModel, id: string, body: string,
   const header = replace ? model.text.lastIndexOf('\n@', last.from - 1) + 1 : model.text.length;
   const base = replace ? analyzeMarkdown(model.text.slice(0, header - 1)) : model;
   const from = base.text.length;
+  const raw = body + rest;
+  if (!pending) {
+    const metadata = { ...options, state: undefined, tail: undefined };
+    const change = appendAgentMessage(base, 'assistant', raw, name, metadata, id);
+    return { from, to: model.text.length, insert: change.insert };
+  }
   const attempt = (head: string, tail: string, lines = 0) => {
     const text = head + (tail ? (head ? '\n\n' : '') + literalAnswer(tail) : '');
-    const metadata = { ...options, state: pending ? 'streaming' : undefined,
-      tail: pending && tail ? String(tail.length) : pending && lines ? 'n' + lines : undefined };
+    const metadata = { ...options, state: 'streaming',
+      tail: tail ? String(tail.length) : lines ? 'n' + lines : undefined };
     const change = appendAgentMessage(base, 'assistant', text, name, metadata, id);
     if (!change.insert.endsWith('\n\n' + text + '\n')) return;
     return { from, to: model.text.length, insert: change.insert };
   };
-  const raw = body + rest;
   // Preserve exact line breaks for continuation without showing an empty code block.
   const plain = body && rest.length < 1_000_000 && !/[^\n]/.test(rest);
   const change = plain ? attempt(body, '', rest.length) : attempt(body, rest);
   if (change) return change;
-  // The next-message probe may detect an unfinished math delimiter.
+  // The next-message probe may detect an unfinished math delimiter or fence.
   const split = raw.lastIndexOf('\n\n');
   if (split > 0) {
     const before = attempt(raw.slice(0, split), raw.slice(split));
@@ -320,9 +356,12 @@ export function appendAgentMessage(model: MarkdownModel, role: AgentMessage['rol
   const raw = input.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
   const from = model.text.length;
   const bodies = [user ? raw : safeAnswer(raw)];
-  // If the next header would be swallowed by an unfinished block, quote only
-  // the final paragraph. Earlier content remains normal Markdown and keeps its
-  // figures, citations and source positions.
+  // Prefer closing unclosed fences, display math or HTML blocks at the tail so
+  // the message stays normal Markdown instead of turning into a text fence.
+  const closed = closeUnclosedMarkdown(raw);
+  if (closed !== raw) bodies.push(closed);
+  // If the next header would still be broken (e.g. a literal message header),
+  // quote only the final paragraph so earlier figures and references stay intact.
   const split = raw.lastIndexOf('\n\n');
   if (split > 0) bodies.push(raw.slice(0, split) + '\n\n' + literalAnswer(raw.slice(split + 2)));
   bodies.push(literalAnswer(raw));

@@ -105,6 +105,11 @@ that just closed a formula does not block the next opener, so back-to-back
 opener stays one empty display. Notes should still put each display formula on
 its own line; only a standalone closing line can carry an `^eq-` ID.
 
+A formula is first converted from the original TeX. Only when MathJax reports an
+`merror` does the renderer retry known malformed single-letter font commands
+and bare photon subscripts inside mhchem reactions using the formula-local
+reset. Valid TeX and saved Markdown are left unchanged.
+
 Each conversion starts a MathJax `begingroupSandbox`; macro/global definitions
 cannot escape into the next conversion. Packages may also keep state outside
 the macro namespace. Their declared option/data fields are checkpointed after

@@ -17,7 +17,7 @@
 ## Current State
 - **仓库与身份**：远程 `AlexbeatsZ/Shale`；Mac 主检出 `/Users/meta/Developer/Shale`，OMEN 主检出 `C:\Users\Meta\source\repos\Shale`。原生 `identifier/applicationId=io.github.alexbeatsz.shale`，profile=`<appData>/Shale`，Vault 配置=`.shale/`，同步路径=`/shale-sync/v1/`。
 - **各端当前版本（截至 2026-12-26）**：
-  - **Mac arm64（日用）**：`0.2.85`（PRD 1.201：彻底实现工作区原生 Agent 浮窗 `FloatingLayer`，支持选区「在浮窗中问 Agent」、自由拖动与八向缩放、拖到顶部标签栏精准收起/一键打开、Command/Ctrl 拖出标签页转浮窗及持久化，并移除旧 `/__agent-floating-test` 样机）。
+  - **Mac arm64（日用）**：`0.2.86`（PRD 1.202：Agent Page 最终保存优先补齐未闭合的 Markdown 结构，MathJax 仅在渲染报错时重试已知 TeX 错误，不改写源文）。保留 0.2.85 的原生 Agent 浮窗工作面与持久化。
   - **Windows（OMEN / ROG）**：`0.2.59`（正式 Release `v0.2.59`）。
   - **Android（K70 / 小米平板 6 Pro）**：`android-v0.2.24`（非调试 `release`/`tabletRelease`，1024MiB 堆，跳过全文 JSON 缓存；原签名密钥在 OMEN）。
   - **ROG 独立同步服务**：`sync-server-v0.6.0` / `file-sync-core v0.4.0`，端口 `18744`，`workspaceId=76fcca29-885b-4dd1-832e-cfac4f07cc09`（同一数据根/凭据/回执必须保留）。
@@ -35,7 +35,7 @@
 - **墨笺笔记阅读（2026-12-25，Mac 0.2.83 已部署）**：Mac `view_document` 复用 Mojian 0.3.4 的只读原生 PDF 导出，现有 info/read/search/render 不变；需本机读取权限，不新增 AI 工具。见 agent-remote-mcp.md。
 - **统一学习助手 MCP（2026-12-25，Mac 0.2.84 已部署）**：移除旧原生 Context MCP（`/mcp`、stdio 与 `mcp-tunnel`），保留右侧栏「上下文（`Cmd+Shift+M`）」与「候选修改（diff 审阅）」及 `mcp-keychain`；远程学习助手 MCP 同时支持公网 OAuth HTTPS（ChatGPT/Claude 等）与本机 `127.0.0.1` 直连令牌（Codex/Claude Code），原生接入 `get_context`/`search_notes`/`read_note`/`find_targets`/`propose_changes`/`get_change_status`，移除不适合远程的 `update_plan`/`request_user_input`/`web_search`，放宽请求超时至 6 分钟，并在右侧栏与设置中提供图形化管理。见 [远程学习助手](docs/design/agent-remote-mcp.md)。
 - **Agent 后端可靠性修复（2026-12-20）**：记忆敏感片段按候选过滤并保留数学/代码事实；完全访问支持选定本机/局域网网页与模型服务，提示词预算为 128 KiB；选定学习目录、技能、记忆和 MCP 目录支持软链，MCP 指纹基于解析后的启动配置；工作成品支持本轮工作/成品目录来源，完整访问恢复目录检索工具。desktop Agent 测试 121 项通过。
-- **跨平台同步发版**：Mac 已演进至 `0.2.85`，Windows（`0.2.59`）与 Android（`0.2.24`）尚未合并打包更新；后续合并发布需按最新 `main` 重建。
+- **跨平台同步发版**：Mac 已演进至 `0.2.86`，Windows（`0.2.59`）与 Android（`0.2.24`）尚未合并打包更新；后续合并发布需按最新 `main` 重建。
 - **Android 遗留与待验收**：K70 锁屏启动 `healthz` 超时、两台 Android Git 自动同步报 `spawn git EACCES`；真机触控、PPT/图表显示、系统终止恢复与真实远端同步失败仍待验收。
 - **OMEN 同步现场（用户 2026-11-26 要求暂停仅记录）**：OMEN 同步检查点 revision 445 与部分配置基线 469 冲突，连同两份 CSS 冲突保留待手动恢复，禁止自动覆盖。
 - **未复现/待观察问题**：连续撤回白屏、实体 Fn 偶发失联、WebViewer 访客偶发卡死、ChatGPT 对话重启后偶发跳回主页（再现时用 `logs/ime.json` 或访客诊断续查，勿宣称已根治）。

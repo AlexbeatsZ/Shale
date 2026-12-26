@@ -2,7 +2,6 @@ import { defaultMathConfiguration, mathRegions, resolveMathPackages, type Markdo
 import type { MathProfile } from './mathPreamble';
 import { debugEnabled, debugText, recordDebug, debugError } from './debug';
 
-const assetPath = `${import.meta.env.BASE_URL}assets/mathjax-${__MATHJAX_VERSION__}`;
 export interface MathMetrics { em: number; ex: number; containerWidth: number; family: string }
 interface MathOptions extends MathMetrics { display: boolean }
 interface MathDocument {
@@ -117,6 +116,7 @@ export function loadMathJax(): Promise<MathJaxRuntime> {
   retryAfter = 0;
   runtime = new Promise<MathJaxRuntime>((resolve, reject) => {
     const owner = window as Window & { MathJax?: unknown };
+    const assetPath = `${import.meta.env.BASE_URL}assets/mathjax-${__MATHJAX_VERSION__}`;
     const assetRoot = new URL(assetPath, document.baseURI).href;
     owner.MathJax = {
       loader: {
@@ -250,6 +250,19 @@ function engineCommandNames(engine: Pick<Engine, 'input'>): string[] {
     if (item.map instanceof Map) for (const name of item.map.keys()) names.add('\\' + name);
   return [...names].sort();
 }
+/**
+ * Repair known malformed TeX patterns only when MathJax reports an merror,
+ * leaving valid TeX and saved Markdown source untouched.
+ */
+export function repairFailedTex(tex: string): string {
+  let repaired = tex.replace(/(^|[^\\A-Za-z0-9_{])\\(mathrm|mathbf|mathit|mathsf|mathtt) ([A-Za-z])}/g,
+    (_, prefix, command, argument) => prefix + '\\' + command + '{' + argument + '}');
+  if (repaired.includes('\\ce{')) {
+    repaired = repaired.replace(/(\\ce\{(?:[^{}$]|\{[^{}$]*\})*?\+\s*)(h\\nu_\{\\mathrm(?:\s+[A-Za-z]+|\{[A-Za-z]+\})\})(?=\s*(?:\}|\+))/g,
+      (_, start, photon) => start + '$' + photon + '$');
+  }
+  return repaired;
+}
 async function convertFormula(tex: string, options: MathOptions, signal: AbortSignal, render: MathRenderOptions) {
   const generation = revision, profile = active, definitions = render.definitions ?? [];
   const contextKey = JSON.stringify([profile.key, definitions]);
@@ -276,11 +289,10 @@ async function convertFormula(tex: string, options: MathOptions, signal: AbortSi
       // Match the mathematical em to the surrounding em. SVG uses CSS ex units;
       // its container scale and inherited-text metrics must agree on that ex.
       let output = await engine.convert('\\begingroupSandbox ' + tex, options);
-      // mhchem treats a bare photon subscript as chemistry. Retry only failed
-      // reactions, leaving valid TeX, existing math escapes and source intact.
-      if (output.querySelector('[data-mml-node="merror"]') && tex.includes('\\ce{')) {
-        const repaired = tex.replace(/(\\ce\{(?:[^{}$]|\{[^{}$]*\})*?\+\s*)(h\\nu_\{\\mathrm(?:\s+[A-Za-z]+|\{[A-Za-z]+\})\})(?=\s*(?:\}|\+))/g,
-          (_, start, photon) => start + '$' + photon + '$');
+      // Retry known malformed provider/mhchem patterns only when MathJax reports
+      // an error, leaving valid TeX, existing math escapes and source intact.
+      if (output.querySelector('[data-mml-node="merror"]')) {
+        const repaired = repairFailedTex(tex);
         if (repaired !== tex) {
           engine.resetPackageState();
           const retry = await engine.convert('\\begingroupSandbox ' + repaired, options);

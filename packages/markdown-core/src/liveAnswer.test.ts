@@ -44,7 +44,20 @@ it.each(['\n\n','\n\n$$G=H-', '\n\n~~~svg\n<svg', '\n\n![[教材', '\n\n@助手{
   const mid = write(svg + suffix);
   expect(mid.charts).toEqual(first.charts);
   expect(resumeAnswer(mid.message)).toBe(svg + suffix);
-  expect(write(svg + suffix, false).charts).toEqual(first.charts);
+  const saved = write(svg + suffix, false);
+  expect(saved.charts.slice(0, first.charts.length)).toEqual(first.charts);
+  if (suffix === '\n\n$$G=H-') expect(saved.message.text).toBe(svg + '\n\n$$G=H-\n$$');
+  if (suffix === '\n\n~~~svg\n<svg') expect(saved.message.text).toBe(svg + '\n\n~~~svg\n<svg\n~~~');
+});
+
+it('streams and finalizes answers with malformed provider LaTeX and cross-references', () => {
+  const write = turn();
+  const body = '固体酸的参数是 \\(\\mathrm p}K_{\\mathrm a}\\)。\n\n$$\n\\mathrm p}H = -\\lg[\\ce{H+}]\n$$ ^eq-ph\n\n见 [[^eq-ph]]。';
+  const mid = write(body, true);
+  expect(mid.message.text).toBe(body);
+  expect(resumeAnswer(mid.message)).toBe(body);
+  const saved = write(body, false);
+  expect(saved.message.text).toBe(body);
 });
 it('preserves named diagrams through unsafe text and incomplete lines later in a lesson', () => {
   const write = turn();

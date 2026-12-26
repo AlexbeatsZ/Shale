@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-26（Mac 0.2.85 部署：PRD 1.201 彻底实现 Agent 浮窗工作面并移除开发样机）
+Cập nhật lần cuối: 2026-12-26（Mac 0.2.86 部署：PRD 1.202 Agent Page 保存与 MathJax 容错）
+
+- [x] PRD 1.202：最终回答优先按 Markdown 原文保存，未闭合围栏、展示公式和 HTML 块优先补齐结束符；MathJax 仅在 merror 时重试已知错误模式，不改写源文。193 个单测文件 / 1312 项、生产构建、桌面类型检查、实包四个公式无 merror 且源文逐字节不变、固定签名及 Mac arm64 0.2.86 原位部署和健康检查通过。
 
 - [x] PRD 1.201 Agent 浮窗正式实现：新增 `floatingWindows` 状态与持久化、`FloatingLayer`（自由拖动、八向缩放、多窗叠层、标题栏双击展开、拖回标签栏精准收起/一键打开/关闭）、选区「在浮窗中问 Agent」、Command/Ctrl 拖出标签页转为浮窗、命令面板与右键菜单入口，移除旧 `/__agent-floating-test` 样机。Mac arm64 0.2.85 实包回归与原位部署通过。
 
