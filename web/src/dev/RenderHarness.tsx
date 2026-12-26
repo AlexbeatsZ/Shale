@@ -9,6 +9,7 @@ import MarkdownView, { type MarkdownMode } from '../components/MarkdownView';
 import { registerEditor, getActiveEditor, fmtInline } from '../lib/activeEditor';
 import type { RenderContext } from '../lib/renderContext';
 import DebugSettings from '../components/DebugSettings';
+import ContextMenu from '../components/ContextMenu';
 import { api } from '../lib/api';
 import { configureDebug } from '../lib/debug';
 import { StateEffect } from '@codemirror/state';
@@ -183,5 +184,6 @@ export default function RenderHarness() {
           removers.current[slot] = view ? registerEditor(view, { undo: () => session.undo(), redo: () => session.redo() }) : () => {};
         }} />
       </section>)}
+    <ContextMenu />
   </div>{debugging && <div data-debug-panel className="theme-light"><DebugSettings /></div>}</>;
 }

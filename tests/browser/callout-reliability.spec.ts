@@ -29,6 +29,64 @@ test('custom titles always retain the exact semantic type in live and reading vi
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
 });
 
+test('Callout formula source tools stay in one header button and select the correct equation', async ({ page }) => {
+  const source = '# Chapter\n\n> [!proof]+ Four equations\n> $$a=1$$\n>\n> $$b=2$$\n>\n> $$c=3$$\n>\n> $$d=4$$\n\nend';
+  await reset(page, source);
+  const title = head(page, 'proof'), sourceToggle = title.locator('.cm-source-toggle');
+  await expect(sourceToggle).toHaveCount(1);
+  await expect(sourceToggle).toHaveAttribute('aria-haspopup', 'menu');
+  await expect(title.locator('.cm-reference-button')).toHaveCount(2);
+  await expect(head(page, 'proof', 1).locator('.cm-source-toggle')).toHaveCount(0);
+  await expect(page.locator('[data-slot="0"] .math-block .cm-source-toggle')).toHaveCount(0);
+  await title.hover();
+  await sourceToggle.click();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem')).toHaveText(['公式 (1-1)', '公式 (1-2)', '公式 (1-3)', '公式 (1-4)']);
+  await menu.getByRole('menuitem', { name: '公式 (1-4)', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const state = window.renderHarness.view(0)!.state;
+    return state.sliceDoc(state.selection.main.from, state.selection.main.to);
+  })).toBe('d=4');
+  await page.keyboard.press('Escape');
+  await expect(sourceToggle).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+  await title.locator('.cm-callout-fold').click();
+  await expect(sourceToggle).toHaveCount(0);
+  await title.locator('.cm-callout-fold').click();
+  await expect(sourceToggle).toHaveCount(1);
+});
+
+test('a long Callout formula picker scrolls to any equation', async ({ page }) => {
+  const source = '> [!proof]+ Many\n' + Array.from({ length: 30 }, (_, i) => `> $$x_${i + 1}=${i + 1}$$`).join('\n>\n') + '\n\nend';
+  await reset(page, source);
+  await page.evaluate(() => { window.renderHarness.cursor(0, 0); window.renderHarness.scroll(0, 0); });
+  const title = head(page, 'proof');
+  await title.hover();
+  await title.locator('.cm-source-toggle').click();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem')).toHaveCount(30);
+  await expect.poll(() => menu.evaluate(node => node.scrollHeight > node.clientHeight && getComputedStyle(node).overflowY === 'auto')).toBe(true);
+  await menu.getByRole('menuitem', { name: '公式 (0-30)', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const state = window.renderHarness.view(0)!.state;
+    return state.sliceDoc(state.selection.main.from, state.selection.main.to);
+  })).toBe('x_30=30');
+});
+
+test('one Callout equation keeps direct source editing, with no empty picker', async ({ page }) => {
+  const source = '> [!proof]+ Single\n> $$x=1$$\n\nend';
+  await reset(page, source);
+  const title = head(page, 'proof'), sourceToggle = title.locator('.cm-source-toggle');
+  await expect(sourceToggle).toHaveCount(1);
+  await title.hover();
+  await sourceToggle.click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => {
+    const state = window.renderHarness.view(0)!.state;
+    return state.sliceDoc(state.selection.main.from, state.selection.main.to);
+  })).toBe('x=1');
+});
+
 test('deleting a folded callout cannot transfer its fold override to the surviving block', async ({ page }) => {
   const source = '> [!tip]+ First\n> first body\n\n> [!proof]+ Surviving\n> surviving body\n\nend';
   await reset(page, source);

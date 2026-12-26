@@ -37,7 +37,7 @@ import { applyImagePresentation, presentHtmlImages, markdownImageAt } from './im
 import { VIDEO_EXT_RE, AUDIO_EXT_RE } from './media';
 import { syntaxModel, blockModel, documentMetadata, embeddedFormulasField, setEmbeddedFormulas, sourceOf } from './syntaxModel';
 import { compositionSelection } from './inlineHtml';
-import { sourceButton, sourceIsOpen, sourceOwns, forceRendered } from './sourceControls';
+import { sourceButton, sourceActionButton, openSourceRegion, sourceIsOpen, sourceOwns, forceRendered } from './sourceControls';
 import { answerCopyButton, blockActionButton, blockControls, knownReferenceButtons, referenceButtons } from './blockControls';
 import { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
 export { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
@@ -486,7 +486,7 @@ class CodeReferenceWidget extends WidgetType {
   ignoreEvent() { return true; }
 }
 
-/** Formula source buttons and Callout references, hosted in the Callout's first line. */
+/** One formula source entry and Callout references, hosted in the first line. */
 class CalloutMathSourcesWidget extends WidgetType {
   constructor(readonly formulas: readonly MathRegion[], readonly reference: boolean, readonly answer?: SourceSpan) { super(); }
   eq(other: CalloutMathSourcesWidget) {
@@ -498,8 +498,32 @@ class CalloutMathSourcesWidget extends WidgetType {
   toDOM(view: EditorView) {
     const controls = document.createElement('span'); controls.className = 'cm-callout-math-sources';
     if (this.reference) controls.append(...referenceButtons(view, { range: () => this.answer ?? containerAt(view, controls, 'callout'), kind: 'callout' }));
-    this.formulas.forEach((formula, i) => controls.appendChild(sourceButton(view, formula,
-      this.formulas.length > 1 ? `公式 ${i + 1}` : '公式', { selection: { from: formula.bodyFrom, to: formula.bodyTo } })));
+    if (this.formulas.length === 1) {
+      const formula = this.formulas[0];
+      controls.appendChild(sourceButton(view, formula, '公式', { selection: { from: formula.bodyFrom, to: formula.bodyTo } }));
+    } else if (this.formulas.length > 1) {
+      const button = sourceActionButton('选择公式源码', anchor => {
+        if (view.state.readOnly) return;
+        const { doc } = view.state;
+        const context = projectedNumbers(view.state).equations;
+        const owner = containerAt(view, controls, 'callout');
+        const all = view.state.field(blockModel).calloutMath.get(owner.from) ?? this.formulas;
+        const ordinal = new Map(all.map((formula, i) => [formula.from, i + 1]));
+        const rect = anchor.getBoundingClientRect();
+        contextOf(view).openMenu({ x: rect.left, y: rect.bottom, items: this.formulas.map(formula => {
+          const equation = equationAt(context, formula.from);
+          const number = equation && equationLabel(equation);
+          const label = number ? `公式 ${number}` : `第 ${ordinal.get(formula.from)} 个公式`;
+          return { label, onClick: () => {
+            // Never apply stale coordinates if another view edits the document while the menu is open.
+            if (!view.dom.isConnected || view.state.doc !== doc) return;
+            openSourceRegion(view, formula, label, { from: formula.bodyFrom, to: formula.bodyTo });
+          } };
+        }) });
+      });
+      button.setAttribute('aria-haspopup', 'menu');
+      controls.appendChild(button);
+    }
     return controls;
   }
   ignoreEvent() { return true; }
@@ -2452,7 +2476,7 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
           const answer = contextOf(view).answerMode ? header : undefined;
           const reference = !!answer || !contextOf(view).sourceFragment;
           if (formulas.length || reference) {
-            all.push(Decoration.line({ attributes: { style: `--callout-formula-controls:${formulas.length + (answer ? 3 : reference ? 2 : 0)}` } }).range(line.from));
+            all.push(Decoration.line({ attributes: { style: `--callout-formula-controls:${Number(formulas.length > 0) + (answer ? 3 : reference ? 2 : 0)}` } }).range(line.from));
             all.push(Decoration.widget({ widget: new CalloutMathSourcesWidget(formulas, reference, answer), side }).range(controlAt));
           }
           if (header.title && header.titleFrom < line.to) all.push(Decoration.mark({ class: 'cm-callout-title', inclusiveEnd: true }).range(header.titleFrom, line.to));

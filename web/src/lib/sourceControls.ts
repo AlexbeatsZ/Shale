@@ -76,28 +76,38 @@ export function sourceOwns(state: EditorState, range: SourceSpan): boolean {
   return Boolean(source && range.from >= source.from && range.to <= source.to);
 }
 
-export function sourceButton(view: EditorView, range: SourceSpan | (() => SourceSpan), label: string,
-  options: { selection?: SourceSpan } = {}): HTMLButtonElement {
+/** Shared source action, including the Callout formula picker. */
+export function sourceActionButton(title: string, action: (button: HTMLButtonElement) => void): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'cm-source-toggle';
   button.textContent = '</>';
-  button.title = `编辑${label}源码`;
+  button.title = title;
   button.setAttribute('aria-label', button.title);
   button.addEventListener('mousedown', (event) => {
     event.preventDefault(); event.stopPropagation();
   });
   button.addEventListener('click', (event) => {
     event.preventDefault(); event.stopPropagation();
-    if (view.state.readOnly) return;
-    const current = typeof range === 'function' ? range() : range;
-    const selection = options.selection;
-    recordDebug('source.open', { label, range: current, selection });
-    view.dispatch({ effects: toggleSourceRegion.of({ from: current.from, to: current.to }),
-      selection: { anchor: selection?.from ?? current.from, head: selection?.to ?? current.from }, scrollIntoView: true });
-    view.focus();
+    action(button);
   });
   return button;
+}
+
+export function openSourceRegion(view: EditorView, range: SourceSpan, label: string, selection?: SourceSpan): void {
+  if (view.state.readOnly) return;
+  recordDebug('source.open', { label, range, selection });
+  view.dispatch({ effects: toggleSourceRegion.of({ from: range.from, to: range.to }),
+    selection: { anchor: selection?.from ?? range.from, head: selection?.to ?? range.from }, scrollIntoView: true });
+  view.focus();
+}
+
+export function sourceButton(view: EditorView, range: SourceSpan | (() => SourceSpan), label: string,
+  options: { selection?: SourceSpan } = {}): HTMLButtonElement {
+  return sourceActionButton(`编辑${label}源码`, () => {
+    if (view.state.readOnly) return;
+    openSourceRegion(view, typeof range === 'function' ? range() : range, label, options.selection);
+  });
 }
 
 /** The last empty Callout title has no outside caret position to restore its label. */
