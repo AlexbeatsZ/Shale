@@ -1,5 +1,7 @@
 # PRD — Shale
 
+> Changelog 1.201（Agent 浮窗正式接入）移除旧开发样机 `/__agent-floating-test`，在工作区原生落地浮窗层 `FloatingLayer`。支持从 Markdown/PDF 选区「在浮窗中问 Agent」、顶部入口/命令/文件树打开真实 Agent Page 或文档浮窗、标题栏自由拖动与八向缩放、拖到顶部标签栏精准收起（不打断当前页面）或一键转为标签页打开，以及按住 Command/Ctrl 拖动标签页转回浮窗；浮窗与标签页共享同一 `DocumentSession`、`conversation`、视图模式与阅读位置，并随工作区持久化和重命名同步。见 docs/design/agent-floating-window.md。
+
 > Changelog 1.200（墨笺笔记阅读）沿用现有 `view_document` 工具，Mac 已授权的 `.mojian` 文件由墨笺原生引擎只读导出分页 PDF 字节，再复用信息、文本、检索和区域渲染。仓库限定权限不自动扩大到笔记库的隐藏资产；不新增 AI 工具，不创建笔记附件或修改原文。
 
 > Changelog 1.199（原生 Context MCP 课件阅读）保留现有公开工具名称，PDF 阅读接口同时支持 Vault 内 PPT/PPTX 的元数据、大纲、文字、搜索及整页/区域渲染；新增 PDF 位图对象枚举与对象渲染。复用 Agent 的分页资源及引用，不扩大文件访问或修改权限。

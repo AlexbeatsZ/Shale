@@ -1,6 +1,15 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useStore, toolbarOpenFor, GRAPH_PATH, isHomepagePath, isWebViewerPath, type ContextMenuItem, type Tab } from '../lib/store';
 import { TAB_DRAG_TYPE, TAB_INSERT_DWELL_MS, TAB_TOUCH_LIFT_MS, tabDrag, draggedSidebarKey } from '../lib/tabDrag';
+import {
+  currentFloatingViewport,
+  getFloatingDragSnapshot,
+  isFloatModifier,
+  placeNewFloatingWindow,
+  setTabFloatPreview,
+  subscribeFloatingDrag,
+} from '../lib/floatingWindows';
+import { isMacOS } from '../lib/platform';
 import { useIsMobile } from '../lib/useIsMobile';
 import { useCurrentPdf } from '../lib/pdf/react';
 import { useActivePage } from '../lib/useActivePage';
@@ -55,8 +64,11 @@ export default function WorkspaceTabs() {
   const parkedSplits = useStore((s) => s.parkedSplits);
   const isMobile = useIsMobile();
   const scroll = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLElement>(null);
   const [dragging, setDragging] = useState<DragSource | null>(null);
   const [hint, setHintState] = useState<DropHint | null>(null);
+  const [justDockedKey, setJustDockedKey] = useState<string | null>(null);
+  const floatingDrag = useSyncExternalStore(subscribeFloatingDrag, getFloatingDragSnapshot);
   const source = useRef<DragSource | null>(null);
   const hintRef = useRef<DropHint | null>(null);
   const dwell = useRef<number>();
@@ -78,6 +90,22 @@ export default function WorkspaceTabs() {
   useEffect(() => {
     scroll.current?.querySelector('.tab-split-group:not(.is-parked), .tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [activePath, tabs.length, splitPath]);
+
+  useEffect(() => {
+    let timer: number | undefined;
+    const onDocked = (event: Event) => {
+      const key = (event as CustomEvent<{ key?: string }>).detail?.key;
+      if (!key) return;
+      setJustDockedKey(key);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setJustDockedKey(prev => prev === key ? null : prev), 800);
+      requestAnimationFrame(() => {
+        scroll.current?.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      });
+    };
+    window.addEventListener('shale-tab-docked', onDocked);
+    return () => { window.removeEventListener('shale-tab-docked', onDocked); window.clearTimeout(timer); };
+  }, []);
 
   const selectTab = async (key: string) => {
     await useStore.getState().showTab(key);
@@ -128,13 +156,18 @@ export default function WorkspaceTabs() {
     const title = (member ?? unit).querySelector('.title')?.textContent ?? '';
     return { key, paths: unitPaths.current.get(key) ?? [key], path, title, width: unit.offsetWidth, group: isGroup };
   };
-  const beginDrag = (next: DragSource) => {
-    source.current = next; tabDrag.path = next.path;
+  const beginDrag = (next: DragSource, floatMod = false) => {
+    source.current = next;
+    tabDrag.path = next.path;
+    tabDrag.title = next.title;
+    tabDrag.float = floatMod;
     // Chrome aborts a drag whose source is re-rendered inside dragstart.
     window.requestAnimationFrame(() => { if (source.current === next) setDragging(next); });
   };
   const endDrag = () => {
-    clearDwell(); source.current = null; tabDrag.path = null;
+    clearDwell(); source.current = null;
+    tabDrag.path = null; tabDrag.title = ''; tabDrag.float = false;
+    setTabFloatPreview(null);
     hintRef.current = null; setHintState(null); setDragging(null);
   };
   const hitTest = (element: Element | null): Hit => {
@@ -206,15 +239,27 @@ export default function WorkspaceTabs() {
       }, 0);
     };
     const clearStaleMouseDrag = () => { if (!touch.current) finish(); };
+    const syncFloatModifier = (event: KeyboardEvent) => {
+      if (!source.current) return;
+      const key = isMacOS() ? 'Meta' : 'Control';
+      if (event.key !== key) return;
+      tabDrag.float = event.type === 'keydown';
+      if (tabDrag.float) { clearDwell(); setHint(null); }
+      else setTabFloatPreview(null);
+    };
     window.addEventListener('drop', afterDrop, true);
     window.addEventListener('dragend', finish, true);
     window.addEventListener('pointerdown', clearStaleMouseDrag, true);
+    window.addEventListener('keydown', syncFloatModifier, true);
+    window.addEventListener('keyup', syncFloatModifier, true);
     return () => {
       window.removeEventListener('drop', afterDrop, true);
       window.removeEventListener('dragend', finish, true);
       window.removeEventListener('pointerdown', clearStaleMouseDrag, true);
+      window.removeEventListener('keydown', syncFloatModifier, true);
+      window.removeEventListener('keyup', syncFloatModifier, true);
       window.clearTimeout(pendingDrop); clearDwell(); touch.current?.cleanup();
-      if (source.current) { source.current = null; tabDrag.path = null; }
+      if (source.current) { source.current = null; tabDrag.path = null; tabDrag.title = ''; tabDrag.float = false; setTabFloatPreview(null); }
     };
   }, []);
 
@@ -282,8 +327,8 @@ export default function WorkspaceTabs() {
       if (!from) { event.preventDefault(); return; }
       event.stopPropagation();
       event.dataTransfer.setData(TAB_DRAG_TYPE, from.path ?? '');
-      event.dataTransfer.effectAllowed = 'move';
-      beginDrag(from);
+      event.dataTransfer.effectAllowed = 'copyMove';
+      beginDrag(from, isFloatModifier(event));
     },
     onDragEnd: endDrag,
   });
@@ -301,7 +346,9 @@ export default function WorkspaceTabs() {
           + `${view && hint?.mode === 'pane' && hint.view === view ? ' is-drop-target' : ''}`
           + `${hint?.mode === 'swap' && hint.path === key ? ' is-drop-swap' : ''}`
           + `${asUnit && dragging?.key === unitKey ? ' is-drag-source' : ''}`
-          + `${selectedTabs.includes(key) ? ' is-multiselected' : ''}`}
+          + `${selectedTabs.includes(key) ? ' is-multiselected' : ''}`
+          + `${floatingDrag.dockHover?.beforeKey === key ? ' is-float-drop-before' : ''}`
+          + `${justDockedKey === key ? ' is-just-docked' : ''}`}
         style={{ ['--tab-group-color' as string]: groupColorValue(tab) }}
         role="tab" aria-selected={selected} aria-description={groupDescription(tabs, tab) || undefined} tabIndex={selected ? 0 : -1}
         onClick={event => { if (isTabMultiselect(event)) toggleTabSelection(key); else { useStore.getState().setSelectedTabs([]); void selectTab(key); } }}
@@ -370,7 +417,7 @@ export default function WorkspaceTabs() {
   </div>;
 
   return (
-    <header className="tab-bar">
+    <header ref={barRef} className={`tab-bar${floatingDrag.dockHover ? ' is-floating-dock-target' : ''}`}>
       <button type="button" className="tab-new tab-ctl"
         title={isMobile ? "打开菜单" : "切换左侧边栏 (Ctrl/⌘\\)"}
         aria-label="折叠/展开左侧边栏" aria-expanded={isMobile ? mobileDrawer === 'left' : leftOpen}
@@ -380,11 +427,27 @@ export default function WorkspaceTabs() {
       <div className={`tab-scroll${dragging ? ' is-dragging' : ''}`} role="tablist" aria-label="已打开的文件" ref={scroll}
         onClickCapture={(event) => { if (suppressClick.current) { suppressClick.current = false; event.preventDefault(); event.stopPropagation(); } }}
         onDragOver={(event) => {
-          if (draggedSidebarKey(event.dataTransfer)) {
+          const sidebar = draggedSidebarKey(event.dataTransfer);
+          const floatActive = isFloatModifier(event) || tabDrag.float;
+          if (source.current && source.current.path && floatActive && event.dataTransfer.types.includes(TAB_DRAG_TYPE)) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = isMacOS() ? 'move' : 'copy';
+            tabDrag.float = true;
+            clearDwell(); setHint(null);
+            const state = useStore.getState();
+            const path = state.tabs.find(tab => tabKey(tab) === source.current!.path)?.path ?? source.current.path;
+            const bounds = placeNewFloatingWindow(state.floatingWindows, currentFloatingViewport(), undefined,
+              state.rememberedFloatBounds[source.current.path] ?? state.rememberedFloatBounds[path]);
+            setTabFloatPreview({ key: source.current.path, title: source.current.title, ...bounds });
+            return;
+          }
+          if (sidebar) {
             event.preventDefault(); event.dataTransfer.dropEffect = 'move';
             return;
           }
           if (!source.current || !event.dataTransfer.types.includes(TAB_DRAG_TYPE)) return;
+          tabDrag.float = false;
+          setTabFloatPreview(null);
           event.preventDefault(); event.dataTransfer.dropEffect = 'move';
           track(hitTest(event.target as Element));
           autoScroll(event.clientX);
@@ -399,6 +462,13 @@ export default function WorkspaceTabs() {
         }}
         onDrop={(event) => {
           const sidebar = draggedSidebarKey(event.dataTransfer);
+          if (source.current && source.current.path && (isFloatModifier(event) || tabDrag.float) && event.dataTransfer.types.includes(TAB_DRAG_TYPE)) {
+            event.preventDefault(); event.stopPropagation();
+            const key = source.current.path;
+            endDrag();
+            void useStore.getState().floatTab(key).catch(error => notify(String(error)));
+            return;
+          }
           if (sidebar) {
             event.preventDefault(); event.stopPropagation();
             const hit = hitTest(event.target as Element);
@@ -414,6 +484,9 @@ export default function WorkspaceTabs() {
           {hint?.mode === 'insert' && hint.key === unit.key && gap}
           {unit.node()}
         </Fragment>)}
+        {floatingDrag.dockHover && floatingDrag.dockHover.beforeKey === null && (
+          <div className="tab-float-drop-end" aria-hidden="true" />
+        )}
         {dragging && <>
           {hint?.mode === 'insert' && hint.key === END_KEY && gap}
           <div className="tab-drop-end" aria-hidden="true" />
@@ -424,6 +497,10 @@ export default function WorkspaceTabs() {
         <Icon name="plus" size={16} />
       </button>
       <div className="titlebar-drag-space" />
+      <button type="button" className="tab-new tab-ctl tab-float-agent" title="新建 Agent 浮窗" aria-label="新建 Agent 浮窗"
+        onClick={() => void useStore.getState().openFloatingAgent().catch(error => notify(String(error)))}>
+        <Icon name="sparkles" size={15} />
+      </button>
       {pdf && <button type="button" className={`tab-new tab-ctl pdf-toolbar-toggle${pdfToolbarOpen ? ' is-active' : ''}`}
         title={`显示/隐藏 ${pdf.label} 工具栏`} aria-label={`显示/隐藏 ${pdf.label} 工具栏`} aria-expanded={pdfToolbarOpen}
         onClick={() => togglePdfToolbar(viewId)}>

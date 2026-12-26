@@ -23,6 +23,7 @@ import { bindPageNavigation, hasPendingNavigation, revealMessageRange } from '..
 import { registerTabPositionFlusher, type AgentTabPosition } from '../lib/tabPositions';
 import { captureAgentPosition } from '../lib/tabPositionBindings';
 import { useStore, viewKey } from '../lib/store';
+import { isFloatingViewId } from '../lib/floatingWindows';
 import { documents } from '../lib/documents';
 import { subscribeActiveNavigation } from '../lib/activeEditor';
 import { modelName, useAgentModels } from '../lib/agentModels';
@@ -802,8 +803,9 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   const previewIsCandidate = !!preview && !!candidate && same(preview, candidate) && !pins.some(p => same(p, candidate));
   const hasFootMeta = Boolean(state.reconnecting || state.uploading || compacting || compactNext || compressed > 0 || state.usedSkills.length > 0 || state.skillWarning || pins.length > 0);
 
+  const isFloating = isFloatingViewId(context.navigationId ?? '');
   return <section className="agent-page" data-agent-page={page.id} data-agent-path={doc.id} data-agent-view={context.navigationId}>
-    <AgentPath path={doc.id} />
+    {!isFloating && <AgentPath path={doc.id} />}
     <div className="agent-log" ref={log} tabIndex={reader.enabled ? -1 : undefined}
       style={{ '--reader-light': reader.vimCursorLight || undefined, '--reader-dark': reader.vimCursorDark || undefined } as React.CSSProperties}
       onScroll={e => {
@@ -909,7 +911,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
         if (next) useStore.getState().setTabPosition(positionKey, next);
       }
     }} />
-    {active && <AgentTabNav path={doc.id} viewId={context.navigationId ?? 'main'} />}
+    {active && !isFloating && <AgentTabNav path={doc.id} viewId={context.navigationId ?? 'main'} />}
     <div className="agent-dock">
       {scrolledUp && (page.messages.length > 0 || !!partial) && (
         <button type="button" className="agent-scroll-bottom" title="滚动到底部" aria-label="滚动到底部" onClick={scrollToBottom}>

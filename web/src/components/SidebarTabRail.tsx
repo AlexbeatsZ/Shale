@@ -7,6 +7,7 @@ import { groupColorValue, groupDescription } from '../lib/tabGroups';
 import { sidebarFilePath, sidebarTabKey, tabSide } from '../lib/workspaceTabs';
 import { isTabMultiselect, openWorkspaceTabMenu } from '../lib/workspaceTabMenu';
 import { SIDEBAR_TAB_DRAG_TYPE, TAB_INSERT_DWELL_MS, TAB_TOUCH_LIFT_MS, sidebarDrag, paneDropTarget } from '../lib/tabDrag';
+import { isFloatModifier, setTabFloatPreview } from '../lib/floatingWindows';
 import { useIsMobile } from '../lib/useIsMobile';
 
 interface DropTarget { key: string | null; mode: 'swap' | 'before' }
@@ -28,13 +29,14 @@ export default function SidebarTabRail({ side }: { side: 'left' | 'right' }) {
   const finish = (apply: boolean) => {
     window.clearTimeout(dwell.current);
     const from = dragged.current, to = target.current;
-    if (sidebarDrag.key === from) sidebarDrag.key = null;
+    if (sidebarDrag.key === from) { sidebarDrag.key = null; sidebarDrag.title = ''; sidebarDrag.float = false; }
+    setTabFloatPreview(null);
     dragged.current = undefined;
     update();
     if (apply && from && to) useStore.getState().arrangeSidebarTabs(side, from, to.key, to.mode);
   };
   useEffect(() => () => {
-    if (sidebarDrag.key === dragged.current) sidebarDrag.key = null;
+    if (sidebarDrag.key === dragged.current) { sidebarDrag.key = null; sidebarDrag.title = ''; sidebarDrag.float = false; }
     window.clearTimeout(dwell.current); touchCleanup.current?.();
   }, []);
   const track = (element: Element | null) => {
@@ -119,7 +121,9 @@ export default function SidebarTabRail({ side }: { side: 'left' | 'right' }) {
           aria-label={tab.title} className={`${activeId === tab.id ? 'active' : ''}${selected.includes(key) ? ' is-multiselected' : ''}${hint?.key === key ? ' is-drop-' + hint.mode : ''}`}
           draggable onDragStart={event => {
             sidebarDrag.key = sidebarFilePath(tab) || ['graph', 'webviewer', 'empty'].includes(tab.type) ? key : null;
-            dragged.current = key; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData(SIDEBAR_TAB_DRAG_TYPE, key);
+            sidebarDrag.title = tab.title;
+            sidebarDrag.float = isFloatModifier(event);
+            dragged.current = key; event.dataTransfer.effectAllowed = 'copyMove'; event.dataTransfer.setData(SIDEBAR_TAB_DRAG_TYPE, key);
           }} onDragEnd={() => finish(false)} onPointerDown={event => touchStart(event, key)}
           onClick={event => {
             if (suppressClick.current) { suppressClick.current = false; return; }

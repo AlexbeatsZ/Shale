@@ -3,6 +3,7 @@ import { GRAPH_PATH, useStore } from '../lib/store';
 import { openWebViewer } from '../lib/openWebViewer';
 import { hasWebViewer, isMacOS } from '../lib/platform';
 import { formatUserError } from '../lib/userError';
+import { isFloatingViewId } from '../lib/floatingWindows';
 import Icon from './Icon';
 
 /** Shared empty-workspace/new-dock-tab launcher; all actions use existing commands. */
@@ -14,9 +15,10 @@ export default function WorkspaceLauncher({ viewId = 'main' }: { viewId?: string
   const recentFiles = recent.filter(path => filePaths.includes(path)).slice(0, 3);
   const modifier = isMacOS() ? '⌘' : 'Ctrl';
   const sidebarId = viewId.startsWith('sidebar:') ? viewId.slice(8) : undefined;
+  const compact = !!sidebarId || isFloatingViewId(viewId);
   const openGraph = () => useStore.getState().openFile(GRAPH_PATH, true, viewId);
   const launch = (action: Promise<unknown>) => void action.catch(cause => setError(formatUserError(cause)));
-  return <div className={`workspace-launcher${sidebarId ? ' is-compact' : ''}`}>
+  return <div className={`workspace-launcher${compact ? ' is-compact' : ''}`}>
     <div className="launch-actions">
       <button type="button" className="launch-action" onClick={() => launch(useStore.getState().newNote(undefined, viewId))}><Icon name="square-pen" size={20} /><span>新建笔记</span><kbd>{modifier} + N</kbd></button>
       <button type="button" className="launch-action" onClick={() => sidebarId ? useStore.getState().pickRightNote(sidebarId) : useStore.getState().setPalette(true, 'files')}><Icon name="folder-open" size={20} /><span>打开文件</span><kbd>{modifier} + O</kbd></button>

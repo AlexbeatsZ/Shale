@@ -18,6 +18,7 @@ import RightSidebar from './components/RightSidebar';
 import SidebarDock from './components/SidebarDock';
 import Workspace from './components/Workspace';
 import WorkspaceTabs from './components/WorkspaceTabs';
+import FloatingLayer from './components/FloatingLayer';
 import CommandPalette from './components/CommandPalette';
 import Settings from './components/Settings';
 import VersionHistory from './components/VersionHistory';
@@ -465,6 +466,7 @@ export default function App() {
         </SidebarDock>
         <Workspace />
         <RightSidebar open={showRight} />
+        <FloatingLayer />
         {isMobile && mobileDrawer && (
           <div className="drawer-backdrop" onClick={() => setMobileDrawer(null)} />
         )}

@@ -10,8 +10,8 @@ export function agentExcerpt(text: string) {
 export const agentTitle = (path: string) => path.split('/').at(-1)!.replace(/\.(md|markdown)$/i, '');
 
 // The order must exist before restored, inactive documents have been classified.
-export function markdownOrder(previous: unknown, tabs: Tab[], side: SidebarTab[]): string[] {
-  const open = new Set([...tabs.map(tab => tab.path), ...side.map(sidebarFilePath)]
+export function markdownOrder(previous: unknown, tabs: Tab[], side: SidebarTab[], floating: readonly { path: string }[] = []): string[] {
+  const open = new Set([...tabs.map(tab => tab.path), ...side.map(sidebarFilePath), ...floating.map(win => win.path)]
     .filter((path): path is string => !!path && /\.(md|markdown)$/i.test(path)));
   const saved = Array.isArray(previous) ? previous.filter(path => open.delete(path)) : [];
   const added = [...open].sort((a, b) => agentTitle(a).localeCompare(agentTitle(b), 'zh-CN', { numeric: true }) || a.localeCompare(b));

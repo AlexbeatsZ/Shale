@@ -30,7 +30,11 @@ function menuEntries({ kind, selection, split }: Scene) {
   if (kind === 'web') return [...excerpt];
   return [
     ...kind === 'editor' ? [] : actions[kind], ...excerpt,
-    ...selected ? [{ id: 'editor:ask-agent', label: '问 Agent' }, { id: 'content-reference:range', label: '复制选中文字的范围引用' }] : [],
+    ...selected ? [
+      { id: 'editor:ask-agent-floating', label: '在浮窗中问 Agent' },
+      { id: 'editor:ask-agent', label: '问 Agent' },
+      { id: 'content-reference:range', label: '复制选中文字的范围引用' },
+    ] : [],
     { id: 'editor:format', label: '格式' }, { id: 'editor:paragraph', label: '段落' }, { id: 'editor:insert', label: '插入' },
     ...selected ? [{ id: 'editor:cut', label: '剪切' }, { id: 'editor:copy', label: '复制' }] : [],
     { id: 'editor:paste', label: '粘贴' }, { id: 'editor:select-all', label: '全选' },

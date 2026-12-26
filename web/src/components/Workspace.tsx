@@ -3,7 +3,9 @@ import { useStore, GRAPH_PATH, isHomepagePath, isWebViewerPath } from '../lib/st
 import { paneTabKey, tabKey } from '../lib/tabIdentity';
 import { activateNavigation } from '../lib/activeEditor';
 import { canOpenWorkspaceContent, workspaceContent } from '../lib/workspaceContent';
-import { TAB_DRAG_TYPE, tabDrag, draggedSidebarKey, paneDropTarget } from '../lib/tabDrag';
+import { TAB_DRAG_TYPE, tabDrag, sidebarDrag, draggedSidebarKey, paneDropTarget } from '../lib/tabDrag';
+import { currentFloatingViewport, isFloatModifier, placeNewFloatingWindow, setTabFloatPreview } from '../lib/floatingWindows';
+import { isMacOS } from '../lib/platform';
 import GraphView from './GraphView';
 import Icon from './Icon';
 import StatusBar from './StatusBar';
@@ -135,17 +137,92 @@ export default function Workspace() {
   useEffect(() => {
     // Drags started inside Shale must reach pane drop targets above a web page guest.
     const start = () => document.body.classList.add('is-app-dragging');
-    const clear = () => { lastDrop.current = performance.now(); setDrop(null); document.body.classList.remove('is-app-dragging'); };
+    const clear = () => {
+      lastDrop.current = performance.now();
+      setDrop(null);
+      setTabFloatPreview(null);
+      document.body.classList.remove('is-app-dragging');
+    };
+    const previewFromNative = (e: DragEvent) => {
+      const data = e.dataTransfer;
+      if (!data) return null;
+      const isTab = data.types.includes(TAB_DRAG_TYPE);
+      const sidebar = draggedSidebarKey(data);
+      if (!isTab && !sidebar) return null;
+      const floatActive = isFloatModifier(e) || (isTab && tabDrag.float) || (!!sidebar && sidebarDrag.float);
+      if (!floatActive) return null;
+      const key = sidebar ?? tabDrag.path;
+      if (!key) return null;
+      const state = useStore.getState();
+      const path = sidebar
+        ? state.rightTabs.find(tab => 'sidebar:' + tab.id === sidebar)?.state.file ?? sidebar
+        : state.tabs.find(tab => tabKey(tab) === key)?.path ?? key;
+      if (!canOpenWorkspaceContent(path)) return null;
+      const title = sidebar ? sidebarDrag.title : tabDrag.title || path.split('/').pop() || path;
+      return { key, path, title };
+    };
+    const onWindowDragOver = (e: DragEvent) => {
+      if (e.target instanceof Element && e.target.closest('.tab-scroll, .editor-area')) return;
+      const info = previewFromNative(e);
+      if (!info) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = isMacOS() ? 'move' : 'copy';
+      const state = useStore.getState();
+      const bounds = placeNewFloatingWindow(
+        state.floatingWindows,
+        currentFloatingViewport(),
+        { x: e.clientX, y: e.clientY },
+        state.rememberedFloatBounds[info.key] ?? state.rememberedFloatBounds[info.path],
+      );
+      setDrop(null);
+      setTabFloatPreview({ key: info.key, title: info.title, ...bounds });
+    };
+    const onWindowDrop = (e: DragEvent) => {
+      if (e.target instanceof Element && e.target.closest('.tab-scroll, .editor-area')) return;
+      const info = previewFromNative(e);
+      if (!info) return;
+      e.preventDefault();
+      e.stopPropagation();
+      tabDrag.path = null; tabDrag.title = ''; tabDrag.float = false;
+      sidebarDrag.key = null; sidebarDrag.title = ''; sidebarDrag.float = false;
+      setTabFloatPreview(null);
+      setDrop(null);
+      void useStore.getState().floatTab(info.key, { anchor: { x: e.clientX, y: e.clientY } });
+    };
     window.addEventListener('dragstart', start, true);
     window.addEventListener('dragend', clear, true);
     window.addEventListener('drop', clear, true);
+    window.addEventListener('dragover', onWindowDragOver, true);
+    window.addEventListener('drop', onWindowDrop, true);
     return () => {
       window.removeEventListener('dragstart', start, true);
       window.removeEventListener('dragend', clear, true);
       window.removeEventListener('drop', clear, true);
+      window.removeEventListener('dragover', onWindowDragOver, true);
+      window.removeEventListener('drop', onWindowDrop, true);
+      setTabFloatPreview(null);
       document.body.classList.remove('is-app-dragging');
     };
   }, []);
+
+  const floatPreviewFor = (e: React.DragEvent) => {
+    const sidebar = draggedSidebarKey(e.dataTransfer);
+    const key = sidebar ?? (e.dataTransfer.types.includes(TAB_DRAG_TYPE) ? tabDrag.path : null);
+    if (!key) return null;
+    const state = useStore.getState();
+    const path = sidebar
+      ? state.rightTabs.find(tab => 'sidebar:' + tab.id === sidebar)?.state.file ?? sidebar
+      : state.tabs.find(tab => tabKey(tab) === key)?.path ?? key;
+    if (!canOpenWorkspaceContent(path)) return null;
+    const title = sidebar ? sidebarDrag.title : tabDrag.title || path.split('/').pop() || path;
+    const bounds = placeNewFloatingWindow(
+      state.floatingWindows,
+      currentFloatingViewport(),
+      { x: e.clientX, y: e.clientY },
+      state.rememberedFloatBounds[key] ?? state.rememberedFloatBounds[path],
+    );
+    return { key, title, ...bounds };
+  };
 
   // A dragged tab replaces the pane under the pointer; without a split, the far
   // half of the editor opens it side by side (right) or below (down).
@@ -167,20 +244,44 @@ export default function Workspace() {
     return at('main', box);
   };
   const onTabDragOver = (e: React.DragEvent) => {
-    if (!e.dataTransfer.types.includes(TAB_DRAG_TYPE) && !draggedSidebarKey(e.dataTransfer)) return;
+    const isTab = e.dataTransfer.types.includes(TAB_DRAG_TYPE);
+    const sidebar = draggedSidebarKey(e.dataTransfer);
+    if (!isTab && !sidebar) return;
     // Capture before CodeMirror so a tab never drops as text into the note.
     e.preventDefault(); e.stopPropagation();
+    const floatActive = isFloatModifier(e) || (isTab && tabDrag.float) || (!!sidebar && sidebarDrag.float);
+    if (floatActive) {
+      e.dataTransfer.dropEffect = isMacOS() ? 'move' : 'copy';
+      setDrop(null);
+      setTabFloatPreview(floatPreviewFor(e));
+      return;
+    }
+    setTabFloatPreview(null);
     e.dataTransfer.dropEffect = 'move';
     const next = dropTarget(e);
     setDrop(prev => prev && next && (Object.keys(next) as (keyof typeof next)[]).every(key => prev[key] === next[key]) ? prev : next);
   };
   const onTabDrop = (e: React.DragEvent) => {
-    if (!e.dataTransfer.types.includes(TAB_DRAG_TYPE) && !draggedSidebarKey(e.dataTransfer)) return;
+    const isTab = e.dataTransfer.types.includes(TAB_DRAG_TYPE);
+    const sidebar = draggedSidebarKey(e.dataTransfer);
+    if (!isTab && !sidebar) return;
     e.preventDefault(); e.stopPropagation();
+    const floatActive = isFloatModifier(e) || (isTab && tabDrag.float) || (!!sidebar && sidebarDrag.float);
+    setTabFloatPreview(null);
+    if (floatActive) {
+      setDrop(null);
+      const key = sidebar ?? tabDrag.path;
+      if (key) {
+        tabDrag.path = null; tabDrag.title = ''; tabDrag.float = false;
+        sidebarDrag.key = null; sidebarDrag.title = ''; sidebarDrag.float = false;
+        void useStore.getState().floatTab(key, { anchor: { x: e.clientX, y: e.clientY } });
+      }
+      return;
+    }
     const target = dropTarget(e), path = tabDrag.path;
     setDrop(null);
     if (!target) return;
-    const s = useStore.getState(), sidebar = draggedSidebarKey(e.dataTransfer);
+    const s = useStore.getState();
     if (sidebar) { void s.moveSidebarToCenter(sidebar, target.view); return; }
     if (!path) return;
     if (target.view === 'right' || target.view === 'down') void s.openToSide(path, target.view);

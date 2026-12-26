@@ -14,6 +14,8 @@ import { isPaneId, otherPane } from './workspacePane';
 import { currentWorkspaceTarget, focusAdjacentWorkspaceView, focusWorkspaceGuest, visibleWorkspacePane } from './workspaceTarget';
 import { paneTabKey } from './tabIdentity';
 import { deleteWorkspaceFile } from './workspaceFileActions';
+import { capturePin } from './agentPins';
+import { floatingIdFromView, isFloatingViewId } from './floatingWindows';
 
 // A retained guest can move to the opposite pane without blurring. Transfer
 // keyboard ownership only for the latest explicit switch, after React commits.
@@ -98,6 +100,31 @@ export const nativeWorkspaceCommands: NativeCommand[] = [
     window.dispatchEvent(new Event('vault-settings-open'));
   } },
   { id: 'new-tab', title: '新建标签页', hotkeys: [{ modifiers: ['Ctrl', 'Shift'], key: 'N' }], run: () => useStore.getState().openHomepage() },
+  { id: 'agent:new-floating', title: '新建 Agent 浮窗', run: () => {
+    void useStore.getState().openFloatingAgent().catch(error => useStore.getState().notify(String(error)));
+  } },
+  { id: 'agent:ask-floating', title: '在浮窗中问 Agent', run: () => {
+    const pin = capturePin();
+    const folder = pin?.agentId ? pin.path.split('/').slice(0, -1).join('/') : undefined;
+    void useStore.getState().openFloatingAgent({
+      dir: folder,
+      pin: pin?.selection && pin.text.trim() ? pin : undefined,
+    }).catch(error => useStore.getState().notify(String(error)));
+  } },
+  { id: 'workspace:float-tab', title: '将当前标签页转为浮窗', run: () => {
+    const state = useStore.getState(), viewId = state.currentViewId();
+    if (isFloatingViewId(viewId)) return;
+    const key = viewKey(state, viewId);
+    if (key) void state.floatTab(key).catch(error => state.notify(String(error)));
+  } },
+  { id: 'workspace:dock-floating', title: '将当前浮窗收起到标签栏', run: () => {
+    const state = useStore.getState(), viewId = state.currentViewId();
+    if (isFloatingViewId(viewId)) void state.dockFloatingWindow(floatingIdFromView(viewId), { activate: false });
+  } },
+  { id: 'workspace:dock-floating-open', title: '将当前浮窗转为标签页并打开', run: () => {
+    const state = useStore.getState(), viewId = state.currentViewId();
+    if (isFloatingViewId(viewId)) void state.dockFloatingWindow(floatingIdFromView(viewId), { activate: true });
+  } },
   ...(hasWebViewer() ? [{ id: 'webviewer:open', title: '打开网页浏览器', run: () => openWebViewer() }] : []),
   ...(userscriptBridge() ? userscriptCommands : []),
   { id: 'workspace:close', title: '关闭当前标签页', hotkeys: [{ modifiers: ['Ctrl'], key: 'W' }], run: () => {

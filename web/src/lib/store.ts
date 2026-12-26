@@ -29,9 +29,23 @@ export { GRAPH_PATH, isHomepagePath, isWebViewerPath } from './workspaceContent'
 export type { ViewMode } from './workspacePane';
 import { groupNeighbor, groupTabs, restoreTabGrouping, type TabGroupColor } from './tabGroups';
 import { flushTabPositions, remapTabPosition, restoreTabPositions, sanitizeTabPosition, tabPositionsEqual, type TabReadingPosition } from './tabPositions';
+import {
+  clampFloatingBounds,
+  currentFloatingViewport,
+  floatingIdFromView,
+  floatingViewId,
+  isFloatingViewId,
+  placeNewFloatingWindow,
+  restoreFloatingWindows,
+  type FloatingAnchor,
+  type FloatingBounds,
+  type FloatingWindow,
+} from './floatingWindows';
+export type { FloatingAnchor, FloatingBounds, FloatingWindow } from './floatingWindows';
 const rightGenerations = new Map<string, number>();
 let rightGeneration = 0;
 const linkGenerations = new Map<string, number>();
+const pendingFloatingAgentPaths = new Set<string>();
 
 async function saveLeavingDocument(tree: TreeNode | null, path: string | null | undefined) {
   if (!path) return;
@@ -137,6 +151,15 @@ interface AppState {
   loadTree: () => Promise<void>;
 
   tabs: Tab[];
+  floatingWindows: FloatingWindow[];
+  rememberedFloatBounds: Record<string, FloatingBounds>;
+  openFloatingWindow: (path: string, options?: { anchor?: FloatingAnchor; bounds?: FloatingBounds; webUrl?: string; title?: string }) => Promise<string | null>;
+  openFloatingAgent: (options?: { dir?: string; pin?: Pin; anchor?: FloatingAnchor }) => Promise<string | null>;
+  floatTab: (key: string, options?: { anchor?: FloatingAnchor; bounds?: FloatingBounds }) => Promise<string | null>;
+  dockFloatingWindow: (id: string, options?: { activate?: boolean; before?: string }) => Promise<string | null>;
+  focusFloatingWindow: (id: string) => void;
+  updateFloatingWindowBounds: (id: string, bounds: FloatingBounds) => void;
+  closeFloatingWindow: (id: string) => Promise<void>;
   markdownTabOrder: string[];
   moveAgentTab: (from: string, to: string) => void;
   switchAgentTab: (viewId: string, path: string) => Promise<void>;
@@ -319,6 +342,18 @@ function remapWorkspacePaths(state: AppState, changes: readonly { from: string; 
     const file = map(tab.state.file);
     return file === null ? [] : [{ ...tab, state: { ...tab.state, file }, title: file.split('/').pop()! }];
   });
+  const floatingWindows = state.floatingWindows.flatMap(win => {
+    if (isHomepagePath(win.path) || isWebViewerPath(win.path) || win.path === GRAPH_PATH) return [win];
+    const path = map(win.path);
+    return path === null ? [] : [{ ...win, path, title: path === win.path ? win.title : path.split('/').pop()! }];
+  });
+  const liveFloatKeys = new Set(floatingWindows.map(win => floatingViewId(win.id)));
+  const rememberedFloatBounds = Object.fromEntries(
+    Object.entries(state.rememberedFloatBounds).flatMap(([key, bounds]) => {
+      const next = map(key);
+      return next === null ? [] : [[next, bounds]];
+    }),
+  );
   const remapId = (id: string | null) => state.tabs.some(tab => tab.id === id) ? id : map(id);
   const remapHistory = (stack: NavigationHistory) => ({
     history: stack.history.flatMap(location => { const path = map(location.path); return path === null ? [] : [{ ...location, path }]; }),
@@ -342,12 +377,13 @@ function remapWorkspacePaths(state: AppState, changes: readonly { from: string; 
     panes.main = panes.split.path ? movePane(panes.split, 'main') : { ...panes.main, path: next?.path ?? null, tabId: next ? tabKey(next) : null };
     panes.split = emptyPane;
   }
-  return { tabs, rightTabs, panes, parkedSplits, markdownTabOrder: list(state.markdownTabOrder),
+  return { tabs, rightTabs, floatingWindows, rememberedFloatBounds, panes, parkedSplits, markdownTabOrder: list(state.markdownTabOrder),
     viewOptions: Object.fromEntries(Object.entries(state.viewOptions).flatMap(([id, options]) => {
-      const next = id.startsWith('sidebar:') ? id : remapId(id); return next === null ? [] : [[next, options]];
+      const next = id.startsWith('sidebar:') ? id : isFloatingViewId(id) ? (liveFloatKeys.has(id) ? id : null) : remapId(id);
+      return next === null ? [] : [[next, options]];
     })),
     tabPositions: Object.fromEntries(Object.entries(state.tabPositions).flatMap(([id, position]) => {
-      const next = id.startsWith('sidebar:') ? id : remapId(id);
+      const next = id.startsWith('sidebar:') ? id : isFloatingViewId(id) ? (liveFloatKeys.has(id) ? id : null) : remapId(id);
       if (next === null) return [];
       return [[next, remapTabPosition(position, map)]];
     })),
@@ -430,7 +466,7 @@ function visibleSplit(s: AppState): [string, string] | null {
 }
 
 const PERSIST_KEYS = [
-  'tabs', 'markdownTabOrder', 'defaultViewMode', 'viewOptions', 'tabPositions', 'expanded', 'splitDirection', 'parkedSplits',
+  'tabs', 'floatingWindows', 'markdownTabOrder', 'defaultViewMode', 'viewOptions', 'tabPositions', 'expanded', 'splitDirection', 'parkedSplits',
   'recent', 'bookmarks', 'leftPanel', 'rightPanel', 'leftOpen', 'rightOpen', 'graphSettings',
   'treeSort', 'pdfDarkOverrides',
   'rightTabs', 'rightActiveId', 'leftActiveId',
@@ -453,6 +489,7 @@ function applyPersisted(s: any, set: (p: any) => void): void {
   claimPanes(paneIds);
   rightGenerations.clear();
   const rightTabs = restoreSidebarTabs(s.rightTabs, hasWebViewer());
+  const floatingWindows = restoreFloatingWindows(s.floatingWindows, hasWebViewer());
   const seen = new Set<string>();
   const tabs: Tab[] = (Array.isArray(s.tabs) ? s.tabs : []).flatMap((tab: Tab) => {
     if (!tab || typeof tab.path !== 'string' || !tab.path || isWebViewerPath(tab.path) && (!hasWebViewer() || tab.webUrl && !parseWebViewerUrl(tab.webUrl))) return [];
@@ -492,7 +529,7 @@ function applyPersisted(s: any, set: (p: any) => void): void {
     parkedSplits.push({ main: group.main, side: group.side, mainId, sideId, direction: group.direction === 'down' ? 'down' : 'right' });
   }
   const viewOptions: AppState['viewOptions'] = Object.create(null);
-  const openKeys = [...tabs.map(tabKey), ...rightTabs.map(sidebarTabKey)];
+  const openKeys = [...tabs.map(tabKey), ...rightTabs.map(sidebarTabKey), ...floatingWindows.map(win => floatingViewId(win.id))];
   for (const key of openKeys) {
     const value = s.viewOptions && Object.hasOwn(s.viewOptions, key) ? s.viewOptions[key] : undefined;
     if (!value || typeof value !== 'object') continue;
@@ -501,7 +538,7 @@ function applyPersisted(s: any, set: (p: any) => void): void {
   }
   const tabPositions = restoreTabPositions(s.tabPositions, openKeys);
   set({
-    tabs, panes, viewOptions, tabPositions, selectedTabs: [], markdownTabOrder: markdownOrder(s.markdownTabOrder, tabs, rightTabs),
+    tabs, floatingWindows, panes, viewOptions, tabPositions, selectedTabs: [], markdownTabOrder: markdownOrder(s.markdownTabOrder, tabs, rightTabs, floatingWindows),
     defaultViewMode: ['live', 'source', 'reading'].includes(s.viewMode) ? s.viewMode : 'live',
     pdfDarkOverrides: restorePdfDarkPreferences(s),
     expanded: Array.isArray(s.expanded) ? s.expanded : [],
@@ -861,14 +898,318 @@ export const useStore = create<AppState>()(
         set({ tree, filePaths: paths.length === prior.length && paths.every((path, i) => path === prior[i]) ? prior : paths });
       },
 
-      tabs: [], panes: { main: emptyPane, split: emptyPane }, viewOptions: {}, tabPositions: {}, sidebarHistories: {},
+      tabs: [], floatingWindows: [], rememberedFloatBounds: {}, panes: { main: emptyPane, split: emptyPane }, viewOptions: {}, tabPositions: {}, sidebarHistories: {},
+      openFloatingWindow: async (path, options = {}) => {
+        if (!canOpenWorkspaceContent(path)) return null;
+        flushTabPositions();
+        const existing = !isHomepagePath(path) && !isWebViewerPath(path)
+          ? get().floatingWindows.find(win => win.path === path)
+          : undefined;
+        if (existing) {
+          if (options.bounds) get().updateFloatingWindowBounds(existing.id, options.bounds);
+          get().focusFloatingWindow(existing.id);
+          return existing.id;
+        }
+        await prepareWorkspaceDocument(get().tree, path);
+        const state = get();
+        const viewport = currentFloatingViewport();
+        const bounds = options.bounds
+          ? clampFloatingBounds(options.bounds, viewport)
+          : placeNewFloatingWindow(state.floatingWindows, viewport, options.anchor, state.rememberedFloatBounds[path]);
+        const id = crypto.randomUUID();
+        const win: FloatingWindow = {
+          id,
+          path,
+          title: options.title ?? tabTitle(path),
+          ...bounds,
+          ...(isWebViewerPath(path) ? { webUrl: options.webUrl ?? '' } : {}),
+        };
+        set(s => ({
+          floatingWindows: [...s.floatingWindows, win],
+          rememberedFloatBounds: { ...s.rememberedFloatBounds, [path]: bounds },
+          recent: recentFiles(s, path),
+        }));
+        activateNavigation(floatingViewId(id));
+        return id;
+      },
+      openFloatingAgent: async (options = {}) => {
+        const pin = options.pin;
+        if (pin && (!pin.text.trim() || pin.text.length > pinLimit)) {
+          throw Error('请选择非空且不超过 60000 字符的内容。');
+        }
+        if (get().vaultSessionStale) throw Error('仓库已切换，请重新加载应用后再试。');
+        const active = pin?.path ?? get().currentPath() ?? '';
+        const kind = workspaceContent(get().tree, active);
+        const source = kind === 'folder' || kind === 'virtual' ? `${active}/_` : active;
+        const base = (options.dir ?? await newFileFolder(source, true)).replace(/\/+$/, '');
+        const folder = base ? findNode(get().tree, base) : get().tree;
+        const localName = (p: string) => {
+          if (base) return p.startsWith(base + '/') && !p.slice(base.length + 1).includes('/') ? p.slice(base.length + 1).toLowerCase() : null;
+          return !p.includes('/') ? p.toLowerCase() : null;
+        };
+        const taken = new Set<string>((folder?.children ?? []).map(c => c.name.toLowerCase()));
+        for (const p of [...get().filePaths, ...get().floatingWindows.map(w => w.path), ...get().tabs.map(t => t.path), ...pendingFloatingAgentPaths]) {
+          const item = localName(p);
+          if (item) taken.add(item);
+        }
+        const stem = '学习对话';
+        let name = stem + '.md';
+        for (let i = 1; taken.has(name.toLowerCase()); i++) name = `${stem} ${i}.md`;
+        const path = base ? `${base}/${name}` : name;
+        pendingFloatingAgentPaths.add(path);
+        try {
+          let effort = '';
+          try {
+            const host = window.shaleDesktop?.agent;
+            if (host) effort = (await host.access(await vaultRequestIdentity())).defaultEffort;
+          } catch { /* A new page can still use the model default while settings load. */ }
+          const body = newAgentPage(effort);
+          const { sharedApp } = await import('./plugins');
+          const { conversation } = await import('./agentConversation');
+          await sharedApp.vault.create(path, body, false);
+          const doc = await documents.open(path);
+          const chat = conversation(doc);
+          chat.focusNewDraft = true;
+          if (pin) chat.update({ pins: [pin] });
+          return await get().openFloatingWindow(path, { anchor: options.anchor });
+        } finally {
+          pendingFloatingAgentPaths.delete(path);
+        }
+      },
+      floatTab: async (key, options = {}) => {
+        flushTabPositions();
+        const initial = get();
+        const viewport = currentFloatingViewport();
+        if (key.startsWith('sidebar:')) {
+          const tab = initial.rightTabs.find(item => sidebarTabKey(item) === key);
+          if (!tab) return null;
+          const path = sidebarFilePath(tab) ?? (tab.type === 'graph' ? GRAPH_PATH
+            : tab.type === 'empty' ? 'home://' + crypto.randomUUID()
+            : tab.type === 'webviewer' ? 'webviewer://' + crypto.randomUUID() : null);
+          if (!path || !canOpenWorkspaceContent(path)) return null;
+          await prepareWorkspaceDocument(get().tree, path);
+          const s = get();
+          if (!s.rightTabs.some(item => item.id === tab.id)) return null;
+          const existing = !isHomepagePath(path) && !isWebViewerPath(path)
+            ? s.floatingWindows.find(win => win.path === path)
+            : undefined;
+          const id = existing?.id ?? crypto.randomUUID();
+          const fKey = floatingViewId(id);
+          const remembered = s.rememberedFloatBounds[key] ?? s.rememberedFloatBounds[path];
+          const bounds = options.bounds
+            ? clampFloatingBounds(options.bounds, viewport)
+            : placeNewFloatingWindow(s.floatingWindows, viewport, options.anchor, remembered);
+          const win: FloatingWindow = existing ? { ...existing, ...bounds } : {
+            id,
+            path,
+            title: tab.title,
+            ...bounds,
+            ...(tab.type === 'webviewer' ? { webUrl: tab.state.url ?? '' } : {}),
+            ...restoreTabGrouping(tab),
+          };
+          set(state => {
+            const { [key]: prevView, ...viewOptions } = state.viewOptions;
+            if (prevView) viewOptions[fKey] = prevView;
+            const { [key]: prevPos, ...tabPositions } = state.tabPositions;
+            if (prevPos) tabPositions[fKey] = prevPos;
+            const floatingWindows = existing
+              ? [...state.floatingWindows.filter(w => w.id !== existing.id), win]
+              : [...state.floatingWindows, win];
+            return {
+              ...detachSidebar(state, tab),
+              floatingWindows,
+              rememberedFloatBounds: { ...state.rememberedFloatBounds, [path]: bounds },
+              viewOptions,
+              tabPositions,
+            };
+          });
+          cancelNavigation(key);
+          activateNavigation(fKey);
+          return id;
+        }
+        const tab = initial.tabs.find(item => tabKey(item) === key);
+        if (!tab || !canOpenWorkspaceContent(tab.path)) return null;
+        await prepareWorkspaceDocument(get().tree, tab.path);
+        const s = get();
+        const currentTab = s.tabs.find(item => tabKey(item) === key);
+        if (!currentTab) return null;
+        const path = currentTab.path;
+        const existing = !isHomepagePath(path) && !isWebViewerPath(path)
+          ? s.floatingWindows.find(win => win.path === path)
+          : undefined;
+        const id = existing?.id ?? crypto.randomUUID();
+        const fKey = floatingViewId(id);
+        const remembered = s.rememberedFloatBounds[key] ?? s.rememberedFloatBounds[path];
+        const bounds = options.bounds
+          ? clampFloatingBounds(options.bounds, viewport)
+          : placeNewFloatingWindow(s.floatingWindows, viewport, options.anchor, remembered);
+        const win: FloatingWindow = existing ? { ...existing, ...bounds } : {
+          id,
+          path,
+          title: currentTab.title,
+          ...bounds,
+          ...(isWebViewerPath(path) ? { webUrl: currentTab.webUrl ?? '' } : {}),
+          ...restoreTabGrouping(currentTab),
+        };
+        let nextCentralKey: string | null = null;
+        set(state => {
+          const { tabs, next, parkedSplits } = removeCentralTab(state, key);
+          const { [key]: prevView, ...viewOptions } = state.viewOptions;
+          if (prevView) viewOptions[fKey] = prevView;
+          const { [key]: prevPos, ...tabPositions } = state.tabPositions;
+          if (prevPos) tabPositions[fKey] = prevPos;
+          const inMain = paneTabKey(state, 'main') === key;
+          const inSplit = paneTabKey(state, 'split') === key;
+          let panes = state.panes;
+          if (inMain && state.panes.split.path) {
+            panes = { main: movePane(state.panes.split, 'main'), split: emptyPane };
+          } else if (inSplit) {
+            panes = { main: state.panes.main, split: emptyPane };
+          } else if (inMain) {
+            panes = { main: emptyPane, split: emptyPane };
+            nextCentralKey = next ? tabKey(next) : null;
+          }
+          const floatingWindows = existing
+            ? [...state.floatingWindows.filter(w => w.id !== existing.id), win]
+            : [...state.floatingWindows, win];
+          return {
+            tabs,
+            parkedSplits,
+            panes,
+            floatingWindows,
+            rememberedFloatBounds: { ...state.rememberedFloatBounds, [path]: bounds },
+            viewOptions,
+            tabPositions,
+            selectedTabs: state.selectedTabs.filter(item => item !== key),
+          };
+        });
+        if (nextCentralKey) {
+          await get().showTab(nextCentralKey);
+        }
+        activateNavigation(fKey);
+        return id;
+      },
+      dockFloatingWindow: async (id, options = {}) => {
+        flushTabPositions();
+        const s = get();
+        const win = s.floatingWindows.find(item => item.id === id);
+        if (!win) return null;
+        const fKey = floatingViewId(id);
+        const savedBounds: FloatingBounds = { x: win.x, y: win.y, width: win.width, height: win.height };
+        let targetKey = '';
+        set(state => {
+          const current = state.floatingWindows.find(item => item.id === id);
+          if (!current) return {};
+          const floatingWindows = state.floatingWindows.filter(item => item.id !== id);
+          const tabs = [...state.tabs];
+          const existing = !isHomepagePath(current.path) && !isWebViewerPath(current.path)
+            ? tabs.find(tab => tab.path === current.path)
+            : undefined;
+          let targetTab: Tab;
+          if (existing) {
+            targetTab = existing;
+            if (options.before && tabKey(existing) !== options.before) {
+              const fromIdx = tabs.indexOf(existing);
+              if (fromIdx >= 0) {
+                tabs.splice(fromIdx, 1);
+                const toIdx = tabs.findIndex(tab => tabKey(tab) === options.before);
+                tabs.splice(toIdx < 0 ? tabs.length : toIdx, 0, existing);
+              }
+            }
+          } else {
+            targetTab = {
+              path: current.path,
+              title: current.title,
+              ...(isWebViewerPath(current.path) ? { webUrl: current.webUrl ?? '' } : {}),
+              ...restoreTabGrouping(current),
+            };
+            const toIdx = options.before ? tabs.findIndex(tab => tabKey(tab) === options.before) : -1;
+            tabs.splice(toIdx < 0 ? tabs.length : toIdx, 0, targetTab);
+          }
+          targetKey = tabKey(targetTab);
+          const { [fKey]: prevView, ...viewOptions } = state.viewOptions;
+          if (prevView) viewOptions[targetKey] = prevView;
+          const { [fKey]: prevPos, ...tabPositions } = state.tabPositions;
+          if (prevPos) tabPositions[targetKey] = prevPos;
+          const { [fKey]: _, ...sidebarHistories } = state.sidebarHistories;
+          return {
+            tabs,
+            floatingWindows,
+            rememberedFloatBounds: { ...state.rememberedFloatBounds, [current.path]: savedBounds, [targetKey]: savedBounds },
+            viewOptions,
+            tabPositions,
+            sidebarHistories,
+          };
+        });
+        if (!targetKey) return null;
+        cancelNavigation(fKey);
+        if (options.activate) {
+          await get().showTab(targetKey);
+        } else {
+          if (getActiveNavigationId() === fKey) {
+            const top = get().floatingWindows.at(-1);
+            activateNavigation(top ? floatingViewId(top.id) : 'main');
+          }
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('shale-tab-docked', { detail: { key: targetKey } }));
+          }
+        }
+        return targetKey;
+      },
+      focusFloatingWindow: (id) => {
+        const s = get();
+        const win = s.floatingWindows.find(item => item.id === id);
+        if (!win) return;
+        if (s.floatingWindows.at(-1)?.id !== id) {
+          set(state => ({
+            floatingWindows: [...state.floatingWindows.filter(item => item.id !== id), win],
+          }));
+        }
+        activateNavigation(floatingViewId(id));
+      },
+      updateFloatingWindowBounds: (id, bounds) => {
+        const viewport = currentFloatingViewport();
+        const clamped = clampFloatingBounds(bounds, viewport);
+        set(state => {
+          const win = state.floatingWindows.find(item => item.id === id);
+          if (!win) return {};
+          if (win.x === clamped.x && win.y === clamped.y && win.width === clamped.width && win.height === clamped.height) return {};
+          return {
+            floatingWindows: state.floatingWindows.map(item => item.id === id ? { ...item, ...clamped } : item),
+            rememberedFloatBounds: { ...state.rememberedFloatBounds, [win.path]: clamped },
+          };
+        });
+      },
+      closeFloatingWindow: async (id) => {
+        const win = get().floatingWindows.find(item => item.id === id);
+        if (!win) return;
+        flushTabPositions();
+        try { await saveLeavingDocument(get().tree, win.path); }
+        catch (error) { get().notify(String(error)); return; }
+        const fKey = floatingViewId(id);
+        cancelNavigation(fKey);
+        set(state => {
+          if (!state.floatingWindows.some(item => item.id === id)) return {};
+          const floatingWindows = state.floatingWindows.filter(item => item.id !== id);
+          const { [fKey]: _v, ...viewOptions } = state.viewOptions;
+          const { [fKey]: _p, ...tabPositions } = state.tabPositions;
+          const { [fKey]: _h, ...sidebarHistories } = state.sidebarHistories;
+          return { floatingWindows, viewOptions, tabPositions, sidebarHistories };
+        });
+        if (getActiveNavigationId() === fKey) {
+          const next = get().floatingWindows.at(-1);
+          activateNavigation(next ? floatingViewId(next.id) : 'main');
+        }
+      },
       setTabPosition: (key, position) => {
         if (!key) return;
         const clean = position ? sanitizeTabPosition(position) : undefined;
         set(s => {
           const open = key.startsWith('sidebar:')
             ? s.rightTabs.some(tab => sidebarTabKey(tab) === key)
-            : s.tabs.some(tab => tabKey(tab) === key);
+            : isFloatingViewId(key)
+              ? s.floatingWindows.some(win => floatingViewId(win.id) === key)
+              : s.tabs.some(tab => tabKey(tab) === key);
           if (!open) return s;
           const current = Object.hasOwn(s.tabPositions, key) ? s.tabPositions[key] : undefined;
           if (tabPositionsEqual(current, clean)) return s;
@@ -957,6 +1298,9 @@ export const useStore = create<AppState>()(
       currentViewId: () => {
         const id = getActiveNavigationId(), s = get();
         if (id === 'split') return s.panes.split.path ? id : 'main';
+        if (isFloatingViewId(id)) {
+          return s.floatingWindows.some(win => floatingViewId(win.id) === id) ? id : 'main';
+        }
         if (id.startsWith('sidebar:')) {
           const tab = s.rightTabs.find(tab => 'sidebar:' + tab.id === id);
           return tab && ((tab.side === 'left' ? s.leftOpen && s.leftActiveId === tab.id : s.rightOpen && s.rightActiveId === tab.id)) ? id : 'main';
@@ -965,7 +1309,9 @@ export const useStore = create<AppState>()(
       },
       currentPath: (viewId) => {
         const s = get(), id = viewId ?? s.currentViewId();
-        return isPaneId(id) ? s.panes[id].path : s.rightTabs.find(tab => 'sidebar:' + tab.id === id)?.state.file ?? null;
+        if (isPaneId(id)) return s.panes[id].path;
+        if (isFloatingViewId(id)) return s.floatingWindows.find(win => floatingViewId(win.id) === id)?.path ?? null;
+        return s.rightTabs.find(tab => 'sidebar:' + tab.id === id)?.state.file ?? null;
       },
       recordNavigation: (before, after) => {
         if (before.viewId !== after.viewId) before = { path: after.path, viewId: after.viewId };
@@ -998,7 +1344,26 @@ export const useStore = create<AppState>()(
         const origin = source ? contextOf(source).sourcePath : get().currentPath(viewId) ?? path;
         const before = captureLocation(origin, viewId, source);
         if (request.disposition === 'side') viewId = viewId === 'split' || !get().panes.main.path ? 'main' : 'split';
-        if (isPaneId(viewId) && request.disposition !== 'sidebar') {
+        if (isFloatingViewId(viewId) && request.disposition !== 'sidebar') {
+          const win = get().floatingWindows.find(item => floatingViewId(item.id) === viewId);
+          if (!win) {
+            viewId = 'main';
+            if (!await openPane('main', path, false)) return;
+          } else if (win.path === path) {
+            get().focusFloatingWindow(win.id);
+          } else {
+            const doc = documents.get(win.path);
+            const isChat = !!(doc && agentPage(doc.analysis));
+            if (isChat) {
+              // Citations clicked inside a floating Agent chat open in the workspace behind it.
+              viewId = 'main';
+              if (!await openPane('main', path, false)) return;
+            } else {
+              await get().openFile(path, false, viewId);
+              if (get().currentPath(viewId) !== path) return;
+            }
+          }
+        } else if (isPaneId(viewId) && request.disposition !== 'sidebar') {
           if (!await openPane(viewId, path, false)) return;
         } else {
           const tab = get().rightTabs.find(tab => 'sidebar:' + tab.id === viewId);
@@ -1061,6 +1426,7 @@ export const useStore = create<AppState>()(
       showTab: async key => {
         const s = get();
         if (key.startsWith('sidebar:')) { s.selectRightTab(key.slice(8)); return; }
+        if (isFloatingViewId(key)) { s.focusFloatingWindow(floatingIdFromView(key)); return; }
         const tab = s.tabs.find(tab => tabKey(tab) === key), path = tab?.path ?? key;
         if (s.panes.split.path && (key === paneTabKey(s) || key === paneTabKey(s, 'split'))) {
           claimPanes(paneIds);
@@ -1297,11 +1663,38 @@ export const useStore = create<AppState>()(
       // only splitWithHomepage asks for a Homepage inside the split.
       openHomepage: (viewId) => {
         const path = `home://${crypto.randomUUID()}`, id = viewId ?? get().currentViewId();
-        return id.startsWith('sidebar:') || viewId === 'split' ? get().openFile(path, true, id) : get().showTab(path);
+        return id.startsWith('sidebar:') || isFloatingViewId(id) || viewId === 'split' ? get().openFile(path, true, id) : get().showTab(path);
       },
       openFile: async (path, recordHistory = true, viewId = get().currentViewId(), options) => {
         if (isPaneId(viewId)) { await openPane(viewId, path, recordHistory, options); return; }
         if (!canOpenWorkspaceContent(path)) return;
+        if (isFloatingViewId(viewId)) {
+          const win = get().floatingWindows.find(item => floatingViewId(item.id) === viewId);
+          if (!win) return;
+          const origin = win.path, before = origin ? captureLocation(origin, viewId) : undefined;
+          if (origin !== path) {
+            try {
+              await saveLeavingDocument(get().tree, origin);
+              await prepareWorkspaceDocument(get().tree, path);
+            } catch (error) {
+              get().notify(String(error));
+              return;
+            }
+          }
+          set(s => {
+            if (!s.floatingWindows.some(item => item.id === win.id)) return {};
+            const { history, histIndex } = pushHistory(s, path, recordHistory, viewId, before);
+            return {
+              floatingWindows: s.floatingWindows.map(item => item.id === win.id
+                ? { ...item, path, title: tabTitle(path), ...(isWebViewerPath(path) ? { webUrl: '' } : { webUrl: undefined }) }
+                : item),
+              recent: recentFiles(s, path),
+              ...historyPatch(s, viewId, history, histIndex),
+            };
+          });
+          activateNavigation(viewId);
+          return;
+        }
         const origin = get().currentPath(viewId), before = origin ? captureLocation(origin, viewId) : undefined;
         const tab = get().rightTabs.find(tab => 'sidebar:' + tab.id === viewId);
         if (!tab) return;
@@ -1326,6 +1719,7 @@ export const useStore = create<AppState>()(
 
       closeTab: async key => {
         if (key.startsWith('sidebar:')) return get().closeRightTab(key.slice(8));
+        if (isFloatingViewId(key)) return get().closeFloatingWindow(floatingIdFromView(key));
         const s = get(), tab = s.tabs.find(tab => tabKey(tab) === key);
         if (!tab) return;
         const pane = paneIds.find(id => paneTabKey(s, id) === key);
@@ -1428,6 +1822,13 @@ export const useStore = create<AppState>()(
       },
 
       newNote: async (dir, viewId = get().currentViewId(), pageKind) => {
+        if (isFloatingViewId(viewId) && pageKind) {
+          await get().openFloatingAgent({
+            dir,
+            pin: typeof pageKind === 'object' ? pageKind.ask : undefined,
+          });
+          return;
+        }
         // Pick the first free "Untitled" name in the target folder, like Shale.
         const active = get().currentPath(viewId) ?? '';
         const pin = typeof pageKind === 'object' ? pageKind.ask : undefined;
@@ -1526,15 +1927,27 @@ export const useStore = create<AppState>()(
             return error instanceof ApiError && error.status === 404 ? id : undefined;
           }
         }))).filter((id): id is PaneId => !!id);
-        if (!current() || !failed.length) return;
+        const failedFloating = (await Promise.all(initial.floatingWindows.map(async win => {
+          if (workspaceContent(initial.tree, win.path) !== 'text') return;
+          try { await documents.refresh(win.path); }
+          catch (error) {
+            if (current()) get().notify(String(error));
+            return error instanceof ApiError && error.status === 404 ? win.id : undefined;
+          }
+        }))).filter((id): id is string => !!id);
+        if (!current() || (!failed.length && !failedFloating.length)) return;
         set(s => {
           const keys = new Set(failed.map(id => paneTabKey(s, id)));
           const tabs = s.tabs.filter(tab => !keys.has(tabKey(tab)));
           const survivor = paneIds.find(id => !failed.includes(id) && s.panes[id].path);
-          const main = survivor ? movePane(s.panes[survivor], 'main') : emptyPane;
-          return { tabs, panes: { main, split: emptyPane } };
+          const main = failed.length ? (survivor ? movePane(s.panes[survivor], 'main') : emptyPane) : s.panes.main;
+          const panes = failed.length ? { main, split: emptyPane } : s.panes;
+          const floatingWindows = failedFloating.length
+            ? s.floatingWindows.filter(win => !failedFloating.includes(win.id))
+            : s.floatingWindows;
+          return { tabs, panes, floatingWindows };
         });
-        if (isPaneId(getActiveNavigationId())) activateNavigation('main');
+        if (failed.length && isPaneId(getActiveNavigationId())) activateNavigation('main');
         const fallback = get().tabs.at(-1);
         if (!get().panes.main.path && fallback) await get().showTab(tabKey(fallback));
       },
@@ -1576,6 +1989,12 @@ export const useStore = create<AppState>()(
           if (!tab.state.file || next?.state.file === tab.state.file) continue;
           await saveLeavingDocument(get().tree, tab && sidebarFilePath(tab));
         }
+        const incomingFloating = restoreFloatingWindows(state.floatingWindows, hasWebViewer());
+        for (const win of get().floatingWindows) {
+          const next = incomingFloating.find(item => item.id === win.id);
+          if (next?.path === win.path) continue;
+          await saveLeavingDocument(get().tree, win.path);
+        }
         if (generation !== remoteWorkspaceGeneration || workspaceHasUnsavedChanges()) return;
         suppressSave = true;
         try {
@@ -1593,7 +2012,7 @@ export const useStore = create<AppState>()(
 
 // Save durable workspace state to the server (debounced) whenever it changes.
 useStore.subscribe((state, prev) => {
-  if (state.panes !== prev.panes || state.leftOpen !== prev.leftOpen || state.rightOpen !== prev.rightOpen
+  if (state.panes !== prev.panes || state.floatingWindows !== prev.floatingWindows || state.leftOpen !== prev.leftOpen || state.rightOpen !== prev.rightOpen
     || state.leftActiveId !== prev.leftActiveId || state.rightActiveId !== prev.rightActiveId || state.viewOptions !== prev.viewOptions) {
     documents.refreshRecoveryNotices();
   }
@@ -1608,12 +2027,16 @@ useStore.subscribe((state, prev) => {
       void navigateTo(tab.path, { ...initialTarget, viewId, history: false });
     }
   }
-  if (state.tabs !== prev.tabs || state.rightTabs !== prev.rightTabs) {
-    const keys = new Set([...state.tabs.map(tabKey), ...state.rightTabs.map(tab => 'sidebar:' + tab.id)]);
+  if (state.tabs !== prev.tabs || state.rightTabs !== prev.rightTabs || state.floatingWindows !== prev.floatingWindows) {
+    const keys = new Set([
+      ...state.tabs.map(tabKey),
+      ...state.rightTabs.map(tab => 'sidebar:' + tab.id),
+      ...state.floatingWindows.map(win => floatingViewId(win.id)),
+    ]);
     const selectedTabs = state.selectedTabs.filter(key => keys.has(key));
     const viewOptions = Object.fromEntries(Object.entries(state.viewOptions).filter(([key]) => keys.has(key)));
     const tabPositions = Object.fromEntries(Object.entries(state.tabPositions).filter(([key]) => keys.has(key)));
-    const markdownTabOrder = markdownOrder(state.markdownTabOrder, state.tabs, state.rightTabs);
+    const markdownTabOrder = markdownOrder(state.markdownTabOrder, state.tabs, state.rightTabs, state.floatingWindows);
     if (markdownTabOrder !== state.markdownTabOrder || selectedTabs.length !== state.selectedTabs.length
       || Object.keys(viewOptions).length !== Object.keys(state.viewOptions).length
       || Object.keys(tabPositions).length !== Object.keys(state.tabPositions).length) {
@@ -1632,7 +2055,9 @@ documents.onError = error => useStore.getState().notify(error instanceof Error ?
 documents.onNotice = (message, sticky) => useStore.getState().notify(message, sticky ? 0 : 6000);
 documents.isOpen = path => {
   const state = useStore.getState();
-  return state.tabs.some(tab => tab.path === path) || state.panes.split.path === path || state.rightTabs.some(tab => tab.state.file === path)
+  return state.tabs.some(tab => tab.path === path) || state.panes.split.path === path
+    || state.rightTabs.some(tab => tab.state.file === path)
+    || state.floatingWindows.some(win => win.path === path)
     || [...document.querySelectorAll<HTMLElement>('[data-document-id]')].some(element => element.dataset.documentId === path);
 };
 documents.canRefresh = () => !useStore.getState().vaultSessionStale;

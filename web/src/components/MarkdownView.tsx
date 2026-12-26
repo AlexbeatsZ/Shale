@@ -228,13 +228,44 @@ export default function MarkdownView(props: MarkdownViewProps) {
     const pin = v && window.shaleDesktop?.agent && capturePin(v, mcpTarget);
     const messageViewId = v?.dom.closest<HTMLElement>('.agent-md')?.closest<HTMLElement>('[data-agent-view]')?.dataset.agentView;
     const viewId = messageViewId ?? context.navigationId;
-    const ask: RenderMenuItem[] = pin?.selection && pin.text.trim() && viewId && pin.path === context.sourcePath ? [{
-      id: 'editor:ask-agent', label: '问 Agent', icon: 'sparkles',
-      onClick: () => {
-        const folder = pin.agentId ? pin.path.split('/').slice(0, -1).join('/') : undefined;
-        void useStore.getState().newNote(folder, viewId, { ask: pin }).catch(error => context.reportError?.(String(error)));
+    const selectionAnchor = (() => {
+      const domSel = document.getSelection();
+      if (domSel && domSel.rangeCount > 0 && !domSel.isCollapsed) {
+        const rect = domSel.getRangeAt(0).getBoundingClientRect();
+        if (rect.width > 0 || rect.height > 0) {
+          return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+        }
+      }
+      if (v && selection && !selection.empty) {
+        const from = v.coordsAtPos(selection.from);
+        const to = v.coordsAtPos(selection.to);
+        if (from && to) {
+          const left = Math.min(from.left, to.left);
+          const top = Math.min(from.top, to.top);
+          const right = Math.max(from.right, to.right);
+          const bottom = Math.max(from.bottom, to.bottom);
+          return { x: left, y: top, width: right - left, height: bottom - top };
+        }
+      }
+      return { x: e.clientX, y: e.clientY };
+    })();
+    const ask: RenderMenuItem[] = pin?.selection && pin.text.trim() && viewId && pin.path === context.sourcePath ? [
+      {
+        id: 'editor:ask-agent-floating', label: '在浮窗中问 Agent', icon: 'sparkles',
+        onClick: () => {
+          const folder = pin.agentId ? pin.path.split('/').slice(0, -1).join('/') : undefined;
+          void useStore.getState().openFloatingAgent({ dir: folder, pin, anchor: selectionAnchor })
+            .catch(error => context.reportError?.(String(error)));
+        },
       },
-    }] : [];
+      {
+        id: 'editor:ask-agent', label: '问 Agent', icon: 'sparkles',
+        onClick: () => {
+          const folder = pin.agentId ? pin.path.split('/').slice(0, -1).join('/') : undefined;
+          void useStore.getState().newNote(folder, viewId, { ask: pin }).catch(error => context.reportError?.(String(error)));
+        },
+      },
+    ] : [];
     const linkElement = (e.target as Element).closest<HTMLElement>('[data-menu-link], a[href]');
     const link = linkElement?.dataset.menuLink ?? linkElement?.getAttribute('href') ?? undefined;
     const block = !link ? blockActions(e.target as Element) : undefined;

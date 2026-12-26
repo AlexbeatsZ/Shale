@@ -85,6 +85,9 @@ export function openWorkspaceTabMenu(event: { clientX: number; clientY: number; 
     } });
   }
   if (items.length) items.push(separator);
+  if (path) {
+    items.push({ id: 'tab:float', label: '转为浮窗', icon: 'external-link', onClick: handle(() => state.floatTab(key).then(() => {})) });
+  }
   items.push(...tabMenuItems(key, members), ...tabActions(key));
   if (realPath) {
     items.push(separator, { id: 'file:delete', label: '删除', danger: true, icon: 'trash', onClick: handle(() => deleteWorkspaceFile(realPath)) }, ...fileManagerMenuItems(realPath, kind === 'folder' || kind === 'virtual', state.notify));

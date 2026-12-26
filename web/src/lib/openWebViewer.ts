@@ -1,5 +1,6 @@
 import { isHomepagePath, useStore } from './store';
 import { hasWebViewer } from './platform';
+import { isFloatingViewId } from './floatingWindows';
 
 export async function openWebViewer(viewId = useStore.getState().currentViewId(), url = '', popup = false) {
   if (!hasWebViewer()) return;
@@ -10,6 +11,11 @@ export async function openWebViewer(viewId = useStore.getState().currentViewId()
     return;
   }
   const path = `webviewer://${crypto.randomUUID()}`;
+  if (isFloatingViewId(viewId) && !popup) {
+    await state.openFile(path, true, viewId);
+    if (url) updateCentralWebViewer(path, url, url);
+    return;
+  }
   if (viewId === 'split' && !popup) {
     await state.openToSide(path);
   } else if (popup || !isHomepagePath(state.panes.main.path)) {
@@ -21,7 +27,14 @@ export async function openWebViewer(viewId = useStore.getState().currentViewId()
 }
 
 export function updateCentralWebViewer(path: string, url: string, title: string) {
-  const tab = useStore.getState().tabs.find(tab => tab.path === path);
-  if (!tab || tab.webUrl === url && tab.title === title) return;
-  useStore.setState(state => ({ tabs: state.tabs.map(tab => tab.path === path ? { ...tab, webUrl: url, title } : tab) }));
+  const state = useStore.getState();
+  const tab = state.tabs.find(tab => tab.path === path);
+  const floatWin = state.floatingWindows.find(win => win.path === path);
+  const tabChanged = !!tab && (tab.webUrl !== url || tab.title !== title);
+  const floatChanged = !!floatWin && (floatWin.webUrl !== url || floatWin.title !== title);
+  if (!tabChanged && !floatChanged) return;
+  useStore.setState(s => ({
+    ...(tabChanged ? { tabs: s.tabs.map(t => t.path === path ? { ...t, webUrl: url, title } : t) } : {}),
+    ...(floatChanged ? { floatingWindows: s.floatingWindows.map(w => w.path === path ? { ...w, webUrl: url, title } : w) } : {}),
+  }));
 }

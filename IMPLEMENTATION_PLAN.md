@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-25（Mac 0.2.84 部署：移除旧原生 Context MCP，统一为双入口学习助手 MCP）
+Cập nhật lần cuối: 2026-12-26（Mac 0.2.85 部署：PRD 1.201 彻底实现 Agent 浮窗工作面并移除开发样机）
+
+- [x] PRD 1.201 Agent 浮窗正式实现：新增 `floatingWindows` 状态与持久化、`FloatingLayer`（自由拖动、八向缩放、多窗叠层、标题栏双击展开、拖回标签栏精准收起/一键打开/关闭）、选区「在浮窗中问 Agent」、Command/Ctrl 拖出标签页转为浮窗、命令面板与右键菜单入口，移除旧 `/__agent-floating-test` 样机。Mac arm64 0.2.85 实包回归与原位部署通过。
 
 - [x] 移除旧原生 Context MCP 端点、stdio 服务与 `mcp-tunnel` 隧道（保留 `mcp-keychain`、右侧栏「上下文」与「候选修改」面板）；将远程学习助手 MCP 升级为公网 OAuth + 本机 `127.0.0.1` 直连双入口，原生接入 `get_context`/`search_notes`/`read_note`/`find_targets`/`propose_changes`/`get_change_status`，移除 `update_plan`/`request_user_input`/`web_search`，放宽请求超时至 6 分钟并接入右侧栏与设置 UI。Mac arm64 0.2.84 实包回归与原位部署通过。
 

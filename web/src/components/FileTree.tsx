@@ -314,6 +314,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
       : [
           { id: 'file:open', label: "打开", onClick: () => openFile(node.path) },
           { id: 'file:open-to-side', label: "在右侧打开", onClick: () => openToSide(node.path) },
+          { id: 'file:open-floating', label: '在浮窗中打开', icon: 'external-link', onClick: () => void useStore.getState().openFloatingWindow(node.path) },
           { label: '', separator: true },
           { id: 'file:bookmark', label: bookmarks.includes(node.path) ? "移除书签" : "添加书签", onClick: () => toggleBookmark(node.path) },
           { id: 'file:duplicate', label: "创建副本", onClick: () => duplicateWorkspaceFile(node.path) },
