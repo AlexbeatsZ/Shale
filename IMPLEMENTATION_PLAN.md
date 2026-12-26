@@ -4,7 +4,10 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-26（PRD 1.203 全库审查修复：保存同步可靠性、长 HTML 跳动与跨块选区、浮窗/OOM/安全/Android）
+Cập nhật lần cuối: 2026-12-26（PRD 1.204 表格公式分隔符）
+
+- [x] PRD 1.204：统一表格语法、单元格范围和编辑的公式内竖线识别；真实复习表解析为 7 行 3 列，29 定向单元、18 浏览器回归、生产构建、Mac arm64 固定签名和原位部署 0.2.87 健康检查通过；包含 PRD 1.203 已有修复。
+
 
 - [x] PRD 1.203 全面代码审查与五阶段系统修复：保存同步可靠性（`vaultMaintenance` 读/库外豁免、`fileSync` 单例/原子锁/自写回声抑制/休眠唤醒宽限/`VAULT_BUSY` 重试）、长 HTML 嵌入页面跳动与跨块 Shift 选区（`pointerRevealSelection` 冻结、`selectionPartiallyTouches` 整块覆盖保持渲染、移除 `BlockWrapper` `data-source-from`、HTML 高度缓存与 `overflow-anchor: none`）、浮窗与 Agent 修复、服务端 OOM/内存/性能修复、安全边界与 Android 锁屏超时/`git EACCES` 修复。全量构建、四端类型检查、Vitest 193 文件 / 1312 项、`sync-server` 14 项与 Playwright 浏览器回归（含新增 `graphic-pointer-selection.spec.ts`、滚动锚定、浮窗、图表、导航）全部通过。
 

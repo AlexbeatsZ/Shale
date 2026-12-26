@@ -18,6 +18,19 @@ Keep three distinct responsibilities: MarkdownModel/MathRegion locate formulas;
 the formula-local Lezer tree handles incomplete editor input; MathJax interprets
 and typesets completed TeX. Do not merge these parsers or derive source from DOM.
 
+## TeX inside GFM tables (PRD 1.204)
+
+`tableSyntax.ts` replaces only the GFM table leaf parser. The same source-offset
+separator scanner is used by table models and cell editing. A closed same-line
+TeX pair (`$`, `$$`, `\(`, `\[`) owns internal pipes, including mhchem phase
+boundaries. Outside complete TeX pairs, ordinary GFM pipe escaping remains; code
+spans do not activate TeX. Incomplete streamed rows never claim subsequent lines,
+and the next parse restores cells when the pair closes. Preserve source bytes
+and render the full formulas, not a rewritten `\|` (which means a double
+vertical bar in TeX). The Markdown extension is shared by CommonMark-based
+CodeMirror and the core model; retain editor-specific syntax and folding. Other
+GFM-only editors may still require explicit source escapes when exporting.
+
 ## User configuration
 
 `/api/writing` includes the effective math configuration and its Vault JSONC

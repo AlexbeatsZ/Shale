@@ -1,5 +1,7 @@
 # PRD — Shale
 
+> Changelog 1.204（表格公式分隔符）共享 Markdown 表格语法及单元格源码模型识别同一行内完整 TeX 定界范围，公式内裸竖线保持原义；单元格编辑仅转义公式外新增分隔符，不改写已有笔记或 AI 回答。未闭合公式不跨行吞并后文，闭合后即时重新解析。
+
 > Changelog 1.203（保存同步可靠性、长 HTML 跳动与跨块选区、全面审查修复）① 隔离库外应用数据路由（`/api/uistate`、`/api/drafts`、状态查询）与只读请求不再被文件同步租约直接 409 拒绝或计入写阻塞，Git 仅在本地提交/合并期间持写锁，过滤 `.tmp-*`/`.DS_Store` 并消除自写回声与 `fileSyncEngine` 同进程锁自撞，接入桌面 `powerMonitor` 休眠唤醒宽限期与保存 `VAULT_BUSY` 静默重试；② 新增指针手势期间的 `pointerRevealSelection` 自动显隐冻结，并更新 PRD 1.111：非空选区完整覆盖整个渲染图块/展示公式时保持渲染不展开源码，移除 `BlockWrapper` 的易变 `data-source-from` 防止上方输入重载 iframe，补齐 HTML 嵌入高度缓存/`estimatedHeight` 与 `.cm-scroller` `overflow-anchor: none`；③ 修复浮窗聚焦 DOM 重排破坏 `<webview>`/`<iframe>`、浮窗 WebViewer 焦点/快捷键错位、视口裁剪及账户管理/Agent 插话竞态；④ 根治 `search-core` 拼音缓存与大库启动 OOM、未闭合 `$$` O(N²)、MathJax 空白竞态、`\right.` 误删与 PDF 缩放重排；⑤ 收口路径穿越/全库删除、Callout SVG 白名单、插件代理 SSRF、Git 参数注入、Android 锁屏 `healthz` 超时与 `spawn git EACCES` 循环。
 
 > Changelog 1.202（Agent Page 保存与公式容错）最终回答优先原样写入；仅在消息边界被未闭合的代码围栏、展示公式或 HTML 块吞掉时尝试补齐结束符，仍无法区分消息边界才局部或整体使用纯文本围栏。公式源文不在存储阶段修补，渲染阶段仅在 MathJax 返回 merror 后重试已知的缺失花括号和 mhchem 光子下标模式。流式临时尾部隔离、续写恢复和消息身份核对保持不变。

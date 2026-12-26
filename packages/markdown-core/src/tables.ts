@@ -1,6 +1,7 @@
 import type { MarkdownModel, SourceSpan } from './syntax.js';
 import type { SourceChange } from './source.js';
 import { sourceLinePrefix } from './blocks.js';
+import { tablePipes } from './tableSyntax.js';
 
 export interface TableCell extends SourceSpan { text: string; slotFrom: number; slotTo: number }
 export interface TableRow extends SourceSpan { text: string; prefix: string; cells: TableCell[] }
@@ -13,12 +14,7 @@ function row(text: string, from: number, to: number): TableRow {
   const value = text.slice(from, to);
   const prefix = sourceLinePrefix(value);
   const start = from + prefix.length;
-  const pipes: number[] = [];
-  for (let p = start; p < to; p++) if (text[p] === '|') {
-    let escapes = 0;
-    for (let k = p - 1; k >= start && text[k] === '\\'; k--) escapes++;
-    if (escapes % 2 === 0) pipes.push(p);
-  }
+  const pipes = tablePipes(text, start, to);
   const bounds = [start - 1, ...pipes, to];
   if (pipes[0] === start) bounds.shift();
   if (pipes.at(-1) === to - 1 || (pipes.length && !text.slice(pipes.at(-1)! + 1, to).trim())) bounds.pop();
@@ -64,8 +60,9 @@ export function tableModels(model: MarkdownModel): TableModel[] {
 export function editTableCell(table: TableModel, rowIndex: number, column: number, value: string): SourceChange {
   const cell = table.rows[rowIndex]?.cells[column];
   if (!table.editable || !cell) throw new Error('Edit irregular tables in source mode');
-  // Escape only new unescaped delimiters; existing Markdown and escaped pipes stay intact.
-  const insert = value.replace(/(^|[^\\])((?:\\\\)*)\|/g, '$1$2\\|').replace(/\r\n|\r|\n/g, '<br>');
+  // A cell's complete formulas own their pipes; ordinary text still uses GFM escaping.
+  let insert = value.replace(/\r\n|\r|\n/g, '<br>');
+  for (const pipe of tablePipes(insert).reverse()) insert = insert.slice(0, pipe) + '\\' + insert.slice(pipe);
   return { from: cell.from, to: cell.to, insert };
 }
 

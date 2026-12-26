@@ -1,4 +1,5 @@
-import { parser, GFM } from '@lezer/markdown';
+import { parser, GFM, Table, Subscript, Superscript, Emoji } from '@lezer/markdown';
+import { mathTableSyntax } from './tableSyntax.js';
 import type { Tree } from '@lezer/common';
 import { bodyHeadingSyntax } from './bodyHeadings.js';
 import { blockEffectSyntax } from './blockEffectSyntax.js';
@@ -19,15 +20,16 @@ export const markdownSyntaxOptions = (): Readonly<MarkdownSyntaxOptions> => synt
 export const markdownSyntaxSignature = (options: MarkdownSyntaxOptions = syntaxOptions) => `indentedCode=${options.indentedCode ? 1 : 0}`;
 /** Grammar extensions for the current switches; CodeMirror and the shared parser use the same list. */
 export function nativeMarkdownExtensions(options: MarkdownSyntaxOptions = syntaxOptions) {
-  return [{ remove: ['SetextHeading', ...(options.indentedCode ? [] : ['IndentedCode'])] },
+  return [{ remove: ['SetextHeading', ...(options.indentedCode ? [] : ['IndentedCode'])] }, GFM.filter(extension => extension !== Table), mathTableSyntax,
     bodyHeadingSyntax, blockEffectSyntax, tableCaptionSyntax, footnoteSyntax];
 }
-let markdownParser = parser.configure([GFM, nativeMarkdownExtensions()]);
+export const nativeEditorMarkdownExtras = [Subscript, Superscript, Emoji];
+let markdownParser = parser.configure(nativeMarkdownExtensions());
 /** Returns whether the parse rules changed. Existing models keep their tree; reparse them to adopt the change. */
 export function configureMarkdownSyntax(options: MarkdownSyntaxOptions): boolean {
   if (markdownSyntaxSignature(options) === markdownSyntaxSignature()) return false;
   syntaxOptions = Object.freeze({ indentedCode: options.indentedCode });
-  markdownParser = parser.configure([GFM, nativeMarkdownExtensions()]);
+  markdownParser = parser.configure(nativeMarkdownExtensions());
   return true;
 }
 export interface SourceSpan { from: number; to: number }

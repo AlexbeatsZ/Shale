@@ -41,10 +41,10 @@ import { adoptTouchSelection, softKeyboardScroll } from '../lib/touchEditing';
 import { documents } from '../lib/documents';
 import { defaultKeymap, indentWithTab } from '@codemirror/commands';
 import { search, searchKeymap } from '@codemirror/search';
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { markdown, commonmarkLanguage } from '@codemirror/lang-markdown';
 import { json } from '@codemirror/lang-json';
-import { indentUnit, syntaxHighlighting } from '@codemirror/language';
-import { analyzeMarkdown, nativeMarkdownExtensions, changesBetween, type DocumentSession, type DocumentSnapshot, type SourceChange, type MarkdownModel, type EditHistoryState } from '@shale/markdown-core';
+import { foldNodeProp, indentUnit, syntaxHighlighting } from '@codemirror/language';
+import { analyzeMarkdown, nativeMarkdownExtensions, nativeEditorMarkdownExtras, changesBetween, type DocumentSession, type DocumentSnapshot, type SourceChange, type MarkdownModel, type EditHistoryState } from '@shale/markdown-core';
 import { codeLanguage, shaleHighlightStyle } from '../lib/highlight';
 import { shaleKeymap, markdownListKeymap, toggleInline, toggleLineStyle, toggleChecklist, surroundSelection } from '../lib/editorCommands';
 import { suggesterPlugin } from '../lib/suggest';
@@ -434,7 +434,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
         ])),
         search({ top: true }),
         keymap.of([...physicalKeymap([...defaultKeymap, ...searchKeymap]), ...defaultKeymap, ...searchKeymap, ...markdownListKeymap, indentWithTab]),
-        /\.jsonc?$/i.test(p.snapshot.id) ? json() : markdown({ base: markdownLanguage, codeLanguages: codeLanguage, extensions: nativeMarkdownExtensions() }),
+        /\.jsonc?$/i.test(p.snapshot.id) ? json() : markdown({ base: commonmarkLanguage, codeLanguages: codeLanguage, extensions: [...nativeMarkdownExtensions(), ...nativeEditorMarkdownExtras, { props: [foldNodeProp.add({ Table: (tree, state) => ({ from: state.doc.lineAt(tree.from).to, to: tree.to }) })] }] }),
         suggesterPlugin,
         mathEditingExtensions,
         ...(p.context.allowPlugins ? [nativeWritingExtensions()] : []),
