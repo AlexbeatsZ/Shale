@@ -154,11 +154,13 @@ function Switch({
 function TriCheckbox({
   checked,
   indeterminate,
+  disabled,
   onChange,
   label,
 }: {
   checked: boolean;
   indeterminate: boolean;
+  disabled?: boolean;
   onChange: () => void;
   label: string;
 }) {
@@ -172,6 +174,7 @@ function TriCheckbox({
       type="checkbox"
       aria-label={label}
       checked={checked}
+      disabled={disabled}
       onChange={onChange}
     />
   );
@@ -222,7 +225,8 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
   const [savePill, setSavePill] = useState<SavePillState>({ kind: 'idle', text: '' });
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
-  const [modelTargets, setModelTargets] = useState<string[]>([]);
+  // null: not opened yet; []: explicitly no accounts selected.
+  const [modelTargets, setModelTargets] = useState<string[] | null>(null);
   const [discoveringModels, setDiscoveringModels] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
@@ -729,10 +733,10 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
 
   // ---- Model assignment helpers ---------------------------------------------
 
-  const activeModelTargets = useMemo(() => {
-    const valid = modelTargets.filter(id => byId.has(id));
-    return valid.length ? valid : accounts.map(a => a.recordId);
-  }, [accounts, byId, modelTargets]);
+  const activeModelTargets = useMemo(
+    () => (modelTargets ?? []).filter(id => byId.has(id)),
+    [byId, modelTargets],
+  );
 
   const accountModelCount = useCallback((recordId: string) => {
     if (!config) return 0;
@@ -1761,7 +1765,7 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
                       className="aam-btn aam-btn-compact"
                       aria-expanded={modelPickerOpen}
                       onClick={() => {
-                        if (!modelPickerOpen && !modelTargets.length) {
+                        if (!modelPickerOpen && modelTargets === null) {
                           setModelTargets(accounts.map(a => a.recordId));
                         }
                         setModelPickerOpen(v => !v);
@@ -1809,7 +1813,7 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
                               checked={checked}
                               onChange={() => {
                                 setModelTargets(prev => {
-                                  const base = prev.length ? prev : accounts.map(a => a.recordId);
+                                  const base = (prev ?? []).filter(id => byId.has(id));
                                   return base.includes(acc.recordId)
                                     ? base.filter(id => id !== acc.recordId)
                                     : [...base, acc.recordId];
@@ -1841,10 +1845,11 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
                               <TriCheckbox
                                 checked={allHit}
                                 indeterminate={indeterminate}
+                                disabled={!activeModelTargets.length}
                                 label={`切换模型 ${model.modelId}`}
                                 onChange={() => toggleModelForTargets(model.modelId)}
                               />
-                              <div className="aam-model-info" onClick={() => toggleModelForTargets(model.modelId)}>
+                              <div className="aam-model-info" onClick={activeModelTargets.length ? () => toggleModelForTargets(model.modelId) : undefined}>
                                 <span className="aam-model-id">{model.modelId}</span>
                                 <span className="aam-model-summary">{summary}</span>
                               </div>

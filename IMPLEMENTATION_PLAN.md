@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-23（原生 Context MCP 课件阅读）
+Cập nhật lần cuối: 2026-12-25（账户管理模型选择）
+
+- [x] 账户管理模型分配：首次打开默认全选，清空和取消最后一项后保持零选中；零选中禁止修改账户模型分配，收合后保留选择。浏览器回归、账户池单测和 Web 类型检查通过。
 
 - [x] PRD 1.199 增强 Context MCP 分页文档阅读；Mac 0.2.81 签名实包 HTTP/stdio 全部通过，已原位安装；ChatGPT 真实 77 页 PPTX 元数据、文字、检索、整页视觉通过，日用本地 HTTP MCP 的区域视觉通过。ChatGPT 工具目录仍为旧参数，需刷新后调用新增对象接口。
 
@@ -1423,6 +1425,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-25 账户管理模型选择修复与浏览器回归（旧实现失败、修复后通过）。
 
 - 2026-12-22 PRD 1.198 复用桌面学习权限、工作目录、工具与文档视图，按连接隔离和撤销。
 
