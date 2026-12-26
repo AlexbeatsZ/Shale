@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-25（Callout 与独立公式源码入口）
+Cập nhật lần cuối: 2026-12-25（墨笺笔记阅读）
+
+- [x] PRD 1.200：现有 `view_document` 接受 Mac 上已授权的 .mojian，复用墨笺原生导出与 PDF 阅读链路。9 项文档工具测试、桌面类型检查及墨笺 28 项原生回归通过；未部署。
 
 - [x] Callout 与独立公式各自在自身右上角保留源码入口；Callout 无公式或折叠时也支持展开整个块，公式不再汇总到标题。17 项 Callout 浏览器回归与 Web 类型检查通过，未部署。
 

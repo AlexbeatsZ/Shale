@@ -32,6 +32,14 @@ node desktop/scripts/setup-agent-remote.mjs \
 
 选配的 codex-plus 工具包校验启动配置指纹，默认本机根目录为用户主目录。其本地工具可涉及 Mac、OMEN 和 ROG。`codex_plus_models` 查询本机服务的模型与额度，`codex_plus_ask` 将本次传入的单个问题发给所选模型，可能消耗额度。它不自动附带会话历史、文件或工具记录。模型调用依赖本机 codex-plus 在线。
 
+### 墨笺笔记阅读（Mac）
+
+`view_document` 沿用同名工具和现有参数，额外接受 `.mojian`。调用已安装的
+Mojian.app 原生只读 PDF 导出，将结果只在内存中交给既有 PDF 阅读器；不改写
+Vault 或墨笺源文件。页码为导出的物理分页，手写笔迹用 render 阅读，文本层使用
+read/search（不承诺手写 OCR）。依赖笔记库隐藏的页面资产，故仓库限定权限不得绕过，
+本机只读及以上权限才可使用。PDF 图片对象功能保留给 PDF 源文件，不添加其他 AI 工具。
+
 ## 回归验证
 
 `node tests/desktop-agent-remote.mjs <实包可执行文件>` 使用隔离配置、临时仓库和随机回环端口。可用 `SHALE_TEST_PLUS` 指定已有的 codex-plus 项目。覆盖 OAuth、PKCE、双连接、权限降级、撤销、补丁与成品、PDF 信息和渲染、终端续接及模型目录发现。单轮模型调用用模拟服务验证。公网回归需使用空闲且已转发的测试端口，并显式设置 `SHALE_TEST_PUBLIC=1`、`SHALE_TEST_ORIGIN` 和 `SHALE_TEST_PORT`。测试不登录用户的 ChatGPT 账号。

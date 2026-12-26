@@ -3,6 +3,7 @@ import path from 'node:path';
 import { z } from 'zod/v4';
 import { read, resolve, type Context } from './agentTools';
 import { convertLegacyPpt } from './agentOffice';
+import { convertMojian } from './agentMojian';
 
 const filePath = z.string().min(1).max(4096).regex(/^[^\0]+$/);
 const image = z.strictObject({ path: filePath });
@@ -27,7 +28,7 @@ function tool(name: string, description: string, schema: z.ZodType) {
 }
 export const visualTools = [
   tool('view_image', '按需查看本机 PNG、JPEG 或 WebP 图片。', image),
-  tool('view_document', '读取 PDF/PPT/PPTX。页码从 1 开始。path 可以是仓库相对路径、当前仓库内唯一文件名，或已授权的本机绝对路径。外部路径只读，不要改写成 Vault 相对路径。info 大纲、search 按 query 搜索（可用 start_page 和 page_count）。read 按 pages 读文字（最多 20 页），render 看图（最多 3 页）。单页可用 rect=[左,上,宽,高]（0–1），或用 objects 列举单页 PDF 位图再用 object 指定图片渲染。', document),
+  tool('view_document', '读取 PDF/PPT/PPTX 或 Mac 上已授权的 .mojian 墨笺笔记（通过原生导出分页；手写内容用 render）。页码从 1 开始。path 可以是仓库相对路径、当前仓库内唯一文件名，或已授权的本机绝对路径。外部路径只读，不要改写成 Vault 相对路径。info 大纲、search 按 query 搜索（可用 start_page 和 page_count）。read 按 pages 读文字（最多 20 页），render 看图（最多 3 页）。单页可用 rect=[左,上,宽,高]（0–1），或用 objects 列举单页 PDF 位图再用 object 指定图片渲染。', document),
 ];
 
 type Request = { name: string; input: Omit<z.infer<typeof document>, 'action'>; data?: Uint8Array };
@@ -130,13 +131,19 @@ export async function executeVisual(name: string, args: unknown, ctx: Context & 
   if ((params.rect || params.object) && (action !== 'render' || params.pages?.length !== 1)) throw Error('区域与图片对象仅供单页渲染。');
   if (action === 'objects' && params.pages?.length !== 1) throw Error('请指定单页 pages。');
   const file = await resolveVisualFile(ctx, inputPath);
-  if (!/\.(?:pdf|pptx?)$/i.test(file)) throw Error('请使用 PDF、PPT 或 PPTX 文件。');
+  const mojian = /\.mojian$/i.test(file);
+  if (!mojian && !/\.(?:pdf|pptx?)$/i.test(file)) throw Error('请使用 PDF、PPT、PPTX 或 .mojian 文件。');
+  // A Mojian page can reference library-owned hidden assets. Do not bypass
+  // the Vault-only permission by letting an external reader follow them.
+  if (mojian && ctx.mode === 'vault') throw Error('墨笺页面包含笔记库资产，请使用本机只读或完全访问权限。');
+  if (mojian) await read(ctx, file, 0, 0);
   if ((action === 'objects' || params.object) && !/\.pdf$/i.test(file)) throw Error('仅 PDF 支持图片对象。');
   const relative = path.relative(ctx.root, file);
   const inVault = !path.isAbsolute(relative) && relative.split(path.sep).every(p => !p.startsWith('.') && p !== 'node_modules');
   // Preserve PDF.js range loading for Vault documents. Outside that scope
   // pass only the authorized file's bytes, never an arbitrary file URL.
-  const converted = /\.ppt$/i.test(file) ? await convertLegacyPpt(file, ctx.signal) : undefined;
+  const converted = mojian ? await convertMojian(file, ctx.signal)
+    : /\.ppt$/i.test(file) ? await convertLegacyPpt(file, ctx.signal) : undefined;
   const bytes = converted ?? (inVault ? (await read(ctx, file, 0, 1024)).bytes : await readBytes(ctx, file, 64 * 1024 * 1024));
   const header = Buffer.from(bytes.subarray(0, 1024));
   const valid = converted ? header.includes(Buffer.from('%PDF-')) : /\.pdf$/i.test(file) ? header.includes(Buffer.from('%PDF-'))

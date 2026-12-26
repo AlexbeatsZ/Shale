@@ -6,6 +6,8 @@ import path from 'node:path';
 import { makeVisualPdf, samplePng } from '../../tests/browser/fixtures/agentVisual';
 import { executeVisual, visualTools, type PdfClient } from './agentVisual';
 import { prepareFolder, workspacePaths } from './agentWorkspace';
+import { convertMojian } from './agentMojian';
+vi.mock('./agentMojian', () => ({ convertMojian: vi.fn() }));
 
 let base: string, root: string;
 const pdf = vi.fn<PdfClient>();
@@ -127,4 +129,36 @@ it('enforces single-page PDF object selection and keeps external slides isolated
   await executeVisual('view_document', { path: '../slides.pptx', action:'info' }, context('machine'));
   expect(pdf.mock.calls[0][0].input.path).toBe('document.pptx');
   expect(pdf.mock.calls[0][0].data).toBeInstanceOf(Uint8Array);
+});
+
+
+it('routes authorized Mojian notes through native PDF conversion without adding a tool', async () => {
+  const note = path.join(base, 'handwriting.mojian');
+  await fs.writeFile(note, '{"version":3}');
+  const bytes = new Uint8Array(makeVisualPdf(makePdfFixture));
+  const convert = vi.mocked(convertMojian);
+  convert.mockReset();
+  convert.mockResolvedValue(bytes);
+  const ctx = context('machine');
+  for (const [action, args, name] of [
+    ['info', {}, 'shale_get_pdf_metadata'],
+    ['read', {pages: [1]}, 'shale_read_pdf_pages'],
+    ['search', {query: 'needle'}, 'shale_search_pdf_text'],
+    ['render', {pages: [1], rect: [0.1,0.2,0.5,0.4]}, 'shale_render_pdf_pages'],
+  ] as const) {
+    pdf.mockResolvedValueOnce(action === 'render'
+      ? {pages: [{page: 1}], images: [{mimeType: 'image/jpeg', data: '/9j/AA=='}]}
+      : {page_count: 1});
+    const result = await executeVisual('view_document', {path: note, action, ...args}, ctx);
+    expect(convert).toHaveBeenLastCalledWith(note, ctx.signal);
+    expect(pdf).toHaveBeenLastCalledWith({name, input: {path: 'document.pdf', ...args}, data: bytes}, ctx.signal);
+    expect(JSON.parse(result.text).path).toBe(note);
+    if (action === 'render') expect(result.images).toEqual(['data:image/jpeg;base64,/9j/AA==']);
+  }
+  expect(await fs.readFile(note, 'utf8')).toBe('{"version":3}');
+  expect(visualTools.map(t => t.name)).toEqual(['view_image', 'view_document']);
+  await fs.writeFile(path.join(root, 'handwriting.mojian'), '{}');
+  await expect(executeVisual('view_document', {path: 'handwriting.mojian', action:'info'}, context()))
+    .rejects.toThrow('本机只读');
+  expect(convert).toHaveBeenCalledTimes(4);
 });
