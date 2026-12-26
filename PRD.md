@@ -1,5 +1,7 @@
 # PRD — Shale
 
+> Changelog 1.203（保存同步可靠性、长 HTML 跳动与跨块选区、全面审查修复）① 隔离库外应用数据路由（`/api/uistate`、`/api/drafts`、状态查询）与只读请求不再被文件同步租约直接 409 拒绝或计入写阻塞，Git 仅在本地提交/合并期间持写锁，过滤 `.tmp-*`/`.DS_Store` 并消除自写回声与 `fileSyncEngine` 同进程锁自撞，接入桌面 `powerMonitor` 休眠唤醒宽限期与保存 `VAULT_BUSY` 静默重试；② 新增指针手势期间的 `pointerRevealSelection` 自动显隐冻结，并更新 PRD 1.111：非空选区完整覆盖整个渲染图块/展示公式时保持渲染不展开源码，移除 `BlockWrapper` 的易变 `data-source-from` 防止上方输入重载 iframe，补齐 HTML 嵌入高度缓存/`estimatedHeight` 与 `.cm-scroller` `overflow-anchor: none`；③ 修复浮窗聚焦 DOM 重排破坏 `<webview>`/`<iframe>`、浮窗 WebViewer 焦点/快捷键错位、视口裁剪及账户管理/Agent 插话竞态；④ 根治 `search-core` 拼音缓存与大库启动 OOM、未闭合 `$$` O(N²)、MathJax 空白竞态、`\right.` 误删与 PDF 缩放重排；⑤ 收口路径穿越/全库删除、Callout SVG 白名单、插件代理 SSRF、Git 参数注入、Android 锁屏 `healthz` 超时与 `spawn git EACCES` 循环。
+
 > Changelog 1.202（Agent Page 保存与公式容错）最终回答优先原样写入；仅在消息边界被未闭合的代码围栏、展示公式或 HTML 块吞掉时尝试补齐结束符，仍无法区分消息边界才局部或整体使用纯文本围栏。公式源文不在存储阶段修补，渲染阶段仅在 MathJax 返回 merror 后重试已知的缺失花括号和 mhchem 光子下标模式。流式临时尾部隔离、续写恢复和消息身份核对保持不变。
 
 > Changelog 1.201（Agent 浮窗正式接入）移除旧开发样机 `/__agent-floating-test`，在工作区原生落地浮窗层 `FloatingLayer`。支持从 Markdown/PDF 选区「在浮窗中问 Agent」、顶部入口/命令/文件树打开真实 Agent Page 或文档浮窗、标题栏自由拖动与八向缩放、拖到顶部标签栏精准收起（不打断当前页面）或一键转为标签页打开，以及按住 Command/Ctrl 拖动标签页转回浮窗；浮窗与标签页共享同一 `DocumentSession`、`conversation`、视图模式与阅读位置，并随工作区持久化和重命名同步。见 docs/design/agent-floating-window.md。

@@ -149,7 +149,9 @@ export default function Workspace() {
       const isTab = data.types.includes(TAB_DRAG_TYPE);
       const sidebar = draggedSidebarKey(data);
       if (!isTab && !sidebar) return null;
-      const floatActive = isFloatModifier(e) || (isTab && tabDrag.float) || (!!sidebar && sidebarDrag.float);
+      const floatActive = isFloatModifier(e);
+      if (isTab) tabDrag.float = floatActive;
+      if (sidebar) sidebarDrag.float = floatActive;
       if (!floatActive) return null;
       const key = sidebar ?? tabDrag.path;
       if (!key) return null;
@@ -249,7 +251,9 @@ export default function Workspace() {
     if (!isTab && !sidebar) return;
     // Capture before CodeMirror so a tab never drops as text into the note.
     e.preventDefault(); e.stopPropagation();
-    const floatActive = isFloatModifier(e) || (isTab && tabDrag.float) || (!!sidebar && sidebarDrag.float);
+    const floatActive = isFloatModifier(e);
+    if (isTab) tabDrag.float = floatActive;
+    if (sidebar) sidebarDrag.float = floatActive;
     if (floatActive) {
       e.dataTransfer.dropEffect = isMacOS() ? 'move' : 'copy';
       setDrop(null);
@@ -266,7 +270,9 @@ export default function Workspace() {
     const sidebar = draggedSidebarKey(e.dataTransfer);
     if (!isTab && !sidebar) return;
     e.preventDefault(); e.stopPropagation();
-    const floatActive = isFloatModifier(e) || (isTab && tabDrag.float) || (!!sidebar && sidebarDrag.float);
+    const floatActive = isFloatModifier(e);
+    if (isTab) tabDrag.float = floatActive;
+    if (sidebar) sidebarDrag.float = floatActive;
     setTabFloatPreview(null);
     if (floatActive) {
       setDrop(null);

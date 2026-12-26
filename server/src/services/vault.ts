@@ -4,7 +4,7 @@ import { queueFileUpdate, type FileUpdateResult } from './fileupdates.js';
 import { allIndexedFiles, indexedFilesUnder } from './fileindex.js';
 import type { BatchMoveFailure, BatchMoveItem, BatchMoveResult } from '../contracts.js';
 import { getSettings } from './settings.js';
-import { readTextFile, withFileWrite, writeBinaryFile, writeTextFile } from './textFile.js';
+import { fileWriteKey, readTextFile, withFileWrite, writeBinaryFile, writeTextFile } from './textFile.js';
 import { getVaultRoot, resolveInVault, sameVaultFile, vaultPathKey, toRel, exists, ignoredVaultNames } from './vaultFile.js';
 import { planFolderTags } from '@shale/markdown-core';
 import { fileTitleError } from '@shale/search-core';
@@ -79,7 +79,7 @@ export async function createFolder(rel: string): Promise<void> {
 
 /** Path mutations queue with saves of the same paths; sorted keys cannot deadlock. */
 async function withPathWrites<T>(paths: string[], work: () => Promise<T>): Promise<T> {
-  const keys = [...new Set(paths.map(vaultPathKey))].sort();
+  const keys = [...new Set(paths.map(fileWriteKey))].sort();
   let result!: T;
   const run = (index: number): Promise<void> => index < keys.length
     ? withFileWrite(keys[index], () => run(index + 1))
@@ -272,7 +272,9 @@ async function createCopyTarget(create: () => Promise<void>, to: string): Promis
 
 /** Permanently delete a file or folder (no trash). */
 export async function remove(rel: string): Promise<void> {
+  const root = await getVaultRoot();
   const abs = await resolveInVault(rel);
+  if (abs === root) throw Object.assign(new Error('Cannot delete the vault root directory'), { status: 400 });
   const children = indexedFilesUnder(rel);
   await withPathWrites([abs], () => fs.rm(abs, { recursive: true, force: true }));
   for (const child of new Set([rel, ...children])) void queueFileUpdate(child, 'unlink');
@@ -281,10 +283,10 @@ export async function remove(rel: string): Promise<void> {
 
 /** Move a path into the vault trash folder, preserving relative layout. */
 export async function trash(rel: string): Promise<string> {
-  const s = await getSettings();
   const root = await getVaultRoot();
   const absFrom = await resolveInVault(rel);
-  const trashRoot = path.join(root, s.vault.trash);
+  if (absFrom === root) throw Object.assign(new Error('Cannot trash the vault root directory'), { status: 400 });
+  const trashRoot = await getTrashRoot();
   const dest = path.join(trashRoot, rel);
   await fs.mkdir(path.dirname(dest), { recursive: true });
   // avoid collision
@@ -323,7 +325,9 @@ export interface TrashItem {
 async function getTrashRoot(): Promise<string> {
   const s = await getSettings();
   const root = await getVaultRoot();
-  return path.join(root, s.vault.trash);
+  const trashDir = await resolveInVault(s.vault.trash || '.trash');
+  if (trashDir === root) throw Object.assign(new Error('Trash directory cannot be the vault root'), { status: 400 });
+  return trashDir;
 }
 
 /** Confirm `abs` lives inside the trash folder; return its trash-relative path. */

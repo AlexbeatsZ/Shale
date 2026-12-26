@@ -36,12 +36,12 @@ import { imageAt, imageCaption, imageEmbeds, imageReferenceText, isImageTarget, 
 import { applyImagePresentation, presentHtmlImages, markdownImageAt } from './imagePresentation';
 import { VIDEO_EXT_RE, AUDIO_EXT_RE } from './media';
 import { syntaxModel, blockModel, documentMetadata, embeddedFormulasField, setEmbeddedFormulas, sourceOf } from './syntaxModel';
-import { compositionSelection } from './inlineHtml';
+import { compositionSelection, selectionForReveal } from './editorSelection';
 import { sourceButton, sourceIsOpen, sourceOwns, forceRendered } from './sourceControls';
 import { answerCopyButton, blockActionButton, blockControls, knownReferenceButtons, referenceButtons } from './blockControls';
-import { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
-export { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
-import { BODY_HEADING_NODE, BODY_HEADING_LEVEL, bodyHeadingParts, changeTable, deleteTableSelection, editTableCell, type SourceChange, type TableModel, type TableOperation, type SourceSpan, stripQuotePrefix, sourceLinePrefix, selectionTouches, sanitizeHtmlFragment as sanitizeHtml } from '@shale/markdown-core';
+import { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly, requestHtmlRender, htmlRenderedState } from './renderState';
+export { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly, htmlRenderedState } from './renderState';
+import { BODY_HEADING_NODE, BODY_HEADING_LEVEL, bodyHeadingParts, changeTable, deleteTableSelection, editTableCell, type SourceChange, type TableModel, type TableOperation, type SourceSpan, stripQuotePrefix, sourceLinePrefix, selectionTouches, selectionPartiallyTouches, sanitizeHtmlFragment as sanitizeHtml } from '@shale/markdown-core';
 import { contextOf, renderContext, type FragmentController, type RenderMenuItem as LpMenuItem } from './renderContext';
 import { followRenderedLink, revealNavigation } from './fragmentNavigation';
 import { bindLinkActions } from './linkHotkeys';
@@ -193,13 +193,38 @@ class WikilinkWidget extends WidgetType {
   }
 }
 
-const htmlAttachmentMounts = new WeakMap<HTMLElement, () => void>();
+const htmlWidgetHeights = new Map<string, number>();
+function rememberHtmlHeight(key: string, height: number) {
+  if (!Number.isFinite(height) || height <= 0) return;
+  if (htmlWidgetHeights.size >= 500 && !htmlWidgetHeights.has(key)) {
+    const oldest = htmlWidgetHeights.keys().next().value;
+    if (oldest !== undefined) htmlWidgetHeights.delete(oldest);
+  }
+  htmlWidgetHeights.set(key, Math.round(height));
+}
+function hashHtmlKey(code: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < code.length; i++) { h ^= code.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return `${code.length}:${(h >>> 0).toString(36)}`;
+}
+
+const htmlAttachmentMounts = new WeakMap<HTMLElement, { stop: () => void; revealed: boolean; length: number }>();
 class HtmlAttachmentWidget extends WidgetType {
   constructor(readonly target: string, readonly length: number, readonly content: HtmlContent, readonly identity: object, readonly revealed: boolean) { super(); }
+  private get heightKey() { return 'attach:' + (this.content.attachment?.id ?? this.target); }
+  get estimatedHeight() {
+    const fixed = this.content.attachment?.parameters.height;
+    if (fixed) return fixed;
+    return htmlWidgetHeights.get(this.heightKey) ?? -1;
+  }
   eq(other: HtmlAttachmentWidget) { return other.target === this.target && other.length === this.length &&
     other.revealed === this.revealed && other.identity === this.identity && other.content.number === this.content.number && other.content.attachment?.rawAlias === this.content.attachment?.rawAlias && other.content.attachment?.id === this.content.attachment?.id; }
   updateDOM(wrap: HTMLElement, _view: EditorView, previous: HtmlAttachmentWidget) {
-    if (previous.target !== this.target || previous.revealed !== this.revealed || previous.identity !== this.identity) return false;
+    if (previous.target !== this.target || previous.identity !== this.identity) return false;
+    const mount = htmlAttachmentMounts.get(wrap);
+    if (mount) { mount.revealed = this.revealed; mount.length = this.length; }
+    if (this.revealed) wrap.dataset.imageSourceLength = String(this.length);
+    else delete wrap.dataset.imageSourceLength;
     this.present(wrap); return true;
   }
   private present(wrap: HTMLElement) {
@@ -224,8 +249,9 @@ class HtmlAttachmentWidget extends WidgetType {
     wrap.className = 'cm-html-attachment cm-image-wrap';
     if (this.revealed) wrap.dataset.imageSourceLength = String(this.length);
     const content = doc.createElement('div'); content.className = 'cm-html-content';
+    const mount = { stop: () => {}, revealed: this.revealed, length: this.length };
     const range = () => {
-      const source = sourceOf(view.state), from = view.posAtDOM(wrap) - (this.revealed ? this.length : 0);
+      const source = sourceOf(view.state), from = view.posAtDOM(wrap) - (mount.revealed ? mount.length : 0);
       const current = htmlContents(source.model).find(entry => entry.representation === 'attachment' && entry.from === source.from + from);
       if (!current) throw new Error('原 HTML 已变化，请重试');
       return { from, to: from + current.to - current.from };
@@ -233,12 +259,17 @@ class HtmlAttachmentWidget extends WidgetType {
     const controls = blockControls(view, { range, kind: 'html' }, view.state.readOnly ? undefined : sourceButton(view, range, 'HTML 附件引用'));
     const caption = doc.createElement('span'); caption.className = 'cm-image-caption';
     wrap.append(controls, content, caption); this.present(wrap);
-    const stopFrame = mountHtmlAttachment(content, context.rawUrl(this.target), this.target, () => view.requestMeasure());
+    const key = this.heightKey;
+    const stopFrame = mountHtmlAttachment(content, context.rawUrl(this.target), this.target, () => view.requestMeasure(), undefined, {
+      height: htmlWidgetHeights.get(key),
+      measured: height => rememberHtmlHeight(key, height),
+    });
     const stopResize = bindImageResize(view, wrap);
-    htmlAttachmentMounts.set(wrap, () => { stopResize(); stopFrame(); });
+    mount.stop = () => { stopResize(); stopFrame(); };
+    htmlAttachmentMounts.set(wrap, mount);
     return wrap;
   }
-  destroy(dom: HTMLElement) { htmlAttachmentMounts.get(dom)?.(); htmlAttachmentMounts.delete(dom); }
+  destroy(dom: HTMLElement) { htmlAttachmentMounts.get(dom)?.stop(); htmlAttachmentMounts.delete(dom); }
 }
 
 const imageReferenceMounts = new WeakMap<HTMLElement, RenderLifetime>();
@@ -1073,7 +1104,7 @@ function buildDiagrams(state: EditorState): DecorationSet {
     const language = diagramLanguage(state, block);
     if (!language) continue;
     if (blockEffectOwns(state, block)) continue;
-    const revealed = sourceIsOpen(state, block) || (!forceRendered(state, block) && selectionTouches(block, state.field(compositionSelection).selection.ranges, ro));
+    const revealed = sourceIsOpen(state, block) || (!forceRendered(state, block) && selectionPartiallyTouches(block, selectionForReveal(state).ranges, ro));
     const source = sourceOf(state);
     const entry = numbered(state, academicBlocks(source.model).find(item => item.kind === language && item.from === source.from + block.from));
     const caption = entry ? fenceLabels[language] + ' ' + entry.number : '';
@@ -1131,29 +1162,17 @@ export const diagramField = StateField.define<DecorationSet>({
 
 /* ---------------- ```html preview (Render HTML button) ---------------- */
 
-/** Explicitly opt a fenced HTML block into sandbox execution, independently of editing. */
-const requestHtmlRender = StateEffect.define<number>();
-
-/** Positions (opening-fence line starts) whose ```html block is rendered. */
-export const htmlRenderedState = StateField.define<readonly number[]>({
-  create: () => [],
-  update(value, tr) {
-    let v = tr.docChanged ? value.map((p) => tr.changes.mapPos(p, 1)) : value;
-    for (const e of tr.effects) {
-      if (e.is(requestHtmlRender) && !v.includes(e.value)) v = [...v, e.value];
-    }
-    return v;
-  },
-});
-
 /** Notes opt in manually. Answers only preview inside an additional navigation sandbox. */
 const htmlPreviewMounts = new WeakMap<HTMLElement, { stop: () => void; range: SourceSpan }>();
 class HtmlPreviewWidget extends WidgetType {
-  // CodeMirror may discard offscreen DOM while retaining this decoration.
-  private answerHeight?: number;
+  private readonly heightKey: string;
 
   constructor(readonly code: string, readonly range: { from: number; to: number }, readonly rendered: boolean, readonly caption = '', readonly agent = false) {
     super();
+    this.heightKey = rendered ? 'preview:' + hashHtmlKey(code) : '';
+  }
+  get estimatedHeight() {
+    return this.rendered ? (htmlWidgetHeights.get(this.heightKey) ?? -1) : -1;
   }
   eq(o: HtmlPreviewWidget) {
     return o.range.from === this.range.from && o.range.to === this.range.to && o.rendered === this.rendered && o.code === this.code && o.caption === this.caption && o.agent === this.agent;
@@ -1168,7 +1187,8 @@ class HtmlPreviewWidget extends WidgetType {
     return true;
   }
   ignoreEvent() {
-    return false;
+    // Rendered HTML cards keep controls/iframe interactive without accidentally unfolding 100+ lines of raw HTML on margin clicks.
+    return this.rendered;
   }
   toDOM(view: EditorView) {
     const wrap = document.createElement('div');
@@ -1192,9 +1212,12 @@ class HtmlPreviewWidget extends WidgetType {
       const source = sourceOf(view.state), html = htmlContents(source.model).find(entry => entry.from === source.from + this.range.from);
       if (html) caption.textContent = htmlCaption(numbered(view.state, html));
       wrap.append(controls, content, caption);
-      mount.stop = mountHtmlAttachment(content, '/', 'HTML', () => view.requestMeasure(), this.code, this.agent ? {
-        height: this.answerHeight, measured: height => { this.answerHeight = height; },
-      } : undefined);
+      const key = this.heightKey;
+      mount.stop = mountHtmlAttachment(content, '/', 'HTML', () => view.requestMeasure(), this.code, {
+        agent: this.agent,
+        height: htmlWidgetHeights.get(key),
+        measured: height => rememberHtmlHeight(key, height),
+      });
       htmlPreviewMounts.set(wrap, mount);
     } else {
       const button = document.createElement('button');
@@ -1219,11 +1242,12 @@ function buildHtmlPreview(state: EditorState): DecorationSet {
   const agent = context.agentHtmlPreview === true && state.field(livePreviewReadonly, false) === true;
   if (!state.field(livePreviewState, false) || !(agent || context.allowHtmlExecution)) return Decoration.none;
   const renderedKeys = state.field(htmlRenderedState, false) ?? [];
+  const revealRanges = selectionForReveal(state).ranges;
   const ranges: Range<Decoration>[] = [];
   for (const block of state.field(blockModel).containers) {
     if (block.kind !== 'code' || block.language.toLowerCase() !== 'html' || !block.closed || blockEffectOwns(state, block)) continue;
     const range = { from: block.from, to: block.to };
-    const revealed = sourceIsOpen(state, range) || (!forceRendered(state, range) && selectionTouches(range, state.field(compositionSelection).selection.ranges, !!state.field(livePreviewReadonly, false)));
+    const revealed = sourceIsOpen(state, range) || (!forceRendered(state, range) && selectionPartiallyTouches(range, revealRanges, !!state.field(livePreviewReadonly, false)));
     const rendered = agent || renderedKeys.includes(block.from);
     const source = sourceOf(state), html = htmlContents(source.model).find(entry => entry.from === source.from + range.from);
     if (rendered) {
@@ -2015,10 +2039,11 @@ class HtmlBlockWidget extends WidgetType {
     div.className = 'cm-html-block';
     const lifetime = new RenderLifetime(); imageMounts.set(div, lifetime);
     const imageTargets: string[] = [];
-    const safe = sanitizeHtml(this.html);
-    const parsed = document.createElement('template'); parsed.innerHTML = safe;
-    parsed.content.querySelectorAll('img').forEach(img => imageTargets.push(img.getAttribute('src') ?? ''));
-    div.innerHTML = sanitizeHtml(this.html, contextOf(view).rawUrl);
+    const resolveRawUrl = contextOf(view).rawUrl;
+    div.innerHTML = sanitizeHtml(this.html, target => {
+      imageTargets.push(target);
+      return resolveRawUrl(target);
+    });
     presentHtmlImages(div, imageTargets, () => view.requestMeasure(), lifetime.signal);
     const range = this.range;
     if (range && this.referenceable) {
@@ -2094,7 +2119,10 @@ const diagramLines = StateField.define<readonly number[]>({
         tr.startState.field(livePreviewState)) return lines;
     const positions: number[] = [];
     for (const link of tr.state.field(documentMetadata).linkOccurrences) {
-      if (!link.embed || !/^\^(?:svg|mermaid)-/.test(link.target) || !resolved.has(link.target)) continue;
+      if (!link.embed) continue;
+      const isDiagramRef = /^\^(?:svg|mermaid|html)-/.test(link.target) && resolved.has(link.target);
+      const isHtmlFile = /\.html?(?:[|#?]|$)/i.test(link.target);
+      if (!isDiagramRef && !isHtmlFile) continue;
       const line = tr.state.doc.lineAt(link.from);
       if (line.from === link.from && line.to === link.to) positions.push(line.from);
     }
@@ -2111,7 +2139,7 @@ const diagramLines = StateField.define<readonly number[]>({
 function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: ChangeDesc): DecorationSet {
   const all: Range<Decoration>[] = [];
   const composition = view.state.field(compositionSelection);
-  const sel = composition.selection;
+  const sel = selectionForReveal(view.state);
   const doc = view.state.doc;
   const requested = (contextOf(view) as ProjectionContext).headingRequest;
   const shift = requested ? headingOffset(requested, view.state.field(documentMetadata).headings) : 0;
@@ -2125,7 +2153,7 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
     const source = sourceOf(view.state), content = numbered(view.state, htmlContents(source.model).find(entry => entry.representation === 'attachment' && entry.from === source.from + from));
     if (!content) return;
     const prior = htmlPrior.get(`${from}:${to}`), identity = prior?.target === target ? prior.identity : {};
-    return new HtmlAttachmentWidget(target, to - from, content, identity, touches(from, to));
+    return new HtmlAttachmentWidget(target, to - from, content, identity, partiallyTouches(from, to));
   };
 
   // Overlap guard: two content-replacing decorations may not overlap, or CM
@@ -2147,8 +2175,12 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
     return selectionTouches({ from, to }, sel.ranges) ||
       (keepClosingMark && composition.active && composition.left.ranges.some(range => range.empty && range.head === to));
   };
+  const partiallyTouches = (from: number, to: number) => {
+    if (readonly || forceRendered(view.state, { from, to })) return false;
+    return selectionPartiallyTouches({ from, to }, sel.ranges);
+  };
   const visualReplace = (from: number, to: number, widget: WidgetType) => {
-    if (touches(from, to)) all.push(Decoration.widget({ widget, side: 1 }).range(to));
+    if (partiallyTouches(from, to)) all.push(Decoration.widget({ widget, side: 1 }).range(to));
     else pushReplace(from, to, Decoration.replace({ widget }));
   };
   const lineActive = (pos: number) => {
@@ -2173,7 +2205,7 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
   // tables: skip plugin decorations inside a block that's shown (caret outside).
   const htmlBlocks = scanHtmlBlocks(view.state);
   const renderedHtml = (from: number, to: number) =>
-    htmlBlocks.some((h) => from >= h.from && to <= h.to && !touches(h.from, h.to));
+    htmlBlocks.some((h) => from >= h.from && to <= h.to && !partiallyTouches(h.from, h.to));
 
   // Inline code and code blocks are literal — wikilink/embed/link/tag syntax
   // inside them must stay raw (e.g. `![[file]]` in backticks is not an embed).
@@ -2636,7 +2668,7 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
           const parameters = image?.parameters ?? parseImageParameters(href, alias);
           hasRenderedImage = true;
           visualReplace(s, e, new ImageWidget(attachmentUrl(parameters.target, view), alias ?? '',
-            parameters.width, parameters.height, readonly, href, image, touches(s, e) ? e - s : 0));
+            parameters.width, parameters.height, readonly, href, image, partiallyTouches(s, e) ? e - s : 0));
         } else if (isEmbed && (VIDEO_EXT_RE.test(href) || AUDIO_EXT_RE.test(href))) {
           // `![[clip.mp4]]` / `![[song.mp3]]` → native HTML5 player like Shale.
           const kind = VIDEO_EXT_RE.test(href) ? 'video' : 'audio';
@@ -2656,7 +2688,7 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
           // `![[note]]` (no binary extension) → real transclusion like Shale.
           const formulas = projectedNumbers(view.state).equations;
           const instances = formulas.occurrences.filter(occurrence => occurrence.embed && occurrence.from === formulas.from + s);
-          visualReplace(s, e, new NoteEmbedWidget(href, e - s, embedHeadingRequest(parts.alias), touches(s, e), projectedNumbers(view.state).instances.get(s), instances));
+          visualReplace(s, e, new NoteEmbedWidget(href, e - s, embedHeadingRequest(parts.alias), partiallyTouches(s, e), projectedNumbers(view.state).instances.get(s), instances));
         } else {
           // LP shows the raw target text (`Note#Head`); the `Note > Head` display
           // form is reading-view behaviour and goes into aria-label like Shale.
@@ -2704,7 +2736,7 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
         const webLoadable = /^(https?|data|blob|file):/i.test(parameters.target);
         const src = webLoadable ? parameters.target : attachmentUrl(parameters.target, view);
         hasRenderedImage = true;
-        visualReplace(s, e, new ImageWidget(src, alt, parameters.width, parameters.height, readonly, url, image, touches(s, e) ? e - s : 0));
+        visualReplace(s, e, new ImageWidget(src, alt, parameters.width, parameters.height, readonly, url, image, partiallyTouches(s, e) ? e - s : 0));
       }
 
       // Reference-style images share the same per-instance alt properties; their
@@ -2726,7 +2758,7 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
         const src = /^(https?|data|blob|file):/i.test(parameters.target) ? parameters.target : attachmentUrl(parameters.target, view);
         hasRenderedImage = true; imageSpans.push({ from: from - line.from, to: to - line.from });
         visualReplace(from, to, new ImageWidget(src, image.rawAlias ?? '', parameters.width,
-          parameters.height, readonly, image.target, image, touches(from, to) ? to - from : 0));
+          parameters.height, readonly, image.target, image, partiallyTouches(from, to) ? to - from : 0));
       }
       imageSpans.sort((a, b) => a.from - b.from);
 
@@ -2987,11 +3019,12 @@ function buildHtmlBlocks(state: EditorState): DecorationSet {
   const blocks = scanHtmlBlocks(state);
   if (!blocks.length) return Decoration.none;
   const ro = state.field(livePreviewReadonly, false) ?? false;
+  const revealRanges = selectionForReveal(state).ranges;
   const ranges: Range<Decoration>[] = [];
   for (const b of blocks) {
     if (blockEffectOwns(state, b)) continue;
     const touched = !forceRendered(state, b) &&
-      selectionTouches(b, state.field(compositionSelection).selection.ranges, ro);
+      selectionPartiallyTouches(b, revealRanges, ro);
     const depth = sourceLinePrefix(state.doc.lineAt(b.from).text).split('>').length - 1;
     const html = state.doc.sliceString(b.from, b.to).split('\n').map(line => stripQuotePrefix(line, depth)).join('\n');
     const source = sourceOf(state), content = htmlContents(source.model).find(entry => entry.from === source.from + b.from);

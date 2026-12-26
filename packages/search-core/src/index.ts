@@ -114,7 +114,9 @@ function reachable(query: string, text: string, options: SearchOptions, table: F
   if (options.caseSensitive) return true;
   const needed = letterMask(query);
   if (!needed) return true;
-  let mask = table.masks.get(text);
+  // Never pin long note bodies (up to 100 KB each) as keys in the module-global Map.
+  const cacheable = text.length <= 256;
+  let mask = cacheable ? table.masks.get(text) : undefined;
   if (mask === undefined) {
     let letters = 0, starts = 0;
     for (const char of text.toLowerCase())
@@ -123,8 +125,10 @@ function reachable(query: string, text: string, options: SearchOptions, table: F
         starts |= letterMask(form[0]);
       }
     mask = { letters, starts };
-    if (table.masks.size >= 65536) table.masks.clear();
-    table.masks.set(text, mask);
+    if (cacheable) {
+      if (table.masks.size >= 4096) table.masks.clear();
+      table.masks.set(text, mask);
+    }
   }
   if ((needed & ~mask.letters) !== 0) return false;
   const first = query.charCodeAt(0) - A;

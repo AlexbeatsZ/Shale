@@ -24,7 +24,7 @@ export interface Recovery {
 function delay(attempt: number, after: string | null) {
   if (after) {
     const ms = /^\d+(\.\d+)?$/.test(after) ? Number(after) * 1000 : Date.parse(after) - Date.now();
-    if (Number.isFinite(ms)) return Math.min(2_147_483_647, Math.max(0, ms));
+    if (Number.isFinite(ms)) return Math.min(120_000, Math.max(0, ms));
   }
   return Math.round(1000 * 2 ** (attempt - 1) * (0.9 + Math.random() * 0.2));
 }

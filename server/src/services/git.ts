@@ -58,9 +58,9 @@ function queueGit<T>(fn: () => Promise<T>): Promise<T> {
   return result;
 }
 
-function withGitLock<T>(fn: () => Promise<T>): Promise<T> {
+function withGitLock<T>(fn: () => Promise<T>, holdVaultWrite = true): Promise<T> {
   return queueGit(async () => {
-    const release = beginBackgroundVaultWrite();
+    const release = holdVaultWrite ? beginBackgroundVaultWrite() : () => {};
     try { return await fn(); }
     finally { release(); }
   });
@@ -71,17 +71,18 @@ function withGitLock<T>(fn: () => Promise<T>): Promise<T> {
 // avoid re-entering the queue and dead-locking.
 export const status = (): Promise<GitStatus> => queueGit(statusImpl);
 export const pull = (): Promise<string> => withGitLock(async () => { await requireGitTransport(); return pullImpl(); });
-export const push = (): Promise<string> => withGitLock(pushImpl);
+export const push = (): Promise<string> => withGitLock(pushImpl, false);
 export const commitAll = (message?: string): Promise<string> => withGitLock(() => commitAllImpl(message));
 export const init = (): Promise<void> => withGitLock(initImpl);
 export const sync = (message?: string): Promise<{ ok: boolean; log: string[] }> =>
-  withGitLock(async () => await nativeSyncEnabled() ? backupImpl(message) : syncImpl(message));
+  queueGit(async () => await nativeSyncEnabled() ? backupImpl(message) : syncImpl(message));
 
 /** Connection files hold access tokens. Git backup never records them; file sync still carries them between devices. */
 const CREDENTIAL_CONFIGURATION_PATHS = [FILE_SYNC_CONFIGURATION_PATH, GIT_CONFIGURATION_PATH];
+const CREDENTIAL_CONFIGURATION_LOWER = new Set(CREDENTIAL_CONFIGURATION_PATHS.map(file => file.toLowerCase()));
 // An exact-match glob avoids git add treating an ignored file as explicitly requested.
 const CREDENTIAL_ADD_EXCLUSIONS = CREDENTIAL_CONFIGURATION_PATHS.map(file =>
-  `:(exclude,top,glob)${file.replace(/\.jsonc$/, '.json[c]')}`);
+  `:(icase,exclude,top,glob)${file.replace(/\.jsonc$/, '.json[c]')}`);
 
 /** Exclude the connection files and untrack copies committed by earlier versions; working files stay. */
 async function excludeCredentialConfigurations(client: SimpleGit): Promise<void> {
@@ -106,8 +107,15 @@ async function requireGitTransport(): Promise<void> {
 
 async function backupImpl(message?: string): Promise<{ ok: boolean; log: string[] }> {
   const client = await git();
-  if (!await isRepo(client)) await initImpl();
-  const output = [await commitAllImpl(message)];
+  let output: string[];
+  // Hold the vault write gate only during local repo/index mutation, not during network git push/LFS.
+  const release = beginBackgroundVaultWrite();
+  try {
+    if (!await isRepo(client)) await initImpl();
+    output = [await commitAllImpl(message)];
+  } finally {
+    release();
+  }
   const settings = await gitPreferences();
   if (!settings.remote) return { ok: true, log: output };
   const identity = createHash('sha256').update(`${hostname()}:${vaultPathKey(await getVaultRoot())}`).digest('hex').slice(0, 16);
@@ -145,7 +153,7 @@ export function recordSyncConflict(root: string, snapshot: ConflictSnapshot): Pr
       for (const side of ['local', 'remote'] as const) {
         await isolated.raw(parent ? ['read-tree', parent] : ['read-tree', '--empty']);
         await isolated.raw(['update-index', '--force-remove', '--', ...CREDENTIAL_CONFIGURATION_PATHS]);
-        for (const file of snapshot.files.filter(entry => !CREDENTIAL_CONFIGURATION_PATHS.includes(entry.path))) {
+        for (const file of snapshot.files.filter(entry => !CREDENTIAL_CONFIGURATION_LOWER.has(entry.path.toLowerCase()))) {
           const source = file[side];
           if (source) {
             const object = (await isolated.raw(['hash-object', '-w', '--no-filters', '--', source])).trim();
@@ -374,12 +382,14 @@ export async function log(filePath: string, limit = 50): Promise<GitCommit[]> {
   }
 }
 
-/** File contents at a specific commit (`git show <hash>:<path>`). */
+/** File contents at a specific commit (`git cat-file blob <hash>:<path>`). */
 export async function showFile(hash: string, filePath: string): Promise<string> {
-  const g = await git();
+  if (!/^[0-9a-f]{4,64}$/i.test(hash)) throw Object.assign(new Error('Invalid commit hash'), { status: 400 });
+  if (!filePath || filePath.startsWith('-') || /[\0\r\n]/.test(filePath) || filePath.split(/[\\/]/).includes('..'))
+    throw Object.assign(new Error('Invalid file path'), { status: 400 });
+  const g = await git(true);
   await requireVaultRepo(g);
-  // simple-git's show() takes the pathspec as one element; `<hash>:<path>`.
-  return g.show([`${hash}:${filePath}`]);
+  return g.raw(['cat-file', 'blob', `${hash}:${filePath}`]);
 }
 
 async function hasMergeHead(g: SimpleGit): Promise<boolean> {
@@ -540,10 +550,17 @@ async function pushImpl(): Promise<string> {
 
 // Debounced auto-commit (+push) after saves, when enabled in settings.
 let autoCommitTimer: NodeJS.Timeout | null = null;
+export function cancelAutoCommit(): void {
+  if (autoCommitTimer) { clearTimeout(autoCommitTimer); autoCommitTimer = null; }
+}
 export function scheduleAutoCommitOnSave(): void {
   if (autoCommitTimer) clearTimeout(autoCommitTimer);
+  const scheduledRoot = getVaultRoot().then(vaultPathKey).catch(() => undefined);
   autoCommitTimer = setTimeout(async () => {
+    autoCommitTimer = null;
     try {
+      const origin = await scheduledRoot;
+      if (origin && vaultPathKey(await getVaultRoot()) !== origin) return;
       const s = await gitPreferences();
       if (!s.enabled || !s.autoCommitOnSave || await nativeSyncEnabled()) return;
       // Full sync (pull→merge→push), not a bare push: pushing without first
@@ -558,6 +575,7 @@ export function scheduleAutoCommitOnSave(): void {
       console.warn('[git] auto-commit failed:', redactUrlCreds(e.message));
     }
   }, 5000);
+  autoCommitTimer.unref();
 }
 
 /** Convenience: stage+commit+pull+push in one go. Reports conflicts. Runs entirely
@@ -566,19 +584,24 @@ export function scheduleAutoCommitOnSave(): void {
 async function syncImpl(message?: string): Promise<{ ok: boolean; log: string[] }> {
   const log: string[] = [];
   const g = await git();
-  if (!(await isRepo(g))) {
-    await initImpl();
-    log.push('Initialized repository');
-  }
+  const release = beginBackgroundVaultWrite();
   try {
-    log.push(await commitAllImpl(message));
-  } catch (error) {
-    return { ok: false, log: [...log, `Commit failed: ${redactUrlCreds(error instanceof Error ? error.message : error)}`] };
-  }
-  try {
-    log.push(await pullImpl(true));
-  } catch (error) {
-    return { ok: false, log: [...log, `Pull failed: ${redactUrlCreds(error instanceof Error ? error.message : error)}`] };
+    if (!(await isRepo(g))) {
+      await initImpl();
+      log.push('Initialized repository');
+    }
+    try {
+      log.push(await commitAllImpl(message));
+    } catch (error) {
+      return { ok: false, log: [...log, `Commit failed: ${redactUrlCreds(error instanceof Error ? error.message : error)}`] };
+    }
+    try {
+      log.push(await pullImpl(true));
+    } catch (error) {
+      return { ok: false, log: [...log, `Pull failed: ${redactUrlCreds(error instanceof Error ? error.message : error)}`] };
+    }
+  } finally {
+    release();
   }
   try {
     log.push(await pushImpl());

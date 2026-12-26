@@ -229,15 +229,21 @@ export function mathRegions(model: MarkdownModel, languages: readonly string[] =
         depth = Math.max(0, depth + (text[end] === '{' ? 1 : -1));
         continue;
       }
-      if (display && text[end] === '\n' && /^\n(?: {0,3}> ?)*#{1,7}\s/.test(text.slice(end))) {
-        // A heading-shaped TeX line is allowed in a properly delimited block.
-        // Do not consume the next section's single-line display as its closer.
-        const closing = text.indexOf('$$', end + 1);
-        const closingStart = text.lastIndexOf('\n', closing - 1) + 1;
-        const closingEnd = text.indexOf('\n', closing);
-        if (!/^\s*(?:\n|$)/.test(text.slice(bodyFrom)) || closing < 0 ||
-          !/^(?: {0,3}> ?)*[ \t]*$/.test(text.slice(closingStart, closing)) ||
-          !/^[ \t]*(?:\^[\p{L}\p{N}-]+[ \t]*)?$/u.test(text.slice(closing + 2, closingEnd < 0 ? text.length : closingEnd))) break;
+      if (display && text[end] === '\n') {
+        const nextLineEnd = text.indexOf('\n', end + 1);
+        const headingLine = text.slice(end + 1, nextLineEnd < 0 ? text.length : nextLineEnd);
+        if (/^(?: {0,3}> ?)*#{1,7}\s/.test(headingLine)) {
+          // A heading-shaped TeX line is allowed in a properly delimited block.
+          // Do not consume the next section's single-line display as its closer.
+          const firstLineEnd = text.indexOf('\n', bodyFrom);
+          const openingRest = text.slice(bodyFrom, firstLineEnd < 0 ? text.length : firstLineEnd);
+          const closing = text.indexOf('$$', end + 1);
+          const closingStart = text.lastIndexOf('\n', closing - 1) + 1;
+          const closingEnd = text.indexOf('\n', closing);
+          if (!/^\s*$/.test(openingRest) || closing < 0 ||
+            !/^(?: {0,3}> ?)*[ \t]*$/.test(text.slice(closingStart, closing)) ||
+            !/^[ \t]*(?:\^[\p{L}\p{N}-]+[ \t]*)?$/u.test(text.slice(closing + 2, closingEnd < 0 ? text.length : closingEnd))) break;
+        }
       }
       if (text[end] !== '$' || isEscaped(text, end)) continue;
       if (

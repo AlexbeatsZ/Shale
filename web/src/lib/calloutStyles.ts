@@ -124,17 +124,43 @@ function escapeAttr(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ALLOWED_SVG_TAGS = new Set([
+  'svg', 'g', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse',
+  'defs', 'lineargradient', 'radialgradient', 'stop', 'clippath',
+]);
+const ALLOWED_SVG_ATTRS = new Set([
+  'xmlns', 'viewbox', 'width', 'height', 'fill', 'stroke', 'stroke-width', 'stroke-linecap',
+  'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-miterlimit', 'stroke-opacity',
+  'fill-opacity', 'fill-rule', 'clip-rule', 'opacity', 'transform', 'd', 'cx', 'cy', 'r', 'rx', 'ry',
+  'x', 'y', 'x1', 'y1', 'x2', 'y2', 'points', 'offset', 'stop-color', 'stop-opacity', 'id',
+  'gradientunits', 'gradienttransform', 'preserveaspectratio', 'class', 'aria-hidden', 'focusable',
+]);
+
 function sanitizeSvg(markup: string): string | undefined {
   const doc = new DOMParser().parseFromString(markup, 'image/svg+xml');
   const svg = doc.documentElement;
-  if (svg.nodeName !== 'svg' || doc.querySelector('parsererror')) return undefined;
-  svg.querySelectorAll('script, foreignObject').forEach(node => node.remove());
-  for (const element of [svg, ...svg.querySelectorAll('*')]) {
-    for (const attr of [...element.attributes]) {
-      if (/^on/i.test(attr.name) || /^\s*javascript:/i.test(attr.value)) element.removeAttribute(attr.name);
+  if (svg.localName !== 'svg' || doc.querySelector('parsererror')) return undefined;
+  const cleanNode = (node: Element): Element | null => {
+    const tag = node.localName.toLowerCase();
+    if (!ALLOWED_SVG_TAGS.has(tag)) return null;
+    const out = document.createElementNS(SVG_NS, node.localName);
+    for (const attr of [...node.attributes]) {
+      const name = attr.name.toLowerCase();
+      if (!ALLOWED_SVG_ATTRS.has(name)) continue;
+      const val = attr.value.trim();
+      // Reject url(...) references except internal #id fragments.
+      if (/url\s*\(/i.test(val) && !/^url\(\s*#[\w-]+\s*\)$/i.test(val)) continue;
+      out.setAttribute(attr.name, attr.value);
     }
-  }
-  return svg.outerHTML;
+    for (const child of [...node.children]) {
+      const cleaned = cleanNode(child);
+      if (cleaned) out.appendChild(cleaned);
+    }
+    return out;
+  };
+  const safe = cleanNode(svg);
+  return safe?.outerHTML;
 }
 
 function loadLucide() {

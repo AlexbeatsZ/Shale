@@ -23,10 +23,14 @@ export function PageSlot({ session, page, width, root, anchorWithin, onLayoutScr
   const host = useRef<HTMLDivElement>(null);
   const visible = usePdfVisible(root, host);
   const [ratio, setRatio] = useState(session.resource?.pageRatio ?? 792 / 612);
-  const previousHeight = useRef(width * ratio);
+  const previous = useRef({ width, ratio });
   useLayoutEffect(() => {
-    const height = width * ratio, delta = height - previousHeight.current;
-    previousHeight.current = height;
+    const prev = previous.current;
+    previous.current = { width, ratio };
+    // Only compensate scrollTop when an individual page's aspect ratio settles; width changes
+    // are anchored once for the whole viewport by usePdfZoom without O(N) reflows.
+    if (prev.width !== width || prev.ratio === ratio) return;
+    const delta = width * (ratio - prev.ratio);
     const top = root.current?.getBoundingClientRect().top ?? 0, scope = anchorWithin?.current?.getBoundingClientRect();
     if (delta && page < session.getSnapshot().currentPage && root.current && (!anchorWithin || scope && scope.top <= top && scope.bottom > top)) {
       if (onLayoutScroll) onLayoutScroll(delta); else root.current.scrollTop += delta;

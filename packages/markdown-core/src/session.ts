@@ -197,6 +197,9 @@ export class DocumentSession {
     return 'review';
   }
 
+  /** Last persisted revision token (used to ignore self-write watcher echoes). */
+  get baseRevision(): string | undefined { return this.base.revision; }
+
   /** Adopt a disk version as the new save base while keeping the current text; the next save writes over it. */
   rebase(raw: string, revision: string | undefined): void {
     this.base = { raw, revision };
@@ -219,7 +222,10 @@ export class DocumentSession {
       return Promise.reject(Object.assign(new Error('磁盘上的版本与本机不同，保存已暂停，未保存内容仍保留；请在笔记顶部审阅两个版本'), { code: 'DISK_REVIEW_PENDING' }));
     // A failed reviewed write keeps the original baseline and conflict.
     this.requested = true;
-    this.pending ??= this.persist(diskReview).finally(() => { this.pending = undefined; });
+    if (!this.pending) {
+      const promise = this.persist(diskReview);
+      this.pending = promise;
+    }
     return this.pending;
   }
 
@@ -247,6 +253,7 @@ export class DocumentSession {
       throw error;
     } finally {
       this.saving = false;
+      this.pending = undefined;
       this.emit();
     }
   }

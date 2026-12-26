@@ -23,3 +23,18 @@ export const livePreviewReadonly = StateField.define<boolean>({
     return value;
   },
 });
+
+/** Explicitly opt a fenced HTML block into sandbox execution, independently of editing. */
+export const requestHtmlRender = StateEffect.define<number>();
+
+/** Positions (opening-fence line starts) whose ```html block is rendered. */
+export const htmlRenderedState = StateField.define<readonly number[]>({
+  create: () => [],
+  update(value, tr) {
+    let v = tr.docChanged ? value.map((p) => tr.changes.mapPos(p, 1)) : value;
+    for (const e of tr.effects) {
+      if (e.is(requestHtmlRender) && !v.includes(e.value)) v = [...v, e.value];
+    }
+    return v;
+  },
+});

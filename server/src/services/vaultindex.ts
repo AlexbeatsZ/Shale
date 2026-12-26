@@ -134,17 +134,36 @@ export async function rebuildVaultIndex(restore: boolean | Promise<SearchCache |
     }
   if (!engine) {
     engine = new QmdEngine(next);
-    if (large) engine.deferLargeIndex(new Promise<void>(resolve => { startLargeIndex = resolve; }));
-    let indexedNotes = 0;
-    for (const [rel, entry] of next.entries) {
-      if (entry.kind !== 'file' || !MARKDOWN.test(rel)) continue;
-      try {
-        const snapshot = await readFileSnapshot(rel);
-        engine.upsertNote(rel, parseNote(rel, snapshot.content));
-        if (++indexedNotes % 50 === 0 && runtimeCapabilities.indexProgress)
-          console.log(`[vault index] parsed ${indexedNotes} notes`);
-      } catch (error) {
-        console.warn('[vault index] unreadable note', rel, error);
+    if (large) {
+      // Remove stale cache from when the vault was smaller so future startups don't parse it.
+      void fs.unlink(INDEX_FILE).catch(() => {});
+      const notePaths: string[] = [];
+      let indexedNotes = 0;
+      for (const [rel, entry] of next.entries) {
+        if (entry.kind !== 'file' || !MARKDOWN.test(rel)) continue;
+        notePaths.push(rel);
+        try {
+          const snapshot = await readFileSnapshot(rel);
+          engine.catalog.putNote(rel, parseNote(rel, snapshot.content));
+          if (++indexedNotes % 50 === 0 && runtimeCapabilities.indexProgress)
+            console.log(`[vault index] parsed ${indexedNotes} notes`);
+        } catch (error) {
+          console.warn('[vault index] unreadable note', rel, error);
+        }
+      }
+      engine.deferLargeIndex(new Promise<void>(resolve => { startLargeIndex = resolve; }), notePaths);
+    } else {
+      let indexedNotes = 0;
+      for (const [rel, entry] of next.entries) {
+        if (entry.kind !== 'file' || !MARKDOWN.test(rel)) continue;
+        try {
+          const snapshot = await readFileSnapshot(rel);
+          engine.upsertNote(rel, parseNote(rel, snapshot.content));
+          if (++indexedNotes % 50 === 0 && runtimeCapabilities.indexProgress)
+            console.log(`[vault index] parsed ${indexedNotes} notes`);
+        } catch (error) {
+          console.warn('[vault index] unreadable note', rel, error);
+        }
       }
     }
   }

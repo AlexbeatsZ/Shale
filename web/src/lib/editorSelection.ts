@@ -10,6 +10,8 @@ export function selectDocumentBody(view: EditorView): boolean {
 }
 
 const composition = StateEffect.define<boolean>();
+const pointerFreeze = StateEffect.define<boolean>();
+
 /** All source reveal decisions use the same selection while IME owns the text. */
 export const compositionSelection = StateField.define<{ active: boolean; selection: EditorSelection; left: EditorSelection }>({
   create: (state) => ({ active: false, selection: state.selection, left: state.selection }),
@@ -27,6 +29,78 @@ export const compositionSelection = StateField.define<{ active: boolean; selecti
       left: active ? value.left.map(transaction.changes, -1) : transaction.newSelection,
     };
   },
+});
+
+/**
+ * Freezes selection-driven source reveal during a primary-button pointer gesture
+ * (`mousedown` → `mouseup`), while letting CodeMirror update the true logical
+ * selection freely. Prevents mid-gesture layout shifts from corrupting `posAtCoords`.
+ */
+export const pointerRevealSelection = StateField.define<EditorSelection | null>({
+  create: () => null,
+  update(value, transaction) {
+    for (const effect of transaction.effects) {
+      if (effect.is(pointerFreeze)) return effect.value ? transaction.startState.selection : null;
+    }
+    if (!value) return null;
+    return transaction.docChanged ? value.map(transaction.changes, 1) : value;
+  },
+});
+
+/** Unified selection used by all automatic source-reveal decisions (IME > pointer gesture > live). */
+export function selectionForReveal(state: EditorState): EditorSelection {
+  const ime = state.field(compositionSelection, false);
+  if (ime?.active) return ime.selection;
+  return state.field(pointerRevealSelection, false) ?? state.selection;
+}
+
+const POINTER_FREEZE_SKIP = '.cm-source-toggle, .cm-block-controls, .cm-table-wrap, .cm-properties, .cm-callout-fold, .cm-image-resize-handle, .cm-html-render-btn, .markdown-embed-link, a, button, input, textarea, select, [contenteditable="true"]';
+
+export const pointerRevealEvents = ViewPlugin.define(view => {
+  const doc = view.dom.ownerDocument;
+  const win = doc.defaultView ?? window;
+  const controller = new AbortController();
+  let active = false;
+  let releaseScheduled = false;
+
+  const releaseNow = () => {
+    active = false;
+    releaseScheduled = false;
+    if (view.dom.isConnected && view.state.field(pointerRevealSelection, false)) {
+      view.dispatch({ effects: pointerFreeze.of(false) });
+    }
+  };
+  const scheduleRelease = () => {
+    if (!active || releaseScheduled) return;
+    releaseScheduled = true;
+    // Unfreeze after CodeMirror finishes its own mouseup selection handler.
+    queueMicrotask(releaseNow);
+  };
+  const onMouseDown = (event: MouseEvent) => {
+    if (event.button !== 0 || event.defaultPrevented || view.state.readOnly) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest(POINTER_FREEZE_SKIP)) return;
+    // Ignore nested embedded editors inside note embeds so only the owning editor freezes.
+    if (target.closest('.cm-content') !== view.contentDOM) return;
+    active = true;
+    releaseScheduled = false;
+    if (!view.state.field(pointerRevealSelection, false)) {
+      view.dispatch({ effects: pointerFreeze.of(true) });
+    }
+  };
+  const signal = controller.signal;
+  view.contentDOM.addEventListener('mousedown', onMouseDown, { capture: true, signal });
+  doc.addEventListener('mouseup', scheduleRelease, { capture: true, signal });
+  doc.addEventListener('pointercancel', releaseNow, { capture: true, signal });
+  doc.addEventListener('dragstart', releaseNow, { capture: true, signal });
+  win.addEventListener('blur', releaseNow, { signal });
+  return {
+    destroy() {
+      active = false;
+      controller.abort();
+    },
+  };
 });
 // A missing compositionend leaves CodeMirror ignoring every subsequent
 // keydown. Finish through its event handlers so both state machines agree.

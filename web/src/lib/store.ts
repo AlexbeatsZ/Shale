@@ -632,11 +632,14 @@ export async function flushWorkspaceState(): Promise<void> {
   workspaceDirty = desiredWorkspace !== lastSaved;
   if (workspaceWrite) return workspaceWrite;
   if (!workspaceDirty) return;
+  const loadGen = workspaceLoadGeneration;
   workspaceWrite = (async () => {
     try {
       while (desiredWorkspace !== lastSaved) {
+        if (loadGen !== workspaceLoadGeneration || !canSave || useStore.getState().vaultSessionStale) return;
         const sent = desiredWorkspace;
         await api.putUiState(JSON.parse(sent), CLIENT_ID);
+        if (loadGen !== workspaceLoadGeneration || !canSave || useStore.getState().vaultSessionStale) return;
         lastSaved = sent;
         desiredWorkspace = JSON.stringify(pickPersisted(useStore.getState()));
         workspaceDirty = desiredWorkspace !== lastSaved;
@@ -902,7 +905,8 @@ export const useStore = create<AppState>()(
       openFloatingWindow: async (path, options = {}) => {
         if (!canOpenWorkspaceContent(path)) return null;
         flushTabPositions();
-        const existing = !isHomepagePath(path) && !isWebViewerPath(path)
+        const ephemeral = isHomepagePath(path) || isWebViewerPath(path);
+        const existing = !ephemeral
           ? get().floatingWindows.find(win => win.path === path)
           : undefined;
         if (existing) {
@@ -911,7 +915,15 @@ export const useStore = create<AppState>()(
           return existing.id;
         }
         await prepareWorkspaceDocument(get().tree, path);
+        if (get().vaultSessionStale) return null;
         const state = get();
+        // Re-check after async prepare to avoid duplicate windows on rapid double-click.
+        const created = !ephemeral ? state.floatingWindows.find(win => win.path === path) : undefined;
+        if (created) {
+          if (options.bounds) get().updateFloatingWindowBounds(created.id, options.bounds);
+          get().focusFloatingWindow(created.id);
+          return created.id;
+        }
         const viewport = currentFloatingViewport();
         const bounds = options.bounds
           ? clampFloatingBounds(options.bounds, viewport)
@@ -926,7 +938,7 @@ export const useStore = create<AppState>()(
         };
         set(s => ({
           floatingWindows: [...s.floatingWindows, win],
-          rememberedFloatBounds: { ...s.rememberedFloatBounds, [path]: bounds },
+          ...(!ephemeral ? { rememberedFloatBounds: { ...s.rememberedFloatBounds, [path]: bounds } } : {}),
           recent: recentFiles(s, path),
         }));
         activateNavigation(floatingViewId(id));
@@ -1077,7 +1089,7 @@ export const useStore = create<AppState>()(
             parkedSplits,
             panes,
             floatingWindows,
-            rememberedFloatBounds: { ...state.rememberedFloatBounds, [path]: bounds },
+            ...(!isHomepagePath(path) && !isWebViewerPath(path) ? { rememberedFloatBounds: { ...state.rememberedFloatBounds, [path]: bounds } } : {}),
             viewOptions,
             tabPositions,
             selectedTabs: state.selectedTabs.filter(item => item !== key),
@@ -1086,7 +1098,7 @@ export const useStore = create<AppState>()(
         if (nextCentralKey) {
           await get().showTab(nextCentralKey);
         }
-        activateNavigation(fKey);
+        if (get().floatingWindows.some(item => item.id === id)) activateNavigation(fKey);
         return id;
       },
       dockFloatingWindow: async (id, options = {}) => {
@@ -1176,20 +1188,22 @@ export const useStore = create<AppState>()(
           if (win.x === clamped.x && win.y === clamped.y && win.width === clamped.width && win.height === clamped.height) return {};
           return {
             floatingWindows: state.floatingWindows.map(item => item.id === id ? { ...item, ...clamped } : item),
-            rememberedFloatBounds: { ...state.rememberedFloatBounds, [win.path]: clamped },
+            ...(!isHomepagePath(win.path) && !isWebViewerPath(win.path) ? { rememberedFloatBounds: { ...state.rememberedFloatBounds, [win.path]: clamped } } : {}),
           };
         });
       },
       closeFloatingWindow: async (id) => {
         const win = get().floatingWindows.find(item => item.id === id);
         if (!win) return;
+        const closingPath = win.path;
         flushTabPositions();
-        try { await saveLeavingDocument(get().tree, win.path); }
+        try { await saveLeavingDocument(get().tree, closingPath); }
         catch (error) { get().notify(String(error)); return; }
         const fKey = floatingViewId(id);
         cancelNavigation(fKey);
         set(state => {
-          if (!state.floatingWindows.some(item => item.id === id)) return {};
+          const current = state.floatingWindows.find(item => item.id === id);
+          if (!current || current.path !== closingPath) return {};
           const floatingWindows = state.floatingWindows.filter(item => item.id !== id);
           const { [fKey]: _v, ...viewOptions } = state.viewOptions;
           const { [fKey]: _p, ...tabPositions } = state.tabPositions;
@@ -1976,9 +1990,10 @@ export const useStore = create<AppState>()(
       },
 
       applyRemoteState: async (state, originId) => {
+        const loadGen = workspaceLoadGeneration;
         if (originId === CLIENT_ID) return; // ignore echo of our own change
         const generation = ++remoteWorkspaceGeneration;
-        if (!canSave || workspaceHasUnsavedChanges()) return;
+        if (!canSave || workspaceHasUnsavedChanges() || get().vaultSessionStale) return;
         const prevActive = get().panes.main.path;
         const prevSplit = get().panes.split.path;
         await saveLeavingDocument(get().tree, get().panes.main.path);
@@ -1995,7 +2010,7 @@ export const useStore = create<AppState>()(
           if (next?.path === win.path) continue;
           await saveLeavingDocument(get().tree, win.path);
         }
-        if (generation !== remoteWorkspaceGeneration || workspaceHasUnsavedChanges()) return;
+        if (generation !== remoteWorkspaceGeneration || loadGen !== workspaceLoadGeneration || !canSave || get().vaultSessionStale || workspaceHasUnsavedChanges()) return;
         suppressSave = true;
         try {
           applyPersisted(state, set);

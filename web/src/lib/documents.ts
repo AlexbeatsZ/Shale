@@ -379,12 +379,17 @@ export class DocumentRegistry {
     // Conflict tabs may close. Attempt to flush the latest edit, even if the
     // background timer has not yet run, and keep reporting backup failures.
     if (session.snapshot.conflict) { await this.retryConflictDraft(session.id); return; }
-    for (let attempt = 0; session.snapshot.dirty || session.snapshot.saving; attempt++) {
-      try { await session.save(); break; }
-      catch (error) {
+    let busyAttempts = 0;
+    let dirtyPasses = 0;
+    while (session.snapshot.dirty || session.snapshot.saving) {
+      try {
+        await session.save();
+        busyAttempts = 0;
+        if (!session.snapshot.dirty || ++dirtyPasses >= 4) break;
+      } catch (error) {
         if (session.snapshot.conflict) break;
         // A maintenance lease (sync publishing) is a pause, not a failure: wait it out.
-        if ((error as { code?: string })?.code !== 'VAULT_BUSY' || attempt >= 8) throw error;
+        if ((error as { code?: string })?.code !== 'VAULT_BUSY' || ++busyAttempts > 24) throw error;
         await new Promise(resolve => setTimeout(resolve, 500));
       }
     }
@@ -538,9 +543,10 @@ export class DocumentRegistry {
         if (this.sessions.get(session.id) !== session || session.snapshot.conflict || !session.snapshot.dirty) return;
         const failures = (this.saveFailures.get(session) ?? 0) + 1;
         this.saveFailures.set(session, failures);
-        if (failures === 1) this.onError(error);
+        const busy = (error as { code?: string })?.code === 'VAULT_BUSY';
+        if (busy ? failures === 2 : failures === 1) this.onError(error);
         void this.backUp(session);
-        this.scheduleSave(session, Math.min(1000 * 2 ** Math.min(failures, 4), 15000));
+        this.scheduleSave(session, busy ? Math.min(500 * failures, 2000) : Math.min(1000 * 2 ** Math.min(failures, 4), 15000));
       });
     }, delay));
   }
@@ -554,6 +560,16 @@ export class DocumentRegistry {
   private cancelSave(session: DocumentSession) {
     clearTimeout(this.timers.get(session));
     this.timers.delete(session);
+  }
+}
+
+export async function saveSessionRetryingBusy(session: DocumentSession, maxAttempts = 20, intervalMs = 500): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try { await session.save(); return; }
+    catch (error) {
+      if ((error as { code?: string })?.code !== 'VAULT_BUSY' || attempt >= maxAttempts) throw error;
+      await new Promise(resolve => setTimeout(resolve, intervalMs));
+    }
   }
 }
 

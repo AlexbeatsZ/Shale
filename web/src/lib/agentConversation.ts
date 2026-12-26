@@ -112,11 +112,11 @@ class Conversation {
     if (this.interjection !== text) return;
     if (this.state.pending) {
       this.interjection = undefined;
-      this.update({ error: '当前回答仍在停止，请稍后重试。' });
+      this.update({ draft: this.state.draft || text, error: '当前回答仍在停止，请稍后重试。' });
       return;
     }
     this.interjection = undefined;
-    this.update({ draft: '', retry: undefined });
+    this.update({ retry: undefined });
     await this.send(name, effort, verbosity, undefined, text, undefined, accountLabel);
   }
   answer = (token: string, index: number, reply: Inquiry['replies'][number]) => {
@@ -195,7 +195,14 @@ class Conversation {
     try { await this.namePage(this.doc.id, page.id, turn, last.text, true); }
     catch (error) { this.update({ error: error instanceof Error ? error.message : '自动重命名失败。' }); }
   }
-  async restore() {
+  private restoring?: Promise<void>;
+  restore(): Promise<void> {
+    if (this.restoring) return this.restoring;
+    const job = this.restoreImpl().finally(() => { if (this.restoring === job) this.restoring = undefined; });
+    this.restoring = job;
+    return job;
+  }
+  private async restoreImpl() {
     const host = window.shaleDesktop?.agent;
     if (!host || this.state.pending || this.state.partial) return;
     const version = this.doc.snapshot.version;
@@ -363,7 +370,14 @@ class Conversation {
       });
       if (generation !== epoch) return;
       if (!pending && !appended) throw Error('已停止');
-      await doc.save();
+      const maxAttempts = pending ? 4 : 20;
+      for (let attempt = 0; ; attempt++) {
+        try { await doc.save(); break; }
+        catch (error) {
+          if ((error as { code?: string })?.code !== 'VAULT_BUSY' || attempt >= maxAttempts) throw error;
+          await new Promise(resolve => setTimeout(resolve, 500));
+        }
+      }
     };
     // Coalesce deltas while a catalog lookup or file save is in flight.
     const schedule = (urgent: boolean) => {

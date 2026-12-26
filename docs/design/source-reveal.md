@@ -152,3 +152,11 @@ findPosV适配、markdown-core的selectionTouches。块ID只从共享metadata登
 独占行的块 ID 连同引用前缀使用整行零高度替换。光标或选择进入时恢复编辑，其他真实空行不删。已有标题文字的 Callout 将折叠和自身操作控件锚定到行首，视觉上箭头仍跟随标题。2026-12-25 明确 `</>` 只展开该 Callout，内部独立公式保留各自右上角源码按钮。首个组字落在不可编辑缓冲时只在同一源码位置校正折叠光标。空标题则要保留类型标记之后的插入边界。
 
 复用其他项目代码前须重新审查本项目 docs/design/ 的约定，不直接复制。
+
+## 指针选区冻结与整块渲染图保持（PRD 1.203，2026-12-26）
+
+为解决跨 HTML/SVG/Mermaid 渲染块 Shift 点击或拖动时因同步展开大段源码而破坏坐标映射、引起页面跳动与选区截断的问题（详见 `shale-selection-research-2026-12-26.md`）：
+
+- **手势边界呈现冻结**：新增编辑器实例级 `pointerRevealSelection` 与统一读取函数 `selectionForReveal(state)`（优先级：IME `compositionSelection` > 指针手势 `pointerRevealSelection` > 真实 `state.selection`）。主键鼠标在正文内 `mousedown` 至 `mouseup`（或 `pointercancel`/`dragstart`/`blur`）期间，冻结自动源码显隐，放行 CodeMirror 计算真实选区与自动滚动；松手后微任务解除冻结并刷新装饰。
+- **整块覆盖保持渲染（更新 PRD 1.111）**：对于渲染图块（`html`/`svg`/`mermaid` 围栏、原生 HTML 块、图片/HTML/分页/笔记嵌入、展示公式），统一使用 `selectionPartiallyTouches`：非空选区完整覆盖整个范围（`selection.from <= span.from && selection.to >= span.to`）时保持图块渲染不展开源码（复制/剪切/删除仍操作完整底层 Markdown）；仅在空光标进入、非空选区部分交叠或显式点击 `</>` 时展开源码。行内格式标记（粗体/斜体/行内公式等）继续沿用 `selectionTouches`。
+- **长 HTML 嵌入几何稳定**：移除 `BlockWrapper.attributes` 中的易变 `data-source-from`（Callout 指针动作改由 `posAtDOM` 定位），并为已渲染 `html` 围栏跳过外层 `.md-code` 包装，避免在上方输入字符时重建包裹 DOM 导致 `<iframe>` 重载；`HtmlAttachmentWidget` 与 `HtmlPreviewWidget` 统一使用持久高度缓存与 `estimatedHeight`，并在 `.cm-s-shale .cm-scroller` 设置 `overflow-anchor: none` 避免浏览器原生滚动锚定与 CodeMirror 冲突。

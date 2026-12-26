@@ -4,15 +4,37 @@ import { usePdfSnapshot } from '../lib/pdf/react';
 import { bindDarkMedia } from '../lib/mediaFilter';
 import '../styles/pdf.css';
 
+const sharedObservers = new WeakMap<HTMLElement, Map<number, { observer: IntersectionObserver; callbacks: Map<Element, (visible: boolean) => void> }>>();
+
+function observePdfElement(root: HTMLElement, element: Element, margin: number, cb: (visible: boolean) => void) {
+  let byMargin = sharedObservers.get(root);
+  if (!byMargin) { byMargin = new Map(); sharedObservers.set(root, byMargin); }
+  let entry = byMargin.get(margin);
+  if (!entry) {
+    const callbacks = new Map<Element, (visible: boolean) => void>();
+    const observer = new IntersectionObserver(entries => {
+      for (const item of entries) callbacks.get(item.target)?.(item.isIntersecting);
+    }, { root, rootMargin: `${margin}px 0px` });
+    entry = { observer, callbacks };
+    byMargin.set(margin, entry);
+  }
+  entry.callbacks.set(element, cb);
+  entry.observer.observe(element);
+  return () => {
+    entry!.observer.unobserve(element);
+    entry!.callbacks.delete(element);
+    if (!entry!.callbacks.size) {
+      entry!.observer.disconnect();
+      byMargin!.delete(margin);
+    }
+  };
+}
+
 export function usePdfVisible(root: RefObject<HTMLElement>, element: RefObject<HTMLElement>, margin = 300) {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     if (!root.current || !element.current) return;
-    const observer = new IntersectionObserver(entries => setVisible(entries.some(entry => entry.isIntersecting)), {
-      root: root.current, rootMargin: `${margin}px 0px`,
-    });
-    observer.observe(element.current);
-    return () => observer.disconnect();
+    return observePdfElement(root.current, element.current, margin, setVisible);
   }, [root, element, margin]);
   return visible;
 }

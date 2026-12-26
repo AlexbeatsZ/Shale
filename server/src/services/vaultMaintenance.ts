@@ -9,6 +9,7 @@ import { validPath } from '../../../sync-server/protocol.mjs';
 
 let epoch = 0;
 let activeWrites = 0;
+let activeReads = 0;
 let clients: () => Iterable<WebSocket> = () => [];
 type Lease = { token: string; failure?: string; released?: Promise<void>; unattended?: boolean;
   paths?: string[]; blockedPaths: Set<string>;
@@ -19,6 +20,15 @@ let inspection: Lease | undefined;
 const conflict = (message: string) => Object.assign(new Error(message), { status: 409, code: 'VAULT_BUSY' });
 const operations = new AsyncLocalStorage<{ active: boolean; vault?: string }>();
 const requestPath = (req: Request) => (req.originalUrl || req.url).split('?')[0].replace(/\/$/, '');
+const isUiOnlySettingsPatch = (body: unknown) =>
+  !!body && typeof body === 'object' && !Array.isArray(body) && Object.keys(body).length === 1 && Object.hasOwn(body, 'ui');
+const appDataOnlyRequest = (req: Request) => {
+  const target = requestPath(req);
+  if (target === '/api/uistate' || target === '/api/drafts' || target === '/api/settings/debug' || target === '/api/file-sync/pause') return true;
+  if (req.method === 'GET' && target === '/api/file-sync') return true;
+  if (req.method === 'PUT' && target === '/api/settings' && isUiOnlySettingsPatch(req.body)) return true;
+  return false;
+};
 const adapterReadRequest = (req: Request) => req.method === 'POST' && requestPath(req) === '/api/plugins/adapter' && isReadOnlyAdapterOperation(req.body?.op);
 const readOnlyRequest = (req: Request) => ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ||
   req.method === 'POST' && ['/api/attachments/scan', '/api/tags/preview', '/api/search/matches', '/api/agent-memory-sources'].includes(requestPath(req)) || adapterReadRequest(req);
@@ -30,14 +40,16 @@ export async function assertVaultIdentity(expected: string): Promise<void> {
 
 export async function withVaultRequest<T>(req: Request, work: () => Promise<T>): Promise<T> {
   if (!requestPath(req).startsWith('/api/')) return work();
+  if (appDataOnlyRequest(req)) return work();
   const supplied = req.get('X-Vault-Identity') ?? req.query.vault;
   const expected = typeof supplied === 'string' ? supplied : undefined;
   if (requestPath(req).startsWith('/api/files') && !expected)
     throw Object.assign(conflict('缺少 Vault 身份，请重新加载应用'), { code: 'VAULT_CHANGED' });
   const exclusive = isVaultMaintenanceRequest(req.method, req.originalUrl || req.url, req.body);
-  while (lease?.released && adapterReadRequest(req)) await lease.released;
+  const readOnly = readOnlyRequest(req);
+  while (lease?.released && (adapterReadRequest(req) || (readOnly && lease.paths !== undefined))) await lease.released;
   if (lease) throw conflict('正在维护仓库，请稍后重试');
-  const release = exclusive ? () => {} : beginOperation(!readOnlyRequest(req));
+  const release = exclusive ? () => {} : beginOperation(!readOnly);
   const operation = { active: !exclusive, vault: expected };
   try {
     return await operations.run(operation, async () => {
@@ -67,8 +79,8 @@ export function maintenanceClientMessage(client: WebSocket, message: unknown): v
 }
 
 export const guardVaultMutations: RequestHandler = (req, res, next) => {
-  // Drafts live in application data, never in the Vault, so a maintenance lease must not refuse them.
-  if (readOnlyRequest(req) || req.path === '/api/attachments/execute' || requestPath(req).startsWith('/api/drafts')) {
+  // App-data routes (drafts, uistate, UI-only settings) never touch the Vault, so a maintenance lease must not refuse them.
+  if (readOnlyRequest(req) || appDataOnlyRequest(req) || req.path === '/api/attachments/execute') {
     next(); return;
   }
   if (lease) { res.status(409).json({ error: '正在维护仓库，请稍后保存', code: 'VAULT_BUSY' }); return; }
@@ -83,10 +95,16 @@ export function beginBackgroundVaultWrite(): () => void {
 
 function beginOperation(mutates: boolean, admitted = false): () => void {
   if (lease && !admitted) throw conflict('正在维护仓库，后台同步稍后重试');
-  activeWrites++;
-  if (mutates) noteVaultMutation();
+  if (mutates) { activeWrites++; noteVaultMutation(); }
+  else activeReads++;
   let released = false;
-  return () => { if (!released) { released = true; activeWrites--; if (mutates) noteVaultMutation(); } };
+  return () => {
+    if (!released) {
+      released = true;
+      if (mutates) { activeWrites--; noteVaultMutation(); }
+      else activeReads--;
+    }
+  };
 }
 
 const pause = () => new Promise<void>(resolve => setTimeout(resolve, 20));
@@ -148,7 +166,8 @@ export async function withVaultMaintenance<T>(drainUpdates: () => Promise<void>,
   lease = current;
   try {
     const deadline = Date.now() + 10000;
-    while (activeWrites) {
+    const waitAll = options.syncPaths === undefined;
+    while (activeWrites || (waitAll && activeReads)) {
       if (Date.now() > deadline) throw conflict('仍有写入请求未完成，请稍后重试');
       await pause();
     }

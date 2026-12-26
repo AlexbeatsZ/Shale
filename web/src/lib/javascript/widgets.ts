@@ -314,12 +314,23 @@ async function uptimer(host: WidgetHost, options: UptimerOptions = {}): Promise<
 
   const configNote = await host.note(configNotePath);
   const json = blockContainers(configNote.analysis).find(block => block.kind === 'code' && block.language.toLowerCase() === 'json');
-  const parsedConfig = json
-    ? (JSON.parse(json.body) as {
-        activityConfig?: Record<string, ActivityStyle>;
-        tagConfig?: Record<string, string>;
-      })
-    : {};
+  let parsedConfig: { activityConfig?: Record<string, ActivityStyle>; tagConfig?: Record<string, string> } = {};
+  if (json) {
+    try {
+      const parsed = JSON.parse(json.body);
+      if (parsed && typeof parsed === 'object') parsedConfig = parsed;
+    } catch { /* Ignore malformed config JSON cleanly. */ }
+  }
+  const safeWidth = /^[0-9.]+(?:px|%|em|rem|vw|ch)$|^auto$/i.test(String(cardWidth ?? '').trim()) ? String(cardWidth).trim() : '100%';
+  const safeColor = (value: unknown, fallback = 'var(--text-accent)') =>
+    typeof value === 'string' && /^(?:#[0-9a-f]{3,8}|(?:rgb|hsl)a?\([0-9.,%\s]+\)|var\(--[a-zA-Z0-9_-]+\)|[a-zA-Z]{3,20})$/.test(value.trim())
+      ? value.trim() : fallback;
+  const safeActivityConfig: Record<string, ActivityStyle> = Object.fromEntries(
+    Object.entries(parsedConfig.activityConfig ?? {}).map(([k, v]) => [k, { ...v, color: safeColor(v?.color) }]),
+  );
+  const safeTagConfig: Record<string, string> = Object.fromEntries(
+    Object.entries(parsedConfig.tagConfig ?? {}).map(([k, v]) => [k, safeColor(v)]),
+  );
   const matchDate = basenameWithoutExtension(host.sourcePath);
   const logs = insertUptimerGaps(parseUptimerLogs(content, matchDate, isDailyView));
   if (logs.length === 0) {
@@ -327,7 +338,7 @@ async function uptimer(host: WidgetHost, options: UptimerOptions = {}): Promise<
     return;
   }
 
-  let html = `<div style="display: flex; flex-direction: column; gap: 12px; margin-top: 10px; width: ${escapeHtml(cardWidth)};">`;
+  let html = `<div style="display: flex; flex-direction: column; gap: 12px; margin-top: 10px; width: ${escapeHtml(safeWidth)};">`;
   let lastDate = "";
   for (let index = 0; index < logs.length; index += 1) {
     const log = logs[index];
@@ -343,8 +354,8 @@ async function uptimer(host: WidgetHost, options: UptimerOptions = {}): Promise<
       log,
       index,
       logs,
-      parsedConfig.activityConfig ?? {},
-      parsedConfig.tagConfig ?? {}
+      safeActivityConfig,
+      safeTagConfig
     );
   }
   html += "</div>";

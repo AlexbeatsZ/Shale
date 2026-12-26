@@ -531,7 +531,14 @@ export const shaleModule: Record<string, any> = {
   },
   htmlToMarkdown: (html: string) => new TurndownService().turndown(html),
   getLinkpath: (text: string) => files.parseLinktext(text).path,
-  arrayBufferToBase64: (buf: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buf))),
+  arrayBufferToBase64: (buf: ArrayBuffer) => {
+    const bytes = new Uint8Array(buf);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 8192) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    }
+    return btoa(binary);
+  },
   base64ToArrayBuffer: (value: string) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0)).buffer,
   prepareFuzzySearch: (query: string) => (text: string) => matchName(query, text),
   prepareSimpleSearch: (query: string) => (text: string) => {

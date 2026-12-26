@@ -24,17 +24,22 @@ export function parseBackupOptions(value, dataRoot) {
   return { repository: repo, remote: remote.trim(), branch, intervalSec, authorName, authorEmail };
 }
 
-function git(repository, args, { input, env, codes = [0] } = {}) {
+function git(repository, args, { input, env, codes = [0], timeoutMs = 600_000 } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn('git', ['-C', repository, ...args], {
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', ...env }, windowsHide: true,
     });
     const out = [], err = [];
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill('SIGTERM'); }, timeoutMs);
+    timer.unref?.();
     child.stdout.on('data', chunk => out.push(chunk));
     child.stderr.on('data', chunk => err.push(chunk));
-    child.on('error', reject);
+    child.on('error', error => { clearTimeout(timer); reject(error); });
     child.on('close', code => {
-      if (codes.includes(code)) resolve(Buffer.concat(out).toString('utf8'));
+      clearTimeout(timer);
+      if (timedOut) reject(new Error(`git ${args[0]} timed out after ${timeoutMs}ms`));
+      else if (codes.includes(code)) resolve(Buffer.concat(out).toString('utf8'));
       else reject(new Error(`git ${args[0]} failed (${code}): ${Buffer.concat(err).toString('utf8').trim().slice(0, 300)}`));
     });
     child.stdin.on('error', () => {});
@@ -53,16 +58,20 @@ async function exists(file) {
 async function lock(gitDir) {
   const file = path.join(gitDir, 'shale-backup.lock');
   for (let attempt = 0; attempt < 2; attempt++) {
+    const temp = `${file}.tmp-${process.pid}-${Date.now()}`;
     try {
-      const handle = await open(file, 'wx');
-      await handle.writeFile(String(process.pid)); await handle.close();
+      const handle = await open(temp, 'wx');
+      try { await handle.writeFile(String(process.pid)); } finally { await handle.close(); }
+      try { await link(temp, file); } finally { await rm(temp, { force: true }); }
       return () => rm(file, { force: true });
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
-      const pid = Number(await readFile(file, 'utf8').catch(() => ''));
-      let alive = true;
-      try { process.kill(pid, 0); } catch (probe) { alive = probe.code === 'EPERM'; }
-      if (Number.isInteger(pid) && pid > 0 && alive) throw new Error('Another backup run is active');
+      const pid = Number((await readFile(file, 'utf8').catch(() => '')).trim());
+      let alive = false;
+      if (Number.isInteger(pid) && pid > 0) {
+        try { process.kill(pid, 0); alive = true; } catch (probe) { alive = probe.code === 'EPERM'; }
+      }
+      if (alive) throw new Error('Another backup run is active');
       await rm(file, { force: true });
     }
   }
@@ -154,7 +163,9 @@ export async function runBackup({ dataRoot, options, dryRun = false }) {
   const scratch = path.join(gitDir, `shale-backup-${process.pid}`);
   try {
     const cacheFile = path.join(gitDir, 'shale-backup.json');
-    const cache = JSON.parse(await readFile(cacheFile, 'utf8').catch(() => '{}'));
+    let cache = {};
+    try { cache = JSON.parse(await readFile(cacheFile, 'utf8')); } catch { cache = {}; }
+    if (!cache || typeof cache !== 'object') cache = {};
     cache.blobs ??= {}; cache.sizes ??= {};
     const manifest = await readManifest(dataRoot);
     const localRef = `refs/heads/${branch}`, remoteRef = `refs/remotes/origin/${branch}`;
@@ -172,7 +183,8 @@ export async function runBackup({ dataRoot, options, dryRun = false }) {
     if (!dryRun && cache.workspaceId === manifest.workspaceId && cache.revision === manifest.revision && parent === pushed)
       return { status: 'unchanged', revision: manifest.revision, commit: parent };
 
-    const live = Object.entries(manifest.files).filter(([name, entry]) => entry?.hash && !CREDENTIAL_PATHS.has(name)).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    const credentialLower = new Set([...CREDENTIAL_PATHS].map(p => p.toLowerCase()));
+    const live = Object.entries(manifest.files).filter(([name, entry]) => entry?.hash && !credentialLower.has(name.toLowerCase())).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
     const rules = live.filter(([name]) => RULE_FILE.test(name));
     await syncRuleFiles(repository, dataRoot, rules);
     const names = live.map(([name]) => name);
@@ -253,7 +265,9 @@ export async function runBackup({ dataRoot, options, dryRun = false }) {
     }
     cache.workspaceId = manifest.workspaceId;
     cache.revision = manifest.revision;
-    await writeFile(cacheFile, JSON.stringify(cache));
+    const cacheTemp = `${cacheFile}.tmp-${process.pid}`;
+    await writeFile(cacheTemp, JSON.stringify(cache));
+    await rename(cacheTemp, cacheFile);
     if (head && head !== pushed) {
       if (entries.some(entry => entry.lfs)) await git(repository, ['lfs', 'push', 'origin', localRef]);
       // Never force: a diverged remote stops here and is resolved by the operator.

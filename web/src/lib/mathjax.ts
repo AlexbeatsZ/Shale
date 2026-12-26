@@ -134,19 +134,22 @@ export function loadMathJax(): Promise<MathJaxRuntime> {
       } },
     };
     const script = document.createElement('script');
+    const fail = (error: unknown) => { script.remove(); reject(error instanceof Error ? error : new Error(String(error))); };
+    (owner.MathJax as { loader: { failed: (error: { message: string }) => void } }).loader.failed =
+      (error: { message: string }) => fail(new Error(error.message));
     script.src = `${assetRoot}/startup.js`; script.async = true;
     script.onload = () => {
       const loaded = owner.MathJax as MathJaxRuntime;
-      if (!loaded.startup?.promise) { reject(new Error('MathJax 初始化失败')); return; }
+      if (!loaded.startup?.promise) { fail(new Error('MathJax 初始化失败')); return; }
       void loaded.startup.promise.then(() => {
         if (loaded.version !== __MATHJAX_VERSION__) throw new Error('MathJax 版本不符');
         installTeXGlyphs(loaded.startup.output);
         // Legacy plugins retain an isolated compatibility processor. Native
         // preambles are imported once and never depend on its mutable state.
         resolve(loaded);
-      }).catch(reject);
+      }).catch(fail);
     };
-    script.onerror = () => { script.remove(); reject(new Error(`Could not load MathJax from ${script.src}`)); };
+    script.onerror = () => fail(new Error(`Could not load MathJax from ${script.src}`));
     document.head.appendChild(script);
   }).catch(error => { retryAfter = Date.now() + 5000; throw error; });
   return runtime;
@@ -277,7 +280,11 @@ async function convertFormula(tex: string, options: MathOptions, signal: AbortSi
       let engine = definitions.length ? engines.get(contextKey) : profileEngine;
       if (!engine) {
         engine = await createEngine(profile, definitions);
-        if (!definitions.length && profile === active) profileEngine = engine;
+        if (profile !== active || generation !== revision) {
+          await engine.document.done();
+          return null;
+        }
+        if (!definitions.length) profileEngine = engine;
         else engines.set(contextKey, engine);
         while (engines.size > CONTEXT_LIMIT) {
           const first = engines.keys().next().value!, stale = engines.get(first)!;
@@ -347,16 +354,25 @@ export async function renderMath(body: HTMLElement, tex: string, display: boolea
   const tracing = debugEnabled(), startedAt = tracing ? performance.now() : 0;
   if (tracing) recordDebug('math.request', { tex: debugText(tex), display, path: options.sourcePath, transient: options.transient, revision, metrics: options.metrics });
   try {
+  let emptyRetries = 0;
   while (!signal.aborted) {
     const generation = revision, doc = body.ownerDocument;
     const metrics = options.metrics ?? readMathMetrics(body, options.container);
     const template = await convertFormula(tex, { display, ...metrics }, signal, options);
     if (signal.aborted) return;
-    if (generation !== revision) continue;
-    if (!template) return;
+    if (generation !== revision) { emptyRetries = 0; continue; }
+    // A coalesced caller may have aborted before this caller joined; retry once with a fresh job.
+    if (!template) { if (++emptyRetries <= 2) continue; return; }
     const stylesheet = outputStyles.get(template);
-    if (stylesheet && !doc.getElementById('MJX-SVG-styles')) {
-      const style = doc.importNode(stylesheet, true); style.id = 'MJX-SVG-styles'; doc.head.appendChild(style);
+    if (stylesheet) {
+      const existing = doc.getElementById('MJX-SVG-styles');
+      if (!existing || existing.getAttribute('data-math-profile-revision') !== String(revision)) {
+        const style = doc.importNode(stylesheet, true);
+        style.id = 'MJX-SVG-styles';
+        style.setAttribute('data-math-profile-revision', String(revision));
+        if (existing) existing.replaceWith(style);
+        else doc.head.appendChild(style);
+      }
     }
     const output = cloneOutput(template, doc);
     output.setAttribute('data-mathjax-version', __MATHJAX_VERSION__);

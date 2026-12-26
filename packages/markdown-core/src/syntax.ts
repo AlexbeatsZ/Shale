@@ -119,3 +119,14 @@ export function selectionTouches(span: SourceSpan, selections: readonly { from: 
     ? selection.from >= span.from && selection.from <= span.to
     : selection.from < span.to && selection.to > span.from);
 }
+
+/**
+ * Like `selectionTouches`, except a non-empty selection that completely covers `span`
+ * (`selection.from <= span.from && selection.to >= span.to`) keeps the rendered block intact.
+ * Empty carets and partial overlaps still reveal source for editing.
+ */
+export function selectionPartiallyTouches(span: SourceSpan, selections: readonly { from: number; to: number }[], readonly = false): boolean {
+  return !readonly && selections.some(selection => selection.from === selection.to
+    ? selection.from >= span.from && selection.from <= span.to
+    : selection.from < span.to && selection.to > span.from && !(selection.from <= span.from && selection.to >= span.to));
+}

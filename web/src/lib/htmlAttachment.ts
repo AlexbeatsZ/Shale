@@ -17,17 +17,24 @@ function wrapAnswer(doc: Document, html: string, enforcement: HTMLMetaElement, r
     relay.outerHTML + child.outerHTML;
 }
 
+export interface HtmlAttachmentOptions {
+  agent?: boolean;
+  height?: number;
+  measured?: (height: number) => void;
+}
+
 /** Private-note HTML attachments use an opaque frame, just like HTML previews. */
 export function mountHtmlAttachment(host: HTMLElement, url: string, title: string, measure: () => void, source?: string,
-  answer?: { height?: number; measured: (height: number) => void }) {
-  const agent = !!answer;
-  const controller = new AbortController(), doc = host.ownerDocument, win = doc.defaultView!;
+  options?: HtmlAttachmentOptions) {
+  const agent = options?.agent === true;
+  const doc = host.ownerDocument, win = doc.defaultView!;
+  const initialHeight = Number.isFinite(options?.height) && (options!.height! > 0) ? Math.max(1, Math.min(30000, Math.round(options!.height!))) : 100;
   const frame = doc.createElement('iframe'); frame.className = 'html-attachment-frame'; frame.title = title;
   frame.setAttribute('sandbox', 'allow-scripts'); frame.referrerPolicy = 'same-origin';
   frame.setAttribute('allow', "camera 'none'; microphone 'none'; geolocation 'none'");
-  frame.style.cssText = 'display:block;width:100%;height:100px;border:0;background:transparent';
+  frame.style.cssText = `display:block;width:100%;height:${initialHeight}px;border:0;background:transparent`;
   const token = crypto.randomUUID();
-  let naturalHeight = (answer?.height ?? 100) + 'px';
+  let naturalHeight = initialHeight + 'px';
   const syncHeight = () => {
     const height = host.style.height ? '100%' : naturalHeight;
     if (frame.style.height !== height) { frame.style.height = height; measure(); }
@@ -36,7 +43,7 @@ export function mountHtmlAttachment(host: HTMLElement, url: string, title: strin
     if (event.source !== frame.contentWindow || event.data?.type !== 'shale-html-height' || event.data?.token !== token || !Number.isFinite(event.data.height)) return;
     const height = Math.max(1, Math.min(30000, event.data.height));
     naturalHeight = height + 'px';
-    answer?.measured(height);
+    options?.measured?.(height);
     syncHeight();
   };
   win.addEventListener('message', listener);
@@ -48,17 +55,18 @@ export function mountHtmlAttachment(host: HTMLElement, url: string, title: strin
     const parsed = new win.DOMParser().parseFromString(source, 'text/html');
     const runtime = new URL(scriptPath, doc.location.href).href;
     const policy = agent
-      ? `default-src * data: blob:; script-src ${runtime} 'unsafe-eval' https: http: data: blob:; style-src * 'unsafe-inline'; img-src * data: blob:; font-src * data: blob:; connect-src * data: blob:; frame-src 'none'; worker-src * blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'`
+      ? `default-src * data: blob:; script-src ${runtime} 'unsafe-eval' https: data: blob:; style-src * 'unsafe-inline'; img-src * data: blob:; font-src * data: blob:; connect-src https: data: blob:; frame-src 'none'; worker-src blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'`
       : `default-src 'none'; script-src ${runtime} 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`;
     if (agent) {
       frame.referrerPolicy = 'no-referrer';
       // Answers run in an opaque, sandboxed child frame without a host bridge.
-      // Keep the document's resource declarations so chart libraries, images,
-      // and workers can load inside that isolated origin. Strip only controls
-      // that could create a nested browsing context or replace our bootstrap.
+      // Strip controls that could create nested contexts or replace our bootstrap.
       parsed.querySelectorAll('base, iframe, object, embed, #shale-html-frame-bootstrap')
         .forEach(element => element.remove());
-    } else parsed.querySelectorAll('meta[http-equiv="Content-Security-Policy" i]').forEach(meta => meta.remove());
+    } else {
+      parsed.querySelectorAll('meta[http-equiv="Content-Security-Policy" i], base, iframe, object, embed, #shale-html-frame-bootstrap')
+        .forEach(element => element.remove());
+    }
     const enforcement = parsed.createElement('meta'); enforcement.httpEquiv = 'Content-Security-Policy'; enforcement.content = policy; parsed.head.prepend(enforcement);
     frame.setAttribute('csp', policy);
     const scripts = [...parsed.querySelectorAll<HTMLScriptElement>('script:not([src])')]
@@ -83,7 +91,7 @@ export function mountHtmlAttachment(host: HTMLElement, url: string, title: strin
   const dimensions = new MutationObserver(syncHeight);
   dimensions.observe(host, { attributes: true, attributeFilter: ['style'] });
   const release = bindFramePresentation(frame, host, token);
-  return () => { controller.abort(); dimensions.disconnect(); release(); win.removeEventListener('message', listener); frame.remove(); };
+  return () => { dimensions.disconnect(); release(); win.removeEventListener('message', listener); frame.remove(); };
 }
 
 /** Text-bearing, already filtered SVG. XML is data for the fixed runtime,

@@ -71,7 +71,7 @@ function cleanTex(body: string) {
     .split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
     if (/^\s*(?:>\s*)*(?:\\end\{[a-z]+\*?\}\s*)*$/i.test(lines[i])) continue;
-    lines[i] = lines[i].replace(/(?<![.\\])[,.;:，。；：](?=\s*(?:\\end\{[a-z]+\*?\}\s*)*$)/iu, '');
+    lines[i] = lines[i].replace(/(?<![.\\])(?<!\\(?:left|right|middle|[bB]ig{1,2}[lr]?))[,.;:，。；：](?=\s*(?:\\end\{[a-z]+\*?\}\s*)*$)/iu, '');
     break;
   }
   return lines.join('\n');

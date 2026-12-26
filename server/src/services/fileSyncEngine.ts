@@ -42,8 +42,13 @@ type Checkpoint = z.infer<typeof checkpoint>;
 /** 'merged' keeps the current local file (a reviewed mix of both versions) on top of the remote base. */
 export type ConflictChoice = 'local' | 'remote' | 'recheck' | Record<string, 'local' | 'remote' | 'merged'>;
 type Incoming = z.infer<typeof incoming>;
+const OS_JUNK_NAMES = new Set(['.ds_store', 'thumbs.db', 'desktop.ini']);
+const isOsJunkPath = (relative: string) => OS_JUNK_NAMES.has(path.posix.basename(relative).toLowerCase());
 /** The editing gate refused publication for now (an unsaved editor, a write in flight); not a data error. */
-const gateBusy = (error: unknown) => (error as { status?: number })?.status === 409;
+const gateBusy = (error: unknown) => {
+  const failure = error as { status?: number; code?: string } | undefined;
+  return failure?.status === 409 && (failure.code === 'VAULT_BUSY' || failure.code === 'SYNC_GATE_BUSY' || failure.code === undefined);
+};
 export type ConflictSnapshot = { id: string; files: { path: string; local: string | null; remote: string | null }[] };
 export type Resolution = { at: string; path: string; kind: 'fast-forward' | 'deleted' | 'merged'; local: string | null;
   remote: string | null; content: string | null; recovery: string | null };
@@ -106,7 +111,10 @@ export class FileSyncEngine {
       recentResolutions: this.resolutions.slice(-20).reverse().map(({ at, path: name, kind }) => ({ at, path: name, kind })) };
   }
   get busy(): boolean { return this.running !== null; }
-  noteChanged(relative: string): void { this.dirty.add(relative); }
+  noteChanged(relative: string): void {
+    if (isOsJunkPath(relative)) return;
+    this.dirty.add(relative);
+  }
   /** Walk the whole Vault on the next pass: the app only syncs while open, so changes made while closed are unwatched. */
   requestFullScan(): void { this.fullScanRequested = true; }
 
@@ -303,6 +311,30 @@ export class FileSyncEngine {
     return this.status();
   }
 
+  private async fetchManifestReadOnly(transport: OrderedSyncTransport): Promise<SyncManifest> {
+    const expected = this.state.workspaceId ? { workspaceId: this.state.workspaceId, revision: this.state.revision } : undefined;
+    const selected = await selectDiscovery(transport, expected, null, undefined);
+    const { workspaceId, revision } = selected;
+    const files: SyncManifest['files'] = Object.assign(Object.create(null));
+    const visited = new Set<string>();
+    let page = selected;
+    for (;;) {
+      if (page.workspaceId !== workspaceId || page.revision !== revision) throw new Error('同步分页更换了固定快照');
+      for (const [name, entry] of Object.entries(page.files)) {
+        if (Object.hasOwn(files, name)) throw new Error('同步分页条目重复或早于基准');
+        files[name] = entry;
+      }
+      if (!page.nextCursor) {
+        const manifest = { workspaceId, revision, files };
+        validateManifest(manifest);
+        return manifest;
+      }
+      if (visited.has(page.nextCursor)) throw new Error('同步分页游标循环');
+      visited.add(page.nextCursor);
+      page = { ...page, ...(await nextDiscoveryPage(transport, null, page.nextCursor)) };
+    }
+  }
+
   private async discover(transport: OrderedSyncTransport, restarted = false): Promise<SyncManifest> {
     const state = this.state;
     const expected = state.workspaceId ? { workspaceId: state.workspaceId, revision: state.revision } : undefined;
@@ -314,6 +346,7 @@ export class FileSyncEngine {
     let files: SyncManifest['files'] = Object.assign(Object.create(null), partial?.files);
     const visited = new Set(partial ? [partial.cursor] : []);
     let page = selected;
+    let pagesSinceSave = 0;
     for (;;) {
       if (page.workspaceId !== workspaceId || page.revision !== revision) throw new Error('同步分页更换了固定快照');
       for (const [name, entry] of Object.entries(page.files)) {
@@ -333,9 +366,13 @@ export class FileSyncEngine {
       }
       if (visited.has(page.nextCursor)) throw new Error('同步分页游标循环');
       visited.add(page.nextCursor);
-      next.discovery = { revision, since, files, cursor: page.nextCursor };
-      await this.saveState(next);
-      files = Object.assign(Object.create(null), files);
+      pagesSinceSave++;
+      if (pagesSinceSave >= 16 || pagesSinceSave === 1 && !partial) {
+        next.discovery = { revision, since, files, cursor: page.nextCursor };
+        await this.saveState(next);
+        files = Object.assign(Object.create(null), files);
+        pagesSinceSave = 0;
+      }
       try { page = { ...page, ...(await nextDiscoveryPage(transport, since, page.nextCursor)) }; }
       catch (error) { if (!restarted && discoveryReset(error)) return this.discover(transport, true); throw error; }
     }
@@ -490,6 +527,14 @@ export class FileSyncEngine {
       clearDeferred(relative);
     };
     const inspect = async (relative: string, listed: boolean): Promise<void> => {
+      if (relative && isOsJunkPath(relative)) {
+        // OS metadata files (.DS_Store, Thumbs.db, desktop.ini) churn in the background; keep any historical
+        // remote base intact for wire compatibility without scanning or uploading new local noise.
+        const known = previous.get(relative);
+        if (known) this.files.set(relative, known);
+        clearDeferred(relative);
+        return;
+      }
       if (relative && relative !== '.shale' && !validPath(relative)) {
         clearDeferred(relative);
         if (!excludedPath(relative) && (listed || await exactPath(relative))) this.scanFailures.set(relative, '名称含有 \\ : * ? " < > | 或以空格、句点结尾，其他设备无法保存');
@@ -525,7 +570,7 @@ export class FileSyncEngine {
       for (const name of [...this.files.keys()]) if (name.startsWith(`${relative}/`)) forget(name);
       const signature = fileSignature(info);
       const cachedEntry = this.state.cache[relative];
-      const cached = full && cachedEntry?.signature === signature && await fs.access(path.join(this.blobs, cachedEntry.hash)).then(() => true, () => false);
+      const cached = cachedEntry?.signature === signature && await fs.access(path.join(this.blobs, cachedEntry.hash)).then(() => true, () => false);
       let digest: string;
       try { digest = cached ? cachedEntry.hash : await stageLocalFile(absolute, this.blobs, signature); }
       catch (error) {
@@ -650,7 +695,11 @@ export class FileSyncEngine {
     let snapshot: ConflictSnapshot | undefined;
     await this.hooks.publish(async (blocked = new Set()) => {
       const isBlocked = indexRelatedPaths(blocked);
-      const next = { ...this.state, base: Object.assign(Object.create(null), this.state.base) as Checkpoint['base'] };
+      const next = {
+        ...this.state,
+        base: Object.assign(Object.create(null), this.state.base) as Checkpoint['base'],
+        cache: Object.assign(Object.create(null), this.state.cache) as Checkpoint['cache'],
+      };
       const pending: Incoming[] = [];
       for (const group of orderForApplication(groups)) {
         if (group.some(item => item.ready === false)) { pending.push(...group); continue; }
@@ -669,7 +718,7 @@ export class FileSyncEngine {
     }, readyPaths);
     if (snapshot) await this.recordConflictBranches(snapshot);
     if (blockedByEditor)
-      throw Object.assign(new Error('部分文件已同步，正在等待有关联的文档保存后继续'), { status: 409 });
+      throw Object.assign(new Error('部分文件已同步，正在等待有关联的文档保存后继续'), { status: 409, code: 'SYNC_GATE_BUSY' });
   }
 
   private remainingIncomingGroups(groups: Incoming[][]): Incoming[][] {
@@ -768,13 +817,17 @@ export class FileSyncEngine {
             await writeFileFromSource(absolute, target ? path.join(this.blobs, target) : null, expected);
           }
         }
-      } catch (error) { throw errorAtPath(error, item.path); }
+      } catch (error) {
+        const failure = error as { status?: number; code?: string } | undefined;
+        if (failure?.status === 409 || failure?.code === 'EEXIST') throw new SyncFileBusyError();
+        throw errorAtPath(error, item.path);
+      }
       next.base[item.path] = item.entry;
-      if (target === DIRECTORY) { this.files.set(item.path, DIRECTORY); delete this.state.cache[item.path]; }
+      if (target === DIRECTORY) { this.files.set(item.path, DIRECTORY); delete next.cache[item.path]; }
       else if (target) {
         this.files.set(item.path, target);
-        this.state.cache[item.path] = { signature: fileSignature(await fs.stat(absolute)), hash: target };
-      } else { this.files.delete(item.path); delete this.state.cache[item.path]; }
+        next.cache[item.path] = { signature: fileSignature(await fs.stat(absolute)), hash: target };
+      } else { this.files.delete(item.path); delete next.cache[item.path]; }
       await this.hooks.changed(item.path, target === null, target === DIRECTORY || actual === DIRECTORY);
     }
   }
@@ -849,11 +902,11 @@ export class FileSyncEngine {
       local[item.path] = item.expected;
       if (item.entry.hash && transport) await this.download(transport, item.entry.hash);
       for (const [side, digest] of [['local', item.expected], ['remote', item.entry.hash]] as const) {
-        if (!digest) continue;
+        if (!digest || digest === DIRECTORY) continue;
         const target = path.join(directory, side, item.path);
         await fs.mkdir(path.dirname(target), { recursive: true }); await fs.copyFile(path.join(this.blobs, digest), target);
       }
-      snapshot.files.push({ path: item.path, local: item.expected ? path.join(this.blobs, item.expected) : null,
+      snapshot.files.push({ path: item.path, local: item.expected && item.expected !== DIRECTORY ? path.join(this.blobs, item.expected) : null,
         remote: item.entry.hash ? path.join(this.blobs, item.entry.hash) : null });
     }
     const retainedChanges = [...retained.values()];
@@ -901,9 +954,11 @@ export class FileSyncEngine {
     if (groupIncoming(conflict.changes).some(group => group.some(item => pick(item.path)) && group.some(item => !pick(item.path))))
       throw Object.assign(new Error('有关联的改名或目录冲突需要一起审阅'), { status: 400 });
     const transport = new OrderedSyncTransport(this.preferences.endpoints, this.preferences.token);
-    const manifest = await transport.select({ workspaceId: this.state.workspaceId!, revision: this.state.revision });
+    const manifest = await this.fetchManifestReadOnly(transport);
     for (const item of chosen) {
-      const actual = await hashFile(await resolveVaultPath(this.root, item.path, true));
+      const absolute = await resolveVaultPath(this.root, item.path, true);
+      const stat = await fs.lstat(absolute).catch((error: NodeJS.ErrnoException) => error.code === 'ENOENT' ? null : Promise.reject(error));
+      const actual = !stat ? null : stat.isDirectory() ? DIRECTORY : await hashFile(absolute);
       if ((pick(item.path) !== 'merged' && actual !== conflict.local[item.path]) || manifest.files[item.path]?.version !== item.entry.version || manifest.files[item.path]?.hash !== item.entry.hash)
         throw new Error(`${item.path} 在冲突后又有变化，请点同步重新比较`);
     }

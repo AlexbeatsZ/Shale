@@ -10,6 +10,7 @@ export type { VaultConfigurationSource } from '../contracts.js';
 const DIRECTORY = '.shale';
 /** Configuration events bypass the note catalog and file tree. */
 export function isVaultConfigurationPath(relative: string): boolean {
+  if (relative.split('/').some(part => /\.(tmp|previous)$|\.tmp-/i.test(part))) return false;
   return relative === DIRECTORY || relative.startsWith(DIRECTORY + '/') || relative === '.shale/appearance.json' || relative === '.shale/types.json'
     || relative === '.shale/snippets' || /^\.shale\/snippets\/[^/]+\.css$/i.test(relative);
 }

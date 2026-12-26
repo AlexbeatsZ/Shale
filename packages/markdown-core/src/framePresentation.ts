@@ -12,7 +12,15 @@ export function installFramePresentation(token: string, drawing = false) {
   let sequence = 0, scheduled = false, rules = '', foreground = '', presentation = '', fixedHeight: number | null = null;
   let fitted: Element | undefined;
   let saved: { tex: string; mathml: string }[] = [];
-  const measure = () => send('shale-html-height', { height: Math.ceil(doc.body.getBoundingClientRect().height) });
+  let lastReportedHeight = -1;
+  const measure = () => {
+    const height = Math.ceil(doc.body.getBoundingClientRect().height);
+    // Avoid mid-batch shrink jitter while math formulas are still arriving in waves.
+    if (pending.size > 0 && lastReportedHeight > 0 && height < lastReportedHeight) return;
+    if (height === lastReportedHeight) return;
+    lastReportedHeight = height;
+    send('shale-html-height', { height });
+  };
   // Shared by HTML attachments, answers and filtered standalone drawings.
   // Only scan visible prose, never program text, controls or MathJax output.
   const dollars = /(?<![\\$])(\$\$?)(?![\s$])((?:\\.|[^$\\\n])+?)(?<!\s)\1(?![\d$])/g;
@@ -81,9 +89,14 @@ export function installFramePresentation(token: string, drawing = false) {
       const anchor = css.textAnchor === 'middle' ? 0.5 : css.textAnchor === 'end' ? 1 : 0;
       const baseline = /^(middle|central)$/.test(css.dominantBaseline) ? height / 2 :
         /^(hanging|text-before-edge)$/.test(css.dominantBaseline) ? 0 : marker.offsetTop;
-      box.setAttribute('transform', text.getAttribute('transform') || '');
-      box.setAttribute('width', String(width + 1)); box.setAttribute('height', String(height + 1));
-      box.setAttribute('x', String(x - width * anchor)); box.setAttribute('y', String(y - baseline));
+      const nextTransform = text.getAttribute('transform') || '';
+      const nextWidth = String(width + 1), nextHeight = String(height + 1);
+      const nextX = String(x - width * anchor), nextY = String(y - baseline);
+      if (box.getAttribute('transform') !== nextTransform) box.setAttribute('transform', nextTransform);
+      if (box.getAttribute('width') !== nextWidth) box.setAttribute('width', nextWidth);
+      if (box.getAttribute('height') !== nextHeight) box.setAttribute('height', nextHeight);
+      if (box.getAttribute('x') !== nextX) box.setAttribute('x', nextX);
+      if (box.getAttribute('y') !== nextY) box.setAttribute('y', nextY);
     }
   };
   const scan = () => {

@@ -71,9 +71,13 @@ export async function createWithoutReplace(temporary: string, target: string): P
   throw Object.assign(new Error('File already exists'), { code: 'EEXIST' });
 }
 
+export const fileWriteKey = (absolutePath: string) => {
+  const resolved = path.resolve(absolutePath);
+  return process.platform === 'win32' || process.platform === 'darwin' ? resolved.toLowerCase() : resolved;
+};
+
 export async function withFileWrite(absolutePath: string, work: () => Promise<void>): Promise<void> {
-  absolutePath = path.resolve(absolutePath);
-  const key = process.platform === 'win32' ? absolutePath.toLowerCase() : absolutePath;
+  const key = fileWriteKey(absolutePath);
   const previous = queues.get(key) ?? Promise.resolve();
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });

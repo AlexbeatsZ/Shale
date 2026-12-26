@@ -1,7 +1,7 @@
 import { Prec, StateEffect, StateField, type EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import type { SourceSpan } from '@shale/markdown-core';
-import { compositionSelection } from './editorSelection';
+import { compositionSelection, pointerRevealEvents, pointerRevealSelection } from './editorSelection';
 import { recordDebug } from './debug';
 import { blockModel } from './syntaxModel';
 import { livePreviewState, livePreviewReadonly } from './renderState';
@@ -120,7 +120,7 @@ function restoreSource(view: EditorView): boolean {
   return true;
 }
 
-export const sourceControls = [compositionSelection, sourceRegion, forcedRenderedRegion,
+export const sourceControls = [compositionSelection, pointerRevealSelection, pointerRevealEvents, sourceRegion, forcedRenderedRegion,
   EditorView.domEventHandlers({ blur(event, view) {
     if (event.relatedTarget instanceof Node && view.dom.contains(event.relatedTarget)) return false;
     queueMicrotask(() => {

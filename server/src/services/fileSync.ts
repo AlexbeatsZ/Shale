@@ -12,13 +12,20 @@ import { withVaultMaintenance } from './vaultMaintenance.js';
 import { broadcast } from './realtime.js';
 
 let current: { root: string; signature: string; engine: FileSyncEngine } | undefined;
+let engineInitializing: Promise<FileSyncEngine> | undefined;
 let recovering = false;
 let timer: NodeJS.Timeout | undefined;
 let debounce: NodeJS.Timeout | undefined;
 let deferredRetry: NodeJS.Timeout | undefined;
 let deferredAttempts = 0;
 let lastAttempt = 0;
+let suspendUntil = 0;
 let stopping = false;
+
+export function pauseFileSync(durationMs: number): void {
+  if (durationMs <= 0) { suspendUntil = 0; return; }
+  suspendUntil = Math.max(suspendUntil, Date.now() + Math.min(durationMs, 300_000));
+}
 
 function clearDeferredRetry() {
   if (deferredRetry) {
@@ -33,27 +40,35 @@ export async function fileSyncEngine(): Promise<FileSyncEngine> {
   const root = await getVaultRoot(); const preferences = await fileSyncPreferences();
   const signature = JSON.stringify(preferences);
   if (current?.root === root && current.signature === signature) return current.engine;
-  const directory = path.join(config.dataDir, 'file-sync', createHash('sha256').update(vaultPathKey(root)).digest('hex'));
-  const engine = new FileSyncEngine(root, directory, preferences, {
-    publish: async (work, paths) => {
-      if (vaultPathKey(await getVaultRoot()) !== vaultPathKey(root)) throw new Error('Vault 已切换，同步未写入文件');
-      if (recovering) return work();
-      return withVaultMaintenance(drainFileUpdates, async blocked => {
-        if (vaultPathKey(await getVaultRoot()) !== vaultPathKey(root)) throw new Error('Vault 已切换，同步已停止');
-        return work(blocked);
-      }, { unattended: true, syncPaths: paths });
-    },
-    changed: async (relative, deleted, directory) => {
-      await queueFileUpdate(relative, deleted ? directory ? 'unlinkDir' : 'unlink' : directory ? 'addDir' : 'change');
-    },
-    conflict: async snapshot => {
-      if (!(await gitPreferences()).enabled) return [];
-      const { recordSyncConflict } = await import('./git.js');
-      return recordSyncConflict(root, snapshot);
-    },
-  });
-  await engine.load(); current = { root, signature, engine }; lastAttempt = 0;
-  return engine;
+  if (engineInitializing) {
+    const initialized = await engineInitializing;
+    if (current?.root === root && current.signature === signature) return initialized;
+  }
+  const init = (async () => {
+    const directory = path.join(config.dataDir, 'file-sync', createHash('sha256').update(vaultPathKey(root)).digest('hex'));
+    const engine = new FileSyncEngine(root, directory, preferences, {
+      publish: async (work, paths) => {
+        if (vaultPathKey(await getVaultRoot()) !== vaultPathKey(root)) throw new Error('Vault 已切换，同步未写入文件');
+        if (recovering) return work();
+        return withVaultMaintenance(drainFileUpdates, async blocked => {
+          if (vaultPathKey(await getVaultRoot()) !== vaultPathKey(root)) throw new Error('Vault 已切换，同步已停止');
+          return work(blocked);
+        }, { unattended: true, syncPaths: paths });
+      },
+      changed: async (relative, deleted, directory) => {
+        await queueFileUpdate(relative, deleted ? directory ? 'unlinkDir' : 'unlink' : directory ? 'addDir' : 'change', { fromSync: true });
+      },
+      conflict: async snapshot => {
+        if (!(await gitPreferences()).enabled) return [];
+        const { recordSyncConflict } = await import('./git.js');
+        return recordSyncConflict(root, snapshot);
+      },
+    });
+    await engine.load(); current = { root, signature, engine }; lastAttempt = 0;
+    return engine;
+  })().finally(() => { if (engineInitializing === init) engineInitializing = undefined; });
+  engineInitializing = init;
+  return init;
 }
 
 export async function saveFileSyncPreferences(value: unknown): Promise<void> {
@@ -78,7 +93,9 @@ export async function runFileSync(options: { rescan?: boolean } = {}) {
   clearDeferredRetry();
   const engine = await fileSyncEngine(); lastAttempt = Date.now();
   if (options.rescan) engine.requestFullScan();
-  const status = await engine.run(); broadcast({ type: 'file-sync', ...status });
+  const status = await engine.run();
+  const transientDeferred = !options.rescan && !stopping && status.phase === 'idle' && !!status.deferredPaths?.length && deferredAttempts === 0;
+  broadcast({ type: 'file-sync', ...status, ...(transientDeferred ? { transientDeferred: true } : {}) });
   if (!stopping && status.phase === 'idle' && status.deferredPaths?.length) {
     if (deferredAttempts < 5) {
       const delay = Math.min(15000, 2000 * 2 ** Math.min(deferredAttempts, 3));
@@ -110,10 +127,12 @@ export function noteFileSyncChange(relative: string): void {
   clearDeferredRetry();
   deferredAttempts = 0;
   if (debounce) clearTimeout(debounce);
+  const wait = Math.max(1500, suspendUntil - Date.now());
   debounce = setTimeout(() => {
     debounce = undefined;
+    if (Date.now() < suspendUntil) return;
     void runFileSync().catch(error => console.warn('[file-sync]', error.message));
-  }, 1500);
+  }, wait);
   debounce.unref();
 }
 
@@ -123,6 +142,7 @@ export function startFileSync(): void {
   if (timer) clearInterval(timer);
   timer = setInterval(() => {
     void (async () => {
+      if (Date.now() < suspendUntil) return;
       const preferences = await fileSyncPreferences();
       if (preferences.enabled && Date.now() - lastAttempt >= preferences.intervalSec * 1000) await runFileSync();
     })().catch(error => console.warn('[file-sync]', error.message));
@@ -135,8 +155,14 @@ export async function stopFileSync(): Promise<void> {
   clearInterval(timer);
   clearDeferredRetry();
   deferredAttempts = 0;
-  const pending = Boolean(debounce);
   clearTimeout(debounce);
   debounce = undefined;
-  if (current && (pending || current.engine.busy)) await runFileSync();
+  // Wait for an already running sync to finish cleanly (bounded), without starting
+  // a brand-new network pass that could stall shutdown past the exit deadline.
+  if (current?.engine.busy) {
+    await Promise.race([
+      current.engine.run().catch(() => undefined),
+      new Promise<void>(resolve => setTimeout(resolve, 5000).unref()),
+    ]);
+  }
 }

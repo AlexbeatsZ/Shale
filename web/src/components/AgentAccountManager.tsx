@@ -214,12 +214,17 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'info' | 'error'; text: string } | null>(null);
   const [accounts, setAccounts] = useState<ManagedAccount[]>([]);
+  const accountsRef = useRef<ManagedAccount[]>([]);
+  accountsRef.current = accounts;
   const [config, setConfig] = useState<PoolConfig | null>(null);
   const [poolModels, setPoolModels] = useState<PoolModelConfig[]>([]);
   const [poolStates, setPoolStates] = useState<PoolStateItem[]>([]);
   const [usageMap, setUsageMap] = useState<Map<string, UsageEntry>>(() => new Map());
   const [astraMap, setAstraMap] = useState<Map<string, AstraEntry>>(() => new Map());
   const [resetRules, setResetRules] = useState<Map<string, ResetCreditRule>>(() => new Map());
+  const resetRulesRef = useRef<Map<string, ResetCreditRule>>(new Map());
+  resetRulesRef.current = resetRules;
+  const resetRuleQueuesRef = useRef<Map<string, Promise<void>>>(new Map());
   const [resetPanels, setResetPanels] = useState<Map<string, ResetPanelState>>(() => new Map());
 
   const [savePill, setSavePill] = useState<SavePillState>({ kind: 'idle', text: '' });
@@ -361,7 +366,7 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
       const { payload, pending } = buildPoolPayload(configRef.current, savedConfigRef.current, poolModelsRef.current);
       const reply = await callApi({ action: 'saveSubscription', config: payload as unknown as Record<string, unknown> });
       if (sessionRef.current !== sessionId) return true;
-      const nextSaved = normalizePoolConfig(reply.config ?? payload, accounts);
+      const nextSaved = normalizePoolConfig(reply.config ?? payload, accountsRef.current);
       savedConfigRef.current = cloneJson(nextSaved);
       setPoolStates(extractPoolStates({
         schedulingStates: reply.schedulingStates,
@@ -382,6 +387,7 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
       refreshAgentModels();
       return true;
     } catch (e) {
+      dirtyRef.current = true;
       if (sessionRef.current === sessionId) {
         setSavePill({ kind: 'error', text: `未保存：${errorText(e)}` });
       }
@@ -533,15 +539,18 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
 
   const commitRenameAccount = useCallback(async (recordId: string) => {
     const alias = editingAccountAlias.trim();
+    const sessionId = sessionRef.current;
     setEditingAccountId(null);
     try {
       const reply = await callApi({ action: 'rename', recordId, alias: alias || null });
+      if (sessionRef.current !== sessionId || !openRef.current) return;
       const updated = reply.account;
       setAccounts(prev => prev.map(a => a.recordId === recordId
         ? (updated ? { ...a, ...updated } : { ...a, alias: alias || null })
         : a));
       refreshAgentModels();
     } catch (e) {
+      if (sessionRef.current !== sessionId || !openRef.current) return;
       setBanner({ type: 'error', text: `修改别名失败：${errorText(e)}` });
     }
   }, [callApi, editingAccountAlias]);
@@ -549,6 +558,7 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
   const confirmDeleteAccount = useCallback(async (recordId: string) => {
     setDeletingId(recordId);
     try {
+      await flushSave();
       await callApi({ action: 'delete', recordId });
       setDeleteConfirmId(null);
       refreshAgentModels();
@@ -558,15 +568,17 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
     } finally {
       setDeletingId(null);
     }
-  }, [callApi, loadAll]);
+  }, [callApi, flushSave, loadAll]);
 
   const discoverModels = useCallback(async () => {
     if (!configRef.current || discoveringModels) return;
+    const sessionId = sessionRef.current;
     setDiscoveringModels(true);
     setBanner(null);
     try {
       const { payload } = buildPoolPayload(configRef.current, savedConfigRef.current, poolModelsRef.current);
       const reply = await callApi({ action: 'discoverSubscription', config: payload as unknown as Record<string, unknown> });
+      if (sessionRef.current !== sessionId || !openRef.current) return;
       if (Array.isArray(reply.models)) {
         const nextModels = reply.models.map(m => ({ ...m }));
         poolModelsRef.current = nextModels;
@@ -575,9 +587,10 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
       }
       refreshAgentModels();
     } catch (e) {
+      if (sessionRef.current !== sessionId || !openRef.current) return;
       setBanner({ type: 'error', text: `读取模型失败：${errorText(e)}` });
     } finally {
-      setDiscoveringModels(false);
+      if (sessionRef.current === sessionId) setDiscoveringModels(false);
     }
   }, [callApi, discoveringModels, scheduleSave]);
 
@@ -684,52 +697,61 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
     }
   }, [callApi, fetchUsage]);
 
-  const updateResetRule = useCallback(async (
+  const updateResetRule = useCallback((
     recordId: string,
     card: ResetCreditItem,
     patch: { onShortExhausted?: boolean; onLongExhausted?: boolean },
   ) => {
-    if (!card.id) return;
+    if (!card.id) return Promise.resolve();
     const key = `${recordId}:${card.id}`;
-    const current = resetRules.get(key);
-    const onShortExhausted = patch.onShortExhausted ?? !!current?.onShortExhausted;
-    const onLongExhausted = patch.onLongExhausted ?? !!current?.onLongExhausted;
-    try {
-      const reply = await callApi({
-        action: 'setResetCreditRule',
-        recordId,
-        creditId: card.id,
-        expiresAt: card.expires_at ?? null,
-        onShortExhausted,
-        onLongExhausted,
-      });
-      if (!openRef.current) return;
-      setResetRules(prev => {
-        const next = new Map(prev);
-        if (Array.isArray(reply.rules)) {
-          for (const k of [...next.keys()]) {
-            if (k.startsWith(`${recordId}:`)) next.delete(k);
+    const prevQueue = resetRuleQueuesRef.current.get(key) ?? Promise.resolve();
+    const run = prevQueue.catch(() => {}).then(async () => {
+      const current = resetRulesRef.current.get(key);
+      const onShortExhausted = patch.onShortExhausted ?? !!current?.onShortExhausted;
+      const onLongExhausted = patch.onLongExhausted ?? !!current?.onLongExhausted;
+      try {
+        const reply = await callApi({
+          action: 'setResetCreditRule',
+          recordId,
+          creditId: card.id!,
+          expiresAt: card.expires_at ?? null,
+          onShortExhausted,
+          onLongExhausted,
+        });
+        if (!openRef.current) return;
+        setResetRules(prev => {
+          const next = new Map(prev);
+          if (Array.isArray(reply.rules)) {
+            for (const k of [...next.keys()]) {
+              if (k.startsWith(`${recordId}:`)) next.delete(k);
+            }
+            for (const rule of reply.rules) {
+              if (rule?.recordId && rule?.creditId) next.set(`${rule.recordId}:${rule.creditId}`, rule);
+            }
+          } else if (!onShortExhausted && !onLongExhausted) {
+            next.delete(key);
+          } else {
+            next.set(key, {
+              recordId,
+              creditId: card.id!,
+              expiresAt: card.expires_at ?? null,
+              onShortExhausted,
+              onLongExhausted,
+            });
           }
-          for (const rule of reply.rules) {
-            if (rule?.recordId && rule?.creditId) next.set(`${rule.recordId}:${rule.creditId}`, rule);
-          }
-        } else if (!onShortExhausted && !onLongExhausted) {
-          next.delete(key);
-        } else {
-          next.set(key, {
-            recordId,
-            creditId: card.id!,
-            expiresAt: card.expires_at ?? null,
-            onShortExhausted,
-            onLongExhausted,
-          });
-        }
-        return next;
-      });
-    } catch (e) {
-      setBanner({ type: 'error', text: `保存重置卡规则失败：${errorText(e)}` });
-    }
-  }, [callApi, resetRules]);
+          resetRulesRef.current = next;
+          return next;
+        });
+      } catch (e) {
+        if (!openRef.current) return;
+        setBanner({ type: 'error', text: `保存重置卡规则失败：${errorText(e)}` });
+      }
+    }).finally(() => {
+      if (resetRuleQueuesRef.current.get(key) === run) resetRuleQueuesRef.current.delete(key);
+    });
+    resetRuleQueuesRef.current.set(key, run);
+    return run;
+  }, [callApi]);
 
   // ---- Model assignment helpers ---------------------------------------------
 
@@ -1682,7 +1704,7 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
                   accept=".json,application/json"
                   multiple
                   hidden
-                  onChange={e => void handleSelectFiles(e.target.files)}
+                  onChange={e => { void handleSelectFiles(e.target.files); e.target.value = ''; }}
                 />
                 <button type="button" className="aam-btn aam-btn-tonal" onClick={() => fileInputRef.current?.click()}>
                   选择 auth.json 文件（可多选）

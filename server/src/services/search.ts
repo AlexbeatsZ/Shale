@@ -150,8 +150,11 @@ export class QmdEngine {
   async search(query: string, limit = 0, mode: 'literal' | 'pinyin' = 'literal'): Promise<SearchHit[]> {
     await this.loaded();
     if (!this.ready) {
-      const { rebuildVaultIndex } = await import('./vaultindex.js');
-      await rebuildVaultIndex();
+      const [{ rebuildVaultIndex }, { rebuildFileIndexes }] = await Promise.all([
+        import('./vaultindex.js'),
+        import('./fileupdates.js'),
+      ]);
+      await rebuildFileIndexes(() => rebuildVaultIndex());
       return qmd.search(query, limit, mode);
     }
     const s = await getSettings();
@@ -459,10 +462,45 @@ export class QmdEngine {
     this.load(start.then(() => MiniSearch.loadJSAsync<QmdDoc>(json, this.indexOptions())));
   }
 
-  /** Publish the catalog first. Queue only the last version of each document. */
-  deferLargeIndex(start: Promise<void>) {
+  /** Publish the catalog first. Stream-index paths in small batches so large vaults never buffer all note bodies in RAM. */
+  deferLargeIndex(start: Promise<void>, deferredPaths: readonly string[] = []) {
     this.largeVault = true;
-    this.load(start.then(() => this.mini));
+    this.loading = (async () => {
+      try {
+        await start;
+        let deadline = performance.now() + 20;
+        for (const rel of deferredPaths) {
+          if (this.pending.has(rel)) continue;
+          try {
+            const note = parseNote(rel, await readFileText(rel));
+            this.catalog.putNote(rel, note);
+            this.indexDoc(rel, this.fromNote(rel, note));
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT')
+              console.warn('[vault index] deferred note unreadable', rel, error);
+          }
+          if (performance.now() >= deadline) {
+            await new Promise<void>(resolve => setImmediate(resolve));
+            deadline = performance.now() + 20;
+          }
+        }
+        for (const [rel, doc] of this.pending) {
+          this.pending.delete(rel);
+          this.indexDoc(rel, doc);
+          if (performance.now() >= deadline) {
+            await new Promise<void>(resolve => setImmediate(resolve));
+            deadline = performance.now() + 20;
+          }
+        }
+      } catch (error) {
+        console.warn('[search] large index load failed; rebuilding on demand', error);
+        this.loadFailed = true;
+        this.ready = false;
+      } finally {
+        this.pending.clear();
+        this.loading = undefined;
+      }
+    })();
   }
 
   private load(index: Promise<MiniSearch<QmdDoc>>) {

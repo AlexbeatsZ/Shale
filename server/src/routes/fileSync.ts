@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler } from '../middleware/error.js';
-import { fileSyncEngine, fileSyncPreferences, runFileSync, saveFileSyncPreferences } from '../services/fileSync.js';
+import { fileSyncEngine, fileSyncPreferences, pauseFileSync, runFileSync, saveFileSyncPreferences } from '../services/fileSync.js';
 
 const previewTypes: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
   svg: 'image/svg+xml', bmp: 'image/bmp', avif: 'image/avif', ico: 'image/x-icon' };
@@ -15,6 +15,12 @@ fileSyncRouter.put('/', asyncHandler(async (request, response) => {
   await saveFileSyncPreferences(request.body); response.json({ ok: true });
 }));
 fileSyncRouter.post('/run', asyncHandler(async (request, response) => { response.json(await runFileSync({ rescan: request.body?.rescan === true })); }));
+fileSyncRouter.post('/pause', asyncHandler(async (request, response) => {
+  const durationMs = Number(request.body?.durationMs ?? 0);
+  if (!Number.isFinite(durationMs) || durationMs < 0) throw Object.assign(new Error('Invalid pause duration'), { status: 400 });
+  pauseFileSync(durationMs);
+  response.json({ ok: true });
+}));
 fileSyncRouter.get('/conflict', asyncHandler(async (_request, response) => {
   response.setHeader('Cache-Control', 'no-store');
   response.json({ conflict: await (await fileSyncEngine()).conflictDetails() });

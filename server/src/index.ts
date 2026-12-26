@@ -352,7 +352,11 @@ function startWatcher(root: string, usePolling: boolean): Promise<void> {
       const relative = path.relative(root, p).split(path.sep).join('/');
       if (isAgentScratchPath(relative)) return true;
       if (/(^|\/)(\.git|node_modules|\.trash)(\/|$)/.test(relative)) return true;
-      if (!relative.split('/').includes('.shale')) return false;
+      const parts = relative.split('/');
+      const base = parts[parts.length - 1]?.toLowerCase() ?? '';
+      if (base === '.ds_store' || base === 'thumbs.db' || base === 'desktop.ini') return true;
+      if (parts.some(part => /\.(tmp|previous)$|\.tmp-/i.test(part))) return true;
+      if (!parts.includes('.shale')) return false;
       return relative !== '.shale' && !isVaultConfigurationPath(relative);
     },
     ignoreInitial: true,
@@ -407,12 +411,15 @@ function startWatcher(root: string, usePolling: boolean): Promise<void> {
     }
     await queueFileUpdate(rel, type as Parameters<typeof queueFileUpdate>[1]);
   };
+  const trigger = (p: string, type: string) => {
+    void onChange(p, type).catch(error => console.error('[watcher] onChange:', error));
+  };
   watcher
-    .on('add', (p) => onChange(p, 'add'))
-    .on('change', (p) => onChange(p, 'change'))
-    .on('unlink', (p) => onChange(p, 'unlink'))
-    .on('addDir', (p) => onChange(p, 'addDir'))
-    .on('unlinkDir', (p) => onChange(p, 'unlinkDir'));
+    .on('add', (p) => trigger(p, 'add'))
+    .on('change', (p) => trigger(p, 'change'))
+    .on('unlink', (p) => trigger(p, 'unlink'))
+    .on('addDir', (p) => trigger(p, 'addDir'))
+    .on('unlinkDir', (p) => trigger(p, 'unlinkDir'));
   return readiness;
 }
 

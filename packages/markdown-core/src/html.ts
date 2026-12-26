@@ -13,7 +13,7 @@ export const htmlSchema: Schema = {
     div: [...(defaultSchema.attributes?.div ?? []), 'className', 'dataCallout', 'dataCalloutFold', ['role', 'heading'], ['ariaLevel', 7]],
     span: [...(defaultSchema.attributes?.span ?? []), 'className', 'dataTex', 'dataTexDisplay', 'dataCalloutIcon'],
     li: [...(defaultSchema.attributes?.li ?? []), 'dataTask'],
-    input: ['type', 'checked', 'disabled', 'className', 'dataTask'],
+    input: [['type', 'checkbox'], 'checked', 'disabled', 'className', 'dataTask'],
     video: ['src', 'controls', 'preload', 'width', 'height', 'className', 'loop', 'playsInline'],
     audio: ['src', 'controls', 'preload', 'className', 'loop'],
     source: ['src', 'type'],
@@ -23,7 +23,7 @@ export const htmlSchema: Schema = {
 export function sanitizeHtmlFragment(html: string, mediaUrl?: (target: string) => string): string {
   const tree = sanitize(fromHtml(html, { fragment: true }), htmlSchema);
   const visit = (node: ReturnType<typeof sanitize>) => {
-    if (node.type === 'element' && ['img', 'video', 'audio', 'source'].includes(node.tagName) && typeof node.properties.src === 'string' && mediaUrl && !/^(?:https?:|data:|blob:)/i.test(node.properties.src)) node.properties.src = mediaUrl(node.properties.src);
+    if (node.type === 'element' && ['img', 'video', 'audio', 'source'].includes(node.tagName) && typeof node.properties.src === 'string' && mediaUrl && !/^(?:https?:|data:|blob:|\/\/)/i.test(node.properties.src)) node.properties.src = mediaUrl(node.properties.src);
     if ('children' in node) node.children.forEach(visit);
   };
   visit(tree);

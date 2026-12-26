@@ -65,30 +65,74 @@ export function errorAtPath(error: unknown, relative: string): unknown {
   return error;
 }
 
-const embeddedSyncLocks = new Set<string>();
+const localSyncLocks = new Set<string>();
+
+async function createLockFile(filename: string): Promise<void> {
+  const temporary = `${filename}.tmp-${randomUUID()}`;
+  const handle = await fs.open(temporary, 'wx', 0o600);
+  try {
+    await handle.writeFile(String(process.pid));
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+  try {
+    try { await fs.link(temporary, filename); return; }
+    catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? '';
+      if (!['EACCES', 'EPERM', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV'].includes(code)) throw error;
+      // Fallback for filesystems without hard links (FUSE/FAT): atomic exclusive open.
+      const exclusive = await fs.open(filename, 'wx', 0o600);
+      try { await exclusive.writeFile(String(process.pid)); await exclusive.sync(); }
+      finally { await exclusive.close(); }
+    }
+  } finally {
+    await fs.unlink(temporary).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; });
+  }
+}
 
 export async function withSyncLock<T>(directory: string, work: () => Promise<T>): Promise<T> {
-  if (process.env.SHALE_EMBEDDED === '1') {
-    // Android runs one embedded Node process per app-private data directory.
-    // A PID file can survive the process and refer to an unrelated Android UID.
-    const key = path.resolve(directory);
-    if (embeddedSyncLocks.has(key)) throw new Error('另一个同步任务正在处理此 Vault');
-    embeddedSyncLocks.add(key);
+  const key = path.resolve(directory);
+  if (localSyncLocks.has(key)) throw new Error('另一个同步任务正在处理此 Vault');
+  localSyncLocks.add(key);
+  try {
+    if (process.env.SHALE_EMBEDDED === '1') {
+      // Android runs one embedded Node process per app-private data directory.
+      // A PID file can survive the process and refer to an unrelated Android UID.
+      return await work();
+    }
+    await fs.mkdir(directory, { recursive: true });
+    const filename = path.join(directory, 'client.lock');
+    try { await createLockFile(filename); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      const content = await fs.readFile(filename, 'utf8').catch(() => '');
+      const owner = Number(content.trim());
+      if (!Number.isSafeInteger(owner) || owner <= 0) {
+        const stat = await fs.stat(filename).catch(() => null);
+        // Recover from an empty lockfile left by an older build crashing mid-write.
+        if (!content.trim() && stat && Date.now() - stat.mtimeMs > 2000) {
+          await fs.unlink(filename).catch(() => {});
+          await createLockFile(filename);
+        } else {
+          throw new Error('同步锁无效，请保留恢复目录并检查');
+        }
+      } else {
+        try {
+          process.kill(owner, 0);
+          throw new Error('另一个进程正在同步此 Vault');
+        } catch (failure) {
+          const code = (failure as NodeJS.ErrnoException).code;
+          if (code === 'EPERM') throw new Error('另一个进程正在同步此 Vault');
+          if (code !== 'ESRCH') throw failure;
+        }
+        await fs.unlink(filename).catch(() => {});
+        await createLockFile(filename);
+      }
+    }
     try { return await work(); }
-    finally { embeddedSyncLocks.delete(key); }
+    finally { await fs.unlink(filename).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }); }
+  } finally {
+    localSyncLocks.delete(key);
   }
-  await fs.mkdir(directory, { recursive: true });
-  const filename = path.join(directory, 'client.lock');
-  let handle;
-  try { handle = await fs.open(filename, 'wx', 0o600); }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-    const owner = Number(await fs.readFile(filename, 'utf8'));
-    if (!Number.isSafeInteger(owner) || owner <= 0) throw new Error('同步锁无效，请保留恢复目录并检查');
-    try { process.kill(owner, 0); throw new Error('另一个进程正在同步此 Vault'); }
-    catch (failure) { if ((failure as NodeJS.ErrnoException).code !== 'ESRCH') throw failure; }
-    await fs.unlink(filename); handle = await fs.open(filename, 'wx', 0o600);
-  }
-  try { await handle.writeFile(String(process.pid)); await handle.sync(); return await work(); }
-  finally { await handle.close(); await fs.unlink(filename); }
 }

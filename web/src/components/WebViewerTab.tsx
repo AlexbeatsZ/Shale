@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { WebviewTag } from 'electron';
 import { parseWebViewerUrl, webViewerPartition } from '../../../desktop/src/webViewerAddress';
 import { activateNavigation } from '../lib/activeEditor';
+import { floatingIdFromView, isFloatingViewId } from '../lib/floatingWindows';
 import { openWebViewer, updateCentralWebViewer } from '../lib/openWebViewer';
 import { useStore } from '../lib/store';
 import { formatUserError } from '../lib/userError';
@@ -20,7 +21,7 @@ function addressUrl(input: string) {
 
 const initialLoadTimeout = 20_000;
 
-export default function WebViewerTab({ id, url, active, sidebar = false }: { id: string; url: string; active: boolean; sidebar?: boolean }) {
+export default function WebViewerTab({ id, url, active, sidebar = false, viewId: explicitViewId }: { id: string; url: string; active: boolean; sidebar?: boolean; viewId?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const guest = useRef<WebviewTag>();
@@ -36,11 +37,16 @@ export default function WebViewerTab({ id, url, active, sidebar = false }: { id:
   const mountGuest = opened.current && !!targetUrl;
   const splitPath = useStore(state => state.panes.split.path);
   const selectedView = useActivePage().viewId;
-  const selected = active && selectedView === (sidebar ? 'sidebar:' + id : splitPath === id ? 'split' : 'main');
-  const viewId = () => sidebar ? 'sidebar:' + id : useStore.getState().panes.split.path === id ? 'split' : 'main';
+  const selected = active && selectedView === (explicitViewId ?? (sidebar ? 'sidebar:' + id : splitPath === id ? 'split' : 'main'));
+  const viewId = () => explicitViewId ?? (sidebar ? 'sidebar:' + id : useStore.getState().panes.split.path === id ? 'split' : 'main');
   const select = () => {
     if (!host.current || host.current.closest('[hidden], [inert], [aria-hidden="true"]')) return;
     const state = useStore.getState(), owner = viewId();
+    if (isFloatingViewId(owner)) {
+      const floatId = floatingIdFromView(owner);
+      if (floatId) state.focusFloatingWindow(floatId);
+      return;
+    }
     if (sidebar || state.currentPath(owner) === id) activateNavigation(owner);
   };
   const updateTab = (address: string, title: string) => {

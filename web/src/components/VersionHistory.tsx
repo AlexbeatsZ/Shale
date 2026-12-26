@@ -3,6 +3,8 @@ import { confirmAction } from '../lib/shale/ui';
 import { useEffect, useState } from 'react';
 import { useStore } from '../lib/store';
 import { api, type GitCommit } from '../lib/api';
+import { documents, saveSessionRetryingBusy } from '../lib/documents';
+import { TEXT_EXT_RE } from '../lib/media';
 import { formatUserError } from '../lib/userError';
 import Icon from './Icon';
 import { useDialogEscape } from '../lib/useDialogEscape';
@@ -74,8 +76,15 @@ export default function VersionHistory() {
     if (!canRestore || preview === null) return;
     if (!await confirmAction('还原此版本？当前内容将被覆盖。', { title: '还原历史版本', confirmText: '还原', warning: true })) return;
     try {
-      await api.write(path, preview);
-      if (path === activePath) await openFile(path);
+      if (TEXT_EXT_RE.test(path)) {
+        const session = documents.get(path) ?? await documents.open(path);
+        const snap = session.snapshot;
+        session.edit(snap.version, [{ from: 0, to: snap.text.length, insert: preview }], 'version-restore');
+        await saveSessionRetryingBusy(session);
+      } else {
+        await api.write(path, preview);
+        if (path === activePath) await openFile(path);
+      }
       notify("已还原早期版本");
       close(null);
     } catch (e) {

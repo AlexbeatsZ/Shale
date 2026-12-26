@@ -63,9 +63,13 @@ async function req<T>(url: string, opts: RequestInit & { vault?: string } = {}, 
   if (url.startsWith('/api/settings') && method === 'PUT' && typeof opts.body === 'string') {
     try { settingsBody = JSON.parse(opts.body); } catch { /* Invalid JSON is rejected by the server. */ }
   }
+  const pathname = url.split('?')[0].replace(/\/$/, '');
   const mutation = trackMutation && !isVaultMaintenanceRequest(method, url, settingsBody) && !['GET', 'HEAD', 'OPTIONS'].includes(method) &&
-    url !== '/api/settings/debug' &&
-    !['/api/attachments/scan', '/api/tags/preview', '/api/search/matches'].includes(url.split('?')[0]);
+    pathname !== '/api/settings/debug' &&
+    pathname !== '/api/uistate' &&
+    pathname !== '/api/drafts' &&
+    pathname !== '/api/file-sync/pause' &&
+    !['/api/attachments/scan', '/api/tags/preview', '/api/search/matches'].includes(pathname);
   if (mutation) { mutations++; mutationChanged(); }
   try {
   const { headers: optHeaders, vault: _vault, ...rest } = opts;

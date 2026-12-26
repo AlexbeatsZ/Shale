@@ -22,6 +22,7 @@ const viewportBefore = '        this.viewports = viewports.sort((a, b) => a.from
 const viewportAfter = `        for (let set of this.stateDeco) {
             if (!set.shaleDiagramLines) continue;
             for (let pos of set.shaleDiagramLines) {
+                if (pos < 0 || pos > this.state.doc.length) continue;
                 if (viewports.some(({from, to}) => pos >= from && pos <= to)) continue;
                 let block = this.lineBlockAt(pos);
                 if (block.from === pos && block.to === this.state.doc.lineAt(pos).to)

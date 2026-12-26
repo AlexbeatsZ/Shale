@@ -14,7 +14,7 @@ export function asyncHandler<T>(
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function errorHandler(err: any, _req: Request, res: Response, next: NextFunction): void {
   if (res.headersSent || res.destroyed) { next(err); return; }
-  const status = err?.status ?? 500;
+  const status = err?.status ?? (err?.name === 'ZodError' ? 400 : 500);
   // Redact any URL-embedded credentials (e.g. a Git PAT baked into an
   // authenticated remote URL) before this message hits the client OR the logs.
   const message = redactUrlCreds(err?.message ?? 'Internal Server Error');

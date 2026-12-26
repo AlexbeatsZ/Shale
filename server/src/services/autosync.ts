@@ -15,8 +15,11 @@ export async function stopAutoSync(): Promise<void> {
 
 export function startAutoSync(): void {
   if (timer) clearInterval(timer);
+  // Embedded Android runtimes ship no git binary (SELinux denies spawn with EACCES).
+  if (process.env.SHALE_EMBEDDED === '1' || process.platform === 'android') return;
   // Re-evaluate settings each tick so toggling takes effect without restart.
-  timer = setInterval(() => { active = tick(); }, 30_000);
+  timer = setInterval(() => { if (!running) active = tick(); }, 30_000);
+  timer.unref();
 }
 
 async function tick(): Promise<void> {
@@ -29,11 +32,12 @@ async function tick(): Promise<void> {
     if (!preferences.remote && !native) return;
     const intervalMs = preferences.intervalSec * 1000;
     if (Date.now() - (lastRun ?? 0) < intervalMs) return;
-    const res = await sync();
     lastRun = Date.now();
+    const res = await sync();
     if (res.ok) console.log('[autosync] ok:', res.log.join(' | '));
     else console.warn('[autosync] not-ok:', res.log.join(' | '));
   } catch (e: any) {
+    lastRun = Date.now();
     console.warn('[autosync] failed:', e.message);
   } finally {
     running = false;

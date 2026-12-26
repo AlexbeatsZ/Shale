@@ -5,7 +5,7 @@ import { syntaxModel, blockModel } from './syntaxModel';
 import { sourceIsOpen, forceRendered } from './sourceControls';
 import { livePreviewState, livePreviewReadonly } from './renderState';
 import { blockEffectOwns } from './blocks/model';
-import { compositionSelection, compositionEvents } from './editorSelection';
+import { compositionSelection, compositionEvents, selectionForReveal } from './editorSelection';
 import { decorationInputsChanged } from './decorationDependencies';
 export { compositionSelection } from './editorSelection';
 
@@ -42,7 +42,7 @@ const sourceSyntax = Decoration.mark({ class: 'cm-formatting cm-formatting-html'
 function build(state: EditorState): DecorationSet {
   if (!state.field(livePreviewState, false)) return Decoration.none;
   const model = state.field(syntaxModel);
-  const selections = state.field(compositionSelection).selection.ranges;
+  const selections = selectionForReveal(state).ranges;
   const readonly = state.field(livePreviewReadonly, false) ?? false;
   const ownedRanges = [...model.nodes.filter((node) => node.name === 'Table'), ...state.field(blockModel).mathRanges];
   const ownedByBlock = (span: SourceSpan) => ownedRanges.some((range) => span.from < range.to && span.to > range.from);

@@ -6,7 +6,7 @@ import AgentModelTest from './AgentModelTest';
 import AgentTurnNav, { scrollToTurn } from './AgentTurnNav';
 import AgentTabNav from './AgentTabNav';
 import { AgentInquiryForm, AgentPlan } from './AgentInteraction';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import MarkdownView from './MarkdownView';
 import { preserveReadingPosition } from '../lib/agentScroll';
@@ -300,7 +300,7 @@ const candidates = new WeakMap<DocumentSession, Pin>();
 // A new chat has no previous candidate of its own. Keep the excerpt available
 // after the click that opens it collapses the browser selection.
 let recentExcerpt: Pin | undefined;
-function useCandidate(doc: DocumentSession) {
+function useCandidate(doc: DocumentSession, active: boolean) {
   const [candidate, set] = useState<Pin | undefined>(() => {
     const source = recentExcerpt && documents.get(recentExcerpt.path);
     if (source && recentExcerpt && agentPage(source.analysis)?.id === recentExcerpt.agentId) return recentExcerpt;
@@ -308,6 +308,7 @@ function useCandidate(doc: DocumentSession) {
     return saved && documents.get(saved.path)?.snapshot.version === saved.version ? saved : undefined;
   });
   useEffect(() => {
+    if (!active) return;
     let frame = 0;
     const update = () => {
       cancelAnimationFrame(frame);
@@ -316,7 +317,7 @@ function useCandidate(doc: DocumentSession) {
         if (next) {
           recentExcerpt = next.agentId ? next : undefined;
           candidates.set(doc, next);
-          set(next);
+          set(prev => prev && same(prev, next) && prev.text === next.text && prev.label === next.label ? prev : next);
         }
       });
     };
@@ -330,19 +331,20 @@ function useCandidate(doc: DocumentSession) {
       cancelAnimationFrame(frame); unsub(); window.removeEventListener('vault-changed', clear);
       events.forEach(event => document.removeEventListener(event, update));
     };
-  }, [doc]);
+  }, [doc, active]);
   return candidate;
 }
 
 const reason = (e: unknown) => e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '操作失败';
 
 const messageExtensions = nativeVimDisabled.of(true);
-function MessageBody({ id, source, context, prefix, message, preview }: {
+const MessageBody = memo(function MessageBody({ id, source, context, prefix, message, preview }: {
   preview: boolean;
   message?: AgentMessage;
   id: string; source: string; context: RenderContext; prefix: MarkdownModel;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const streamVersion = useRef(-1);
   const savedVersion = preview ? undefined : prefix.version;
   const before = preview ? (message ? prefix.text.slice(0, message.from) : prefix.text) : '';
   const numberingStart = useMemo(() => preview ? answerNumbering(analyzeMarkdown(before)) : undefined, [before, preview]);
@@ -391,14 +393,15 @@ function MessageBody({ id, source, context, prefix, message, preview }: {
     if (savedVersion !== undefined) return { snapshot: { id, version: savedVersion, text: source, raw: source,
       dirty: false, saving: false, conflict: false, revision: undefined }, analysis: undefined };
     const text = streamingAnswer(source);
-    const snapshot = { id, version: -1 - source.length, text, raw: text, dirty: false, saving: false, conflict: false, revision: undefined };
-    const analysis = analyzeMarkdown(text, id, source.length);
+    const ver = --streamVersion.current;
+    const snapshot = { id, version: ver, text, raw: text, dirty: false, saving: false, conflict: false, revision: undefined };
+    const analysis = analyzeMarkdown(text, id, -ver);
     analysis.numberingStart = numberingStart;
     return { snapshot, analysis };
   }, [id, source, numberingStart, savedVersion]);
   return <div ref={host} className="agent-md" data-source-from={message?.from}><MarkdownView snapshot={snapshot} analysis={analysis} context={reading} mode="reading"
     layout="embedded" showTitle={false} extensions={messageExtensions} /></div>;
-}
+});
 
 const readingPositions = new WeakMap<DocumentSession, number>();
 
@@ -475,7 +478,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   const [preview, show] = useState<Pin>();
   const [scrolledUp, setScrolledUp] = useState(false);
   const [copiedPartial, setCopiedPartial] = useState(false);
-  const focused = useCandidate(doc);
+  const focused = useCandidate(doc, active);
   const candidate = useMemo(() => {
     if (!focused || !focused.selection || !pins.some(p => same(p, focused))) return focused;
     if (focused.agentId) return;

@@ -216,8 +216,12 @@ export function remoteTools(env: RemoteEnvironment) {
         }
         return Promise.all(all);
       };
-      session = { controller, key, last: Date.now(), packs: packs(), active: 0 };
+      const packsPromise = packs();
+      session = { controller, key, last: Date.now(), packs: packsPromise, active: 0 };
       sessions.set(id, session);
+      void packsPromise.catch(() => {
+        if (sessions.get(id) === session) drop(id);
+      });
     }
     session.last = Date.now();
     const { signal } = session.controller;

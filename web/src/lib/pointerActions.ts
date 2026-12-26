@@ -22,7 +22,7 @@ export function tabActions(key: string) {
 
 export const formulaTargets = new WeakMap<Element, () => { tex: string; range?: { from: number; to: number } }>();
 export function blockActions(element: Element) {
-  const node = element.closest<HTMLElement>('.cm-math-rendered, .md-callout[data-source-from]');
+  const node = element.closest<HTMLElement>('.cm-math-rendered, .md-callout');
   const view = node && EditorView.findFromDOM(node);
   if (!node || !view) return;
   if (node.classList.contains('cm-math-rendered')) {
@@ -33,7 +33,13 @@ export function blockActions(element: Element) {
       'formula:copy': () => copyActionText(text), 'formula:tex': () => copyActionText(formula.tex),
     }) };
   }
-  const block = view.state.field(blockModel, false)?.containers.find(b => b.kind === 'callout' && b.from === Number(node.dataset.sourceFrom));
+  const pos = view.posAtDOM(node);
+  const containers = view.state.field(blockModel, false)?.containers ?? [];
+  let block: (typeof containers)[number] | undefined;
+  for (const candidate of containers) {
+    if (candidate.kind !== 'callout' || pos < candidate.from || pos > candidate.to) continue;
+    if (!block || candidate.from >= block.from && candidate.to <= block.to) block = candidate;
+  }
   if (!block) return;
   const text = view.state.sliceDoc(block.from, block.to);
   return { kind: 'callout' as const, items: actionItems('callout', { 'callout:copy': () => copyActionText(text) }) };

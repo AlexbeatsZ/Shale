@@ -1,4 +1,5 @@
 import { choosePageReference } from '../../components/PageReference';
+import { pinLimit } from '../agentPins';
 import type { PdfSession } from './session';
 import { pagedSelection } from '../splitExcerpt';
 import { fileManagerMenuItems } from '../revealInFileManager';
@@ -8,7 +9,7 @@ export function openPagedMenu(session: PdfSession, event: React.MouseEvent) {
   event.preventDefault(); event.stopPropagation();
   const page = Number((event.target as Element).closest<HTMLElement>('[data-pdf-page]')?.dataset.pdfPage) || session.getSnapshot().currentPage;
   const selection = pagedSelection(event.target as Element);
-  const selectedText = selection?.text.trim() ?? '';
+  const selectedText = (selection?.text.trim() ?? '').slice(0, pinLimit);
   const askFloating = selectedText && window.shaleDesktop?.agent ? [{
     id: 'pdf:ask-agent-floating',
     label: '在浮窗中问 Agent',

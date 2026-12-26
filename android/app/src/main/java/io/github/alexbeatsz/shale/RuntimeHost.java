@@ -3,6 +3,7 @@ package io.github.alexbeatsz.shale;
 import android.content.Context;
 import android.content.res.AssetManager;
 import android.os.Environment;
+import android.os.SystemClock;
 import java.io.*;
 import java.net.*;
 import java.nio.file.*;
@@ -72,33 +73,45 @@ final class RuntimeHost {
     }
 
     static String awaitReady(Context context) throws Exception {
-        long deadline = System.currentTimeMillis() + 120_000;
-        while (System.currentTimeMillis() < deadline) {
+        // uptimeMillis pauses during deep sleep/doze so a lockscreen pause never burns the startup budget.
+        long deadline = SystemClock.uptimeMillis() + 120_000;
+        boolean finalCheckDone = false;
+        while (true) {
             if (failure != null) throw new IOException(failure);
             if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
             String url = origin;
-            {
-                try {
-                    File endpointFile = new File(context.getFilesDir(), "server-data/operations-endpoint.starting.json");
-                    if (!endpointFile.isFile()) endpointFile = new File(context.getFilesDir(), "server-data/operations-endpoint.json");
-                    String json = new String(Files.readAllBytes(endpointFile.toPath()), java.nio.charset.StandardCharsets.UTF_8);
-                    org.json.JSONObject endpoint = new org.json.JSONObject(json);
-                    if (endpoint.getInt("protocol") == 1 && endpoint.getInt("pid") == android.os.Process.myPid()) {
-                        if (endpoint.has("failure")) { failure = endpoint.getString("failure"); throw new IOException(failure); }
+            String endpointFailure = null;
+            try {
+                File endpointFile = new File(context.getFilesDir(), "server-data/operations-endpoint.starting.json");
+                if (!endpointFile.isFile()) endpointFile = new File(context.getFilesDir(), "server-data/operations-endpoint.json");
+                String json = new String(Files.readAllBytes(endpointFile.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+                org.json.JSONObject endpoint = new org.json.JSONObject(json);
+                if (endpoint.getInt("protocol") == 1 && endpoint.getInt("pid") == android.os.Process.myPid()) {
+                    if (endpoint.has("failure")) endpointFailure = endpoint.getString("failure");
+                    else {
                         URL candidate = new URL(endpoint.getString("url"));
                         if (candidate.getProtocol().equals("http") && candidate.getHost().equals("127.0.0.1")) origin = url = candidate.toString();
                     }
-                } catch (IOException | org.json.JSONException ignored) {}
+                }
+            } catch (IOException | org.json.JSONException ignored) {}
+            if (endpointFailure != null) {
+                failure = endpointFailure;
+                throw new IOException(failure);
             }
             if (url != null) {
                 HttpURLConnection connection = (HttpURLConnection) new URL(url + "/healthz").openConnection();
-                connection.setConnectTimeout(1000); connection.setReadTimeout(1000);
+                connection.setConnectTimeout(1500); connection.setReadTimeout(4000);
                 try {
                     int status = connection.getResponseCode();
                     if (status == 200) return url;
-                    if (status == 503) deadline = System.currentTimeMillis() + 120_000;
+                    if (status == 503) deadline = SystemClock.uptimeMillis() + 120_000;
                 }
                 catch (IOException ignored) {} finally { connection.disconnect(); }
+            }
+            if (SystemClock.uptimeMillis() >= deadline) {
+                if (finalCheckDone) break;
+                finalCheckDone = true;
+                continue;
             }
             Thread.sleep(250);
         }

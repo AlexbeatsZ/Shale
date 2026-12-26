@@ -1,6 +1,6 @@
 import type { EditorState } from '@codemirror/state';
-import { mathBodyOffset, mathRegions, selectionTouches, type MathRegion, type SourceSpan } from '@shale/markdown-core';
-import { compositionSelection } from '../../../editorSelection';
+import { mathBodyOffset, mathRegions, selectionPartiallyTouches, selectionTouches, type MathRegion, type SourceSpan } from '@shale/markdown-core';
+import { compositionSelection, selectionForReveal } from '../../../editorSelection';
 import { livePreviewReadonly, livePreviewState } from '../../../renderState';
 import { forceRendered, sourceIsOpen } from '../../../sourceControls';
 import { syntaxModel } from '../../../syntaxModel';
@@ -9,13 +9,15 @@ import { formulaTree } from '../parser/language';
 import { canDecorateMath } from '../../../mathjax';
 
 /** Shared by rendered formulas, TeX overlays and previews. Selection is view-local. */
-export function mathSourceVisible(state: EditorState, range: SourceSpan): boolean {
+export function mathSourceVisible(state: EditorState, range: SourceSpan & { block?: boolean; display?: boolean }): boolean {
   if (state.readOnly || state.field(livePreviewReadonly, false)) return false;
   if (!state.field(livePreviewState, false)) return true;
   if (forceRendered(state, range)) return false;
   if (sourceIsOpen(state, range)) return true;
-  const selection = state.field(compositionSelection, false)?.selection ?? state.selection;
-  return selectionTouches(range, selection.ranges);
+  const selection = selectionForReveal(state);
+  return range.block || range.display
+    ? selectionPartiallyTouches(range, selection.ranges)
+    : selectionTouches(range, selection.ranges);
 }
 
 export function editorMathRegions(state: EditorState): readonly MathRegion[] {

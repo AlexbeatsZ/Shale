@@ -15,7 +15,7 @@ import {
   replacementCallback,
   type DocumentSession,
 } from '@shale/markdown-core';
-import { documents } from '../documents';
+import { documents, saveSessionRetryingBusy } from '../documents';
 import { getEditorForPath } from '../activeEditor';
 import { writingOperation, snippetChangeEffects } from './editing';
 import { collapseInlineMath, normalizeMathPasteLayout } from './mathLayout';
@@ -224,6 +224,9 @@ export function bindTimestampUpdates(session: DocumentSession, report: (error: s
           await formatSession(session, true);
           handled = version;
         } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          // User continued typing while async stat waited (e.g. during sync); silently reschedule.
+          if (message.includes('格式化期间文档发生变化')) return;
           handled = version;
           report(String(error));
         } finally {
@@ -255,7 +258,7 @@ export function bindTimestampUpdates(session: DocumentSession, report: (error: s
 }
 const inFlight = new Map<string, { promise: Promise<void>; requested: boolean }>();
 export function manualSave(path: string) {
-  if (!/\.(md|markdown)$/i.test(path)) return documents.open(path).then(session => session.save());
+  if (!/\.(md|markdown)$/i.test(path)) return documents.open(path).then(session => saveSessionRetryingBusy(session, 16));
   const existing = inFlight.get(path);
   if (existing) {
     existing.requested = true;
@@ -263,24 +266,28 @@ export function manualSave(path: string) {
   }
   const current = { promise: Promise.resolve(), requested: true };
   const promise = (async () => {
-    await ensureWriting();
-    const session = documents.get(path) ?? (await documents.open(path));
-    while (current.requested) {
-      current.requested = false;
-      if (formatterSettings().lintOnSave) {
-        // Formatting is a convenience: its failure must never keep the user's text from being saved.
-        try { await formatSession(session); }
-        catch (error) {
-          if (!session.snapshot.conflict) {
-            const { useStore } = await import('../store');
-            useStore.getState().notify(`格式化未完成，已直接保存原文：${error instanceof Error ? error.message : String(error)}`, 6000);
+    try {
+      await ensureWriting();
+      const session = documents.get(path) ?? (await documents.open(path));
+      while (current.requested) {
+        current.requested = false;
+        if (formatterSettings().lintOnSave) {
+          // Formatting is a convenience: its failure must never keep the user's text from being saved.
+          try { await formatSession(session); }
+          catch (error) {
+            if (!session.snapshot.conflict) {
+              const { useStore } = await import('../store');
+              useStore.getState().notify(`格式化未完成，已直接保存原文：${error instanceof Error ? error.message : String(error)}`, 6000);
+            }
           }
         }
+        await saveSessionRetryingBusy(session, 16);
       }
-      await session.save();
+      if (formatterSettings().lintOnSave) await runAfterCommands();
+    } finally {
+      if (inFlight.get(path) === current) inFlight.delete(path);
     }
-    if (formatterSettings().lintOnSave) await runAfterCommands();
-  })().finally(() => inFlight.delete(path));
+  })();
   current.promise = promise;
   inFlight.set(path, current);
   return promise;

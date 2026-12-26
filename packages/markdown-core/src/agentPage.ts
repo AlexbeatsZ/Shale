@@ -225,10 +225,13 @@ function closeUnclosedMarkdown(input: string) {
     if (openCode) {
       const firstEnd = text.indexOf('\n', openCode.from);
       const firstLine = text.slice(openCode.from, firstEnd < 0 ? text.length : firstEnd);
-      const prefix = firstLine.match(/^(?:[ \t]*>[ \t]?)*[ \t]*/)?.[0] ?? '';
-      const fence = firstLine.slice(prefix.length).match(/^(`{3,}|~{3,})/)?.[1];
+      const quotePrefix = firstLine.match(/^(?:[ \t]*>[ \t]?)*[ \t]*/)?.[0] ?? '';
+      const afterQuote = firstLine.slice(quotePrefix.length);
+      const listPrefix = afterQuote.match(/^(?:[-*+]|\d+[.)])[ \t]+/)?.[0] ?? '';
+      const fence = afterQuote.slice(listPrefix.length).match(/^(`{3,}|~{3,})/)?.[1];
       if (fence) {
-        text += '\n' + prefix + fence;
+        const closePrefix = quotePrefix + (listPrefix ? ' '.repeat(listPrefix.length) : '');
+        text += '\n' + closePrefix + fence;
         continue;
       }
     }
@@ -244,7 +247,7 @@ function closeUnclosedMarkdown(input: string) {
       .sort((a, b) => a.from - b.from)
       .at(-1);
     if (openHtml) {
-      const snippet = text.slice(openHtml.from);
+      const snippet = text.slice(openHtml.from).replace(/^(?:[ \t]*>[ \t]?)*[ \t]*/, '');
       if (snippet.startsWith('<!--') && !snippet.includes('-->')) { text += '\n-->'; continue; }
       if (snippet.startsWith('<?') && !snippet.includes('?>')) { text += '\n?>'; continue; }
       if (snippet.startsWith('<![CDATA[') && !snippet.includes(']]>')) { text += '\n]]>'; continue; }

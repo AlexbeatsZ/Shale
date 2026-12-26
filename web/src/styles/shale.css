@@ -662,7 +662,7 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
 /* ---- Shale editor typography (cm-s-shale, §19/§20) ---- */
 /* Live Preview block spacing: heading lines carry padding-top = --p-spacing (1rem) */
 .cm-s-shale .cm-line.HyperMD-header { line-height: var(--line-height-tight); padding-top: var(--p-spacing); }
-.cm-s-shale .cm-scroller { font-family: var(--font-text); line-height: var(--line-height-normal); }
+.cm-s-shale .cm-scroller { font-family: var(--font-text); line-height: var(--line-height-normal); overflow-anchor: none; }
 .cm-s-shale .HyperMD-header-1 { font-size: var(--h1-size); font-weight: var(--h1-weight); letter-spacing: -0.015em; }
 .cm-s-shale .HyperMD-header-2 { font-size: var(--h2-size); font-weight: var(--h2-weight); letter-spacing: -0.011em; }
 .cm-s-shale .HyperMD-header-3 { font-size: var(--h3-size); font-weight: var(--h3-weight); letter-spacing: -0.008em; }

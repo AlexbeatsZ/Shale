@@ -10,7 +10,7 @@ import { installAgentHost } from './agentHost';
 import { app, powerMonitor, session, BrowserWindow, Menu, dialog, ipcMain, shell, safeStorage, clipboard, webContents, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { configureWebViewer } from './webViewer';
 import { UserscriptService } from './userscripts/service';
-import { promises as fs } from 'node:fs';
+import { existsSync, promises as fs } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -339,20 +339,24 @@ function createWindow(starting = false): void {
   if (process.platform !== 'darwin') mainWindow.setMenuBarVisibility(false);
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    const target = new URL(url);
+    let target: URL;
+    try { target = new URL(url); } catch { event.preventDefault(); return; }
     if (target.origin !== baseUrl(serverPort) || target.pathname !== '/') {
       event.preventDefault();
       if (target.origin !== baseUrl(serverPort) && /^https?:/.test(url)) void shell.openExternal(url);
     }
   });
   mainWindow.webContents.on('will-redirect', (event, url) => {
-    const target = new URL(url);
+    let target: URL;
+    try { target = new URL(url); } catch { event.preventDefault(); return; }
     if (target.origin !== baseUrl(serverPort) || target.pathname !== '/') event.preventDefault();
   });
 
   // Open external links (http/https not on our origin) in the system browser.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/.test(url) && new URL(url).origin !== baseUrl(serverPort)) void shell.openExternal(url);
+    try {
+      if (/^https?:/.test(url) && new URL(url).origin !== baseUrl(serverPort)) void shell.openExternal(url);
+    } catch { /* Deny malformed URLs cleanly. */ }
     return { action: 'deny' };
   });
 
@@ -575,10 +579,11 @@ function registerDesktopRequests(): RemoteMcpService {
     const accent = systemPreferences.getAccentColor();
     return /^[0-9a-f]{8}$/i.test(accent) ? { seed: `#${accent.slice(0, 6)}`, label: '系统强调色' } : { label: '系统未提供可用强调色' };
   });
+  const macismPath = process.platform === 'darwin' ? path.join(app.getPath('home'), '.local', 'bin', 'macism') : undefined;
   const inputMethod = inputMethodService = new InputMethodService(inputMethodBackend(path.join(
     app.isPackaged ? path.join(process.resourcesPath, 'input-method') : path.join(__dirname, '..', '.gen', 'input-method', process.arch),
     process.platform === 'win32' ? 'im-select.exe' : 'im-select'), process.pid,
-    process.platform === 'darwin' ? path.join(app.getPath('home'), '.local', 'bin', 'macism') : undefined),
+    macismPath && existsSync(macismPath) ? macismPath : undefined),
     () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused(),
     owner => {
       // A <webview> guest reports the root window's focus (Chromium
@@ -699,16 +704,15 @@ function registerDesktopRequests(): RemoteMcpService {
   ipcMain.handle('desktop:open-vault-path', async (event, requested: unknown) => {
     if (!desktopWindow(event)) throw new Error('Local application frame required');
     if (typeof requested !== 'string' || !requested.trim() || requested.length > 32768 || requested.includes('\0')) throw new Error('文件路径无效');
-    const location = requested.startsWith('~/') ? path.join(os.homedir(), requested.slice(2)) : requested;
-    let target: string;
-    if (path.isAbsolute(location)) target = path.normalize(location);
-    else {
-      const vault = await effectiveVaultPath(DATA_DIR(), desktopConfig?.vaultPath);
-      target = path.resolve(vault, location);
-      const relative = path.relative(vault, target);
-      if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) throw new Error('相对路径必须位于当前笔记库内');
-    }
-    await openExistingPath(target);
+    if (path.isAbsolute(requested) || requested.startsWith('~/')) throw new Error('只允许打开当前笔记库内的相对路径');
+    const vault = await effectiveVaultPath(DATA_DIR(), desktopConfig?.vaultPath);
+    const target = path.resolve(vault, requested);
+    const relative = path.relative(vault, target);
+    if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) throw new Error('相对路径必须位于当前笔记库内');
+    const [realVault, realTarget] = await Promise.all([fs.realpath(vault), fs.realpath(target)]);
+    const realRel = path.relative(realVault, realTarget);
+    if (!realRel || realRel === '..' || realRel.startsWith('..' + path.sep) || path.isAbsolute(realRel)) throw new Error('目标路径超出当前笔记库范围');
+    await openExistingPath(realTarget);
   });
   ipcMain.handle('desktop:reveal-vault-path', async (event, requested: unknown) => {
     if (!desktopWindow(event)) throw new Error('Local application frame required');
@@ -765,12 +769,24 @@ if (!app.requestSingleInstanceLock()) {
       userscripts = new UserscriptService({ dataDir: DATA_DIR(), fallbackVault: cfg.vaultPath,
         window: () => mainWindow, hostAllowed: event => !!desktopWindow(event) });
       await userscripts.start();
+      const pauseSyncOnPower = (durationMs: number) => {
+        if (!serverReady) return;
+        void fetch(`${baseUrl(serverPort)}/api/file-sync/pause`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ durationMs }),
+        }).catch(() => {});
+      };
+      powerMonitor.on('suspend', () => pauseSyncOnPower(300_000));
+      powerMonitor.on('resume', () => pauseSyncOnPower(10_000));
       if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(baseUrl(serverPort));
       await remote.start();
     } catch (err) {
       remoteMcp?.stop();
+      await userscripts?.stop().catch(() => {});
       await serverProcess?.stop();
       if (!quitRequested && !finishingQuit) dialog.showErrorBox('Shale failed to start', String(err instanceof Error ? err.stack ?? err.message : err));
+      finishingQuit = true;
       app.quit();
     }
   });

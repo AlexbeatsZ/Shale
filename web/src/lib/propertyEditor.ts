@@ -227,6 +227,7 @@ export function createPropertyEditor(yaml: string, ro: boolean, host: PropertyEd
       el.setAttribute('contenteditable', 'true');
       el.spellcheck = false;
       el.addEventListener('keydown', (e) => {
+        if (e.isComposing) return;
         if (e.key === 'Enter') {
           e.preventDefault();
           el.blur();
@@ -366,6 +367,7 @@ export function createPropertyEditor(yaml: string, ro: boolean, host: PropertyEd
       render();
       inp.addEventListener('input', render);
       inp.addEventListener('keydown', (e) => {
+        if (e.isComposing) return;
         if (e.key === 'Enter') {
           e.preventDefault();
           choose(inp.innerText);
@@ -431,6 +433,7 @@ export function createPropertyEditor(yaml: string, ro: boolean, host: PropertyEd
           txt.setAttribute('contenteditable', 'true');
           txt.spellcheck = false;
           txt.addEventListener('keydown', (e) => {
+            if (e.isComposing) return;
             if (e.key === 'Enter') {
               e.preventDefault();
               txt.blur();
@@ -563,6 +566,7 @@ export function createPropertyEditor(yaml: string, ro: boolean, host: PropertyEd
       renderDD();
       input.addEventListener('input', renderDD);
       input.addEventListener('keydown', (e) => {
+        if (e.isComposing) return;
         if (e.key === 'Enter') {
           e.preventDefault();
           choose(input.innerText, 'text');

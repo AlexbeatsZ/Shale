@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-26（Mac 0.2.86 部署：PRD 1.202 Agent Page 保存与 MathJax 容错）
+Cập nhật lần cuối: 2026-12-26（PRD 1.203 全库审查修复：保存同步可靠性、长 HTML 跳动与跨块选区、浮窗/OOM/安全/Android）
+
+- [x] PRD 1.203 全面代码审查与五阶段系统修复：保存同步可靠性（`vaultMaintenance` 读/库外豁免、`fileSync` 单例/原子锁/自写回声抑制/休眠唤醒宽限/`VAULT_BUSY` 重试）、长 HTML 嵌入页面跳动与跨块 Shift 选区（`pointerRevealSelection` 冻结、`selectionPartiallyTouches` 整块覆盖保持渲染、移除 `BlockWrapper` `data-source-from`、HTML 高度缓存与 `overflow-anchor: none`）、浮窗与 Agent 修复、服务端 OOM/内存/性能修复、安全边界与 Android 锁屏超时/`git EACCES` 修复。全量构建、四端类型检查、Vitest 193 文件 / 1312 项、`sync-server` 14 项与 Playwright 浏览器回归（含新增 `graphic-pointer-selection.spec.ts`、滚动锚定、浮窗、图表、导航）全部通过。
 
 - [x] PRD 1.202：最终回答优先按 Markdown 原文保存，未闭合围栏、展示公式和 HTML 块优先补齐结束符；MathJax 仅在 merror 时重试已知错误模式，不改写源文。193 个单测文件 / 1312 项、生产构建、桌面类型检查、实包四个公式无 merror 且源文逐字节不变、固定签名及 Mac arm64 0.2.86 原位部署和健康检查通过。
 

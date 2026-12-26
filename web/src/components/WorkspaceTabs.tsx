@@ -51,8 +51,9 @@ export default function WorkspaceTabs() {
   const togglePdfToolbar = useStore((s) => s.togglePdfToolbar);
   const pdf = useCurrentPdf(focusedPath, viewId);
   const splitPath = useStore(s => paneTabKey(s, 'split'));
+  const floatingTitle = useStore(s => viewId.startsWith('float:') ? s.floatingWindows.find(w => 'float:' + w.id === viewId)?.title : undefined);
   const focusedKey = viewId === 'split' ? splitPath : viewId === 'main' ? activePath : null;
-  const focusedTitle = tabs.find(tab => tabKey(tab) === focusedKey)?.title ?? focusedPath?.split('/').pop();
+  const focusedTitle = floatingTitle ?? tabs.find(tab => tabKey(tab) === focusedKey)?.title ?? focusedPath?.split('/').pop();
   useEffect(() => {
     const label = focusedTitle?.replace(/\.(md|markdown)$/i, '');
     document.title = label ? label + ' - Shale' : 'Shale';
@@ -428,11 +429,11 @@ export default function WorkspaceTabs() {
         onClickCapture={(event) => { if (suppressClick.current) { suppressClick.current = false; event.preventDefault(); event.stopPropagation(); } }}
         onDragOver={(event) => {
           const sidebar = draggedSidebarKey(event.dataTransfer);
-          const floatActive = isFloatModifier(event) || tabDrag.float;
+          const floatActive = isFloatModifier(event);
+          tabDrag.float = floatActive;
           if (source.current && source.current.path && floatActive && event.dataTransfer.types.includes(TAB_DRAG_TYPE)) {
             event.preventDefault();
             event.dataTransfer.dropEffect = isMacOS() ? 'move' : 'copy';
-            tabDrag.float = true;
             clearDwell(); setHint(null);
             const state = useStore.getState();
             const path = state.tabs.find(tab => tabKey(tab) === source.current!.path)?.path ?? source.current.path;
@@ -441,12 +442,24 @@ export default function WorkspaceTabs() {
             setTabFloatPreview({ key: source.current.path, title: source.current.title, ...bounds });
             return;
           }
+          if (sidebar && floatActive) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = isMacOS() ? 'move' : 'copy';
+            clearDwell(); setHint(null);
+            const state = useStore.getState();
+            const tab = state.rightTabs.find(t => 'sidebar:' + t.id === sidebar);
+            const path = tab?.state.file ?? sidebar;
+            const bounds = placeNewFloatingWindow(state.floatingWindows, currentFloatingViewport(), undefined,
+              state.rememberedFloatBounds[sidebar] ?? state.rememberedFloatBounds[path]);
+            setTabFloatPreview({ key: sidebar, title: tab?.title ?? path.split('/').pop() ?? path, ...bounds });
+            return;
+          }
           if (sidebar) {
+            setTabFloatPreview(null);
             event.preventDefault(); event.dataTransfer.dropEffect = 'move';
             return;
           }
           if (!source.current || !event.dataTransfer.types.includes(TAB_DRAG_TYPE)) return;
-          tabDrag.float = false;
           setTabFloatPreview(null);
           event.preventDefault(); event.dataTransfer.dropEffect = 'move';
           track(hitTest(event.target as Element));
@@ -462,15 +475,23 @@ export default function WorkspaceTabs() {
         }}
         onDrop={(event) => {
           const sidebar = draggedSidebarKey(event.dataTransfer);
-          if (source.current && source.current.path && (isFloatModifier(event) || tabDrag.float) && event.dataTransfer.types.includes(TAB_DRAG_TYPE)) {
+          const floatActive = isFloatModifier(event);
+          if (source.current && source.current.path && floatActive && event.dataTransfer.types.includes(TAB_DRAG_TYPE)) {
             event.preventDefault(); event.stopPropagation();
             const key = source.current.path;
             endDrag();
             void useStore.getState().floatTab(key).catch(error => notify(String(error)));
             return;
           }
+          if (sidebar && floatActive) {
+            event.preventDefault(); event.stopPropagation();
+            setTabFloatPreview(null);
+            void useStore.getState().floatTab(sidebar).catch(error => notify(String(error)));
+            return;
+          }
           if (sidebar) {
             event.preventDefault(); event.stopPropagation();
+            setTabFloatPreview(null);
             const hit = hitTest(event.target as Element);
             const before = hit && hit !== 'gap' ? unitPaths.current.get(hit.key)?.[0] : undefined;
             void useStore.getState().moveSidebarToCenter(sidebar, 'tabs', before);

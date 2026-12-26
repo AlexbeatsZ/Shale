@@ -144,7 +144,10 @@ export default function App() {
         const msg = JSON.parse(ev.data);
         if (msg.type === 'fs') {
           // A deleted-then-recreated or renamed-in file arrives as `add`; the open session must follow it too.
-          if ((msg.event === 'change' || msg.event === 'add') && documents.get(msg.path)) {
+          // Skip redundant self-write echoes when the open session already holds this exact revision cleanly.
+          const openSession = documents.get(msg.path);
+          const selfEcho = Boolean(msg.event === 'change' && msg.revision && openSession && !openSession.snapshot.dirty && openSession.baseRevision === msg.revision);
+          if ((msg.event === 'change' || msg.event === 'add') && openSession && !selfEcho) {
             try { await documents.refreshQuietly(msg.path); }
             catch (error) { useStore.getState().notify(formatUserError(error)); }
           }
@@ -198,12 +201,14 @@ export default function App() {
           else if (syncSeen && msg.phase === 'idle' && resolution && resolution !== syncSeen.resolution)
             useStore.getState().notify(msg.message, 6000);
           // Background failures must be visible: announce each new problem once; the status bar keeps showing it.
-          const problem = syncProblem(msg);
+          // Transient typing/streaming overlaps (first deferredPaths pass or editor waiting to save) stay in the status bar without error toast spam.
+          const waitingForEditor = msg.phase === 'recovery' && typeof msg.message === 'string' && msg.message.includes('正在等待有关联的文档保存后继续');
+          const problem = msg.transientDeferred || waitingForEditor ? '' : syncProblem(msg);
           if (problem && problem !== syncSeen?.problem) useStore.getState().notify(`同步未完成：${problem}`, 10000);
           syncSeen = { conflict, resolution, problem: msg.phase === 'syncing' ? syncSeen?.problem ?? '' : problem };
         } else if (msg.type === 'uistate') {
           // another tab/device changed the workspace → sync live
-          useStore.getState().applyRemoteState(msg.state, msg.originId);
+          void useStore.getState().applyRemoteState(msg.state, msg.originId).catch(() => {});
         }
       } catch {
         /* ignore */
@@ -308,7 +313,7 @@ export default function App() {
       const saves: Promise<unknown>[] = [];
       for (const snapshot of documents.snapshots()) {
         if (snapshot.conflict) saves.push(documents.retryConflictDraft(snapshot.id));
-        else if (snapshot.dirty && !snapshot.locked) saves.push(documents.get(snapshot.id)!.save().catch(error => useStore.getState().notify(formatUserError(error))));
+        else if (snapshot.dirty && !snapshot.locked) saves.push(documents.saveLeaving(snapshot.id).catch(error => useStore.getState().notify(formatUserError(error))));
       }
       saves.push(flushPendingSettings().then(saved => { if (!saved) useStore.getState().notify('设置尚未保存，请修正、重试或放弃未保存的更改。', 0); }));
       saves.push(flushWorkspaceState().catch(() => {}));
@@ -397,7 +402,7 @@ export default function App() {
       const target = e.target instanceof Element ? e.target : null;
       const open = useStore.getState().mobileDrawer;
       const edge = t.clientX <= 28 ? 'left' : t.clientX >= window.innerWidth - 28 ? 'right' : null;
-      if ((!open && !edge) || target?.closest('input, textarea, select, [contenteditable="true"]') && !edge) return;
+      if ((!open && !edge) || target?.closest('.floating-window') || target?.closest('input, textarea, select, [contenteditable="true"]') && !edge) return;
       if (!window.getSelection()?.isCollapsed) return;
       // Horizontal tables/code/tab strips keep their native scrolling.
       for (let node = target; node && node !== document.body; node = node.parentElement) {

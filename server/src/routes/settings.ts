@@ -152,10 +152,20 @@ settingsRouter.put(
   }),
 );
 
+function validateTrashPath(raw: string): string {
+  const normalized = raw.replace(/\\/g, '/').trim().replace(/\/+$/, '');
+  const parts = normalized.split('/');
+  if (!normalized || normalized.startsWith('/') || raw.includes('\\') || raw.includes('\0') ||
+      parts.some(p => !p || p === '.' || p === '..' || p.toLowerCase() === '.git')) {
+    throw Object.assign(new Error('Trash directory must be a relative subfolder inside the vault'), { status: 400 });
+  }
+  return normalized;
+}
+
 function sanitizeVault(v: any) {
   const out: any = {};
   if (typeof v.path === 'string') out.path = v.path;
-  if (typeof v.trash === 'string') out.trash = v.trash;
+  if (typeof v.trash === 'string') out.trash = validateTrashPath(v.trash);
   if (v.deleteMode === 'trash' || v.deleteMode === 'permanent') out.deleteMode = v.deleteMode;
   Object.assign(out, FilePlacementSchema.partial().parse(v));
   if (Array.isArray(v.allowedRoots)) {
@@ -171,28 +181,34 @@ function sanitizeVault(v: any) {
 
 /** The roots a new vault path may live under — mirrors GET /browse. */
 async function effectiveRoots(newAllowed?: unknown): Promise<string[]> {
+  // Server-configured `config.allowedRoots` is an immutable upper bound; request body cannot bypass it.
+  if (config.allowedRoots.length) return config.allowedRoots.map((r) => path.resolve(r));
   const s = await getSettings();
   const fromBody = Array.isArray(newAllowed)
-    ? (newAllowed as unknown[]).filter((r): r is string => typeof r === 'string')
+    ? (newAllowed as unknown[]).filter((r): r is string => typeof r === 'string' && r.trim() !== '')
     : [];
-  const roots = fromBody.length
-    ? fromBody
-    : s.vault.allowedRoots.length
-      ? s.vault.allowedRoots
-      : config.allowedRoots.length
-        ? config.allowedRoots
-        : [os.homedir()];
+  const roots = s.vault.allowedRoots.length
+    ? s.vault.allowedRoots
+    : fromBody.length
+      ? fromBody
+      : [os.homedir()];
   return roots.map((r) => path.resolve(r));
+}
+
+async function resolveReal(p: string): Promise<string> {
+  try { return await fs.realpath(p); } catch { return path.resolve(p); }
 }
 
 export async function assertVaultPathAllowed(v: any): Promise<void> {
   const target = path.resolve(String(v.path));
   const roots = await effectiveRoots(v.allowedRoots);
-  const within = roots.some((r) => target === r || target.startsWith(r + path.sep));
+  const realTarget = await resolveReal(target);
+  const realRoots = await Promise.all(roots.map(resolveReal));
+  const within = realRoots.some((r) => realTarget === r || realTarget.startsWith(r + path.sep));
   if (!within) {
     throw Object.assign(new Error('Vault path is outside the allowed roots'), { status: 403 });
   }
-  const st = await fs.stat(target).catch(() => null);
+  const st = await fs.stat(realTarget).catch(() => null);
   if (!st || !st.isDirectory()) {
     throw Object.assign(new Error('Vault path is not an existing directory'), { status: 400 });
   }
@@ -202,18 +218,12 @@ export async function assertVaultPathAllowed(v: any): Promise<void> {
 settingsRouter.get(
   '/browse',
   asyncHandler(async (req, res) => {
-    const s = await getSettings();
-    const roots = s.vault.allowedRoots.length
-      ? s.vault.allowedRoots
-      : config.allowedRoots.length
-        ? config.allowedRoots
-        : [os.homedir()];
+    const roots = await effectiveRoots();
     const dir = req.query.dir ? path.resolve(String(req.query.dir)) : roots[0];
+    const realDir = await resolveReal(dir);
+    const realRoots = await Promise.all(roots.map(resolveReal));
 
-    const allowed = roots.some((r) => {
-      const rr = path.resolve(r);
-      return dir === rr || dir.startsWith(rr + path.sep);
-    });
+    const allowed = realRoots.some((rr) => realDir === rr || realDir.startsWith(rr + path.sep));
     if (!allowed) {
       res.status(403).json({ error: 'Path outside allowed roots', roots });
       return;

@@ -3,6 +3,8 @@
 #include <unistd.h>
 #include <cstdlib>
 #include <cstdio>
+#include <cerrno>
+#include <csignal>
 #include <string>
 #include <vector>
 #include <thread>
@@ -46,6 +48,7 @@ Java_io_github_alexbeatsz_shale_RuntimeHost_startNode(JNIEnv* env, jclass, jobje
         env->DeleteLocalRef(value);
     }
     if (chdir(utf8(env, directory).c_str()) != 0) return -1;
+    signal(SIGPIPE, SIG_IGN);
     const auto log = utf8(env, logPath);
     int descriptors[2];
     if (pipe(descriptors) != 0) return -2;
@@ -59,8 +62,13 @@ Java_io_github_alexbeatsz_shale_RuntimeHost_startNode(JNIEnv* env, jclass, jobje
         size_t size = stat(log.c_str(), &state) == 0 ? static_cast<size_t>(state.st_size) : 0;
         constexpr size_t limit = 4 * 1024 * 1024;
         char buffer[16384];
-        ssize_t count;
-        while ((count = read(input, buffer, sizeof(buffer))) > 0) {
+        while (true) {
+            ssize_t count = read(input, buffer, sizeof(buffer));
+            if (count < 0) {
+                if (errno == EINTR) continue;
+                break;
+            }
+            if (count == 0) break;
             if (!output) continue;
             if (size + static_cast<size_t>(count) > limit) {
                 fclose(output);
@@ -93,5 +101,7 @@ Java_io_github_alexbeatsz_shale_RuntimeHost_startNode(JNIEnv* env, jclass, jobje
         value.copy(storage.data() + offset, value.size());
         offset += value.size() + 1;
     }
-    return node::Start(static_cast<int>(argv.size()), argv.data());
+    int argc = static_cast<int>(argv.size());
+    argv.push_back(nullptr);
+    return node::Start(argc, argv.data());
 }

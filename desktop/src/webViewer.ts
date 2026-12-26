@@ -78,7 +78,9 @@ export function configureWebViewer(host: WebContents, runtimePort: () => number,
       guest.send('webviewer:excerpt-keys', epoch, keys, mac, !!label);
     };
     host.ipc.on('webviewer:excerpt-config', configureExcerpt);
-    guest.once('destroyed', () => host.ipc.removeListener('webviewer:excerpt-config', configureExcerpt));
+    guest.once('destroyed', () => {
+      if (!host.isDestroyed()) host.ipc.removeListener('webviewer:excerpt-config', configureExcerpt);
+    });
     const sendExcerpt = (epoch: number, text: string) => {
       if (!host.isDestroyed() && !guest.isDestroyed() && epoch === excerpt.epoch && typeof text === 'string' && text)
         host.send('webviewer:excerpt', { guestId: guest.id, epoch, text });

@@ -99,11 +99,15 @@ export class PdfResource implements PagedDocumentResource {
         assertLive(this.lifetime.signal);
         let page: number | null = null;
         if (item.dest) {
-          const destination = typeof item.dest === 'string' ? await document.getDestination(item.dest) : item.dest;
-          if (Array.isArray(destination) && destination[0] !== undefined) {
-            const target = destination[0];
-            const index = typeof target === 'number' ? target : await document.getPageIndex(target);
-            if (Number.isInteger(index) && index >= 0 && index < document.numPages) page = index + 1;
+          try {
+            const destination = typeof item.dest === 'string' ? await document.getDestination(item.dest) : item.dest;
+            if (Array.isArray(destination) && destination[0] !== undefined) {
+              const target = destination[0];
+              const index = typeof target === 'number' ? target : await document.getPageIndex(target);
+              if (Number.isInteger(index) && index >= 0 && index < document.numPages) page = index + 1;
+            }
+          } catch {
+            /* Keep remaining outline entries even if one PDF bookmark destination is malformed. */
           }
         }
         entries.push({ title: item.title, page, children: await convert(item.items ?? []) });

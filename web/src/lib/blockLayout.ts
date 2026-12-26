@@ -1,11 +1,11 @@
 import { RangeSet, StateField, type Range, type EditorState } from '@codemirror/state';
 import { BlockWrapper, Decoration, EditorView, WidgetType } from '@codemirror/view';
-import { selectionTouches, stripQuotePrefix, sourceLinePrefix, type SourceSpan } from '@shale/markdown-core';
+import { selectionPartiallyTouches, stripQuotePrefix, sourceLinePrefix, type SourceSpan } from '@shale/markdown-core';
 import { renderContext } from './renderContext';
 import { blockModel } from './syntaxModel';
-import { livePreviewState, livePreviewReadonly } from './renderState';
-import { compositionSelection } from './inlineHtml';
-import { sourceOwns } from './sourceControls';
+import { livePreviewState, livePreviewReadonly, htmlRenderedState } from './renderState';
+import { selectionForReveal } from './editorSelection';
+import { forceRendered, sourceIsOpen, sourceOwns } from './sourceControls';
 import { calloutStyle } from './calloutStyles';
 import { decorationInputsChanged } from './decorationDependencies';
 import { blockEffectOwns } from './blocks/model';
@@ -57,22 +57,31 @@ export function diagramLanguage(state: EditorState, block: { language: string; c
 export const blockLayout = StateField.define<RangeSet<BlockWrapper>>({
   create: build,
   update: (value, transaction) => decorationInputsChanged(transaction, {
-    context: ['allowBlockEffects', 'allowScriptExecution', 'answerMode'], latex: false,
-  }) ? build(transaction.state) : value,
+    context: ['allowBlockEffects', 'allowScriptExecution', 'answerMode', 'allowHtmlExecution', 'agentHtmlPreview'], latex: false,
+  }) || transaction.startState.field(htmlRenderedState, false) !== transaction.state.field(htmlRenderedState, false)
+    ? build(transaction.state) : value,
   provide: (field) => EditorView.blockWrappers.from(field),
 });
 function build(state: EditorState): RangeSet<BlockWrapper> {
   if (!state.field(livePreviewState)) return RangeSet.empty;
   const readonly = state.field(livePreviewReadonly);
+  const context = state.facet(renderContext);
+  const agentHtml = context.agentHtmlPreview === true && readonly === true;
+  const renderedHtml = state.field(htmlRenderedState, false) ?? [];
+  const revealRanges = selectionForReveal(state).ranges;
   const ranges: Range<BlockWrapper>[] = [];
   for (const block of state.field(blockModel).containers) {
     if (block.to <= block.from || (block.kind !== 'code' && sourceOwns(state, block)) || blockEffectOwns(state, block)) continue;
-    if (block.kind === 'code' && diagramLanguage(state, block) &&
-      !selectionTouches(block, state.field(compositionSelection).selection.ranges, readonly)) continue;
+    const isDiagram = block.kind === 'code' && Boolean(diagramLanguage(state, block));
+    const isRenderedHtml = block.kind === 'code' && block.language.toLowerCase() === 'html' && block.closed &&
+      (agentHtml || (context.allowHtmlExecution && renderedHtml.includes(block.from)));
+    if ((isDiagram || isRenderedHtml) && !sourceIsOpen(state, block) &&
+      (forceRendered(state, block) || !selectionPartiallyTouches(block, revealRanges, readonly))) continue;
     const attributes: Record<string, string> = {
+      // Never embed mutable document offsets (`block.from`) in BlockWrapper attributes:
+      // CodeMirror compares `attributes` via `attrsEq` and tears down / recreates the wrapper
+      // DOM (reloading every nested iframe) whenever text above the block changes.
       class: 'md-container md-' + block.kind,
-      // A changing end offset replaces the wrapper and disconnects the live IME text.
-      'data-source-from': String(block.from),
     };
     const rank = Math.max(1, (block.kind === 'code' ? 80 : 100) - block.depth);
     if (block.kind !== 'code') {

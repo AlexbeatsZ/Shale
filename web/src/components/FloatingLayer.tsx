@@ -322,7 +322,10 @@ const FloatingWindowCard = memo(function FloatingWindowCard({
         height: bounds.height,
         zIndex,
       }}
-      onPointerDownCapture={() => focusWindow(win.id)}
+      onPointerDownCapture={event => {
+        if ((event.target as Element).closest('.floating-window-actions')) return;
+        focusWindow(win.id);
+      }}
       onFocusCapture={() => focusWindow(win.id)}
     >
       <header
@@ -386,7 +389,7 @@ const FloatingWindowCard = memo(function FloatingWindowCard({
         ) : win.path === GRAPH_PATH ? (
           <GraphView navigationId={viewId} />
         ) : isWebViewerPath(win.path) ? (
-          <WebViewerTab id={win.path} url={win.webUrl ?? ''} active={true} />
+          <WebViewerTab id={win.path} url={win.webUrl ?? ''} active={true} viewId={viewId} />
         ) : (
           <WorkspaceDocumentTab path={win.path} navigationId={viewId} tabId={viewId} active={true} />
         )}
@@ -412,7 +415,7 @@ export default function FloatingLayer() {
 
   useEffect(() => {
     if (!windows.length) return;
-    const onResize = () => {
+    const clampAll = () => {
       const viewport = currentFloatingViewport();
       for (const win of useStore.getState().floatingWindows) {
         const clamped = clampFloatingBounds(win, viewport);
@@ -421,20 +424,26 @@ export default function FloatingLayer() {
         }
       }
     };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    clampAll();
+    window.addEventListener('resize', clampAll);
+    return () => window.removeEventListener('resize', clampAll);
   }, [windows.length, updateBounds]);
 
   const preview = drag.tabFloatPreview;
   if (!windows.length && !preview) return null;
 
+  // Keep DOM order stable by ID so raising a window only updates z-index and never
+  // detaches Electron <webview>, reloads sandboxed <iframe>, or resets scroll positions.
+  const stackRank = new Map(windows.map((win, index) => [win.id, index + 1]));
+  const ordered = [...windows].sort((a, b) => a.id.localeCompare(b.id));
+
   return (
     <div className="floating-layer" aria-label="浮窗工作区">
-      {windows.map((win, index) => (
+      {ordered.map(win => (
         <FloatingWindowCard
           key={win.id}
           win={win}
-          zIndex={40 + Math.min(index, 14)}
+          zIndex={stackRank.get(win.id) ?? 1}
           focused={viewId === floatingViewId(win.id)}
           isMobile={isMobile}
         />
@@ -447,6 +456,7 @@ export default function FloatingLayer() {
             top: preview.y,
             width: preview.width,
             height: preview.height,
+            zIndex: windows.length + 2,
           }}
         >
           <div className="floating-drop-preview-badge">

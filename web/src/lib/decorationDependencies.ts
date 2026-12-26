@@ -1,5 +1,5 @@
 import type { Transaction } from '@codemirror/state';
-import { compositionSelection } from './editorSelection';
+import { selectionForReveal } from './editorSelection';
 import { livePreviewState, livePreviewReadonly } from './renderState';
 import { sourceRegion, forcedRenderedRegion } from './sourceControls';
 import { refreshBlockEffects } from './blocks/model';
@@ -46,5 +46,5 @@ export function decorationInputsChanged(tr: Transaction, inputs: boolean | Decor
   const forcedA = before.field(forcedRenderedRegion, false), forcedB = after.field(forcedRenderedRegion, false);
   if (forcedA?.from !== forcedB?.from || forcedA?.to !== forcedB?.to) return true;
   return (typeof inputs === 'boolean' ? inputs : inputs.selection !== false) &&
-    !before.field(compositionSelection).selection.eq(after.field(compositionSelection).selection);
+    !selectionForReveal(before).eq(selectionForReveal(after));
 }
