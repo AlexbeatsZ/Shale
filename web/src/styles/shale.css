@@ -987,12 +987,12 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
   pointer-events: none;
 }
 /* Quote text and the marker's inline icon own their actual widths. The right
-   reserve belongs only to formula source controls, never to the quote/icon. */
-.md-callout-title > .cm-line { padding-right: min(50%, calc(var(--callout-formula-controls, 0) * 30px)); }
+   reserve belongs only to Callout controls, never to the quote/icon. */
+.md-callout-title > .cm-line { padding-right: min(50%, calc(var(--callout-controls, 0) * 30px)); }
 .md-callout-title { margin-bottom: 0; }
-.cm-callout-math-sources { position: absolute; inset-inline-end: 8px; top: 0; height: 1lh; max-width: calc(50% - 8px); display: inline-flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-.cm-callout-math-sources > .cm-source-toggle, .cm-callout-math-sources > .cm-reference-button { position: static; flex: 0 0 28px; padding: 3px 0; opacity: 0; }
-.md-callout:hover .cm-callout-math-sources > *, .cm-callout-math-sources > :focus-visible { opacity: 1; }
+.cm-callout-controls { position: absolute; inset-inline-end: 8px; top: 0; height: 1lh; max-width: calc(50% - 8px); display: inline-flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.cm-callout-controls > .cm-source-toggle, .cm-callout-controls > .cm-reference-button { position: static; flex: 0 0 28px; padding: 3px 0; opacity: 0; }
+.md-callout:hover .cm-callout-controls > *, .cm-callout-controls > :focus-visible { opacity: 1; }
 .md-callout .md-code, .md-callout .cm-code { background: var(--document-nested-surface); }
 
 .md-code { background: var(--document-surface); border-radius: var(--radius-s); padding: 8px 16px; }

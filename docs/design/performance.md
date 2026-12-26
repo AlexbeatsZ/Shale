@@ -33,16 +33,11 @@ API accepts optional AbortSignal arguments without changing existing callers.
 
 ## Dependency-aware decorations
 
-Callout formula-source hosting derives ownership from the existing ordered,
-nonoverlapping dollar-formula ranges and grammar-preorder containers. A forward
-cursor and temporary ancestor stack replace the formula-by-Callout nested loop.
-Each candidate Callout is consumed once and pushed/popped at most once, making
-this ownership step O(M + C), with O(depth) temporary stack space. A formula must
-fit entirely inside bodyFrom..to; crossing an inner boundary can select a valid
-outer owner. This uses the existing immutable blockModel cache and preserves its
-mathCallout/calloutMath results; selection-only updates do not repeat derivation.
-This is a source complexity claim, not measured latency or UI acceptance. No
-tests/types/build/probes/app/server/browser or new test cases ran for this change.
+As of 2026-12-25, display-math source controls belong to their own rendered
+formula, and Callout headers own only the enclosing Callout's actions. The
+previous formula-to-Callout ownership indexes and their derivation pass have
+been removed; the existing immutable blockModel remains the source of formula
+ranges and Callout containers.
 
 Semantic reference definitions, footnote numbering and exclusion lookups are
 cached by immutable MarkdownModel identity in a WeakMap. Nested exclusion ranges

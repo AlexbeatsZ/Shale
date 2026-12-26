@@ -432,27 +432,18 @@ claimed. Earlier changes were source-only. The user's temporary testing
 authorization now permits focused regression and isolated native acceptance;
 results and remaining gaps belong to the current test/acceptance reports.
 
-## Callout 第一行公式源码入口（2026-10-23）
+## Callout 与独立公式各自的源码入口（2026-12-25）
 
-显示公式的 `</>` 从公式自身移到所属 Callout 的标题行，避免一个 Callout 内多个公式
-各自占用正文位置。归属在现有不可变分析里算一次：`blockModel` 用 `containers` 的
-`bodyFrom..to` 找出包含该公式的最深 Callout，得到 `mathCallout`（公式起点 → 标题起点）
-与 `calloutMath`（标题起点 → 公式列表）。选择变化只读取这两张缓存表，不重新解析。
+用户确认：每个可编辑 Callout 标题右上角始终有一个自身的 `</>`，没有公式或折叠时也保留。
+它独立于子块，点击时用当前标题定位最深的所属 Callout，展开整个 Callout 的 Markdown 源码；
+Escape、失焦或离开选区沿用既有 `sourceRegion` 退出逻辑，未修改源码时恢复原折叠状态。
+Callout 的引用按钮继续指向该 Callout；嵌套 Callout 的按钮只操作自身，不打开外层。
 
-归属派生复用容器的语法树前序与按源码排序且互不重叠的 dollar 公式：游标只推进一次，
-临时栈保留当前 Callout 祖先链，标题行不入本 Callout 正文；公式跨过内层结尾时回退到
-仍完整包含它的外层。每个容器至多入栈/出栈一次，替代每个公式遍历全部 Callout 的乘积
-扫描；输出仍是以上两张缓存表，不添加索引或解析器。仅源码复杂度分析，未测量运行耗时。
+每个独立公式无论在正文、普通引用还是 Callout 内，都由自身 `MathWidget` 的 `cm-block-controls`
+在公式右上角提供 `</>` 及适用的引用按钮，点击直接选中对应 TeX 正文，不改变所属 Callout。
+公式预览态及只读内容不提供源码入口；折叠隐藏的公式没有可见入口，展开后恢复。
+此前将公式操作集中放在 Callout 标题行的设计以及后续选择菜单均已撤销；不再维护公式到
+Callout 的归属索引，也不复用标题控件处理子块。
 
-2026-12-25：标题行的独立 widget 对所有可编辑的显示公式最多生成一个 `</>`。
-没有公式时不生成；单条公式直接打开，多条公式使用现有菜单，按正文顺序及公式显示编号选择，
-无编号时使用所属 Callout 内的顺序。沿用同一 `sourceRegion` 和选区/失焦/Escape 自动恢复，
-选择后选中该公式正文；若菜单打开期间文档改变则不使用过期坐标。长菜单可滚动。
-Callout 内公式不再渲染自己的源码按钮（`MathWidget.sourceInTitle`）；正文 `</>`（HTML、
-Mermaid、表格、属性、代码块、块效果）保持原位。只读、整篇折叠、正被源码显示或由块效果
-接管的公式不生成控件；折叠状态改变会随现有装饰重建一起更新。
-
-标题行的 `--callout-formula-controls` 按实际入口数（引用按钮及最多一个公式入口）为文本
-预留宽度（上限 50%），不再随正文公式数量增长。按钮组绝对定位在标题右上、`height: 1lh` 内
-垂直居中。折叠箭头继续使用既有 `1lh` 内联锚点与 accent 令牌，与第一行居中；没有新增第二套
-按钮状态、解析器或折叠状态。
+标题行的 `--callout-controls` 只按 Callout 自己的引用/源码按钮预留宽度（上限 50%），
+与正文公式个数无关。按钮组仍在标题右上、`height: 1lh` 内居中；折叠箭头沿用既有位置及令牌。

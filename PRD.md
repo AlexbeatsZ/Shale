@@ -740,6 +740,7 @@ cùng một codebase React.
   源文件名与别名仍能检索；无效配置退回普通文件夹。见 [虚拟文档](docs/design/virtual-documents.md)。
 - 公式、表格、代码块、Callout、HTML 块悬停时右上角显示 剪贴板(复制 `![[^id]]`)和 link(复制 `[[^id]]`)按钮,
   需要时自动创建稳定身份(见 [稳定内容引用](docs/design/content-references.md))。
+- 可编辑实时预览中，Callout 标题右上角的 `</>` 始终只展开整个 Callout 的源码（无公式或已折叠也保留）；每条独立公式在自身右上角提供 `</>`，不迁移到外层标题。
 - 整篇文档只读打印/导出 PDF(通过本地 iframe 打印)。
 - 打字时忽略触控板点击（默认关闭）：键盘输入后的设定时长内忽略触控板/鼠标点击，时长可在设置 › 界面调整。见 [打字防误触](docs/design/typing-pointer-guard.md)。
 

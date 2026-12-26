@@ -37,11 +37,11 @@ import { applyImagePresentation, presentHtmlImages, markdownImageAt } from './im
 import { VIDEO_EXT_RE, AUDIO_EXT_RE } from './media';
 import { syntaxModel, blockModel, documentMetadata, embeddedFormulasField, setEmbeddedFormulas, sourceOf } from './syntaxModel';
 import { compositionSelection } from './inlineHtml';
-import { sourceButton, sourceActionButton, openSourceRegion, sourceIsOpen, sourceOwns, forceRendered } from './sourceControls';
+import { sourceButton, sourceIsOpen, sourceOwns, forceRendered } from './sourceControls';
 import { answerCopyButton, blockActionButton, blockControls, knownReferenceButtons, referenceButtons } from './blockControls';
 import { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
 export { livePreviewState, livePreviewReadonly, setLivePreviewEnabled, setLivePreviewReadonly } from './renderState';
-import { BODY_HEADING_NODE, BODY_HEADING_LEVEL, bodyHeadingParts, changeTable, deleteTableSelection, editTableCell, type SourceChange, type TableModel, type TableOperation, type MathRegion, type SourceSpan, stripQuotePrefix, sourceLinePrefix, selectionTouches, sanitizeHtmlFragment as sanitizeHtml } from '@shale/markdown-core';
+import { BODY_HEADING_NODE, BODY_HEADING_LEVEL, bodyHeadingParts, changeTable, deleteTableSelection, editTableCell, type SourceChange, type TableModel, type TableOperation, type SourceSpan, stripQuotePrefix, sourceLinePrefix, selectionTouches, sanitizeHtmlFragment as sanitizeHtml } from '@shale/markdown-core';
 import { contextOf, renderContext, type FragmentController, type RenderMenuItem as LpMenuItem } from './renderContext';
 import { followRenderedLink, revealNavigation } from './fragmentNavigation';
 import { bindLinkActions } from './linkHotkeys';
@@ -486,44 +486,17 @@ class CodeReferenceWidget extends WidgetType {
   ignoreEvent() { return true; }
 }
 
-/** One formula source entry and Callout references, hosted in the first line. */
-class CalloutMathSourcesWidget extends WidgetType {
-  constructor(readonly formulas: readonly MathRegion[], readonly reference: boolean, readonly answer?: SourceSpan) { super(); }
-  eq(other: CalloutMathSourcesWidget) {
-    return other.answer === this.answer && other.reference === this.reference && other.formulas.length === this.formulas.length && this.formulas.every((formula, i) => {
-      const next = other.formulas[i];
-      return formula.from === next.from && formula.to === next.to && formula.bodyFrom === next.bodyFrom && formula.bodyTo === next.bodyTo;
-    });
+/** Callout actions apply only to the owning Callout, never to its child blocks. */
+class CalloutControlsWidget extends WidgetType {
+  constructor(readonly reference: boolean, readonly canEditSource: boolean, readonly answer?: SourceSpan) { super(); }
+  eq(other: CalloutControlsWidget) {
+    return other.answer === this.answer && other.reference === this.reference && other.canEditSource === this.canEditSource;
   }
   toDOM(view: EditorView) {
-    const controls = document.createElement('span'); controls.className = 'cm-callout-math-sources';
-    if (this.reference) controls.append(...referenceButtons(view, { range: () => this.answer ?? containerAt(view, controls, 'callout'), kind: 'callout' }));
-    if (this.formulas.length === 1) {
-      const formula = this.formulas[0];
-      controls.appendChild(sourceButton(view, formula, '公式', { selection: { from: formula.bodyFrom, to: formula.bodyTo } }));
-    } else if (this.formulas.length > 1) {
-      const button = sourceActionButton('选择公式源码', anchor => {
-        if (view.state.readOnly) return;
-        const { doc } = view.state;
-        const context = projectedNumbers(view.state).equations;
-        const owner = containerAt(view, controls, 'callout');
-        const all = view.state.field(blockModel).calloutMath.get(owner.from) ?? this.formulas;
-        const ordinal = new Map(all.map((formula, i) => [formula.from, i + 1]));
-        const rect = anchor.getBoundingClientRect();
-        contextOf(view).openMenu({ x: rect.left, y: rect.bottom, items: this.formulas.map(formula => {
-          const equation = equationAt(context, formula.from);
-          const number = equation && equationLabel(equation);
-          const label = number ? `公式 ${number}` : `第 ${ordinal.get(formula.from)} 个公式`;
-          return { label, onClick: () => {
-            // Never apply stale coordinates if another view edits the document while the menu is open.
-            if (!view.dom.isConnected || view.state.doc !== doc) return;
-            openSourceRegion(view, formula, label, { from: formula.bodyFrom, to: formula.bodyTo });
-          } };
-        }) });
-      });
-      button.setAttribute('aria-haspopup', 'menu');
-      controls.appendChild(button);
-    }
+    const controls = document.createElement('span'); controls.className = 'cm-callout-controls';
+    const range = () => containerAt(view, controls, 'callout');
+    if (this.reference) controls.append(...referenceButtons(view, { range: () => this.answer ?? range(), kind: 'callout' }));
+    if (this.canEditSource) controls.appendChild(sourceButton(view, range, 'Callout'));
     return controls;
   }
   ignoreEvent() { return true; }
@@ -559,11 +532,11 @@ class MathWidget extends WidgetType {
     const mount = mathMounts.get(dom); mathMounts.delete(dom);
     mount?.controller?.abort(); mount?.stop();
   }
-  constructor(readonly tex: string, readonly display: boolean, readonly range?: { from: number; to: number }, readonly number?: string, readonly anchor?: string, readonly definitions: readonly string[] = [], readonly preview = false, readonly sourceInTitle = false, readonly highlight: HighlightRole = '') {
+  constructor(readonly tex: string, readonly display: boolean, readonly range?: { from: number; to: number }, readonly number?: string, readonly anchor?: string, readonly definitions: readonly string[] = [], readonly preview = false, readonly highlight: HighlightRole = '') {
     super();
   }
   eq(o: MathWidget) {
-    return o.tex === this.tex && o.display === this.display && o.range?.from === this.range?.from && o.range?.to === this.range?.to && o.number === this.number && o.anchor === this.anchor && o.preview === this.preview && o.sourceInTitle === this.sourceInTitle && o.highlight === this.highlight && o.definitions.length === this.definitions.length && o.definitions.every((d,i) => d === this.definitions[i]);
+    return o.tex === this.tex && o.display === this.display && o.range?.from === this.range?.from && o.range?.to === this.range?.to && o.number === this.number && o.anchor === this.anchor && o.preview === this.preview && o.highlight === this.highlight && o.definitions.length === this.definitions.length && o.definitions.every((d,i) => d === this.definitions[i]);
   }
   updateDOM(dom: HTMLElement, _view: EditorView, previous: MathWidget) {
     const mount = mathMounts.get(dom);
@@ -600,7 +573,7 @@ class MathWidget extends WidgetType {
         span.appendChild(label);
       }
       span.querySelector(':scope > .cm-block-controls')?.remove();
-      if (widget.display && widget.range && !widget.preview && !widget.sourceInTitle) {
+      if (widget.display && widget.range && !widget.preview) {
         const range = widget.range, formula = editorMathRegions(view.state).find(region => region.from === range.from && region.to === range.to);
         const equation = equationAt(projectedNumbers(view.state).equations, range.from);
         const controls = blockControls(view,
@@ -1138,7 +1111,7 @@ function numberedMath(state: EditorState, tex: string, display: boolean, range: 
   const { model, from } = sourceOf(state);
   const definitions = mathDefinitionContext(model, range.from + from);
   return new MathWidget(tex, display, range, equation && !equation.tag ? equationLabel(equation) ?? undefined : undefined,
-    preview || equation?.ambiguous ? undefined : equation?.id, definitions, preview, state.field(blockModel).mathCallout.has(range.from), highlight);
+    preview || equation?.ambiguous ? undefined : equation?.id, definitions, preview, highlight);
 }
 export const mathBlockField = StateField.define<DecorationSet>({
   create: buildMathBlocks, update: (value, transaction) => decorationInputsChanged(transaction) ? buildMathBlocks(transaction.state) : value,
@@ -2471,13 +2444,12 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
           all.push(Decoration.widget({
             widget: new CalloutFoldWidget(folded, header.from), side,
           }).range(controlAt));
-          const formulas = !readonly && !view.state.readOnly && !folded ? (view.state.field(blockModel).calloutMath.get(header.from) ?? []).filter(formula =>
-            !blockEffectOwns(view.state, formula) && !mathSourceVisible(view.state, formula)) : [];
+          const editable = !readonly && !view.state.readOnly;
           const answer = contextOf(view).answerMode ? header : undefined;
           const reference = !!answer || !contextOf(view).sourceFragment;
-          if (formulas.length || reference) {
-            all.push(Decoration.line({ attributes: { style: `--callout-formula-controls:${Number(formulas.length > 0) + (answer ? 3 : reference ? 2 : 0)}` } }).range(line.from));
-            all.push(Decoration.widget({ widget: new CalloutMathSourcesWidget(formulas, reference, answer), side }).range(controlAt));
+          if (editable || reference) {
+            all.push(Decoration.line({ attributes: { style: `--callout-controls:${Number(editable) + (answer ? 3 : reference ? 2 : 0)}` } }).range(line.from));
+            all.push(Decoration.widget({ widget: new CalloutControlsWidget(reference, editable, answer), side }).range(controlAt));
           }
           if (header.title && header.titleFrom < line.to) all.push(Decoration.mark({ class: 'cm-callout-title', inclusiveEnd: true }).range(header.titleFrom, line.to));
           bodyStart = header.titleFrom - line.from;

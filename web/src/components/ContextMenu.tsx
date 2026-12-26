@@ -142,12 +142,9 @@ export default function ContextMenu() {
   // Grow from the corner nearest the pointer: a menu pushed up or left by the viewport grows upward or leftward.
   const transformOrigin = `${x < shown.x ? 'right' : 'left'} ${y < shown.y ? 'bottom' : 'top'}`;
   const exiting = !menu;
-  // A long flat picker must scroll on desktop too; leave submenu overflow unchanged.
-  const flat = !items.some(item => item.submenu);
 
   return (
-    <div ref={host} className="context-menu" role="menu" style={{ left: x, top: y, transformOrigin, animationName: exiting ? 'md-menu-exit' : undefined,
-      ...(flat ? { maxHeight: 'calc(100dvh - 16px)', overflowY: 'auto', boxSizing: 'border-box' } : {}) }} onClick={(e) => e.stopPropagation()}
+    <div ref={host} className="context-menu" role="menu" style={{ left: x, top: y, transformOrigin, animationName: exiting ? 'md-menu-exit' : undefined }} onClick={(e) => e.stopPropagation()}
       data-motion={exiting ? 'exit' : undefined} aria-hidden={exiting || undefined} {...(exiting ? { inert: '' } : {})}>
       <MenuList key={revision} items={items} onClose={close} />
     </div>

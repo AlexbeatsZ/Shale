@@ -29,62 +29,92 @@ test('custom titles always retain the exact semantic type in live and reading vi
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);
 });
 
-test('Callout formula source tools stay in one header button and select the correct equation', async ({ page }) => {
+test('Callout and its formulas have independent source buttons in their own upper right corners', async ({ page }) => {
   const source = '# Chapter\n\n> [!proof]+ Four equations\n> $$a=1$$\n>\n> $$b=2$$\n>\n> $$c=3$$\n>\n> $$d=4$$\n\nend';
   await reset(page, source);
-  const title = head(page, 'proof'), sourceToggle = title.locator('.cm-source-toggle');
-  await expect(sourceToggle).toHaveCount(1);
-  await expect(sourceToggle).toHaveAttribute('aria-haspopup', 'menu');
+  const title = head(page, 'proof'), calloutSource = title.locator('.cm-source-toggle');
+  const formulas = page.locator('[data-slot="0"] .md-callout[data-callout="proof"] .math-block:not(.cm-math-edit-preview)');
+  await expect(calloutSource).toHaveCount(1);
+  await expect(calloutSource).toHaveAttribute('title', '编辑Callout源码');
   await expect(title.locator('.cm-reference-button')).toHaveCount(2);
-  await expect(head(page, 'proof', 1).locator('.cm-source-toggle')).toHaveCount(0);
-  await expect(page.locator('[data-slot="0"] .math-block .cm-source-toggle')).toHaveCount(0);
-  await title.hover();
-  await sourceToggle.click();
-  const menu = page.getByRole('menu');
-  await expect(menu.getByRole('menuitem')).toHaveText(['公式 (1-1)', '公式 (1-2)', '公式 (1-3)', '公式 (1-4)']);
-  await menu.getByRole('menuitem', { name: '公式 (1-4)', exact: true }).click();
+  await expect(formulas).toHaveCount(4);
+  await expect(formulas.locator(':scope > .cm-block-controls > .cm-source-toggle')).toHaveCount(4);
+  await expect(page.locator('[data-slot="1"] .cm-source-toggle')).toHaveCount(0);
+  const fourth = formulas.nth(3), toggle = fourth.locator(':scope > .cm-block-controls > .cm-source-toggle');
+  await fourth.hover();
+  await expect(fourth.locator(':scope > .cm-block-controls')).toHaveCSS('opacity', '1');
+  await expect(formulas.first().locator(':scope > .cm-block-controls')).toHaveCSS('opacity', '0');
+  const placement = await toggle.evaluate(button => {
+    const parent = button.closest('.math-block')!.getBoundingClientRect(), rect = button.getBoundingClientRect();
+    return { right: parent.right - rect.right, top: rect.top - parent.top };
+  });
+  expect(placement.right).toBeGreaterThanOrEqual(0);
+  expect(placement.right).toBeLessThan(12);
+  expect(placement.top).toBeGreaterThanOrEqual(0);
+  expect(placement.top).toBeLessThan(12);
+  await toggle.click();
   await expect.poll(() => page.evaluate(() => {
     const state = window.renderHarness.view(0)!.state;
     return state.sliceDoc(state.selection.main.from, state.selection.main.to);
   })).toBe('d=4');
+  // Editing one equation does not unwrap the Card or expose its siblings.
+  await expect(title).toHaveCount(1);
+  await expect(formulas).toHaveCount(3);
   await page.keyboard.press('Escape');
-  await expect(sourceToggle).toHaveCount(1);
+  await expect(formulas.locator(':scope > .cm-block-controls > .cm-source-toggle')).toHaveCount(4);
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
-  await title.locator('.cm-callout-fold').click();
-  await expect(sourceToggle).toHaveCount(0);
-  await title.locator('.cm-callout-fold').click();
-  await expect(sourceToggle).toHaveCount(1);
 });
 
-test('a long Callout formula picker scrolls to any equation', async ({ page }) => {
-  const source = '> [!proof]+ Many\n' + Array.from({ length: 30 }, (_, i) => `> $$x_${i + 1}=${i + 1}$$`).join('\n>\n') + '\n\nend';
+test('Callout source opens the entire block even without any equations', async ({ page }) => {
+  const source = 'Intro\n\n> [!proof]+ No equations\n> **bold**\n\nend';
   await reset(page, source);
-  await page.evaluate(() => { window.renderHarness.cursor(0, 0); window.renderHarness.scroll(0, 0); });
   const title = head(page, 'proof');
   await title.hover();
-  await title.locator('.cm-source-toggle').click();
-  const menu = page.getByRole('menu');
-  await expect(menu.getByRole('menuitem')).toHaveCount(30);
-  await expect.poll(() => menu.evaluate(node => node.scrollHeight > node.clientHeight && getComputedStyle(node).overflowY === 'auto')).toBe(true);
-  await menu.getByRole('menuitem', { name: '公式 (0-30)', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => {
-    const state = window.renderHarness.view(0)!.state;
-    return state.sliceDoc(state.selection.main.from, state.selection.main.to);
-  })).toBe('x_30=30');
+  await title.getByRole('button', { name: '编辑Callout源码' }).click();
+  const editor = page.locator('[data-slot="0"]');
+  await expect(editor.locator('.md-callout')).toHaveCount(0);
+  await expect(editor.locator('.cm-line').filter({ hasText: '> [!proof]+ No equations' })).toHaveCount(1);
+  await expect(editor.locator('.cm-line').filter({ hasText: '> **bold**' })).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(title).toHaveCount(1);
+  await expect(title.locator('.cm-source-toggle')).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
 });
 
-test('one Callout equation keeps direct source editing, with no empty picker', async ({ page }) => {
-  const source = '> [!proof]+ Single\n> $$x=1$$\n\nend';
+test('folded Callout keeps its own source button and reveals its content only when clicked', async ({ page }) => {
+  const source = '> [!proof]- Folded\n> $$x=1$$\n> body\n\nend';
   await reset(page, source);
-  const title = head(page, 'proof'), sourceToggle = title.locator('.cm-source-toggle');
-  await expect(sourceToggle).toHaveCount(1);
+  const title = head(page, 'proof'), editor = page.locator('[data-slot="0"]');
+  await expect(title.locator('.cm-callout-fold')).toHaveAttribute('aria-expanded', 'false');
+  await expect(editor.locator('.math-block .cm-source-toggle')).toHaveCount(0);
+  await expect(title.locator('.cm-source-toggle')).toHaveCount(1);
   await title.hover();
-  await sourceToggle.click();
-  await expect(page.getByRole('menu')).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => {
-    const state = window.renderHarness.view(0)!.state;
-    return state.sliceDoc(state.selection.main.from, state.selection.main.to);
-  })).toBe('x=1');
+  await title.locator('.cm-source-toggle').click();
+  await expect(editor.locator('.md-callout')).toHaveCount(0);
+  await expect(editor.locator('.cm-line').filter({ hasText: '> $$x=1$$' })).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(title.locator('.cm-callout-fold')).toHaveAttribute('aria-expanded', 'false');
+  await title.locator('.cm-callout-fold').click();
+  await expect(editor.locator('.math-block .cm-source-toggle')).toHaveCount(1);
+  await expect(title.locator('.cm-source-toggle')).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
+});
+
+test('nested Callout source controls target the inner block without opening its parent', async ({ page }) => {
+  const source = '> [!proof]+ Outer\n> $$a=1$$\n>\n> > [!tip]+ Inner\n> > $$b=2$$\n> > body\n>\n> tail\n\nend';
+  await reset(page, source);
+  const outer = head(page, 'proof'), inner = head(page, 'tip');
+  await expect(outer.locator('.cm-source-toggle')).toHaveCount(1);
+  await expect(inner.locator('.cm-source-toggle')).toHaveCount(1);
+  await inner.hover();
+  await inner.locator('.cm-source-toggle').click();
+  await expect(outer).toHaveCount(1);
+  await expect(inner).toHaveCount(0);
+  await expect(page.locator('[data-slot="0"] .math-block:not(.cm-math-edit-preview) .cm-source-toggle')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(inner.locator('.cm-source-toggle')).toHaveCount(1);
+  await expect(page.locator('[data-slot="0"] .math-block .cm-source-toggle')).toHaveCount(2);
+  await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toBe(source);
 });
 
 test('deleting a folded callout cannot transfer its fold override to the surviving block', async ({ page }) => {
