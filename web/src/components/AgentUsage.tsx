@@ -90,7 +90,7 @@ const percentage = (n: number) => Math.max(0, Math.min(100, n));
 function sourceAlias(source: string) {
   const parts = source.split('/');
   const parent = parts.at(-2);
-  return parts.slice(parent === 'Prompts' || parent === 'Memory' ? -1 : -2).join('/');
+  return parts.slice(parent === '_Prompts' || parent === '_Memory' ? -1 : -2).join('/');
 }
 
 export function ContextUsage({ usage, viewId }: { usage?: AgentUsage; viewId?: string }) {

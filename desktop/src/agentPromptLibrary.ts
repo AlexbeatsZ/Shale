@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { writeTextFile } from '../../server/src/services/textFile';
-import { agentVault, prompt, optionalPrompt, promptTemplates } from './agentPrompts';
+import { agentVault, prompt, optionalPrompt, promptTemplates, PROMPTS_DIR } from './agentPrompts';
 import { memoryTemplates, ensureFolder, type Location } from './agentMemory';
 import { toolTemplates } from './agentToolPrompts';
 import type { AgentInput, AgentTurn } from './agentTypes';
@@ -13,7 +13,7 @@ const available = () => ({ ...promptTemplates, ...memoryTemplates, ...toolTempla
 export async function runtimeTemplates({ root, folder }: Location, last: AgentInput, question: string, turn: Pick<AgentTurn, 'continuation' | 'regenerate'> = {},
   warn?: (value: string) => void) {
   const custom: Record<string, string> = {};
-  const directory = path.join(root, folder, 'Prompts');
+  const directory = path.join(root, folder, PROMPTS_DIR);
   const task = turn.continuation ? 'Tasks/Continuation.md' : turn.regenerate ? 'Tasks/Retry.md' : undefined;
   const instruction = task && ((folder && await optionalPrompt(directory, task, warn)) || promptTemplates[task]);
   if (folder) {
@@ -42,7 +42,7 @@ export async function runtimeTemplates({ root, folder }: Location, last: AgentIn
 
 export async function materialize({ root, folder }: Location) {
   if (!folder) throw Error('请先设置学习对话文件夹。');
-  const directory = await ensureFolder(root, folder + '/Prompts');
+  const directory = await ensureFolder(root, folder + '/' + PROMPTS_DIR);
   for (const [file, text] of Object.entries(available())) {
     const parent = path.posix.dirname(file);
     if (parent !== '.') await ensureFolder(directory, parent);
@@ -72,7 +72,7 @@ export function promptLibrary(dataDir: string) {
     const { root, folder } = await agentVault(dataDir, vault);
     const files: Record<string, string> = available();
     if (folder) await Promise.all(Object.keys(files).map(async name => {
-      try { files[name] = await prompt(path.join(root, folder, 'Prompts'), name) ?? files[name]; }
+      try { files[name] = await prompt(path.join(root, folder, PROMPTS_DIR), name) ?? files[name]; }
       catch (error) { files[name] = '读取失败\n' + (error as Error).message; }
     }));
     return { ...files, ...(key === vault ? recent : {}) };

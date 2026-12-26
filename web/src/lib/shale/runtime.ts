@@ -749,8 +749,9 @@ export async function loadPlugins(): Promise<void> {
       instance: { open: () => useStore.getState().setPalette(true, 'files') },
     };
     const pathChanged = (event: Event) => {
-      const { from, to } = (event as CustomEvent<{ from: string; to: string }>).detail;
-      sharedApp.vault.relocate(from, to);
+      const detail = (event as CustomEvent<{ from?: string; to?: string; moves?: readonly { from: string; to: string }[] }>).detail;
+      const moves = detail.moves ?? (detail.from && detail.to ? [{ from: detail.from, to: detail.to }] : []);
+      if (moves.length) sharedApp.vault.relocateBatch(moves);
     };
     window.addEventListener('file-path-changed', pathChanged);
     const unsub = useStore.subscribe((state, prior) => {

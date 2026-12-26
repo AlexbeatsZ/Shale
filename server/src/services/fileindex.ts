@@ -7,6 +7,7 @@ export function resolveFile(target: string, sourcePath = '') {
 export const indexFile = (path: string) => catalog.putPath(path);
 export const unindexFile = (path: string) => catalog.remove(path);
 export const hasIndexedFile = (path: string) => catalog.targets.has(path);
+export const allIndexedFiles = () => catalog.targets.paths();
 export const indexedFilesUnder = (path: string) =>
   [...catalog.targets.paths()].filter((p) => p === path || p.startsWith(path + '/'));
 export async function buildFileIndex() {

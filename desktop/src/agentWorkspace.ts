@@ -59,7 +59,7 @@ export async function saveArtifact(ctx: Workspace, data: Artifact, signal: Abort
   try {
     if (source !== undefined) {
       const requested = source.startsWith('@outputs/') ? path.resolve(await prepareFolder(ctx, 'outputs'), source.slice('@outputs/'.length)) :
-        source.startsWith('@work/') ? path.resolve(work, source.slice('@work/'.length)) : path.resolve(work, source);
+        source.startsWith('_work/') ? path.resolve(work, source.slice('_work/'.length)) : path.resolve(work, source);
       const roots = [work, paths.outputs];
       const from = requested;
       if (!roots.some(root => { const rel = path.relative(root, from); return rel && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel); }))

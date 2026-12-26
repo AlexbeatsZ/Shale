@@ -120,7 +120,7 @@ it('shares the learning folder with skills and keeps enablement local to a vault
   expect((await store.access(win, key)).packs).toEqual([]);
   await expect(store.access(win, key, 'folder')).rejects.toThrow('先');
   await configure('学习/讨论');
-  root = path.join(base, 'vault', '学习', '讨论', 'Prompts', 'Skills');
+  root = path.join(base, 'vault', '学习', '讨论', '_Prompts', 'Skills');
   expect(await packsDirectory(base, key)).toBe(root);
   await expect(fs.stat(root)).rejects.toMatchObject({ code: 'ENOENT' });
   await store.access(win, key, 'folder');
@@ -164,7 +164,7 @@ it('supports explicitly selected linked parents and rechecks linked manifests', 
   await add('outside');
   const link = path.join(base, 'vault', 'study');
   await fs.symlink(root, link, 'junction');
-  expect(await packsDirectory(base, key)).toBe(path.join(link, 'nested', 'Prompts', 'Skills'));
+  expect(await packsDirectory(base, key)).toBe(path.join(link, 'nested', '_Prompts', 'Skills'));
   expect(await listMcpPacks(link)).toHaveLength(1);
   const packs = await connectMcpPacks(link, ['outside'], AbortSignal.timeout(5000));
   try { expect(packs.tools.length).toBeGreaterThanOrEqual(0); } finally { await packs.close(); }

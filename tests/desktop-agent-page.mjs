@@ -18,7 +18,7 @@ await fs.writeFile(path.join(vault, '教材.md'), '量子力学\n\n二能级体�
 await fs.mkdir(path.join(profile, 'server-data'));
 await fs.writeFile(path.join(profile, 'server-data', 'uistate.json'), JSON.stringify({ leftOpen: false, rightOpen: false }));
 const folder = '06 Agents';
-const prompts = path.join(vault, folder, 'Prompts');
+const prompts = path.join(vault, folder, '_Prompts');
 await fs.mkdir(path.join(prompts, 'Tasks'), { recursive: true });
 await fs.writeFile(path.join(prompts, 'System.md'), '第一版学习提示词');
 await fs.mkdir(path.join(prompts, 'Instructions'));
@@ -363,9 +363,9 @@ try {
   await expect(page.locator('.agent-context')).toContainText('240');
   await expect(page.locator('.agent-context')).toContainText('50%');
   const sourceLinks = () => page.locator('.agent-source-links');
-  await expect(sourceLinks().getByRole('link', { name: 'Instructions/Directory.md', exact: true })).toHaveAttribute('href', '06 Agents/Prompts/Instructions/Directory.md');
+  await expect(sourceLinks().getByRole('link', { name: 'Instructions/Directory.md', exact: true })).toHaveAttribute('href', '06 Agents/_Prompts/Instructions/Directory.md');
   await expect(sourceLinks()).not.toContainText('06 Agents/');
-  await expect(sourceLinks().getByRole('link', { name: 'System.md', exact: true })).toHaveAttribute('href', '06 Agents/Prompts/System.md');
+  await expect(sourceLinks().getByRole('link', { name: 'System.md', exact: true })).toHaveAttribute('href', '06 Agents/_Prompts/System.md');
   await page.keyboard.press('Escape');
   await page.locator('.agent-turn-mark').first().hover();
   await page.locator('.agent-turn-bookmark').click();
@@ -592,10 +592,10 @@ try {
   await expect.poll(() => fs.readdir(path.join(vault, folder))).toContain('我的标题.md');
   assert.ok((await fs.readFile(path.join(vault, folder, '我的标题.md'), 'utf8')).includes('测试手动命名'));
   console.log('PASS manual rename during title generation');
-  await fs.mkdir(path.join(vault, folder, '光谱/Prompts'), { recursive: true });
-  await fs.writeFile(path.join(vault, folder, '光谱/Prompts/Agent.md'), '本项目采用波数');
-  await fs.mkdir(path.join(vault, folder, 'Memory'), { recursive: true });
-  await fs.writeFile(path.join(vault, folder, 'Memory/MEMORY.md'), '偏好逐步演算');
+  await fs.mkdir(path.join(vault, folder, '光谱/_Prompts'), { recursive: true });
+  await fs.writeFile(path.join(vault, folder, '光谱/_Prompts/Agent.md'), '本项目采用波数');
+  await fs.mkdir(path.join(vault, folder, '_Memory'), { recursive: true });
+  await fs.writeFile(path.join(vault, folder, '_Memory/MEMORY.md'), '偏好逐步演算');
   await page.evaluate(async () => {
     const v = window.app.vault;
     await v.rename(v.getAbstractFileByPath('06 Agents/我的标题.md'), '06 Agents/光谱/我的标题.md');
@@ -638,12 +638,12 @@ try {
   assert.ok(!(await fs.readFile(path.join(vault, folder, '光谱/我的标题.md'), 'utf8')).includes('call_1'));
   assert.doesNotMatch(await fs.readFile(path.join(vault, folder, '光谱/我的标题.md'), 'utf8'), /我先在笔记里搜索谱线|read_file/);
   await follow.locator('.agent-context-button').click();
-  await expect(sourceLinks().getByRole('link', { name: 'MEMORY.md', exact: true })).toHaveAttribute('href', '06 Agents/Memory/MEMORY.md');
+  await expect(sourceLinks().getByRole('link', { name: 'MEMORY.md', exact: true })).toHaveAttribute('href', '06 Agents/_Memory/MEMORY.md');
   const projectLink = sourceLinks().getByRole('link', { name: 'Agent.md', exact: true });
-  await expect(projectLink).toHaveAttribute('href', '06 Agents/光谱/Prompts/Agent.md');
+  await expect(projectLink).toHaveAttribute('href', '06 Agents/光谱/_Prompts/Agent.md');
   if (process.env.SHALE_AGENT_SOURCES) await page.locator('.agent-context').screenshot({ path: process.env.SHALE_AGENT_SOURCES });
   await projectLink.click({ button: 'middle' });
-  await expect(page.locator('[data-tab-path="06 Agents/光谱/Prompts/Agent.md"]')).toBeVisible();
+  await expect(page.locator('[data-tab-path="06 Agents/光谱/_Prompts/Agent.md"]')).toBeVisible();
   await page.keyboard.press('Escape');
   await newPage.fill('只用现有内容回答');
   await newPage.press('Enter');
@@ -782,7 +782,7 @@ try {
   await settings();
   await expect(organize).toBeEnabled({ timeout: 10000 });
   await organize.click();
-  const topic = '06 Agents/光谱/Memory/Topics/raman-study.md';
+  const topic = '06 Agents/光谱/_Memory/Topics/raman-study.md';
   const readProgress = () => fs.readFile(path.join(vault, topic), 'utf8').catch(error => {
     if (error.code === 'ENOENT') return '';
     throw error;
@@ -794,7 +794,7 @@ try {
   assert.match(memoryTasks[0].messages[0].content, /记忆提取/);
   assert.match(memoryTasks[1].messages[0].content, /记忆整合/);
   assert.match(memoryTasks[2].messages[0].content, /记忆整理/);
-  const folderPath = path.join(vault, folder, '光谱/Memory');
+  const folderPath = path.join(vault, folder, '光谱/_Memory');
   assert.ok((await fs.readFile(path.join(folderPath, 'memory_summary.md'), 'utf8')).includes(fact));
   const archive = await fs.readFile(path.join(folderPath, 'MEMORY.md'), 'utf8');
   assert.ok(archive.includes('[[^' + source + ']]') && archive.includes('Topics/raman-study.md'));

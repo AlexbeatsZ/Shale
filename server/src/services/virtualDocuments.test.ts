@@ -189,3 +189,20 @@ it('reads PowerPoint members as paged sources interleaved with PDFs in natural o
   expect(streams[1].files[0]).toMatchObject({kind:'ppt',missing:false});
   expect(defaultVirtualManifest((await listTree()).children![0]).streams.map(stream=>stream.title)).toEqual(['MD','PDF','PPT']);
 });
+
+it('skips virtual-manifest filesystem probes for plain folders scanned by listTree', async () => {
+  await fs.mkdir(state.root+'/PlainA/Sub',{recursive:true});
+  await fs.mkdir(state.root+'/PlainB',{recursive:true});
+  await fs.writeFile(state.root+'/Book/.virtual-document.json',JSON.stringify({title:'Book',streams:[{title:'MD',pattern:'\\.md$'}]}));
+  const tree = await listTree();
+  const statSpy = vi.spyOn(fs, 'stat');
+  try {
+    const described = await describeVirtualDocuments(tree);
+    expect(described.children!.find(node => node.path === 'Book')?.virtualDocument?.title).toBe('Book');
+    const probed = statSpy.mock.calls.map(([target]) => String(target));
+    expect(probed.some(target => target.includes('PlainA') || target.includes('PlainB'))).toBe(false);
+    expect(probed.some(target => target.endsWith(path.join('Book', '.virtual-document.json')))).toBe(true);
+  } finally {
+    statSpy.mockRestore();
+  }
+});

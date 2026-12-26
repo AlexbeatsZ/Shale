@@ -572,7 +572,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       const toolPrompt = base + '\n' + runtime.instructions;
       if (native && prompts.catalog && Buffer.byteLength(toolPrompt + prompts.catalog) <= 128 * 1024)
         base += prompts.catalog;
-      else prompts.sources = prompts.sources?.filter(name => !name.endsWith('/Prompts/Instructions/SkillCatalog.md'));
+      else prompts.sources = prompts.sources?.filter(name => !name.endsWith('/_Prompts/Instructions/SkillCatalog.md'));
       if (connection && Buffer.byteLength(toolPrompt) > 128 * 1024)
         throw Error('本轮提示词与工具说明超过 codex-plus 的 128 KiB 限制，请缩短系统或项目提示词、技能与记忆。');
       const { countTokens } = await import('gpt-tokenizer/encoding/o200k_base');

@@ -169,7 +169,7 @@ export default function AgentSettings() {
       <Row name="自动选择技能" desc="有候选技能时额外请求一次。手动输入 @ 指定的技能优先。">
         <input type="checkbox" disabled={busy} checked={access.autoSkill} onChange={e => void change({ autoSkill: e.target.checked })} />
       </Row>
-      <Row name="本机工具包" desc="在学习对话文件夹的 Prompts/Skills 下，每个技能可添加 tool.json。只启用可信的本机程序，配置改动后需要重新启用。只读模式不运行工具包。">
+      <Row name="本机工具包" desc="在学习对话文件夹的 _Prompts/Skills 下，每个技能可添加 tool.json。只启用可信的本机程序，配置改动后需要重新启用。只读模式不运行工具包。">
         <button className="btn secondary" disabled={busy} onClick={() => void change('folder')}>打开技能目录</button>
         <button className="btn secondary" disabled={busy} onClick={() => void change()}>重新扫描</button>
       </Row>

@@ -21,12 +21,12 @@ afterEach(async () => { await fs.rm(root, { recursive: true, force: true }); });
 it('keeps work and cache out of Git and sync and snapshots completed files under the stable page id', async () => {
   const ctx = make();
   expect(await executeTool('list_dir', { path: '@outputs' }, { ...ctx, mode: 'vault' })).toMatchObject({ entries: [] });
-  await expect(executeTool('apply_patch', { patch: '*** Begin Patch\n*** Add File: @work/../bad\n+x\n*** End Patch' }, ctx)).rejects.toThrow('相对路径');
+  await expect(executeTool('apply_patch', { patch: '*** Begin Patch\n*** Add File: _work/../bad\n+x\n*** End Patch' }, ctx)).rejects.toThrow('相对路径');
   expect(await fs.readdir(root)).toEqual([]);
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
   git('init', '-q');
   const { work, outputs } = workspacePaths(ctx);
-  await executeTool('apply_patch', { patch: '*** Begin Patch\n*** Add File: @work/script.py\n+print(123)\n*** End Patch' }, ctx);
+  await executeTool('apply_patch', { patch: '*** Begin Patch\n*** Add File: _work/script.py\n+print(123)\n*** End Patch' }, ctx);
   expect(excludedPath('.shale-agent/work.tmp/' + pageId + '/script.py')).toBe(true);
   await fs.mkdir(path.join(work, '.venv'));
   await fs.writeFile(path.join(work, '.venv/state'), 'cache');
@@ -45,7 +45,7 @@ it('keeps work and cache out of Git and sync and snapshots completed files under
   expect(await executeTool('read_file', { path: '@outputs/' + path.basename(a.path), encoding: 'base64' }, read))
     .toMatchObject({ content: value.toString('base64') });
   await expect(executeTool('read_file', { path: a.path }, { ...read, pageId: randomUUID() })).rejects.toThrow();
-  await expect(executeTool('read_file', { path: '@work/script.py' }, read)).rejects.toThrow();
+  await expect(executeTool('read_file', { path: '_work/script.py' }, read)).rejects.toThrow();
   await expect(executeTool('save_artifact', { name: 'file.txt', content: 'x' }, read)).rejects.toThrow();
 });
 

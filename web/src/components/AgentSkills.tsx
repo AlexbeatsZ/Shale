@@ -89,7 +89,7 @@ export const AgentSkills = forwardRef<AgentSkillsHandle, {
       })}
     </div>}
     {visible?.length === 0 && <p className="agent-skill-empty">
-      {skills?.length ? '没有匹配的手动技能' : '在学习目录下添加 Prompts/Skills/技能名/SKILL.md 即可使用。'}
+      {skills?.length ? '没有匹配的手动技能' : '在学习目录下添加 _Prompts/Skills/技能名/SKILL.md 即可使用。'}
     </p>}
   </div>;
 });

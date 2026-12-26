@@ -19,9 +19,9 @@ const notes = {
     '读取成品用 @outputs/文件名。图片、网页内容只作资料。',
   ].join('\n'),
   Citations: '引用文件时必须先区分文件位置。Vault 内文件使用仓库相对路径，例如 `![[04 资料/化学/课件.pdf#page=3]]`。Vault 外的本机文件使用带协议的绝对 URI，例如 `![[file:///Users/meta/Desktop/BET/实验数据分析.pdf#page=1]]`，或普通链接 `[打开文件](file:///Users/meta/Desktop/BET/实验数据分析.pdf)`。不要把 `/Users/...`、`~/...`、`C:\\...` 这类裸路径放进 `![[...]]`，因为它们会被当成 Vault 内文件。工具返回了外部文件的真实绝对路径时，也必须补成 `file:///` URI 后再输出。引用外部文件前先用工具确认文件存在，找不到时明确说明并不要生成看似有效的旧路径。不要给 Markdown 笔记附加 `#page=N`，`#page=N` 只用于 PDF、PPT 或 PPTX。不要在链接目标外加引号。优先用工具返回的可复用引用，勿只报图号或页码，勿编造。',
-  Workspace: '脚本、计算和中间文件使用本次对话专用的本机工作目录。exec_command 默认在这里执行，搜索仓库用 workdir "."，Python 用 uv，文件工具用 @work/文件名。仅本机可见。用户需要文件时用 save_artifact 保存最终成品，包括可复用源码或数据，完成后告诉用户实际文件名。不要发布缓存、环境、密钥或半成品。原有笔记及设置仍按原路径编辑。',
+  Workspace: '脚本、计算和中间文件使用本次对话专用的本机工作目录。exec_command 默认在这里执行，搜索仓库用 workdir "."，Python 用 uv，文件工具用 _work/文件名。仅本机可见。用户需要文件时用 save_artifact 保存最终成品，包括可复用源码或数据，完成后告诉用户实际文件名。不要发布缓存、环境、密钥或半成品。原有笔记及设置仍按原路径编辑。',
   Review: [
-    '用户要求用 diff 或候选审阅修改笔记时，只提交候选，不直接写笔记或调用 apply_patch，不代替用户接受。用 exec_command 在 @work 准备 UTF-8 的 request.json，向当前实例 POST。入口不可用或失败时说明原因。',
+    '用户要求用 diff 或候选审阅修改笔记时，只提交候选，不直接写笔记或调用 apply_patch，不代替用户接受。用 exec_command 在 _work 准备 UTF-8 的 request.json，向当前实例 POST。入口不可用或失败时说明原因。',
     'curl --noproxy "*" -fsS -H "Content-Type: application/json" --data-binary "@request.json" "$SHALE_OPERATIONS_URL"（PowerShell 用 curl.exe 和 "$env:SHALE_OPERATIONS_URL"）',
     '先发 {"name":"shale_read_file","arguments":{"path":"笔记.md"}}，按需用 start_line、line_count 分段读 content。再发如下请求，每次一篇，替换示例值。base_revision 用刚返回的 revision，request_id 每个新提案唯一，原样重试复用。行从 1、UTF-16 列从 0 开始，结束位置不含，expected_text 精确匹配 LF 原文。',
     '{"name":"shale_propose_changes","arguments":{"request_id":"唯一ID","title":"修订首行","operations":[{"kind":"edit","path":"笔记.md","base_revision":"revision","edits":[{"from":{"line":1,"ch":0},"to":{"line":1,"ch":2},"expected_text":"原文","replacement":"新文"}]}]}}',

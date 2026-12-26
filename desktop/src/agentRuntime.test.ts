@@ -252,7 +252,7 @@ it('uses the editable image note and preserves the matching call and file metada
   expect(r.pictures[0].text).toBe('图像自定义说明\n' + JSON.stringify({ call_id: read.call_id, path: 'test.png' }));
 });
 
-it('loads edits from Prompts/Tools on the next turn and never overwrites a user prompt', async () => {
+it('loads edits from _Prompts/Tools on the next turn and never overwrites a user prompt', async () => {
   const location = { root, folder: '06 Agents' };
   const prompts = await materialize(location);
   const file = path.join(prompts, 'Tools/read_file.md');

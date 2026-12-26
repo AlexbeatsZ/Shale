@@ -30,6 +30,20 @@ export interface TreeNode {
   virtualDocumentError?: string;
 }
 
+export interface BatchMoveItem {
+  from: string;
+  to: string;
+}
+
+export interface BatchMoveFailure extends BatchMoveItem {
+  error: string;
+}
+
+export interface BatchMoveResult {
+  moved: BatchMoveItem[];
+  failed: BatchMoveFailure[];
+}
+
 export interface SearchHit {
   path: string;
   title: string;

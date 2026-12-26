@@ -1,7 +1,8 @@
 import { constants, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { queueFileUpdate, type FileUpdateResult } from './fileupdates.js';
-import { indexedFilesUnder } from './fileindex.js';
+import { allIndexedFiles, indexedFilesUnder } from './fileindex.js';
+import type { BatchMoveFailure, BatchMoveItem, BatchMoveResult } from '../contracts.js';
 import { getSettings } from './settings.js';
 import { readTextFile, withFileWrite, writeBinaryFile, writeTextFile } from './textFile.js';
 import { getVaultRoot, resolveInVault, sameVaultFile, vaultPathKey, toRel, exists, ignoredVaultNames } from './vaultFile.js';
@@ -87,19 +88,34 @@ async function withPathWrites<T>(paths: string[], work: () => Promise<T>): Promi
   return result;
 }
 
-export async function rename(from: string, to: string, baseRevision?: string, afterMove?: () => Promise<void>): Promise<void> {
+interface RenameOptions {
+  baseRevision?: string;
+  afterMove?: () => Promise<void>;
+  children?: readonly string[];
+  createdDirs?: Set<string>;
+  deferNotifications?: boolean;
+}
+
+async function renameOne(from: string, to: string, options: RenameOptions = {}): Promise<string[]> {
+  if (!from || !to) throw Object.assign(new Error('请输入有效的仓库相对路径'), { status: 400 });
+  if (to === from) return [];
+  if (to.startsWith(`${from}/`)) throw Object.assign(new Error('不能将文件夹移入自身'), { status: 400 });
   const absFrom = await resolveInVault(from);
   const absTo = await resolveInVault(to);
-  await withPathWrites([absFrom, absTo], async () => {
+  return withPathWrites([absFrom, absTo], async () => {
     if (await pathExists(absTo) && !await sameVaultFile(from, to))
       throw Object.assign(new Error('目标路径已存在，请选择其他名称'), { status: 409 });
     if ((await fs.stat(absFrom)).isFile() && path.basename(from) !== path.basename(to)) assertFileTitle(to);
-    if (baseRevision !== undefined && (await readTextFile(absFrom)).revision !== baseRevision)
+    if (options.baseRevision !== undefined && (await readTextFile(absFrom)).revision !== options.baseRevision)
       throw Object.assign(new Error('源笔记已改变，请重新读取并提交重命名'), { status: 409 });
-    await fs.mkdir(path.dirname(absTo), { recursive: true });
-    const children = indexedFilesUnder(from);
+    const targetDir = path.dirname(absTo);
+    if (!options.createdDirs?.has(targetDir)) {
+      await fs.mkdir(targetDir, { recursive: true });
+      options.createdDirs?.add(targetDir);
+    }
+    const affected = [...new Set([from, ...(options.children ?? indexedFilesUnder(from))])];
     await fs.rename(absFrom, absTo);
-    try { await afterMove?.(); }
+    try { await options.afterMove?.(); }
     catch (error) {
       // Keep path locks until the configuration commits or the source is restored.
       if (await pathExists(absFrom) && !await sameVaultFile(to, from))
@@ -107,12 +123,71 @@ export async function rename(from: string, to: string, baseRevision?: string, af
       await fs.rename(absTo, absFrom);
       throw error;
     }
-    for (const child of new Set([from, ...children])) {
+    if (!options.deferNotifications) {
+      for (const child of affected) {
+        void queueFileUpdate(child, 'unlink');
+        void queueFileUpdate(to + child.slice(from.length), 'add');
+      }
+      scheduleAutoCommitOnSave();
+    }
+    return affected;
+  });
+}
+
+export async function rename(from: string, to: string, baseRevision?: string, afterMove?: () => Promise<void>): Promise<void> {
+  await renameOne(from, to, { baseRevision, afterMove });
+}
+
+function collectIndexedChildren(froms: readonly string[]): Map<string, string[]> {
+  const result = new Map<string, string[]>();
+  const wanted = new Set(froms);
+  for (const from of froms) result.set(from, []);
+  if (!wanted.size) return result;
+  for (const indexed of allIndexedFiles()) {
+    if (wanted.has(indexed)) result.get(indexed)!.push(indexed);
+    let slash = indexed.indexOf('/');
+    while (slash !== -1) {
+      const prefix = indexed.slice(0, slash);
+      if (wanted.has(prefix)) result.get(prefix)!.push(indexed);
+      slash = indexed.indexOf('/', slash + 1);
+    }
+  }
+  return result;
+}
+
+export async function renameBatch(items: readonly BatchMoveItem[]): Promise<BatchMoveResult> {
+  const moved: BatchMoveItem[] = [];
+  const failed: BatchMoveFailure[] = [];
+  if (!items.length) return { moved, failed };
+  const childrenByFrom = collectIndexedChildren(items.map((item) => item.from));
+  const createdDirs = new Set<string>();
+  const notifications: { from: string; to: string; affected: string[] }[] = [];
+  for (const item of items) {
+    if (item.from === item.to) continue;
+    try {
+      const affected = await renameOne(item.from, item.to, {
+        children: childrenByFrom.get(item.from) ?? [],
+        createdDirs,
+        deferNotifications: true,
+      });
+      moved.push({ from: item.from, to: item.to });
+      notifications.push({ from: item.from, to: item.to, affected });
+    } catch (error) {
+      failed.push({
+        from: item.from,
+        to: item.to,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  for (const { from, to, affected } of notifications) {
+    for (const child of affected) {
       void queueFileUpdate(child, 'unlink');
       void queueFileUpdate(to + child.slice(from.length), 'add');
     }
-    scheduleAutoCommitOnSave();
-  });
+  }
+  if (moved.length) scheduleAutoCommitOnSave();
+  return { moved, failed };
 }
 
 /**

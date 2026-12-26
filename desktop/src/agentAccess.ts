@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { agentModes, agentMemoryModes, type AgentMemoryMode, type AgentAccess, type AgentMode, type AccessChange } from './agentTypes';
 import { listMcpPacks } from './agentMcp';
-import { agentVault } from './agentPrompts';
+import { agentVault, PROMPTS_DIR } from './agentPrompts';
 
 interface Policy { mode: AgentMode; memory: AgentMemoryMode; defaultEffort: string; autoSkill: boolean; approved: Record<string, string> }
 
@@ -15,7 +15,7 @@ function validMemoryMode(value: unknown): value is AgentMemoryMode {
 export async function packsDirectory(dataDir: string, key: string, create = false) {
   const { root, folder } = await agentVault(dataDir, key);
   if (!folder) return undefined;
-  const parts = [...folder.split('/'), 'Prompts', 'Skills'];
+  const parts = [...folder.split('/'), PROMPTS_DIR, 'Skills'];
   let dir = root;
   // Check each existing parent before creating children. A recursive mkdir could
   // otherwise write through a link even when Skills does not exist yet.
@@ -29,7 +29,7 @@ export async function packsDirectory(dataDir: string, key: string, create = fals
     });
     if (!stat) return path.join(root, ...parts);
     if (!(await fs.stat(await fs.realpath(dir))).isDirectory())
-      throw Error('学习目录、Prompts 和 Skills 必须指向目录。');
+      throw Error('学习目录、_Prompts 和 Skills 必须指向目录。');
   }
   return dir;
 }

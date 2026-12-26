@@ -280,6 +280,7 @@ interface AppState {
   openWikilink: (target: string, sourcePath?: string, intent?: LinkIntent) => Promise<void>;
   closeTab: (path: string) => Promise<void>;
   renamePath: (from: string, to: string, expectedRevision?: string, virtualDocument?: { path: string; revision: string }) => Promise<void>;
+  movePaths: (items: readonly { from: string; to: string }[]) => Promise<{ moved: { from: string; to: string }[]; failed: { from: string; to: string; error: string }[] }>;
   removePath: (path: string) => ReturnType<typeof api.remove>;
   setContent: (c: string) => void;
   save: (cause?: 'manual' | 'background') => Promise<void>;
@@ -299,10 +300,15 @@ interface AppState {
   applyRemoteState: (state: any, originId: string) => Promise<void>;
 }
 
-/** All file identities in the existing layout follow one explicit path change. */
-function remapWorkspacePaths(state: AppState, from: string, to?: string): Partial<AppState> {
-  const map = (value: string | null): string | null => value !== null && (value === from || value.startsWith(from + '/'))
-    ? to === undefined ? null : to + value.slice(from.length) : value;
+/** All file identities in the existing layout follow explicit path changes. */
+function remapWorkspacePaths(state: AppState, changes: readonly { from: string; to?: string }[]): Partial<AppState> {
+  if (!changes.length) return {};
+  const map = (value: string | null): string | null => {
+    if (value === null) return null;
+    const match = changes.find(change => value === change.from || value.startsWith(change.from + '/'));
+    if (!match) return value;
+    return match.to === undefined ? null : match.to + value.slice(match.from.length);
+  };
   const list = (values: string[]) => [...new Set(values.map(map).filter((value): value is string => value !== null))];
   const tabs = state.tabs.flatMap(tab => {
     const path = map(tab.path);
@@ -1347,14 +1353,54 @@ export const useStore = create<AppState>()(
         };
         await documents.changePath(from, to, () => api.rename(from, to, expectedRevision, virtualDocument), () => {
           window.dispatchEvent(new CustomEvent('file-path-changed', { detail: { from, to } }));
-          set(state => remapWorkspacePaths(state, from, to));
+          set(state => remapWorkspacePaths(state, [{ from, to }]));
         }, validate);
         await get().loadTree();
+      },
+      movePaths: async (items) => {
+        const valid: { from: string; to: string }[] = [];
+        const failed: { from: string; to: string; error: string }[] = [];
+        for (const item of items) {
+          const from = item.from.replace(/\\/g, '/');
+          const to = item.to.replace(/\\/g, '/');
+          if (!from || from === to) continue;
+          if (!to || to.split('/').some(part => !part || part === '.' || part === '..')) {
+            failed.push({ from, to, error: '请输入有效的仓库相对路径' });
+            continue;
+          }
+          if (to.startsWith(from + '/')) {
+            failed.push({ from, to, error: '不能将文件夹移入自身' });
+            continue;
+          }
+          valid.push({ from, to });
+        }
+        if (!valid.length) return { moved: [], failed };
+        claimPanes(paneIds);
+        const { result, blocked } = await documents.changePaths(
+          valid,
+          async (ready) => {
+            const response = await api.renameBatch(ready);
+            return { result: response, applied: response.moved };
+          },
+          (applied) => {
+            if (!applied.length) return;
+            window.dispatchEvent(new CustomEvent('file-path-changed', {
+              detail: applied.length === 1
+                ? { from: applied[0].from, to: applied[0].to, moves: applied }
+                : { moves: applied },
+            }));
+            set(state => remapWorkspacePaths(state, applied));
+          },
+        );
+        const moved = result?.moved ?? [];
+        const allFailed = [...failed, ...blocked, ...(result?.failed ?? [])];
+        if (moved.length) await get().loadTree();
+        return { moved, failed: allFailed };
       },
       removePath: async (path) => {
         claimPanes(paneIds);
         const result = await documents.changePath(path, undefined, () => api.remove(path), () => {
-          set(state => remapWorkspacePaths(state, path));
+          set(state => remapWorkspacePaths(state, [{ from: path }]));
         });
         await get().loadTree();
         return result;

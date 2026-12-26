@@ -16,7 +16,7 @@ export default function FolderPicker() {
   const movePath = useStore((s) => s.movePath);
   const setMovePath = useStore((s) => s.setMovePath);
   const { entries, settings: searchConfig } = useSearch();
-  const renamePath = useStore((s) => s.renamePath);
+  const movePaths = useStore((s) => s.movePaths);
   const notify = useStore((s) => s.notify);
 
   const [q, setQ] = useState('');
@@ -74,23 +74,33 @@ export default function FolderPicker() {
   const move = async (folder: string) => {
     const targetDir = folder.replace(/\/+$/, '');
     setMovePath(null);
-    let moved = 0;
+    const items: { from: string; to: string }[] = [];
     for (const src of froms) {
       const b = src.split('/').pop()!;
       const to = targetDir ? `${targetDir}/${b}` : b;
       if (to === src) continue; // already in the chosen folder
       if (targetDir === src || targetDir.startsWith(`${src}/`)) continue; // into self/descendant
-      try {
-        await renamePath(src, to);
-        moved++;
-      } catch (e) {
-        notify(formatUserError(e, "移动失败"));
-      }
+      items.push({ from: src, to });
     }
-    useStore.getState().setSelected([]);
-    if (moved) {
-      const dest = folder || '仓库根目录';
-      notify(moved > 1 ? `已移动 ${moved} 项至 ${dest}` : `已移动至 ${dest}`);
+    const dest = folder || '仓库根目录';
+    if (!items.length) {
+      useStore.getState().setSelected([]);
+      return;
+    }
+    try {
+      const { moved, failed } = await movePaths(items);
+      useStore.getState().setSelected([]);
+      if (failed.length) {
+        const first = failed[0];
+        const reason = formatUserError(first.error, '移动失败');
+        notify(moved.length
+          ? `已移动 ${moved.length} 项至 ${dest}，${failed.length} 项失败：${first.from}（${reason}）`
+          : failed.length === 1 ? reason : `${failed.length} 项移动失败：${first.from}（${reason}）`);
+      } else if (moved.length) {
+        notify(moved.length > 1 ? `已移动 ${moved.length} 项至 ${dest}` : `已移动至 ${dest}`);
+      }
+    } catch (e) {
+      notify(formatUserError(e, '移动失败'));
     }
   };
 

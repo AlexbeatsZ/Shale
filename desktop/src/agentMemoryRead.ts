@@ -52,7 +52,7 @@ async function collect(home: string, root: string, query: Set<string>, lookup?: 
   const project = !!projectName;
   const folder = projectName ? root + '/' + projectName : root;
   const pinned: Passage[] = [], matches: Passage[] = [];
-  const directory = path.join(home, 'Memory');
+  const directory = path.join(home, '_Memory');
   let manual: string[] = [];
   try {
     await safePath(directory, true);
@@ -90,7 +90,7 @@ async function collect(home: string, root: string, query: Set<string>, lookup?: 
     const draft = core.some(file => file === name) ? readDraft(raw, version) : undefined;
     const text = (draft?.content ?? raw).trim();
     if (!text) continue;
-    const source = folder + '/Memory/' + name;
+    const source = folder + '/_Memory/' + name;
     const resident = !!draft && (name === core[0] || !draft.current);
     if (resident && Buffer.byteLength(text) <= 1024) {
       pinned.push({ source, content: text, project, date: '', order: 0, score: 0 });

@@ -12,7 +12,14 @@ import { editorFind, getActiveEditor, setActiveEditorMode } from './activeEditor
 import { triggerAddProperty } from './livePreview';
 import { exportMarkdownToPdf } from './exportPdf';
 import { promptInput } from './shale/ui';
-import { deleteWorkspaceFile, duplicateWorkspaceFile } from './workspaceFileActions';
+import {
+  archiveTargetPath,
+  archiveWorkspaceFile,
+  deleteWorkspaceFile,
+  duplicateWorkspaceFile,
+  isPinnedPath,
+  togglePinWorkspaceFile,
+} from './workspaceFileActions';
 
 const separator: ContextMenuItem = { label: '', separator: true };
 
@@ -48,6 +55,8 @@ export function openWorkspaceTabMenu(event: { clientX: number; clientY: number; 
         if (to && to !== realPath) await state.renamePath(realPath, to);
       }) },
       { id: 'file:move', label: '移动文件至…', icon: 'folder', onClick: () => state.setMovePath(realPath) },
+      { id: 'file:toggle-pin', label: isPinnedPath(realPath) ? '取消置顶' : '置顶', icon: 'agent-pin', onClick: handle(() => togglePinWorkspaceFile(realPath)) },
+      ...(archiveTargetPath(realPath) ? [{ id: 'file:archive', label: '归档至 99 归档', icon: 'folder', onClick: handle(() => archiveWorkspaceFile(realPath)) }] : []),
       { id: 'file:duplicate', label: '创建副本', icon: 'file-plus', onClick: () => duplicateWorkspaceFile(realPath) },
       { label: state.bookmarks.includes(realPath) ? '移除书签' : '添加书签', icon: 'bookmark', onClick: () => state.toggleBookmark(realPath) },
     );

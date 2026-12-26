@@ -81,11 +81,11 @@ Agent Page 将快照单独展示为可展开的纯文本卡片。历史回放、
 
 System.md、项目 Agent.md 和 Tasks、Instructions、Tools 下的正文提示词，在检查原文件大小、路径和 UTF-8 后，仅去掉文件开头由独占行的三连字符开始、三连字符或三个点结束的前置区。无效的可选提示词提示后采用默认值。未闭合的分隔线原样保留。Skills.md、SKILL.md 和 agents/openai.yaml 交给各自的配置解析器。
 
-允许执行命令时加载 Prompts/Tools/Review.md，文件缺失用内置说明。用户明确要求 diff 时，通过 exec_command 向环境变量 SHALE_OPERATIONS_URL 指向的当前窗口本机 POST /api/operations/call 提交 JSON。先用 shale_read_file 获取原文和 revision，再用 shale_propose_changes 逐篇提交。收到 awaiting_user_review 后由用户在原生「候选修改」审阅。请求示例、坐标和幂等性见 [原生审阅](native-mcp.md)。不依赖外部 MCP 开关，不消费 MCP 上下文队列，不新增工具或改变 apply_patch 的行为。
+允许执行命令时加载 _Prompts/Tools/Review.md，文件缺失用内置说明。用户明确要求 diff 时，通过 exec_command 向环境变量 SHALE_OPERATIONS_URL 指向的当前窗口本机 POST /api/operations/call 提交 JSON。先用 shale_read_file 获取原文和 revision，再用 shale_propose_changes 逐篇提交。收到 awaiting_user_review 后由用户在原生「候选修改」审阅。请求示例、坐标和幂等性见 [原生审阅](native-mcp.md)。不依赖外部 MCP 开关，不消费 MCP 上下文队列，不新增工具或改变 apply_patch 的行为。
 
 ## 回答中的原文引用
 
-工具和无工具回答各注入一次 `Prompts/Tools/Citations.md`，已有自定义 System 和 Media 保持原样。模型提及仓库内容时使用具体原文引用。可嵌入已有全局 ID、笔记标题或块、分页原文。整篇笔记、任意附件、外链图片及可执行内容继续受回答安全检查约束。流式和保存后使用只读渲染。语法见 [内容引用](content-references.md)。
+工具和无工具回答各注入一次 `_Prompts/Tools/Citations.md`，已有自定义 System 和 Media 保持原样。模型提及仓库内容时使用具体原文引用。可嵌入已有全局 ID、笔记标题或块、分页原文。整篇笔记、任意附件、外链图片及可执行内容继续受回答安全检查约束。流式和保存后使用只读渲染。语法见 [内容引用](content-references.md)。
 
 ## 上轮提示词与记忆
 
@@ -119,7 +119,7 @@ System.md、项目 Agent.md 和 Tasks、Instructions、Tools 下的正文提示�
 
 ## 回答交叉引用
 
-公式、表格、HTML、SVG、Mermaid、普通代码和 Callout 的命名及引用规范写在 Prompts/System.md。只告诉模型语法、语义命名和自动去重，无需描述显示样式或要求查库避重。先定义再引用，笔记和历史的目标直接使用已知 ID。每次提交前查询目录和未保存文档，保留已分配的标识，校验版本后再更新末条消息。不同设备离线同时写入仍可能冲突。
+公式、表格、HTML、SVG、Mermaid、普通代码和 Callout 的命名及引用规范写在 _Prompts/System.md。只告诉模型语法、语义命名和自动去重，无需描述显示样式或要求查库避重。先定义再引用，笔记和历史的目标直接使用已知 ID。每次提交前查询目录和未保存文档，保留已分配的标识，校验版本后再更新末条消息。不同设备离线同时写入仍可能冲突。
 
 ## 只读回答和引用
 
@@ -137,12 +137,12 @@ System.md、项目 Agent.md 和 Tasks、Instructions、Tools 下的正文提示�
 - 流式增量沿用 65 ms 合并。每轮用同一个只读 MarkdownView，按累计原文长度更新快照，避免重挂造成选区和滚动丢失。未闭合围栏只展示已收到的代码正文，不激活 HTML、插件或嵌入。恢复、复制始终使用原文。每次保存都由 appendAgentMessage 执行存储检查。
 - 左上角按学习目录显示相对路径，目录外保留仓库路径。左侧加号沿用文件新建和重名处理。新页把本机该库默认强度写成 agent-default-effort，空字符串表示模型默认。当前模型不支持时本轮按模型默认发送，不覆盖页面原值。
 - 回答头可在加粗显示名与末尾锚点之间包含 · {modelId=…;effort=…;verbosity=…}。仅存当轮选择的模型标识、强度和支持的详略，值做 URI 编码。历史缺失项不补写。消息正文、历史和引用均不含参数。
-- Prompts/Tasks/ 下有 Title、Compaction、SkillSelection、SkillCreation、Continuation、Retry、MemoryExtraction、MemoryConsolidation 和 MemoryOrganization。创建和修改技能时按问题触发，也可用 /create-skill 和 /edit-skill。Prompts/Tools/、Instructions/ 分别保存工具说明和提示片段。打开提示词目录只补缺失文件。迁移时先移动原任务模板，再补齐。设置按阶段展示最近一次请求的文本、工具和图片数，保留在本机内存，服务端额外指令不在其中。
+- _Prompts/Tasks/ 下有 Title、Compaction、SkillSelection、SkillCreation、Continuation、Retry、MemoryExtraction、MemoryConsolidation 和 MemoryOrganization。创建和修改技能时按问题触发，也可用 /create-skill 和 /edit-skill。_Prompts/Tools/、Instructions/ 分别保存工具说明和提示片段。打开提示词目录只补缺失文件。迁移时先移动原任务模板，再补齐。设置按阶段展示最近一次请求的文本、工具和图片数，保留在本机内存，服务端额外指令不在其中。
 - 默认自动整理，设置可换为仅读取或关闭。仅询问和完全访问下，受支持的正式回答保存后排队，询问模式写入前确认。队列在本机加密，7 天过期。空闲 90 秒后使用原账号和模型，先无工具提取，有候选再整合。前台推理优先，权限与目录变化时复查。独立 Codex 登录文件入口不排队。
 
 ### 长期记忆的归类与查阅（PRD 1.180）
 
-- 学习目录根对话只维护全局 Memory/，项目对话只维护本一级项目的 Memory/。每批最多四轮，提取时传入已有主题名，整合时核对旧事实。模型可选用原有主题或给出新的小写英文短横线名称、中文标题。文件名限定 64 字符，排除目录、设备名和暂存资料。宿主按验证过的来源生成日期和原问题引用。
+- 学习目录根对话只维护全局 _Memory/，项目对话只维护本一级项目的 _Memory/。每批最多四轮，提取时传入已有主题名，整合时核对旧事实。模型可选用原有主题或给出新的小写英文短横线名称、中文标题。文件名限定 64 字符，排除目录、设备名和暂存资料。宿主按验证过的来源生成日期和原问题引用。
 - Topics/ 下的独立事实是依据。归纳时仅提供同一范围内有日期和问题引用的条目，不给旧摘要、手写段落或工具权限。主题变化、缺少或过期的档案可触发第三次请求。空闲检查本身不会发起推理，无待处理轮次时不调用。每批最多 3 次，询问模式在一次确认中展示主题变化及两份自动内容。
 - MemoryOrganization 归纳核心摘要和多段档案。只允许按下标移动原始事实来合并、拆分或更名。先写目标，后清原行，保留原有标题和手写说明，不删除文件。同批有链式或循环移动时推迟冲突项。整合和归纳分别选最多 100 和 160 条、约 48 KB，优先覆盖各主题及本次涉及的记录。长尾内容仍可在原文中查找。完整索引包括本范围内仍有来源事实的主题。
 - memory_summary.md 优先提供核心摘要。MEMORY.md 按相关度读取分段档案，附原问题和主题链接。正式回答只查全局和当前项目，最多 2048 tokens、窗口的 10% 和 8192 字节。记忆不提供授权。
@@ -181,7 +181,7 @@ System.md、项目 Agent.md 和 Tasks、Instructions、Tools 下的正文提示�
 
 - 完全访问初始 10 个工具，有扩展时 11 个。两档只读和询问模式额外提供受限 list_dir、search_files。只读不提供终端、补丁、发布或外部服务。四档均允许在本档文件范围内看图、查 PDF 和提问。
 - PDF 页码从 1 开始。一次读文字最多 20 页，渲染最多 3 页，默认宽 1200，可选 320 至 1600。扫描件按页传图，无 OCR。工具记录只保留元数据。图片通过正式回答独立的 user 图像输入附带调用标识、路径和页码，计入上下文与 20 MiB 单请求限制。不会拼进工具记录、存档、压缩或标题。
-- 自动选择沿用 Prompts/Tasks/SkillSelection.md。未显式指定技能且启用自动选择时，预算允许则追加未选自动技能的名称、简介与路径。正式回答可通过 read_file 按需取多份正文和资源。显式 @ 优先。技能目录不扩张权限。
+- 自动选择沿用 _Prompts/Tasks/SkillSelection.md。未显式指定技能且启用自动选择时，预算允许则追加未选自动技能的名称、简介与路径。正式回答可通过 read_file 按需取多份正文和资源。显式 @ 优先。技能目录不扩张权限。
 - 支持函数调用的服务直接接收本轮工具定义。网页和图片只作为资料。
 
 ## 0.2.34 发送和缓存统计
@@ -201,7 +201,7 @@ System.md、项目 Agent.md 和 Tasks、Instructions、Tools 下的正文提示�
 - 「保存图形」按本条回答的代码块顺序保存 .mmd、.svg、.html 原始源码。没有导出滑杆当前位置或运行后的 DOM。在外部程序打开时不继承预览过滤或沙箱。「生成文件」打开当前对话成品目录。用户点击是独立操作，不会授予模型写入权限。
 - 阅读已保存回答时，识别旧写入器在首张图片前生成的末尾 text 围栏，及包含本地图片、标题或列表等正文特征的整条围栏。核对围栏宽度、闭合、位置和正文，跳过问题、未完成回答与普通示例。只在阅读副本中等长遮掉围栏，保留选区和定位偏移。原文件不变。流式与新写入允许本地 Markdown 和 Wiki 图片，不把图片之后的章节包成代码。外部请求、可执行内容与伪造消息头仍单独检查。
 - 桌面阅读区用主进程按需加载本地图片，沿用笔记图片的放大与右键操作。旧 sandbox 下载链接按当前对话 ID 映射至 outputs 文件夹。模型的工具权限与用户自己的打开、复制操作分离。复制到库根目录时遇到同名文件自动编号，原件保留。复用前须重新审查目标项目 docs/design/ 中的文件归属、路径和权限。
-- 桌面主进程按当前仓库和 agent-id 定位目录。exec_command 缺省在 `.shale-agent/work.tmp/<agent-id>/` 运行，设置子进程临时目录、SHALE_VAULT、uv 项目环境以及 Python 字节码和 Matplotlib 缓存位置。文件工具仍默认相对仓库，可用 @work 和 @outputs 指代对话目录。工作目录不提供进程隔离，全机访问仍受操作系统约束。
+- 桌面主进程按当前仓库和 agent-id 定位目录。exec_command 缺省在 `.shale-agent/work.tmp/<agent-id>/` 运行，设置子进程临时目录、SHALE_VAULT、uv 项目环境以及 Python 字节码和 Matplotlib 缓存位置。文件工具仍默认相对仓库，可用 _work 和 @outputs 指代对话目录。工作目录不提供进程隔离，全机访问仍受操作系统约束。
 - save_artifact 接受文本或工作目录内一个已完成的普通文件。先完成本地暂存，再以硬链接发布带随机后缀的新文件并删除暂存名。拒绝路径逃逸、链接输入和复制中发生变化的文件。目标卷需要支持硬链接。模型仅在询问或完全访问模式得到此工具。外部命令指定其他路径时仍遵守相应目录的保存和同步规则。
 - 成品目录与本地临时目录的同步边界见 [file-sync.md](file-sync.md)。对话移动不复制环境。删除对话不自动删除产物。复用其他项目代码前应重新审查 docs/design/ 中的授权、文件发布和隔离边界。
 
@@ -222,15 +222,15 @@ System.md、项目 Agent.md 和 Tasks、Instructions、Tools 下的正文提示�
 
 | 路径 | 用途 |
 | --- | --- |
-| `Prompts/System.md` | 每轮正式回答都需要的全局规则，包括交叉引用、公式和绘图 |
-| `Prompts/Skills/<id>/SKILL.md` | 按需使用的方法。手动指定或参加自动选择，资源随技能一起维护 |
-| `Prompts/Tasks/` | 程序判断当前操作或环境后加载，如取名、压缩、选择技能、续写 |
-| `Prompts/Instructions/` | 拼接上下文的结构和模板，如项目标题、技能标题、固定资料 |
-| `Prompts/Tools/` | 工具说明、参数说明和对应权限提示 |
-| `<项目>/Prompts/Agent.md` | 这个项目内每轮回答追加的要求 |
-| `<项目>/Prompts/Skills.md` | 这个项目对全局技能的调用策略。程序解析配置，正文不会发给模型 |
+| `_Prompts/System.md` | 每轮正式回答都需要的全局规则，包括交叉引用、公式和绘图 |
+| `_Prompts/Skills/<id>/SKILL.md` | 按需使用的方法。手动指定或参加自动选择，资源随技能一起维护 |
+| `_Prompts/Tasks/` | 程序判断当前操作或环境后加载，如取名、压缩、选择技能、续写 |
+| `_Prompts/Instructions/` | 拼接上下文的结构和模板，如项目标题、技能标题、固定资料 |
+| `_Prompts/Tools/` | 工具说明、参数说明和对应权限提示 |
+| `<项目>/_Prompts/Agent.md` | 这个项目内每轮回答追加的要求 |
+| `<项目>/_Prompts/Skills.md` | 这个项目对全局技能的调用策略。程序解析配置，正文不会发给模型 |
 
-例如把下面的内容放入 `物理化学/Prompts/Skills.md`，同项目下的 `热力学/讨论.md` 也会继承。
+例如把下面的内容放入 `物理化学/_Prompts/Skills.md`，同项目下的 `热力学/讨论.md` 也会继承。
 
 ```yaml
 ---
@@ -242,11 +242,11 @@ automatic:
 
 键为全局技能的目录 ID。true 允许参加自动选择，即使全局技能设了禁止自动调用。false 将其从候选和自动技能目录中排除。省略即继承，删除文件恢复全部全局默认。只匹配已存在且提供描述的技能，入选由模型决定。保留自动选择总开关、手动调用设置和工具权限。技能菜单和发送时按当前路径读取，格式错误会提示文件路径。
 
-相对用户设置的学习目录解析。正式回答每轮重读 Prompts/System.md，缺失时用内置系统提示词。按对话文件路径第一段确定项目，只额外追加该项目的 Prompts/Agent.md。只看一级，忽略根目录对话、库内其他路径、隐藏目录及 Prompts、Memory、Skills、Tools 保留目录。重命名或移动后以下一次发送的路径为准。深层同名文件与复数 AGENTS.md 不参与。
+相对用户设置的学习目录解析。正式回答每轮重读 _Prompts/System.md，缺失时用内置系统提示词。按对话文件路径第一段确定项目，只额外追加该项目的 _Prompts/Agent.md。只看一级，忽略根目录对话、库内其他路径、隐藏目录及 _Prompts、_Memory、Skills、Tools 保留目录。重命名或移动后以下一次发送的路径为准。深层同名文件与复数 AGENTS.md 不参与。
 
 随后只追加本轮启用的技能正文。记忆按上面的全局与项目规则加载和维护，清空记忆不会删除对话原文。单页摘要只用于压缩。标题、摘要和技能选择各有独立任务，均不获得项目附加说明、记忆或工具。用量面板列出实际载入的常驻、项目、技能和记忆文件。
 
-技能选择提示词统一迁移到 Prompts/Tasks/SkillSelection.md。现有库将 Prompts/SkillSelection.md 原样移动到新位置，检查引用与内容，避免覆盖已有文件。只读取新路径。每个技能可放 SKILL.md、agents/openai.yaml 和可选的 tool.json。启用状态和授权只保存在本机，详见 [本机工具示例](../examples/agent-tools/README.md)。
+技能选择提示词统一迁移到 _Prompts/Tasks/SkillSelection.md。现有库将 _Prompts/SkillSelection.md 原样移动到新位置，检查引用与内容，避免覆盖已有文件。只读取新路径。每个技能可放 SKILL.md、agents/openai.yaml 和可选的 tool.json。启用状态和授权只保存在本机，详见 [本机工具示例](../examples/agent-tools/README.md)。
 
 ### 主进程权限
 
@@ -263,7 +263,7 @@ automatic:
 
 ## 0.2.31 对话标题
 
-只在回答成功保存后，检查原路径是否仍为学习对话或带正整数序号的同名 Markdown。后台使用本轮账号、模型与独立的 Prompts/Tasks/Title.md，摘录问题和回答各至多 600 个 Unicode 码点，去除问题开头的技能与图片嵌入路径。不传图像数据、额外图钉、历史或技能正文。流式标题不进入正文、恢复草稿和压缩缓存。前台新问题可中止争用同一推理锁的后台命名。
+只在回答成功保存后，检查原路径是否仍为学习对话或带正整数序号的同名 Markdown。后台使用本轮账号、模型与独立的 _Prompts/Tasks/Title.md，摘录问题和回答各至多 600 个 Unicode 码点，去除问题开头的技能与图片嵌入路径。不传图像数据、额外图钉、历史或技能正文。流式标题不进入正文、恢复草稿和压缩缓存。前台新问题可中止争用同一推理锁的后台命名。
 
 模型只能给出单行标题。主题不明时返回 NONE，超时、异常或文件状态变化时保留原名，后续回答仍可触发。仅在原目录内避让重名，沿用工作区 renamePath、文档保存与服务端版本保护。已固定内容和输入草稿由原会话持有，文件改名导致视图重挂时还要保留选区候选和输入焦点。消息引用按原 ID 解析，普通路径链接遵循笔记重命名行为。复用其他项目代码前须重新审查 docs/design/ 中的文件和权限边界。
 
@@ -284,9 +284,9 @@ automatic:
 
 复用其他项目代码时要重新审查 docs/design/ 的权限边界。这里采用 Agent Skills 的 SKILL.md 文件结构和 Codex 的 agents/openai.yaml 策略，另支持 user-invocable 与 disable-model-invocation 两项前置属性。使用仓库已有 YAML 解析器。只解释 Markdown 正文和列明的配置，不执行文件、脚本、钩子或工具声明。
 
-- 目录为 Prompts/Skills/<id>/SKILL.md。ID 为 1–64 个字符，以字母或数字开头，后续支持字母、数字、组合字符、下划线和连字符，保留 NONE。建议用小写短横线英文 ID。name 与 description 用作技能简介，interface.display_name 优先作为显示名。无描述的技能只能手动使用。
+- 目录为 _Prompts/Skills/<id>/SKILL.md。ID 为 1–64 个字符，以字母或数字开头，后续支持字母、数字、组合字符、下划线和连字符，保留 NONE。建议用小写短横线英文 ID。name 与 description 用作技能简介，interface.display_name 优先作为显示名。无描述的技能只能手动使用。
 - 问题开头的 @id 由主进程按空白分词，去重并保持顺序。user-invocable 默认为 true，false 阻止手动指定。自动候选须有描述，且 disable-model-invocation 不为 true，policy.allow_implicit_invocation 不为 false。禁止项优先。
-- 无显式选择、当前对话启用自动选择且有候选时，用同一模型额外请求一次。Prompts/Tasks/SkillSelection.md 控制选择指令。只传候选 ID、描述和此次问题。只接受候选中的单个 ID 或 NONE。其他输出不执行，界面提示跳过。模型请求失败可关掉自动选择后重试。
+- 无显式选择、当前对话启用自动选择且有候选时，用同一模型额外请求一次。_Prompts/Tasks/SkillSelection.md 控制选择指令。只传候选 ID、描述和此次问题。只接受候选中的单个 ID 或 NONE。其他输出不执行，界面提示跳过。模型请求失败可关掉自动选择后重试。
 - 仅在最终回答中把选中正文按顺序追加至 System.md，合计不超过 32 KiB。摘要只使用独立压缩指令。显式标记随问题保存，不在回放中触发。自动选择结果在页脚显示。自动开关随本机当前仓库保存。技能本身不会启用工具。
 
 ## 0.2.27 对话目录与提示词
@@ -295,8 +295,8 @@ automatic:
 
 桌面端每次发送从服务端 settings.json 获取文件夹，核对 Vault 身份后仅读取该目录下两个 UTF-8 普通文件。二者各限 32 KiB。提示词只使用去掉 YAML 前置区后的正文。目录设置留空时使用内置提示词，缺文件时单独回退。空白、超限、编码或占位符错误时提示并使用内置模板。路径或文件类型不合要求时停止发送。新建对话不会覆盖或生成用户的提示词文件。
 
-- Prompts/System.md 是每轮学习指令。codex-plus、Responses、兼容服务及独立 Codex 入口均使用此文本。独立 Codex 运行时仍可能添加其他说明。
-- Prompts/Tasks/Compaction.md 仅在需要压缩时作为摘要任务，后接旧摘要与对话记录。{{maxTokens}} 替换为当前摘要预算建议值，省略时追加限长要求。
+- _Prompts/System.md 是每轮学习指令。codex-plus、Responses、兼容服务及独立 Codex 入口均使用此文本。独立 Codex 运行时仍可能添加其他说明。
+- _Prompts/Tasks/Compaction.md 仅在需要压缩时作为摘要任务，后接旧摘要与对话记录。{{maxTokens}} 替换为当前摘要预算建议值，省略时追加限长要求。
 - 同一轮复用已读取的模板。下一次发送重新读取，缓存摘要绑定压缩模板和已压缩前缀。系统提示词计入窗口，压缩指令不足以容纳记录时停止并提示用户。切换账号继续保留图钉与历史。
 
 ## 0.2.25 桌面预览

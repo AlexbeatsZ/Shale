@@ -251,13 +251,22 @@ export class Vault extends Events {
 
   /** Preserve plugin TFile identities before the shared tree synchronization. */
   relocate(from: string, to: string) {
-    const moved = Object.values(this.fileMap).filter(file => file.path === from || file.path.startsWith(from + '/'));
-    for (const file of moved) delete this.fileMap[file.path];
-    for (const file of moved) {
-      const old = file.path;
-      file.path = to + old.slice(from.length);
-      file.name = file.path.split('/').pop()!;
-      this.fileMap[file.path] = file;
+    this.relocateBatch([{ from, to }]);
+  }
+  relocateBatch(moves: readonly { from: string; to: string }[]) {
+    if (!moves.length) return;
+    const relocated: { file: TAbstractFile; old: string; next: string }[] = [];
+    for (const file of Object.values(this.fileMap)) {
+      const match = moves.find(move => file.path === move.from || file.path.startsWith(move.from + '/'));
+      if (!match) continue;
+      relocated.push({ file, old: file.path, next: match.to + file.path.slice(match.from.length) });
+    }
+    if (!relocated.length) return;
+    for (const { old } of relocated) delete this.fileMap[old];
+    for (const { file, old, next } of relocated) {
+      file.path = next;
+      file.name = next.split('/').pop()!;
+      this.fileMap[next] = file;
       this.trigger('rename', file, old);
     }
     this.fallbackLinks = undefined;

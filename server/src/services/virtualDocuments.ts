@@ -4,7 +4,7 @@ import { virtualManifestSchema, virtualSourcePath, compileVirtualPattern, virtua
 import type { TreeNode } from '../contracts.js';
 import { catalog } from './catalog.js';
 import { parseConfiguration } from './vaultConfiguration.js';
-import { readFileSnapshot, resolveInVault } from './vaultFile.js';
+import { readFileSnapshot, resolveInVault, virtualManifestFoldersOf } from './vaultFile.js';
 import { writeFileText, trash } from './vault.js';
 import { parseLinkTarget, isGlobalContentTarget } from '@shale/markdown-core';
 import { applyEdits, modify } from 'jsonc-parser';
@@ -67,9 +67,13 @@ export function resolveVirtualStreams(manifest: VirtualManifest, sources: readon
 /** A projection of the existing physical tree/catalog, never a second file index. */
 export async function describeVirtualDocuments(tree: TreeNode): Promise<TreeNode> {
   const files = new Map<string, TreeNode>(), folders: TreeNode[] = [];
+  const knownVirtualFolders = virtualManifestFoldersOf(tree);
   const visit = (node: TreeNode) => {
     if (node.type === 'file') files.set(node.path, node);
-    else { if (node.path) folders.push(node); node.children?.forEach(visit); }
+    else {
+      if (node.path && (!knownVirtualFolders || knownVirtualFolders.has(node.path))) folders.push(node);
+      node.children?.forEach(visit);
+    }
   };
   visit(tree);
   for (let at = 0; at < folders.length; at += 8) await Promise.all(folders.slice(at, at + 8).map(async node => {

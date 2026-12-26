@@ -103,10 +103,11 @@ test('file tree, folder entries, bookmarks and recents all move paths using the 
       ...managed.slice(0, 4).map(file),
     ] };
     const moves: { from: string; to: string }[] = [];
+    const batches: { from: string; to: string }[][] = [];
     const transfers: { types: readonly string[]; paths: string }[] = [];
-    (window as any).fileDragFixture = { moves, transfers };
+    (window as any).fileDragFixture = { moves, batches, transfers };
     useStore.setState({ tree, filePaths: managed, expanded: ['Origin'], selected: [], bookmarks: ['bookmark.md'], recent: ['recent.md'],
-      openFile: async () => {}, renamePath: async (from: string, to: string) => { moves.push({ from, to }); } });
+      openFile: async () => {}, movePaths: async (items) => { batches.push([...items]); moves.push(...items); return { moved: [...items], failed: [] }; } });
     document.getElementById('root')!.hidden = true;
     const host = document.createElement('div');
     document.addEventListener('dragstart', event => {
@@ -133,6 +134,9 @@ test('file tree, folder entries, bookmarks and recents all move paths using the 
   await expect.poll(async () => (await result()).moves).toEqual([
     { from: 'a.md', to: 'Target/a.md' }, { from: 'b.md', to: 'Target/b.md' }, { from: 'Origin/child.md', to: 'Target/child.md' },
     { from: 'bookmark.md', to: 'Target/bookmark.md' }, { from: 'recent.md', to: 'Target/recent.md' },
+  ]);
+  expect((await result()).batches[0]).toEqual([
+    { from: 'a.md', to: 'Target/a.md' }, { from: 'b.md', to: 'Target/b.md' },
   ]);
   expect((await result()).transfers).toEqual([['a.md', 'b.md'], ['Origin/child.md'], ['bookmark.md'], ['recent.md']]
     .map(paths => ({ types: ['text/wo-paths'], paths: JSON.stringify(paths) })));

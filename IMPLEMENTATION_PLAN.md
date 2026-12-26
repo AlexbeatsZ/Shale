@@ -4,11 +4,13 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-25（墨笺笔记阅读）
+Cập nhật lần cuối: 2026-12-25（Mac 0.2.83 部署：批量移动/归档/置顶、_Prompts/_Memory/_work、墨笺阅读）
 
-- [x] PRD 1.200：现有 `view_document` 接受 Mac 上已授权的 .mojian，复用墨笺原生导出与 PDF 阅读链路。9 项文档工具测试、桌面类型检查及墨笺 28 项原生回归通过；未部署。
+- [x] 批量移动（`PATCH /api/files/rename-batch`、`DocumentRegistry.changePaths`、`store.movePaths`）与虚拟文档目录扫描优化，新增文件树/标签/命令面板「归档至 99 归档」与 `_` 前缀置顶/取消置顶，统一学习目录为 `_Prompts`/`_Memory`/`_work`。已随 Mac 0.2.83 原位部署。
 
-- [x] Callout 与独立公式各自在自身右上角保留源码入口；Callout 无公式或折叠时也支持展开整个块，公式不再汇总到标题。17 项 Callout 浏览器回归与 Web 类型检查通过，未部署。
+- [x] PRD 1.200：现有 `view_document` 接受 Mac 上已授权的 .mojian，复用墨笺原生导出与 PDF 阅读链路。9 项文档工具测试、桌面类型检查及墨笺 28 项原生回归通过；已随 Mac 0.2.83 原位部署。
+
+- [x] Callout 与独立公式各自在自身右上角保留源码入口；Callout 无公式或折叠时也支持展开整个块，公式不再汇总到标题。17 项 Callout 浏览器回归与 Web 类型检查通过，已随 Mac 0.2.83 原位部署。
 
 - [x] 账户管理模型分配：首次打开默认全选，清空和取消最后一项后保持零选中；零选中禁止修改账户模型分配，收合后保留选择。浏览器回归、账户池单测和 Web 类型检查通过。
 

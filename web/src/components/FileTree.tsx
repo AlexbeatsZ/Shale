@@ -1,5 +1,15 @@
 import { confirmAction } from '../lib/shale/ui';
-import { copyWorkspaceFile, deleteWorkspaceFile, duplicateWorkspaceFile, parentDir } from '../lib/workspaceFileActions';
+import {
+  archiveTargetPath,
+  archiveWorkspaceFile,
+  archiveWorkspacePaths,
+  copyWorkspaceFile,
+  deleteWorkspaceFile,
+  duplicateWorkspaceFile,
+  isPinnedPath,
+  parentDir,
+  togglePinWorkspaceFile,
+} from '../lib/workspaceFileActions';
 import { exportMarkdownToPdf } from '../lib/exportPdf';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, type TreeSort, type ContextMenuItem } from '../lib/store';
@@ -95,23 +105,35 @@ async function deleteSelected(captured: string[]) {
 
 /** Move every path into targetDir ('' = vault root). Skips no-ops and self/descendant moves. */
 async function moveItemsTo(paths: string[], targetDir: string): Promise<void> {
-  const { renamePath, setSelected, notify } = useStore.getState();
-  let moved = 0;
+  const { movePaths, setSelected, notify } = useStore.getState();
+  const items: { from: string; to: string }[] = [];
   for (const from of pruneDescendants(paths)) {
     if (!from) continue;
     const base = from.split('/').pop()!;
     const to = targetDir ? `${targetDir}/${base}` : base;
     if (to === from) continue; // already there
     if (targetDir === from || targetDir.startsWith(`${from}/`)) continue; // into self/descendant
-    try {
-      await renamePath(from, to);
-      moved++;
-    } catch (err: any) {
-      notify(err?.message ?? "移动失败");
-    }
+    items.push({ from, to });
   }
-  setSelected([]);
-  if (moved > 1) notify(`已移动 ${moved} 项`);
+  if (!items.length) {
+    setSelected([]);
+    return;
+  }
+  try {
+    const { moved, failed } = await movePaths(items);
+    setSelected([]);
+    if (failed.length) {
+      const first = failed[0];
+      const reason = formatUserError(first.error, '移动失败');
+      notify(moved.length
+        ? `已移动 ${moved.length} 项，${failed.length} 项失败：${first.from}（${reason}）`
+        : failed.length === 1 ? reason : `${failed.length} 项移动失败：${first.from}（${reason}）`);
+    } else if (moved.length > 1) {
+      notify(`已移动 ${moved.length} 项`);
+    }
+  } catch (err) {
+    notify(formatUserError(err, '移动失败'));
+  }
 }
 
 /** Visible tree rows in display order — used to resolve a Shift-click range. */
@@ -249,6 +271,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
         y: e.clientY,
         items: extendFileMenu([
           { id: 'file:move-selected', label: `移动 ${sel.length} 项至…`, onClick: () => setMovePath(sel) },
+          { id: 'file:archive-selected', label: `归档 ${sel.length} 项至 99 归档`, onClick: () => { void archiveWorkspacePaths(sel); } },
           ...nativeBatchTagMenuItems({ kind: 'files', paths: selectedFiles(sel) }),
           { label: '', separator: true },
           { id: 'file:delete-selected', label: `删除 ${sel.length} 项`, danger: true, onClick: () => { void deleteSelected(sel); } },
@@ -281,7 +304,9 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
           ...(clipboard ? [{ id: 'file:paste', label: "粘贴", onClick: doPaste }] : []),
           { label: '', separator: true },
           { id: 'file:rename', label: "重命名…", onClick: doRename },
+          { id: 'file:toggle-pin', label: isPinnedPath(node.path) ? '取消置顶' : '置顶', onClick: () => { void togglePinWorkspaceFile(node.path); } },
           { id: 'file:move', label: "移动文件夹至…", onClick: doMove },
+          ...(archiveTargetPath(node.path) ? [{ id: 'file:archive', label: '归档至 99 归档', onClick: () => { void archiveWorkspaceFile(node.path); } }] : []),
           { id: 'file:copy-path', label: "复制路径", onClick: copyPath },
           { label: '', separator: true },
           { id: 'file:delete', label: "删除", danger: true, onClick: doDelete },
@@ -308,7 +333,9 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
           ...(clipboard ? [{ id: 'file:paste', label: "粘贴", onClick: doPaste }] : []),
           { label: '', separator: true },
           { id: 'file:rename', label: "重命名…", onClick: doRename },
+          { id: 'file:toggle-pin', label: isPinnedPath(node.path) ? '取消置顶' : '置顶', onClick: () => { void togglePinWorkspaceFile(node.path); } },
           { id: 'file:move', label: "移动文件至…", onClick: doMove },
+          ...(archiveTargetPath(node.path) ? [{ id: 'file:archive', label: '归档至 99 归档', onClick: () => { void archiveWorkspaceFile(node.path); } }] : []),
           { label: '', separator: true },
           { id: 'file:delete', label: "删除", danger: true, onClick: doDelete },
         ];
@@ -594,6 +621,7 @@ export default function FileTree() {
     >
       {selected.length > 1 && <SelectionBar label="所选文件操作" count={selected.length} onClose={() => setSelected([])}>
         <button type="button" onClick={() => setMovePath(selected)}><Icon name="folder" size={13} />移动</button>
+        <button type="button" onClick={() => { void archiveWorkspacePaths(selected); }}><Icon name="folder" size={13} />归档</button>
         <button type="button" onClick={() => openTagOperation({ scope: { kind: 'files', paths: selectedFiles(selected) }, title: '修改所选文件的标签' })}><Icon name="hash" size={13} />标签</button>
         <button type="button" className="mod-warning" onClick={() => { void deleteSelected(selected); }}><Icon name="trash" size={13} />删除</button>
       </SelectionBar>}

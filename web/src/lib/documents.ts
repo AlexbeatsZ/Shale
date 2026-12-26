@@ -34,7 +34,7 @@ export class DocumentRegistry {
   /** The returned dismissal is bound to this notification, even when the text is reused. */
   onNotice: (message: string, sticky?: boolean) => (() => void) | void = () => {};
   pathVersion = 0;
-  private changing: { from: string; to?: string; done: Promise<unknown> } | undefined;
+  private changing: { changes: readonly { from: string; to?: string }[]; done: Promise<unknown> } | undefined;
   private pinned = new WeakSet<DocumentSession>();
   private leases = new Map<DocumentSession, number>();
   onError: (error: unknown) => void = console.error;
@@ -408,7 +408,7 @@ export class DocumentRegistry {
       const loads = [...this.pending.values()];
       let done!: () => void;
       const gate = new Promise<void>(resolve => { done = resolve; });
-      this.changing = { from, to, done: gate };
+      this.changing = { changes: [{ from, to }], done: gate };
       const releases: (() => void)[] = [];
       try {
         await Promise.allSettled(loads);
@@ -448,10 +448,83 @@ export class DocumentRegistry {
     return job;
   }
 
+  /** Batch move shares one save/freeze/identity transaction across all items. */
+  changePaths<T>(
+    moves: readonly { from: string; to: string }[],
+    work: (ready: { from: string; to: string }[]) => Promise<{ result: T; applied: readonly { from: string; to: string }[] }>,
+    apply: (applied: readonly { from: string; to: string }[]) => void,
+  ): Promise<{ result: T | undefined; blocked: { from: string; to: string; error: string }[] }> {
+    const job = this.pathQueue.catch(() => {}).then(async () => {
+      this.pathVersion++;
+      const loads = [...this.pending.values()];
+      let done!: () => void;
+      const gate = new Promise<void>(resolve => { done = resolve; });
+      this.changing = { changes: moves, done: gate };
+      const releases: (() => void)[] = [];
+      try {
+        await Promise.allSettled(loads);
+        const ready: { from: string; to: string }[] = [];
+        const blocked: { from: string; to: string; error: string }[] = [];
+        for (const move of moves) {
+          const targets = [...this.sessions].filter(([id]) => this.under(id, move.to) && !this.under(id, move.from));
+          if (targets.some(([id, session]) => this.isOpen(id) || session.snapshot.dirty || session.snapshot.conflict || session.snapshot.saving)) {
+            blocked.push({ ...move, error: '目标路径仍有打开、未保存或冲突的文档，请先处理后重试' });
+            continue;
+          }
+          const affected = [...this.sessions].filter(([id]) => this.under(id, move.from));
+          const itemReleases: (() => void)[] = [];
+          try {
+            for (const [id] of affected) await this.saveLeaving(id);
+            for (const [, session] of affected) itemReleases.push(session.holdEdits());
+            if (affected.some(([, session]) => session.snapshot.dirty || session.snapshot.saving || session.snapshot.conflict))
+              throw new Error('笔记保存期间又有修改，请保存后重试');
+            releases.push(...itemReleases);
+            ready.push(move);
+          } catch (error) {
+            for (const release of itemReleases) release();
+            blocked.push({ ...move, error: error instanceof Error ? error.message : String(error) });
+          }
+        }
+        if (!ready.length) return { result: undefined, blocked };
+        const { result, applied } = await work(ready);
+        if (applied.length) {
+          const obsolete = [...this.sessions].filter(([id]) =>
+            applied.some(move => this.under(id, move.to) && !this.under(id, move.from)));
+          for (const [id, session] of obsolete) {
+            this.cancelSave(session); this.stops.get(session)?.(); this.stops.delete(session); this.sessions.delete(id);
+          }
+          const relocated: { old: string; next: string; session: DocumentSession }[] = [];
+          for (const [id, session] of this.sessions) {
+            const match = applied.find(move => this.under(id, move.from));
+            if (!match) continue;
+            relocated.push({ old: id, next: match.to + id.slice(match.from.length), session });
+          }
+          for (const { old, session } of relocated) {
+            this.sessions.delete(old);
+            this.cancelSave(session);
+          }
+          for (const { next, session } of relocated) {
+            this.sessions.set(next, session);
+            session.relocate(next);
+          }
+          apply(applied);
+        }
+        return { result, blocked };
+      } finally {
+        for (const release of releases) release();
+        this.changing = undefined;
+        this.pathVersion++;
+        done();
+      }
+    });
+    this.pathQueue = job;
+    return job;
+  }
+
   private under(path: string, root: string) { return path === root || path.startsWith(root + '/'); }
   private async waitForPath(path: string) {
     const change = this.changing;
-    if (change && (this.under(path, change.from) || change.to && this.under(path, change.to))) await change.done;
+    if (change && change.changes.some(item => this.under(path, item.from) || (item.to !== undefined && this.under(path, item.to)))) await change.done;
   }
   /** Saves run on a timer; any failure that is not a disk conflict is retried with backoff, never abandoned. */
   private scheduleSave(session: DocumentSession, delay: number) {

@@ -472,7 +472,7 @@ function FileLocationSettings({ vault, onSaved }: { vault: unknown; onSaved: () 
         </div>
       </Row>
     )}
-    <Row name="学习对话文件夹" desc="留空沿用普通文件位置。桌面端从此目录的 Prompts 文件夹读取 System.md 和 Tasks/Compaction.md，保存后下次发送生效。" error={errors.agentFolder}>
+    <Row name="学习对话文件夹" desc="留空沿用普通文件位置。桌面端从此目录的 _Prompts 文件夹读取 System.md 和 Tasks/Compaction.md，保存后下次发送生效。" error={errors.agentFolder}>
       <div className="setting-inline-field">
         <input className="text-input" aria-label="学习对话文件夹" placeholder="如 Agents" list={folderList} value={value.agentFolder ?? ''} onChange={event => patch('agentFolder', event.target.value, true)} />
         <button type="button" className="btn secondary" aria-label="选择学习对话文件夹" disabled={!folders.length} title={folders.length ? '选择仓库中的已有文件夹' : '仓库中暂无文件夹'} onClick={() => pickFolder('agentFolder', '选择学习对话文件夹')}>选择</button>

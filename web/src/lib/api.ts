@@ -1,8 +1,8 @@
 import type { CatalogEntry } from '@shale/search-core';
 import { TEXT_EXT_RE } from './media';
 import { isReadOnlyAdapterOperation, isVaultMaintenanceRequest } from '../../../server/src/contracts';
-import type { VaultConfigurationSource, PropertyTypeExpectation, TreeNode, SearchHit, MatchContext, NoteMatches } from '../../../server/src/contracts';
-export type { VaultConfigurationSource, PropertyTypeExpectation, TreeNode, SearchHit, MatchContext, NoteMatches } from '../../../server/src/contracts';
+import type { VaultConfigurationSource, PropertyTypeExpectation, TreeNode, SearchHit, MatchContext, NoteMatches, BatchMoveItem, BatchMoveFailure, BatchMoveResult } from '../../../server/src/contracts';
+export type { VaultConfigurationSource, PropertyTypeExpectation, TreeNode, SearchHit, MatchContext, NoteMatches, BatchMoveItem, BatchMoveFailure, BatchMoveResult } from '../../../server/src/contracts';
 // Thin fetch wrapper around the Shale server API.
 
 export interface TrashItem {
@@ -158,6 +158,8 @@ export const api = {
   }),
   rename: (from: string, to: string, baseRevision?: string, virtualDocument?: { path: string; revision: string }) =>
     req<{ ok: true }>('/api/files/rename', { method: 'PATCH', body: JSON.stringify({ from, to, baseRevision, virtualDocument }) }),
+  renameBatch: (items: readonly BatchMoveItem[]) =>
+    req<{ ok: true } & BatchMoveResult>('/api/files/rename-batch', { method: 'PATCH', body: JSON.stringify({ items }) }),
   copy: (from: string, to: string) =>
     req<{ ok: true }>('/api/files/copy', { method: 'POST', body: JSON.stringify({ from, to }) }),
   remove: (path: string) =>

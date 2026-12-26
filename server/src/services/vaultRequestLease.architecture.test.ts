@@ -101,6 +101,7 @@ it('rejects stale same-path same-revision writes and structural requests without
     ['/content', 'PUT', { path: 'same.md', content: 'wrong', baseRevision: file.revision }],
     ['/content', 'PUT', { path: 'new.md', content: 'wrong', createOnly: true }],
     ['/rename', 'PATCH', { from: 'same.md', to: 'renamed.md' }],
+    ['/rename-batch', 'PATCH', { items: [{ from: 'same.md', to: 'renamed.md' }] }],
     ['/copy', 'POST', { from: 'same.md', to: 'copied.md' }],
     ['/folder', 'POST', { path: 'wrong' }],
     ['/?path=same.md', 'DELETE', undefined],

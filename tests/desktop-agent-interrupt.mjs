@@ -36,7 +36,7 @@ const server = createServer(async (req, res) => {
   res.end('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
 });
 try {
-  const topics = path.join(vault, '06 Agents/课程/Memory/Topics');
+  const topics = path.join(vault, '06 Agents/课程/_Memory/Topics');
   await fs.mkdir(topics, { recursive: true });
   const progress = '- 本课进度 · 2026-12-21 [[^' + first + ']]\n- 已移出内容 · 2026-12-21 [[^' + moved + ']]\n';
   await fs.writeFile(path.join(topics, 'progress.md'), progress);

@@ -1,8 +1,24 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { api, ApiError, type TreeNode } from './api';
-import { copyWorkspaceFile, duplicateWorkspaceFile } from './workspaceFileActions';
+import {
+  archiveTargetPath,
+  archiveWorkspaceFile,
+  archiveWorkspacePaths,
+  copyWorkspaceFile,
+  duplicateWorkspaceFile,
+  isPinnedPath,
+  togglePinnedPath,
+  togglePinWorkspaceFile,
+} from './workspaceFileActions';
 
-const state = vi.hoisted(() => ({ tree: null as TreeNode | null, loadTree: vi.fn(), notify: vi.fn() }));
+const state = vi.hoisted(() => ({
+  tree: null as TreeNode | null,
+  loadTree: vi.fn(),
+  notify: vi.fn(),
+  renamePath: vi.fn(),
+  movePaths: vi.fn(),
+  setSelected: vi.fn(),
+}));
 vi.mock('./store', () => ({ useStore: { getState: () => state } }));
 vi.mock('./shale/ui', () => ({ confirmAction: vi.fn() }));
 
@@ -63,4 +79,46 @@ it('reports copy failures with the source path instead of trying another name', 
   expect(api.copy).toHaveBeenCalledExactlyOnceWith('image.png', 'image copy.png');
   expect(state.loadTree).not.toHaveBeenCalled();
   expect(state.notify).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/image\.png.*Vault 已切换/));
+});
+
+it('archives files and folders into a sibling 99 归档 folder and skips items already archived', async () => {
+  expect(archiveTargetPath('06 Agents/量子化学/问题.md')).toBe('06 Agents/量子化学/99 归档/问题.md');
+  expect(archiveTargetPath('root.md')).toBe('99 归档/root.md');
+  expect(archiveTargetPath('06 Agents/量子化学/99 归档/旧.md')).toBeNull();
+  expect(archiveTargetPath('06 Agents/量子化学/99 归档')).toBeNull();
+
+  state.movePaths.mockResolvedValueOnce({
+    moved: [{ from: '06 Agents/量子化学/问题.md', to: '06 Agents/量子化学/99 归档/问题.md' }],
+    failed: [],
+  });
+  await archiveWorkspaceFile('06 Agents/量子化学/问题.md');
+  expect(state.movePaths).toHaveBeenCalledWith([
+    { from: '06 Agents/量子化学/问题.md', to: '06 Agents/量子化学/99 归档/问题.md' },
+  ]);
+  expect(state.setSelected).toHaveBeenCalledWith([]);
+  expect(state.notify).toHaveBeenLastCalledWith('已归档至 99 归档');
+
+  state.movePaths.mockClear();
+  await archiveWorkspacePaths(['06 Agents/量子化学/99 归档/旧.md', '99 归档']);
+  expect(state.movePaths).not.toHaveBeenCalled();
+  expect(state.notify).toHaveBeenLastCalledWith('已在「99 归档」中');
+});
+
+it('toggles a leading underscore on the basename to pin or unpin files and folders', async () => {
+  expect(isPinnedPath('06 Agents/_置顶.md')).toBe(true);
+  expect(isPinnedPath('06 Agents/普通.md')).toBe(false);
+  expect(togglePinnedPath('06 Agents/普通.md')).toBe('06 Agents/_普通.md');
+  expect(togglePinnedPath('06 Agents/_普通.md')).toBe('06 Agents/普通.md');
+  expect(togglePinnedPath('普通目录')).toBe('_普通目录');
+  expect(togglePinnedPath('_普通目录')).toBe('普通目录');
+  expect(() => togglePinnedPath('06 Agents/_.md')).toThrow('文件名无效');
+
+  state.renamePath.mockResolvedValue(undefined);
+  await togglePinWorkspaceFile('06 Agents/普通.md');
+  expect(state.renamePath).toHaveBeenCalledWith('06 Agents/普通.md', '06 Agents/_普通.md');
+  expect(state.notify).toHaveBeenLastCalledWith('已置顶');
+
+  await togglePinWorkspaceFile('06 Agents/_普通.md');
+  expect(state.renamePath).toHaveBeenCalledWith('06 Agents/_普通.md', '06 Agents/普通.md');
+  expect(state.notify).toHaveBeenLastCalledWith('已取消置顶');
 });

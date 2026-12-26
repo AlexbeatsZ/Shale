@@ -37,15 +37,15 @@ const schemas = {
 };
 export function commandPreview(args: unknown) {
   const parsed = schemas.exec_command.safeParse(args);
-  if (parsed.success) return { cmd: parsed.data.cmd, workdir: parsed.data.workdir ?? '@work' };
+  if (parsed.success) return { cmd: parsed.data.cmd, workdir: parsed.data.workdir ?? '_work' };
 }
 const descriptions: Record<keyof typeof schemas, string> = {
   list_dir: '列出目录，未指定 path 时从当前仓库开始。用 next 作为 offset 翻页。',
   search_files: '在目录中递归搜索文件名和 UTF-8 正文，不区分大小写，返回每个文件的首处命中。超过 4 MiB 的文件只搜索文件名。用 next 作为 offset 翻页。',
   read_file: '读取文件，默认 UTF-8，二进制指定 base64。offset 与 limit 单位为字节，用 next 作为 offset 续读。',
   save_artifact: '保存独立成品到本对话生成文件夹，交给笔记库同步和备份。name 为单个文件名，提供 content 文本或 source 相对工作目录的文件路径，二选一。返回实际路径。同名另存新版本。',
-  apply_patch: '用 patch 字符串修改一个或多个 UTF-8 文件。首尾行 *** Begin Patch 和 *** End Patch。*** Add File: 路径 后每行以 + 开头。*** Update File: 路径 可紧接 *** Move to: 新路径，@@ 分段，空格保留上下文，- 删除，+ 插入。删除文件用 *** Delete File: 路径。默认相对仓库，支持 @work/文件名。',
-  exec_command: '在本机' + (windows ? ' PowerShell' : ' shell') + ' 执行 cmd，默认工作目录为本轮对话的 @work，workdir 为 . 时使用仓库根。yield_time_ms 只控制等待时间，默认 1000。未完成时返回 session_id，可用 write_stdin 继续。timeout_ms 可选，超时终止进程。',
+  apply_patch: '用 patch 字符串修改一个或多个 UTF-8 文件。首尾行 *** Begin Patch 和 *** End Patch。*** Add File: 路径 后每行以 + 开头。*** Update File: 路径 可紧接 *** Move to: 新路径，@@ 分段，空格保留上下文，- 删除，+ 插入。删除文件用 *** Delete File: 路径。默认相对仓库，支持 _work/文件名。',
+  exec_command: '在本机' + (windows ? ' PowerShell' : ' shell') + ' 执行 cmd，默认工作目录为本轮对话的 _work，workdir 为 . 时使用仓库根。yield_time_ms 只控制等待时间，默认 1000。未完成时返回 session_id，可用 write_stdin 继续。timeout_ms 可选，超时终止进程。',
   write_stdin: '向本轮 session_id 写入 chars 并等待新输出。空字符串仅等待，换行提交输入，单个 Ctrl+C (U+0003) 停止，Ctrl+D (U+0004) 关闭输入。',
 };
 const tools = (Object.keys(schemas) as (keyof typeof schemas)[]).map(name => {
@@ -73,8 +73,8 @@ export function resolve(ctx: Context, input = '.') {
   }
   if (/^[~]([/\\]|$)/.test(input)) input = path.join(homedir(), input.slice(1));
   const { work, outputs } = workspacePaths(ctx);
-  const alias = /^@(work|outputs)(?:\/|$)/.exec(input);
-  const base = alias ? (alias[1] === 'work' ? work : outputs) : ctx.root;
+  const alias = /^(?:(_work)|@(outputs))(?:\/|$)/.exec(input);
+  const base = alias ? (alias[1] ? work : outputs) : ctx.root;
   const file = path.resolve(base, input.slice(alias?.[0].length ?? 0));
   if (alias) {
     const relative = path.relative(base, file);
@@ -195,7 +195,7 @@ export async function executeTool(name: string, args: unknown, ctx: Context): Pr
       const { patch } = parse(schemas.apply_patch, args);
       let work = false;
       const changes = parsePatch(patch, name => {
-        if (name.startsWith('@work/')) work = true;
+        if (name.startsWith('_work/')) work = true;
         return resolve(ctx, name);
       });
       await authorize(ctx, '应用补丁，仓库目录 ' + ctx.root + '\n' + patch);
@@ -204,7 +204,7 @@ export async function executeTool(name: string, args: unknown, ctx: Context): Pr
     }
     case 'exec_command': {
       const command = parse(schemas.exec_command, args);
-      const local = !command.workdir || command.workdir === '@work';
+      const local = !command.workdir || command.workdir === '_work';
       const cwd = local ? workspacePaths(ctx).work : await fs.realpath(resolve(ctx, command.workdir));
       await authorize(ctx, '工作目录 ' + cwd + '\n执行命令\n' + command.cmd);
       if (local) await prepareFolder(ctx, 'work');

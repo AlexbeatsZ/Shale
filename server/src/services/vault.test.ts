@@ -7,7 +7,7 @@ const state = vi.hoisted(() => ({ root: '', native: {} as Record<string, unknown
 vi.mock('./settings.js', () => ({ getSettings: async () => ({ vault: { path: state.root, trash: '.trash' }, nativeFeatures: state.native }) }));
 vi.mock('./git.js', () => ({ scheduleAutoCommitOnSave: vi.fn() }));
 vi.mock('./fileupdates.js', () => ({ queueFileUpdate: vi.fn(() => state.index ?? Promise.resolve()) }));
-import { writeFileText, writeFileBuffer, createFileBuffer, createFolder, rename, copy, remove, trash, restoreFromTrash } from './vault.js';
+import { writeFileText, writeFileBuffer, createFileBuffer, createFolder, rename, renameBatch, copy, remove, trash, restoreFromTrash } from './vault.js';
 import { clearVaultStats, vaultPathKey, readFileSnapshot, resolveInVault, listTree, invalidateStat } from './vaultFile.js';
 import { scheduleAutoCommitOnSave } from './git.js';
 import { queueFileUpdate } from './fileupdates.js';
@@ -184,4 +184,39 @@ it('tree stat invalidation reaches the same cache used by readonly callers', asy
   await fs.writeFile(path.join(state.root, 'cached.md'), 'longer');
   invalidateStat('cached.md');
   expect((await listTree()).children?.find(file => file.path === 'cached.md')?.size).toBe(6);
+});
+
+it('batch rename moves files and folders in one pass, schedules one commit, and isolates conflicts', async () => {
+  await fs.mkdir(path.join(state.root, 'dirA'), { recursive: true });
+  await fs.mkdir(path.join(state.root, 'dest'), { recursive: true });
+  await fs.writeFile(path.join(state.root, 'a.md'), 'A');
+  await fs.writeFile(path.join(state.root, 'b.md'), 'B');
+  await fs.writeFile(path.join(state.root, 'dirA/nested.md'), 'N');
+  await fs.writeFile(path.join(state.root, 'dest/b.md'), 'KEEP');
+  catalog.putPath('a.md');
+  catalog.putPath('b.md');
+  catalog.putPath('dirA/nested.md');
+
+  const result = await renameBatch([
+    { from: 'a.md', to: 'dest/a.md' },
+    { from: 'b.md', to: 'dest/b.md' },
+    { from: 'dirA', to: 'dest/dirA' },
+  ]);
+
+  expect(result.moved).toEqual([
+    { from: 'a.md', to: 'dest/a.md' },
+    { from: 'dirA', to: 'dest/dirA' },
+  ]);
+  expect(result.failed).toHaveLength(1);
+  expect(result.failed[0]).toMatchObject({ from: 'b.md', to: 'dest/b.md' });
+  expect(await fs.readFile(path.join(state.root, 'dest/a.md'), 'utf8')).toBe('A');
+  expect(await fs.readFile(path.join(state.root, 'dest/b.md'), 'utf8')).toBe('KEEP');
+  expect(await fs.readFile(path.join(state.root, 'b.md'), 'utf8')).toBe('B');
+  expect(await fs.readFile(path.join(state.root, 'dest/dirA/nested.md'), 'utf8')).toBe('N');
+  expect(scheduleAutoCommitOnSave).toHaveBeenCalledTimes(1);
+  expect(queueFileUpdate).toHaveBeenCalledWith('a.md', 'unlink');
+  expect(queueFileUpdate).toHaveBeenCalledWith('dest/a.md', 'add');
+  expect(queueFileUpdate).toHaveBeenCalledWith('dirA/nested.md', 'unlink');
+  expect(queueFileUpdate).toHaveBeenCalledWith('dest/dirA/nested.md', 'add');
+  expect(queueFileUpdate).not.toHaveBeenCalledWith('b.md', 'unlink');
 });

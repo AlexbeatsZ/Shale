@@ -32,6 +32,13 @@ async function fileStat(abs: string, rel: string): Promise<{ m: number; c: numbe
 }
 
 import { isTextPath } from '../contracts/textFiles.js';
+import { VIRTUAL_DOCUMENT_FILE } from '../contracts/virtualDocument.js';
+
+const treeVirtualManifestFolders = new WeakMap<TreeNode, ReadonlySet<string>>();
+
+export function virtualManifestFoldersOf(tree: TreeNode): ReadonlySet<string> | undefined {
+  return treeVirtualManifestFolders.get(tree);
+}
 
 export const ignoredVaultNames: ReadonlySet<string> = new Set(['.git', 'node_modules']);
 
@@ -148,9 +155,13 @@ export function toRel(root: string, abs: string): string {
 export async function listTree(): Promise<TreeNode> {
   const root = await getVaultRoot();
   await fs.mkdir(root, { recursive: true });
+  const virtualFolders = new Set<string>();
 
-  async function walk(absDir: string): Promise<TreeNode[]> {
+  async function walk(absDir: string, relDir: string): Promise<TreeNode[]> {
     const entries = await fs.readdir(absDir, { withFileTypes: true });
+    if (relDir && entries.some((e) => e.name === VIRTUAL_DOCUMENT_FILE)) {
+      virtualFolders.add(relDir);
+    }
     // Stat files concurrently per directory (cached) so the one-time fill is fast;
     // steady state reads from statCache → no syscalls. mtime/ctime power sort-by-time.
     const nodes = await Promise.all(
@@ -160,7 +171,7 @@ export async function listTree(): Promise<TreeNode> {
           const abs = path.join(absDir, e.name);
           const rel = toRel(root, abs);
           if (e.isDirectory()) {
-            return { name: e.name, path: rel, type: 'folder', children: await walk(abs) };
+            return { name: e.name, path: rel, type: 'folder', children: await walk(abs, rel) };
           }
           if (e.isFile()) {
             const { m, c, size } = await fileStat(abs, rel);
@@ -178,7 +189,9 @@ export async function listTree(): Promise<TreeNode> {
     return out;
   }
 
-  return { name: path.basename(root), path: '', type: 'folder', children: await walk(root) };
+  const tree: TreeNode = { name: path.basename(root), path: '', type: 'folder', children: await walk(root, '') };
+  treeVirtualManifestFolders.set(tree, virtualFolders);
+  return tree;
 }
 
 export function isTextFile(rel: string): boolean {

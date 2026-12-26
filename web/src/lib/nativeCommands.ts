@@ -13,6 +13,14 @@ import { attachmentCleanupCommands } from './attachments/commands';
 import { tagCommands } from './tags/commands';
 import { headingLevelCommands } from './headingLevelCommands';
 import { debugStatus, updateDebug, captureDebug, flushDebug, exportDebug } from './debug';
+import { workspaceContent } from './workspaceContent';
+import { archiveWorkspaceFile, togglePinWorkspaceFile } from './workspaceFileActions';
+
+function realVaultPath(path: string | null | undefined): string | null {
+  if (!path) return null;
+  const kind = workspaceContent(useStore.getState().tree, path);
+  return kind === 'home' || kind === 'graph' || kind === 'web' ? null : path;
+}
 
 /** Native command definitions shared by the palette and configurable shortcuts. */
 function setMode(mode: 'live' | 'reading' | 'source' | 'toggle-preview' | 'toggle-source') {
@@ -48,6 +56,24 @@ export const nativeCommands: NativeCommand[] = [
     run: () => {
       const s = useStore.getState();
       const path = s.currentPath(); if (path) s.setMovePath(path);
+    },
+  },
+  {
+    id: 'file:archive',
+    title: '归档当前文件',
+    available: (context) => !!realVaultPath(context.path),
+    run: () => {
+      const path = realVaultPath(useStore.getState().currentPath());
+      if (path) return archiveWorkspaceFile(path);
+    },
+  },
+  {
+    id: 'file:toggle-pin',
+    title: '置顶/取消置顶当前文件',
+    available: (context) => !!realVaultPath(context.path),
+    run: () => {
+      const path = realVaultPath(useStore.getState().currentPath());
+      if (path) return togglePinWorkspaceFile(path);
     },
   },
   { id: 'new', title: '新建笔记', hotkeys: [{ modifiers: ['Ctrl'], key: 'N' }], run: () => useStore.getState().newNote() },

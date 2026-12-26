@@ -166,7 +166,7 @@ function Activity({ rows, live = false }: { rows: AgentActivity[]; live?: boolea
             <span>运行命令{(row.status === 'failed' || row.status === 'interrupted') && activityStatus[row.status]}</span>
             <code>{row.command.cmd.trimStart().split(/\r?\n/, 1)[0]}{row.command.cmd.includes('\n') && ' …'}</code>
           </summary>
-          <div>工作目录　{row.command.workdir === '@work' ? '对话工作目录' :
+          <div>工作目录　{row.command.workdir === '_work' ? '对话工作目录' :
             row.command.workdir === '.' ? '仓库根目录' : row.command.workdir}</div>
           <pre>{row.command.cmd}</pre>
         </details> : <>

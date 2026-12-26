@@ -4,7 +4,7 @@ import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { z } from 'zod/v4';
 import { readTextFile, writeTextFile } from '../../server/src/services/textFile';
-import { prompt } from './agentPrompts';
+import { MEMORY_DIR, PROMPTS_DIR, prompt } from './agentPrompts';
 
 export const memoryTemplates = {
   'Tasks/MemoryExtraction.md': `记忆提取
@@ -68,9 +68,9 @@ async function snapshot(file: string) {
 export async function maintain(location: Location, project: string | undefined, turns: Exchange[],
   infer: MemoryInfer, check: () => Promise<void>, approve: (detail: string) => Promise<boolean>, lookup?: MemorySources) {
   const { root, folder } = location;
-  const directory = path.join(root, folder, 'Prompts');
+  const directory = path.join(root, folder, PROMPTS_DIR);
   if (project && (project.startsWith('.') || /[/\\:\0]/.test(project))) throw Error('学习项目必须是一级目录。');
-  const scope = [folder, project, 'Memory'].filter(Boolean).join('/');
+  const scope = [folder, project, MEMORY_DIR].filter(Boolean).join('/');
   const home = path.join(root, scope);
   const topics = path.join(home, 'Topics');
   const currentTurns = async () => {

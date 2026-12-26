@@ -164,6 +164,27 @@ filesRouter.patch(
   }),
 );
 
+filesRouter.patch(
+  '/rename-batch',
+  asyncHandler(async (req, res) => {
+    const raw = req.body?.items;
+    if (!Array.isArray(raw)) {
+      res.status(400).json({ error: 'items array required' });
+      return;
+    }
+    const items: { from: string; to: string }[] = [];
+    for (const entry of raw) {
+      if (!entry || typeof entry.from !== 'string' || typeof entry.to !== 'string') {
+        res.status(400).json({ error: 'each item requires string from and to' });
+        return;
+      }
+      items.push({ from: entry.from, to: entry.to });
+    }
+    const result = await vault.renameBatch(items);
+    res.json({ ok: true, ...result });
+  }),
+);
+
 filesRouter.post(
   '/copy',
   asyncHandler(async (req, res) => {

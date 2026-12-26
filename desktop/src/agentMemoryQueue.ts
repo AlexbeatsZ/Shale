@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import type { MemorySources } from './agentMemorySources';
-import { agentVault, projectName } from './agentPrompts';
+import { agentVault, MEMORY_DIR, projectName } from './agentPrompts';
 import { eligible, ensureFolder, maintain, type Exchange, type MemoryInfer } from './agentMemory';
 import type { AgentAccess, AgentTurn } from './agentTypes';
 import { createAgentSecureStorage, type AgentSecureStorage } from './agentSecureStorage';
@@ -157,7 +157,7 @@ export function memoryQueue(root: string, dataDir: string, host: Host, secureSto
     const { root, folder } = await agentVault(dataDir, key);
     if (!folder) return { pending: 0, running: false, message: '请先设置学习对话文件夹' };
     if (request === 'open') {
-      if (await shell.openPath(await ensureFolder(root, folder + '/Memory'))) throw Error('无法打开记忆目录。');
+      if (await shell.openPath(await ensureFolder(root, folder + '/' + MEMORY_DIR))) throw Error('无法打开记忆目录。');
     } else if (request === 'run') void drain(win, key);
     else if (request !== 'status') throw Error('无效的记忆操作。');
     return { pending: (await list(key)).length, running: running.has(key), message: status.get(key) ?? '' };
