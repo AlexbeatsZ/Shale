@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-26（PRD 1.205 标签切换性能）
+Cập nhật lần cuối: 2026-12-27（账户管理自动保存）
+
+- [x] PRD 1.207 账户管理自动保存：同步更新最新顺位/模型草稿，串行等待保存，失败保留草稿与明确重试，关闭和刷新不得覆盖未保存编辑；隔离浏览器 7 项、相关单测 26 项与 Web 类型检查通过，原始顺位回归确认失败；仅源码，不部署。
 
 - [x] PRD 1.205：保留标签缓存优先、后台磁盘复核、持久恢复草稿屏障，目录查询/工作区/Agent 历史渲染去重。194 文件 / 1327 单元、Web/桌面类型及生产构建、39 浏览器回归、最终 8/9 定向浏览器回归（唯一失败原 HEAD 同位置复现）、隔离 Electron 性能、Agent 切换及 WebViewer 生命周期通过；暖标签 3.8–7.4 ms、0 GET，挂起后台 GET 6.8 ms、3 次 VAULT_BUSY 下 8.8 ms 且草稿与最终保存验证通过。已随 Mac 0.2.88 固定签名实包原位部署，实包暖标签 6.2–7.9 ms、0 GET，后台挂起 GET 4.8 ms、3 次 VAULT_BUSY 下 13.7 ms，草稿保存、Agent 切换、WebViewer 生命周期和日用启动 healthz 均通过；长 Agent 冷挂载/虚拟化另行评估。
 
@@ -1444,6 +1446,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-27 PRD 1.207 账户管理自动保存修复：旧实现复现假保存成功，修复后 7 项浏览器回归、26 项单测与 Web 类型检查通过，仅源码。
 
 - 2026-12-25 账户管理模型选择修复与浏览器回归（旧实现失败、修复后通过）。
 

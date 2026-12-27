@@ -255,15 +255,16 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
   const sessionRef = useRef(0);
   const openRef = useRef(open);
   openRef.current = open;
+  // The draft refs are authoritative between renders. Update them synchronously
+  // before scheduling a write; React state only mirrors them for presentation.
   const configRef = useRef<PoolConfig | null>(null);
-  configRef.current = config;
   const savedConfigRef = useRef<PoolConfig | null>(null);
   const poolModelsRef = useRef<PoolModelConfig[]>([]);
-  poolModelsRef.current = poolModels;
   const saveTimerRef = useRef<number>();
-  const savingRef = useRef(false);
-  const saveQueuedRef = useRef(false);
+  const saveInFlightRef = useRef<Promise<boolean> | null>(null);
   const dirtyRef = useRef(false);
+  const draftRevisionRef = useRef(0);
+  const closingRef = useRef(false);
   const dragRef = useRef<DragPayload | null>(null);
   const batchAstraCancelRef = useRef(false);
   const redeemIdsRef = useRef<Map<string, string>>(new Map());
@@ -324,14 +325,82 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
     void Promise.all(workers);
   }, [fetchUsage]);
 
+  const flushSave = useCallback(async (): Promise<boolean> => {
+    window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = undefined;
+    // All callers (including close and refresh) wait for the current write,
+    // then drain any edits that arrived while it was running.
+    for (;;) {
+      if (saveInFlightRef.current) {
+        if (!await saveInFlightRef.current) return false;
+        continue;
+      }
+      const draft = configRef.current;
+      if (!dirtyRef.current || !draft) return true;
+      dirtyRef.current = false;
+      setSavePill({ kind: 'saving', text: '正在保存…' });
+      const sessionId = sessionRef.current;
+      const save = (async () => {
+        try {
+          const { payload, pending } = buildPoolPayload(draft, savedConfigRef.current, poolModelsRef.current);
+          const reply = await callApi({ action: 'saveSubscription', config: payload as unknown as Record<string, unknown> });
+          if (sessionRef.current !== sessionId) return true;
+          const nextSaved = normalizePoolConfig(reply.config ?? payload, accountsRef.current);
+          savedConfigRef.current = cloneJson(nextSaved);
+          setPoolStates(extractPoolStates({
+            schedulingStates: reply.schedulingStates,
+            accountStates: reply.accountStates,
+            blockedAccounts: reply.blockedAccounts,
+            quotaStates: reply.quotaStates,
+          }));
+          if (Array.isArray(reply.config?.models) && !dirtyRef.current) {
+            const models = reply.config.models.map(m => ({ ...m }));
+            poolModelsRef.current = models;
+            setPoolModels(models);
+          }
+          if (!dirtyRef.current) {
+            setSavePill(pending > 0
+              ? { kind: 'draft', text: '临时调整待补充条件' }
+              : { kind: 'saved', text: '已自动保存' });
+          }
+          refreshAgentModels();
+          return true;
+        } catch (e) {
+          // Do not hot-loop on a failed write. Keep the newest draft dirty
+          // for the next edit or an explicit retry/close.
+          dirtyRef.current = true;
+          window.clearTimeout(saveTimerRef.current);
+          saveTimerRef.current = undefined;
+          if (sessionRef.current === sessionId) {
+            setSavePill({ kind: 'error', text: `未保存：${errorText(e)}` });
+          }
+          return false;
+        }
+      })().finally(() => { saveInFlightRef.current = null; });
+      saveInFlightRef.current = save;
+      if (!await save) return false;
+    }
+  }, [callApi]);
+
   const loadAll = useCallback(async (refreshUsages = true) => {
-    const sessionId = ++sessionRef.current;
     setLoading(true);
+    // Never replace a local draft with an older server snapshot.
+    if (!await flushSave() || !openRef.current) {
+      setLoading(false);
+      return;
+    }
+    const sessionId = ++sessionRef.current;
+    const draftRevision = draftRevisionRef.current;
     setBanner(null);
     try {
       const reply = await callApi({ action: 'list' });
       if (sessionRef.current !== sessionId || !openRef.current) return;
+      if (draftRevision !== draftRevisionRef.current) {
+        if (refreshUsages) fetchAllUsages(accountsRef.current, sessionId);
+        return;
+      }
       const list = Array.isArray(reply.accounts) ? reply.accounts : [];
+      accountsRef.current = list;
       setAccounts(list);
       applySnapshot(reply.subscription, list);
       const nextRules = new Map<string, ResetCreditRule>();
@@ -348,60 +417,10 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
     } finally {
       if (sessionRef.current === sessionId) setLoading(false);
     }
-  }, [applySnapshot, callApi, fetchAllUsages]);
-
-  const flushSave = useCallback(async (): Promise<boolean> => {
-    window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = undefined;
-    if (!dirtyRef.current || !configRef.current) return true;
-    if (savingRef.current) {
-      saveQueuedRef.current = true;
-      return true;
-    }
-    savingRef.current = true;
-    dirtyRef.current = false;
-    setSavePill({ kind: 'saving', text: '正在保存…' });
-    const sessionId = sessionRef.current;
-    try {
-      const { payload, pending } = buildPoolPayload(configRef.current, savedConfigRef.current, poolModelsRef.current);
-      const reply = await callApi({ action: 'saveSubscription', config: payload as unknown as Record<string, unknown> });
-      if (sessionRef.current !== sessionId) return true;
-      const nextSaved = normalizePoolConfig(reply.config ?? payload, accountsRef.current);
-      savedConfigRef.current = cloneJson(nextSaved);
-      setPoolStates(extractPoolStates({
-        schedulingStates: reply.schedulingStates,
-        accountStates: reply.accountStates,
-        blockedAccounts: reply.blockedAccounts,
-        quotaStates: reply.quotaStates,
-      }));
-      if (Array.isArray(reply.config?.models) && !dirtyRef.current) {
-        const models = reply.config.models.map(m => ({ ...m }));
-        poolModelsRef.current = models;
-        setPoolModels(models);
-      }
-      if (!dirtyRef.current) {
-        setSavePill(pending > 0
-          ? { kind: 'draft', text: '临时调整待补充条件' }
-          : { kind: 'saved', text: '已自动保存' });
-      }
-      refreshAgentModels();
-      return true;
-    } catch (e) {
-      dirtyRef.current = true;
-      if (sessionRef.current === sessionId) {
-        setSavePill({ kind: 'error', text: `未保存：${errorText(e)}` });
-      }
-      return false;
-    } finally {
-      savingRef.current = false;
-      if (saveQueuedRef.current || dirtyRef.current) {
-        saveQueuedRef.current = false;
-        void flushSave();
-      }
-    }
-  }, [accounts, callApi]);
+  }, [applySnapshot, callApi, fetchAllUsages, flushSave]);
 
   const scheduleSave = useCallback((delayMs = 0) => {
+    draftRevisionRef.current++;
     dirtyRef.current = true;
     window.clearTimeout(saveTimerRef.current);
     if (delayMs <= 0) {
@@ -413,15 +432,19 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
   }, [flushSave]);
 
   const mutateConfig = useCallback((updater: (draft: PoolConfig) => void, delayMs = 0) => {
-    setConfig(prev => {
-      if (!prev) return prev;
-      const next = cloneJson(prev);
-      updater(next);
-      configRef.current = next;
-      return next;
-    });
+    if (!configRef.current) return;
+    const next = cloneJson(configRef.current);
+    updater(next);
+    configRef.current = next;
+    setConfig(next);
     scheduleSave(delayMs);
   }, [scheduleSave]);
+
+  const updatePoolModels = useCallback((updater: (models: PoolModelConfig[]) => PoolModelConfig[]) => {
+    const next = updater(poolModelsRef.current);
+    poolModelsRef.current = next;
+    setPoolModels(next);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -438,11 +461,16 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
     };
   }, [open, loadAll]);
 
-  const handleClose = useCallback(() => {
+  const handleClose = useCallback(async () => {
+    if (closingRef.current) return;
+    closingRef.current = true;
     batchAstraCancelRef.current = true;
     setMoveMenu(null);
-    if (dirtyRef.current) void flushSave();
-    onClose();
+    try {
+      if (await flushSave() && openRef.current) onClose();
+    } finally {
+      closingRef.current = false;
+    }
   }, [flushSave, onClose]);
 
   useEffect(() => {
@@ -489,7 +517,7 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
   // ---- Account actions ------------------------------------------------------
 
   const runAstraSingle = useCallback(async (recordId: string, batch = false) => {
-    await flushSave();
+    if (!await flushSave()) return;
     const sessionId = sessionRef.current;
     setAstraMap(prev => {
       const next = new Map(prev);
@@ -517,7 +545,7 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
 
   const runAstraBatch = useCallback(async () => {
     if (batchAstraRunning || !accounts.length) return;
-    await flushSave();
+    if (!await flushSave()) return;
     batchAstraCancelRef.current = false;
     setBatchAstraRunning(true);
     setBatchAstraDone(0);
@@ -558,7 +586,7 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
   const confirmDeleteAccount = useCallback(async (recordId: string) => {
     setDeletingId(recordId);
     try {
-      await flushSave();
+      if (!await flushSave()) return;
       await callApi({ action: 'delete', recordId });
       setDeleteConfirmId(null);
       refreshAgentModels();
@@ -780,32 +808,24 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
     const allIds = accounts.map(a => a.recordId);
     const allSelected = nextVisible && allIds.length > 0 && allIds.every(id => currentSeats.has(id));
 
-    setPoolModels(prev => {
-      const next = prev.map(m => m.modelId === modelId ? { ...m, visible: nextVisible } : m);
-      poolModelsRef.current = next;
-      return next;
-    });
+    updatePoolModels(prev => prev.map(m => m.modelId === modelId ? { ...m, visible: nextVisible } : m));
     mutateConfig(draft => {
       if (!nextVisible || allSelected) delete draft.modelAccounts[modelId];
       else draft.modelAccounts[modelId] = allIds.filter(id => currentSeats.has(id));
     }, 0);
-  }, [accounts, activeModelTargets, config, mutateConfig, poolModels]);
+  }, [accounts, activeModelTargets, config, mutateConfig, poolModels, updatePoolModels]);
 
   const restrictModelToTargets = useCallback((modelId: string) => {
     const targetIds = activeModelTargets;
     if (!targetIds.length) return;
     const allIds = accounts.map(a => a.recordId);
     const allSelected = allIds.length > 0 && allIds.every(id => targetIds.includes(id));
-    setPoolModels(prev => {
-      const next = prev.map(m => m.modelId === modelId ? { ...m, visible: true } : m);
-      poolModelsRef.current = next;
-      return next;
-    });
+    updatePoolModels(prev => prev.map(m => m.modelId === modelId ? { ...m, visible: true } : m));
     mutateConfig(draft => {
       if (allSelected) delete draft.modelAccounts[modelId];
       else draft.modelAccounts[modelId] = [...targetIds];
     }, 0);
-  }, [accounts, activeModelTargets, mutateConfig]);
+  }, [accounts, activeModelTargets, mutateConfig, updatePoolModels]);
 
   // ---- Drag & Drop + Move + Keyboard ----------------------------------------
 
@@ -1656,6 +1676,11 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
               {savePill.kind !== 'idle' && (
                 <span className="aam-save-pill" data-kind={savePill.kind}>{savePill.text}</span>
               )}
+              {savePill.kind === 'error' && (
+                <button type="button" className="aam-btn aam-btn-compact" onClick={() => void flushSave()}>
+                  重试保存
+                </button>
+              )}
             </div>
             <p className="aam-subtitle">
               {view === 'import'
@@ -1881,11 +1906,7 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
                                 value={model.displayName || ''}
                                 onChange={e => {
                                   const nextName = e.target.value;
-                                  setPoolModels(prev => {
-                                    const next = prev.map(m => m.modelId === model.modelId ? { ...m, displayName: nextName } : m);
-                                    poolModelsRef.current = next;
-                                    return next;
-                                  });
+                                  updatePoolModels(prev => prev.map(m => m.modelId === model.modelId ? { ...m, displayName: nextName } : m));
                                   scheduleSave(600);
                                 }}
                               />
@@ -2130,7 +2151,7 @@ export function AgentAccountManagerModal({ open, onClose }: { open: boolean; onC
                 type="button"
                 className="aam-btn aam-btn-tonal"
                 onClick={async () => {
-                  await flushSave();
+                  if (!await flushSave()) return;
                   setBanner(null);
                   setView('import');
                 }}
