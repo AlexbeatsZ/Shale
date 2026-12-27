@@ -149,6 +149,16 @@ describe('captured target validation', () => {
     expect(() => context.assertCurrent()).toThrow('目标文档已变化');
   });
 
+  it('does not block non-editor workspace commands when the active document is in conflict', async () => {
+    const run = vi.fn();
+    const { commands } = fixture([{ id: 'app:toggle-left-sidebar', title: 'Toggle Left', run }]);
+    host.sessions.set('A.md', { snapshot: { version: 1, conflict: true } });
+    expect(commands.executeCommandById('app:toggle-left-sidebar')).toBe(true);
+    await Promise.resolve();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(host.state.notify).not.toHaveBeenCalled();
+  });
+
   it('blocks invocation after a Vault switch or parent cancellation', async () => {
     const { commands } = fixture(), run = vi.fn();
     commands.register({ id: 'user:write', name: 'Write', run });

@@ -179,9 +179,11 @@ export class CommandManager extends Events {
     }
     catch { return false; }
   }
-  private async runChecked(command: Command, args: unknown, context: CommandContext): Promise<unknown> {
+  private async runChecked(command: Command, args: unknown, context: CommandContext, requireDocument = true): Promise<unknown> {
     const id = command.id;
-    context.assertCurrent(); context.signal?.throwIfAborted();
+    if (requireDocument) context.assertCurrent();
+    else if (useStore.getState().vaultSessionStale && id !== 'vault-switch') throw new Error('Vault 已切换，请重新加载应用');
+    context.signal?.throwIfAborted();
     if (context.stack.length >= 32 || context.stack.includes(id)) throw new Error(`指令循环调用：${[...context.stack, id].join(' → ')}`);
     const nested = { ...context, stack: [...context.stack, id] };
     return await this.invoke(command, false, args, nested);
@@ -191,13 +193,14 @@ export class CommandManager extends Events {
     const command = this.findCommand(id);
     if (!command) throw new Error(`指令不存在：${id}`);
     if (!this.canExecute(command.id, context)) throw new Error(`当前无法执行指令：${command.name}`);
-    return this.runChecked(command, args, context);
+    return this.runChecked(command, args, context, true);
   }
   /** Shale compatibility: boolean means dispatched; execute() awaits the result. */
   executeCommandById(id: string): boolean {
     const context = commandContext(), command = this.findCommand(id);
     if (!command || !this.canExecute(command.id, context)) return false;
-    void this.runChecked(command, {}, context).catch(error => { if (!(error instanceof DOMException && error.name === 'AbortError')) useStore.getState().notify(String(error)); });
+    const targetsDocument = Boolean(command.run || command.editorCallback || command.editorCheckCallback);
+    void this.runChecked(command, {}, context, targetsDocument).catch(error => { if (!(error instanceof DOMException && error.name === 'AbortError')) useStore.getState().notify(String(error)); });
     return true;
   }
 }

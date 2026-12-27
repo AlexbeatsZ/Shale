@@ -773,13 +773,16 @@ export const useStore = create<AppState>()(
         const current = claimPanes(ids);
         cancelNavigation(viewId, path);
         if (restoring || parking) cancelNavigation('split', restoring?.side);
-        // Only explicit selection of a tab already in the strip is non-destructive.
-        // Placeholder consumption is safe because it has no document session.
-        const retained = !transfer && !options.replaceCurrent && initial.tabs.some(tab => tabKey(tab) === requested);
-        const prepareTarget = () => Promise.all([prepareWorkspaceDocument(get().tree, path, retained),
-          restoring ? prepareWorkspaceDocument(get().tree, restoring.side, retained) : undefined]);
+        // Only explicit selection of a tab already in the strip is cache-warm;
+        // any non-replacing open (including a new Homepage tab or split) keeps
+        // the outgoing tab(s) alive, so a durable draft suffices instead of blocking
+        // on a formal disk write while an Agent stream or autosave is active.
+        const warmTarget = !transfer && !options.replaceCurrent && initial.tabs.some(tab => tabKey(tab) === requested);
+        const keepOrigin = !transfer && !options.replaceCurrent;
+        const prepareTarget = () => Promise.all([prepareWorkspaceDocument(get().tree, path, warmTarget),
+          restoring ? prepareWorkspaceDocument(get().tree, restoring.side, warmTarget) : undefined]);
         try {
-          if (retained) {
+          if (keepOrigin) {
             // Read a cold target first: edits made while it loads must also be backed up.
             await prepareTarget();
             if (!current()) return false;

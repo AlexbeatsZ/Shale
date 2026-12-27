@@ -834,6 +834,25 @@ describe('tab reading positions', () => {
     expect(get().tabs.map(t => t.path)).toEqual(['neighbor.md', 'other.pdf', 'background.md']);
   });
 
+  it('opens a new homepage tab without blocking on a busy formal save of the retained note', async () => {
+    const get = workspace.useStore.getState, s = get();
+    await s.openFile('A.md');
+    const session = documents.get('A.md')!;
+    const write = deferred<{ revision: string }>();
+    host.write.mockReturnValueOnce(write.promise);
+    session.setText('streaming chunk 1');
+    const saving = session.save();
+    session.setText('streaming chunk 2');
+
+    await s.openHomepage();
+    expect(get().panes.main.path).toMatch(/^home:/);
+    expect(get().tabs.some(tab => tab.path === 'A.md')).toBe(true);
+    expect(host.saveDraft).toHaveBeenCalledWith('A.md', 'streaming chunk 2', 'draft', 'fixture');
+
+    write.resolve({ revision: 'r1' });
+    await saving;
+  });
+
   it('does not overwrite remembered floating bounds when expanding without remember', async () => {
     const get = workspace.useStore.getState, s = get();
     const id = await s.openFloatingWindow('A.md', { bounds: { x: 120, y: 80, width: 420, height: 500 } });
