@@ -24,14 +24,28 @@ export function filePaths(root: TreeNode): string[] {
   return paths;
 }
 
-/** Find a node by its vault-relative path anywhere in the tree (null if absent). */
+// The server tree is hierarchical and stat patches share untouched child arrays.
+// Build indexes lazily per directory so repeated tab classification never scans
+// unrelated subtrees or rebuilds an entire vault index after one file save.
+const childIndexes = new WeakMap<TreeNode[], Map<string, TreeNode>>();
+function indexedChild(children: TreeNode[], path: string): TreeNode | undefined {
+  let index = childIndexes.get(children);
+  if (!index) { index = new Map(children.map(child => [child.path, child])); childIndexes.set(children, index); }
+  return index.get(path);
+}
+
+/** Find a node by its exact vault-relative path (null if absent). */
 export function findNode(root: TreeNode | null, path: string): TreeNode | null {
-  if (!root || !path) return null;
-  const stack: TreeNode[] = [...(root.children ?? [])];
-  while (stack.length) {
-    const n = stack.pop()!;
-    if (n.path === path) return n;
-    if (n.children) stack.push(...n.children);
+  if (!root || !path || path === root.path || (root.path && !path.startsWith(root.path + '/'))) return null;
+  let node = root;
+  let offset = root.path ? root.path.length + 1 : 0;
+  while (node.children) {
+    const slash = path.indexOf('/', offset);
+    const child = indexedChild(node.children, slash < 0 ? path : path.slice(0, slash));
+    if (!child) return null;
+    if (slash < 0) return child;
+    node = child;
+    offset = slash + 1;
   }
   return null;
 }

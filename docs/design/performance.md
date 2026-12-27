@@ -1,5 +1,9 @@
 # Editing performance
 
+## Retained tab activation (2026-12-26)
+
+Ordinary retained-tab activation uses a cached session before disk verification, with a coalesced stale-cache check at most once per 5 seconds per session and immediate delete invalidation. Dirty outgoing tabs await the latest durable AppData recovery draft instead of a Vault PUT; formal CAS autosave and destructive-operation barriers remain. Hierarchical child-array indexes and stable tab arrays avoid repeated full-tree/strip work. Agent history elements are memoized with stable committed action callbacks, and hidden turn rails stop observing layout. No message DOM eviction or virtualization: selection, references, scrolling and live-turn identity remain intact. See workspace-sidebars.md.
+
 ## Ownership follow-up (2026-10-23)
 
 DocumentRegistry owns one autosave timer per session; Editor and Canvas timers

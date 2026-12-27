@@ -6,7 +6,7 @@ import AgentModelTest from './AgentModelTest';
 import AgentTurnNav, { scrollToTurn } from './AgentTurnNav';
 import AgentTabNav from './AgentTabNav';
 import { AgentInquiryForm, AgentPlan } from './AgentInteraction';
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import MarkdownView from './MarkdownView';
 import { preserveReadingPosition } from '../lib/agentScroll';
@@ -799,12 +799,80 @@ export default function AgentPage({ doc, page, context, source, active = true, t
       } catch (error) { update({ error: reason(error) }); }
     }
   };
-  const retryButton = retry && <button type="button" className="agent-action-btn" title="从头重试这个问题" onClick={() => submit('retry', retry)}>
+  const historySubmit = useRef(submit);
+  useLayoutEffect(() => { historySubmit.current = submit; });
+  const submitFromHistory = useCallback((action: AnswerAction, question: string, originalPins?: Pin[]) =>
+    historySubmit.current(action, question, originalPins), []);
+  const retryButton = useMemo(() => retry && <button type="button" className="agent-action-btn" title="从头重试这个问题" onClick={() => submitFromHistory('retry', retry)}>
     <Icon name="refresh-cw" size={13} /><span>重试</span>
-  </button>;
+  </button>, [retry, submitFromHistory]);
   const hasPinsBar = pins.length > 0 || !!candidate;
   const previewIsCandidate = !!preview && !!candidate && same(preview, candidate) && !pins.some(p => same(p, candidate));
   const hasFootMeta = Boolean(state.reconnecting || state.uploading || compacting || compactNext || compressed > 0 || state.usedSkills.length > 0 || state.skillWarning || pins.length > 0);
+
+  // Active-tab, reader cursor, scroll and composer UI changes do not rebuild
+  // the history's keyed element list. Retain all message DOM/editor instances
+  // for cross-message selection, anchor navigation and running answers.
+  const messageItems = useMemo(() => [...page.messages, ...(!live && (pending || partial || state.activity.length) ? [undefined] : [])].map((message, index) => {
+    const preview = !message || message === live;
+    const id = message?.id ?? state.liveId ?? pending;
+    const previous = page.messages[index - 1];
+    const rows = preview ? state.activity : state.records[message.id];
+    const user = message?.role === 'user';
+    const body = (!preview || partial) && <MessageBody key="body" message={message} prefix={preview ? doc.analysis : readingModel}
+      id={id} source={preview ? partial : readingModel.text.slice(message.from, message.from + message.text.length)} context={agentContext} preview={preview} />;
+    return <article key={id} data-message-id={message?.id} className={preview
+      ? `agent-turn-live ${pending ? 'is-streaming' : 'is-partial'}` : 'agent-message ' + message.role}>
+      {preview && state.plan && <AgentPlan data={state.plan} />}
+      {user ? <div className="agent-bubble">
+        {message.pins?.map((pin, i) => <SentReference key={i} pin={pin} />)}
+        {body}
+      </div> : <>
+        <div className="agent-byline">
+          <span className={`agent-avatar${preview && !pending ? ' is-warn' : ''}`} aria-hidden="true">
+            <Icon name={preview && !pending ? 'triangle-alert' : 'sparkles'} size={13} />
+          </span>
+          <span>{preview ? (pending ? name : partial ? '未完成的回答' : '处理过程') : message.model}</span>
+        </div>
+        {!!rows?.length && <Activity key={preview && !state.final ? 'progress' : 'final'}
+          rows={rows} live={preview && !state.final} />}
+        {body}
+        {(!preview || partial) && <AnswerDetails message={message} model={preview ? name : message.model}
+          at={previous?.role === 'user' ? previous.createdAt : undefined}
+          account={preview && selected?.account.id !== 'codex-plus' ? answerAccount : undefined} rows={rows}
+          answerText={preview ? partial : message?.text} live={preview && !!pending} />}
+      </>}
+      {preview ? (
+        pending ? !state.inquiry && state.activity.at(-1)?.status !== 'running' &&
+          <div className={partial ? 'agent-stream-tail' : 'agent-thinking'}>
+            <LoadingIndicator size={partial ? 'inline' : undefined} compact={!partial} label={compacting ? '正在压缩早期对话' : '正在生成回答'} />
+          </div> : partial && (
+          <div className="agent-msg-actions is-visible">
+            {retry && <button type="button" className="agent-action-btn" title="从中断处继续写" onClick={() => submitFromHistory('continue', retry)}>
+              <Icon name="arrow-right" size={13} /><span>继续写</span>
+            </button>}
+            {retryButton}
+            <button type="button" className="agent-action-btn" title="复制未完成的回答" onClick={async () => {
+              await navigator.clipboard.writeText(partial);
+              setCopiedPartial(true);
+              window.setTimeout(() => setCopiedPartial(false), 1400);
+            }}>
+              <Icon name={copiedPartial ? 'check' : 'copy'} size={13} />
+              <span>{copiedPartial ? '已复制' : '复制内容'}</span>
+            </button>
+          </div>
+        )
+      ) : <MessageActions message={message} pageId={page.id} doc={doc} context={context}
+        regenerate={canRepeat && message.role === 'assistant' && previous?.role === 'user'
+          ? () => submitFromHistory('regenerate', previous.text, previous.pins) : undefined}
+        extend={canRepeat && message === last ? () => submitFromHistory('extend', '请从上一条回答的末尾继续写，不要重复已有内容。') : undefined} />}
+      {user && !!rows?.length && <Activity rows={rows} />}
+    </article>;
+  }), [
+    page, live, pending, partial, state.activity, state.liveId, state.records, state.plan, state.final,
+    state.inquiry, doc, readingModel, agentContext, context, name, selected?.account.id, answerAccount,
+    compacting, retry, retryButton, copiedPartial, canRepeat, last, submitFromHistory,
+  ]);
 
   const isFloating = isFloatingViewId(context.navigationId ?? '');
   return <section className="agent-page" data-agent-page={page.id} data-agent-path={doc.id} data-agent-view={context.navigationId}>
@@ -846,66 +914,11 @@ export default function AgentPage({ doc, page, context, source, active = true, t
       </div>}
       {/* One keyed list preserves the editor and its height map when a
           provisional turn becomes the final saved message. */}
-      {[...page.messages, ...(!live && (pending || partial || state.activity.length) ? [undefined] : [])].map((message, index) => {
-        const preview = !message || message === live;
-        const id = message?.id ?? state.liveId ?? pending;
-        const previous = page.messages[index - 1];
-        const rows = preview ? state.activity : state.records[message.id];
-        const user = message?.role === 'user';
-        const body = (!preview || partial) && <MessageBody key="body" message={message} prefix={preview ? doc.analysis : readingModel}
-          id={id} source={preview ? partial : readingModel.text.slice(message.from, message.from + message.text.length)} context={agentContext} preview={preview} />;
-        return <article key={id} data-message-id={message?.id} className={preview
-          ? `agent-turn-live ${pending ? 'is-streaming' : 'is-partial'}` : 'agent-message ' + message.role}>
-          {preview && state.plan && <AgentPlan data={state.plan} />}
-          {user ? <div className="agent-bubble">
-            {message.pins?.map((pin, i) => <SentReference key={i} pin={pin} />)}
-            {body}
-          </div> : <>
-            <div className="agent-byline">
-              <span className={`agent-avatar${preview && !pending ? ' is-warn' : ''}`} aria-hidden="true">
-                <Icon name={preview && !pending ? 'triangle-alert' : 'sparkles'} size={13} />
-              </span>
-              <span>{preview ? (pending ? name : partial ? '未完成的回答' : '处理过程') : message.model}</span>
-            </div>
-            {!!rows?.length && <Activity key={preview && !state.final ? 'progress' : 'final'}
-              rows={rows} live={preview && !state.final} />}
-            {body}
-            {(!preview || partial) && <AnswerDetails message={message} model={preview ? name : message.model}
-              at={previous?.role === 'user' ? previous.createdAt : undefined}
-              account={preview && selected?.account.id !== 'codex-plus' ? answerAccount : undefined} rows={rows}
-              answerText={preview ? partial : message?.text} live={preview && !!pending} />}
-          </>}
-          {preview ? (
-            pending ? !state.inquiry && state.activity.at(-1)?.status !== 'running' &&
-              <div className={partial ? 'agent-stream-tail' : 'agent-thinking'}>
-                <LoadingIndicator size={partial ? 'inline' : undefined} compact={!partial} label={compacting ? '正在压缩早期对话' : '正在生成回答'} />
-              </div> : partial && (
-              <div className="agent-msg-actions is-visible">
-                {retry && <button type="button" className="agent-action-btn" title="从中断处继续写" onClick={() => submit('continue', retry)}>
-                  <Icon name="arrow-right" size={13} /><span>继续写</span>
-                </button>}
-                {retryButton}
-                <button type="button" className="agent-action-btn" title="复制未完成的回答" onClick={async () => {
-                  await navigator.clipboard.writeText(partial);
-                  setCopiedPartial(true);
-                  window.setTimeout(() => setCopiedPartial(false), 1400);
-                }}>
-                  <Icon name={copiedPartial ? 'check' : 'copy'} size={13} />
-                  <span>{copiedPartial ? '已复制' : '复制内容'}</span>
-                </button>
-              </div>
-            )
-          ) : <MessageActions message={message} pageId={page.id} doc={doc} context={context}
-            regenerate={canRepeat && message.role === 'assistant' && previous?.role === 'user'
-              ? () => submit('regenerate', previous.text, previous.pins) : undefined}
-            extend={canRepeat && message === last ? () => submit('extend', '请从上一条回答的末尾继续写，不要重复已有内容。') : undefined} />}
-          {user && !!rows?.length && <Activity rows={rows} />}
-        </article>;
-      })}
+      {messageItems}
       {!partial && retryButton && <div className="agent-msg-actions is-visible">{retryButton}</div>}
     </div></div>
 
-    <AgentTurnNav bookmarks={state.bookmarks} toggleBookmark={chat.bookmark} page={page} log={log} onNavigate={() => {
+    <AgentTurnNav active={active} bookmarks={state.bookmarks} toggleBookmark={chat.bookmark} page={page} log={log} onNavigate={() => {
       cancelRestore.current();
       bottom.current = false;
       reader.focus();

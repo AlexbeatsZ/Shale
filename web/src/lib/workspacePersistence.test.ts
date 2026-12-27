@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const host = vi.hoisted(() => ({ read: vi.fn(), write: vi.fn(), getUiState: vi.fn(), putUiState: vi.fn(), mutations: 0, navigation: 'main' }));
+const host = vi.hoisted(() => ({ read: vi.fn(), write: vi.fn(), saveDraft: vi.fn(), getUiState: vi.fn(), putUiState: vi.fn(), mutations: 0, navigation: 'main' }));
 vi.mock('./api', () => ({ ApiError: class ApiError extends Error { status = 404; }, api: { read: host.read, write: host.write, getUiState: host.getUiState, putUiState: host.putUiState,
-  saveDraft: async () => ({ ok: true }), clearDraft: async () => ({ ok: true }) }, pendingMutations: () => host.mutations }));
+  saveDraft: host.saveDraft, clearDraft: async () => ({ ok: true }) }, pendingMutations: () => host.mutations }));
 vi.mock('./tags/folderSession', async () => ({ WorkspaceDocumentSession: (await import('@shale/markdown-core')).DocumentSession }));
 vi.mock('./writing/format', () => ({ manualSave: vi.fn() }));
 vi.mock('./fragmentNavigation', () => ({ navigateTo: vi.fn(), captureLocation: vi.fn(), cancelNavigation: vi.fn() }));
@@ -26,6 +26,7 @@ beforeEach(async () => {
   vi.stubGlobal('document', { querySelectorAll: () => [] });
   host.read.mockReset().mockResolvedValue({ content: 'original', revision: 'base', vault: 'fixture' });
   host.write.mockReset().mockResolvedValue({ revision: 'saved' });
+  host.saveDraft.mockReset().mockResolvedValue({ ok: true });
   host.getUiState.mockReset().mockResolvedValue({});
   host.putUiState.mockReset().mockResolvedValue({ ok: true });
   host.mutations = 0;
@@ -350,6 +351,168 @@ describe('workspace persistence acknowledgements', () => {
     await Promise.all([earlier, later]);
     expect(workspace.useStore.getState().bookmarks).toEqual(['later.md']);
     expect(host.write).toHaveBeenCalledOnce();
+  });
+});
+
+describe('retained tab activation', () => {
+  const path = () => workspace.useStore.getState().panes.main.path;
+  const setup = async () => {
+    const state = workspace.useStore.getState();
+    await state.openFile('A.md'); await state.openFile('B.md');
+    return state;
+  };
+
+  it('activates warm tabs without reading disk or changing the ordered tab array', async () => {
+    const state = await setup(), oldTabs = workspace.useStore.getState().tabs;
+    const same = documents.get('A.md');
+    host.read.mockClear();
+    await state.showTab('A.md');
+    expect(path()).toBe('A.md');
+    expect(documents.get('A.md')).toBe(same);
+    expect(workspace.useStore.getState().tabs).toBe(oldTabs);
+    await state.showTab('B.md'); await state.showTab('A.md');
+    expect(host.read).not.toHaveBeenCalled();
+  });
+
+  it('activates an aged cache before its slow background disk revalidation and coalesces clicks', async () => {
+    const state = await setup();
+    await vi.advanceTimersByTimeAsync(6000);
+    const reading = deferred<{ content: string; revision: string; vault: string }>();
+    host.read.mockClear().mockImplementation(p => p === 'A.md' ? reading.promise
+      : Promise.resolve({ content: 'original', revision: 'base', vault: 'fixture' }));
+    await state.showTab('A.md');
+    expect(path()).toBe('A.md');
+    expect(documents.get('A.md')?.snapshot.raw).toBe('original');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(host.read.mock.calls.filter(([p]) => p === 'A.md')).toHaveLength(1);
+    await state.showTab('B.md'); await state.showTab('A.md');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(host.read.mock.calls.filter(([p]) => p === 'A.md')).toHaveLength(1);
+    reading.resolve({ content: 'external', revision: 'external', vault: 'fixture' });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(documents.get('A.md')?.snapshot.raw).toBe('external');
+  });
+
+  it('requires the latest durable draft but does not wait on busy formal saves', async () => {
+    const state = await setup(), session = documents.get('B.md')!;
+    const draft = deferred<{ ok: true }>();
+    host.saveDraft.mockReturnValueOnce(draft.promise);
+    host.write.mockRejectedValueOnce(Object.assign(new Error('busy'), { code: 'VAULT_BUSY', status: 409 }));
+    session.setText('unsaved content');
+    const switching = state.showTab('A.md');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(path()).toBe('B.md');
+    expect(host.saveDraft).toHaveBeenCalledWith('B.md', 'unsaved content', 'draft', 'fixture');
+    expect(host.write).not.toHaveBeenCalled();
+    draft.resolve({ ok: true });
+    await switching;
+    expect(path()).toBe('A.md');
+    expect(session.snapshot.dirty).toBe(true);
+    expect(documents.draftStatus('B.md')).toBe('saved');
+    await vi.advanceTimersByTimeAsync(900);
+    expect(session.snapshot.dirty).toBe(true);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(session.snapshot.dirty).toBe(false);
+    expect(host.write).toHaveBeenLastCalledWith('B.md', 'unsaved content', 'base', 'fixture');
+  });
+
+  it('keeps the source active on failed recovery and retries if edits change during backup', async () => {
+    const state = await setup(), session = documents.get('B.md')!;
+    session.setText('first');
+    host.saveDraft.mockRejectedValueOnce(new Error('draft disk full'));
+    await state.showTab('A.md');
+    expect(path()).toBe('B.md');
+    expect(session.snapshot.raw).toBe('first');
+    const draft = deferred<{ ok: true }>();
+    host.saveDraft.mockReturnValueOnce(draft.promise);
+    const switching = state.showTab('A.md');
+    await vi.advanceTimersByTimeAsync(0);
+    session.setText('latest');
+    draft.resolve({ ok: true });
+    await switching;
+    expect(host.saveDraft).toHaveBeenLastCalledWith('B.md', 'latest', 'draft', 'fixture');
+    expect(path()).toBe('A.md');
+  });
+
+  it('preserves undo back to the old baseline while an older save is still in flight', async () => {
+    const state = await setup(), session = documents.get('B.md')!;
+    session.setText('older write');
+    const write = deferred<{ revision: string }>();
+    host.write.mockReturnValueOnce(write.promise);
+    const saving = session.save();
+    session.undo();
+    expect(session.snapshot).toMatchObject({ raw: 'original', dirty: false, saving: true });
+    const switching = state.showTab('A.md');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(path()).toBe('B.md');
+    write.resolve({ revision: 'older saved' });
+    await saving;
+    await switching;
+    expect(path()).toBe('A.md');
+    expect(host.saveDraft).toHaveBeenLastCalledWith('B.md', 'original', 'draft', 'fixture');
+    await vi.advanceTimersByTimeAsync(900);
+    expect(host.write).toHaveBeenLastCalledWith('B.md', 'original', 'older saved', 'fixture');
+    expect(session.snapshot.dirty).toBe(false);
+  });
+
+  it('rate-limits failed background validation instead of hammering a busy backend', async () => {
+    const state = await setup();
+    await vi.advanceTimersByTimeAsync(6000);
+    host.read.mockClear().mockImplementation(path => path === 'A.md' ? Promise.reject(new Error('offline'))
+      : Promise.resolve({ content: 'original', revision: 'base', vault: 'fixture' }));
+    await state.showTab('A.md'); await vi.advanceTimersByTimeAsync(1);
+    expect(path()).toBe('A.md');
+    await state.showTab('B.md'); await state.showTab('A.md'); await vi.advanceTimersByTimeAsync(1);
+    expect(host.read.mock.calls.filter(([p]) => p === 'A.md')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    await state.showTab('B.md'); await state.showTab('A.md'); await vi.advanceTimersByTimeAsync(1);
+    expect(host.read.mock.calls.filter(([p]) => p === 'A.md')).toHaveLength(2);
+  });
+
+  it('never lets a delayed cold target supersede a newer warm activation', async () => {
+    const state = await setup();
+    workspace.useStore.setState(s => ({ tabs: [...s.tabs, { path: 'cold.md', title: 'cold' }] }));
+    const reading = deferred<{ content: string; revision: string; vault: string }>();
+    host.read.mockImplementation(p => p === 'cold.md' ? reading.promise
+      : Promise.resolve({ content: 'original', revision: 'base', vault: 'fixture' }));
+    const slow = state.showTab('cold.md');
+    await vi.advanceTimersByTimeAsync(0);
+    await state.showTab('A.md');
+    reading.resolve({ content: 'cold content', revision: 'base', vault: 'fixture' });
+    await slow;
+    expect(path()).toBe('A.md');
+  });
+
+  it('does not switch to a known deleted clean cached tab', async () => {
+    const state = await setup();
+    documents.markDeleted('A.md');
+    const { ApiError } = await import('./api');
+    host.read.mockRejectedValueOnce(new ApiError('missing', 404));
+    await state.showTab('A.md');
+    expect(path()).toBe('B.md');
+    expect(documents.get('A.md')?.snapshot.raw).toBe('original');
+  });
+
+  it('does not weaken a destructive replacement or close', async () => {
+    const state = await setup(), session = documents.get('B.md')!;
+    session.setText('needs real save');
+    const write = deferred<{ revision: string }>();
+    host.write.mockReturnValueOnce(write.promise);
+    const replacing = state.openFile('A.md', true, 'main', { replaceCurrent: true, tabId: 'A.md' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(path()).toBe('B.md');
+    expect(host.write).toHaveBeenCalledOnce();
+    expect(host.saveDraft).not.toHaveBeenCalled();
+    write.resolve({ revision: 'saved' });
+    await replacing;
+    expect(path()).toBe('A.md');
+    expect(workspace.useStore.getState().tabs.some(tab => tab.path === 'B.md')).toBe(false);
+    const next = documents.get('A.md')!;
+    next.setText('close me');
+    host.write.mockRejectedValueOnce(new Error('disk full'));
+    await state.closeTab('A.md');
+    expect(workspace.useStore.getState().tabs.some(tab => tab.path === 'A.md')).toBe(true);
+    expect(next.snapshot.dirty).toBe(true);
   });
 });
 

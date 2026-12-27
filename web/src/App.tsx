@@ -145,6 +145,7 @@ export default function App() {
         if (msg.type === 'fs') {
           // A deleted-then-recreated or renamed-in file arrives as `add`; the open session must follow it too.
           // Skip redundant self-write echoes when the open session already holds this exact revision cleanly.
+          if (msg.event === 'unlink' || msg.event === 'unlinkDir') documents.markDeleted(msg.path, msg.event === 'unlinkDir');
           const openSession = documents.get(msg.path);
           const selfEcho = Boolean(msg.event === 'change' && msg.revision && openSession && !openSession.snapshot.dirty && openSession.baseRevision === msg.revision);
           if ((msg.event === 'change' || msg.event === 'add') && openSession && !selfEcho) {

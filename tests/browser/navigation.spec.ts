@@ -184,6 +184,7 @@ test.describe('workspace navigation', () => {
     await page.route('**/api/**', async route => {
       const url = new URL(route.request().url());
       if (url.pathname === '/api/vault-identity') return route.fallback();
+      if (url.pathname === '/api/drafts') return route.fulfill({ json: { ok: true } });
       if (url.pathname === '/api/files/content') {
         const path = url.searchParams.get('path')!;
         return route.fulfill({ json: { path, content: contents[path] ?? '', revision: 'fixture', vault: 'browser-fixture' } });

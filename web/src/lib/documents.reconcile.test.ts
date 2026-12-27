@@ -273,3 +273,37 @@ it('discards a read that predates a rejected reviewed CAS even when the save bas
   expect(session.snapshot).toMatchObject({ conflict: true, dirty: true, raw: 'mine', revision: 'r1' });
   expect(documents.diskConflict('a.md')).toEqual({ raw: 'new disk', revision: 'r8' });
 });
+
+
+it('background activation validation reconciles rather than overwriting an edit made during its GET', async () => {
+  const session = await documents.open('a.md');
+  await settle(5000);
+  let resolve!: (file: Awaited<NonNullable<typeof server.readOnce>>) => void;
+  server.readOnce = new Promise(accept => { resolve = accept; });
+  expect(await documents.openForActivation('a.md')).toBe(session);
+  await settle(1);
+  expect(server.readOnce).toBeUndefined();
+  session.setText('my local change');
+  server.file = { content: 'external edit', revision: 'r9' };
+  resolve({ path: 'a.md', ...server.file, vault: 'v' });
+  await settle(1);
+  expect(session.snapshot).toMatchObject({ raw: 'my local change', dirty: true, conflict: true });
+  expect(documents.diskConflict('a.md')).toEqual({ raw: 'external edit', revision: 'r9' });
+});
+
+it('requires a new read after a delete raced with an in-flight refresh', async () => {
+  const session = await documents.open('a.md');
+  let resolve!: (file: Awaited<NonNullable<typeof server.readOnce>>) => void;
+  server.readOnce = new Promise(accept => { resolve = accept; });
+  const reading = documents.refreshQuietly('a.md');
+  await settle(0);
+  documents.markDeleted('a.md');
+  server.file = null;
+  resolve({ path: 'a.md', content: 'previous value', revision: 'old', vault: 'v' });
+  await reading;
+  await expect(documents.openForActivation('a.md')).rejects.toThrow('missing');
+  expect(session.snapshot.raw).toBe('base');
+  server.file = { content: 'recreated', revision: 'new' };
+  expect(await documents.openForActivation('a.md')).toBe(session);
+  expect(session.snapshot.raw).toBe('recreated');
+});

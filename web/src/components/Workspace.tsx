@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MutableRefObject, type RefObject } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject, type RefObject } from 'react';
 import { useStore, GRAPH_PATH, isHomepagePath, isWebViewerPath } from '../lib/store';
 import { paneTabKey, tabKey } from '../lib/tabIdentity';
 import { activateNavigation } from '../lib/activeEditor';
@@ -80,13 +80,15 @@ function usePaneSwitchFade(host: RefObject<HTMLElement>, view: PaneId, key: stri
     // null -> key is the restored layout or a newly opened split, not a switch.
     if (had === null || key === null || performance.now() - lastDrop.current < DROP_SETTLE_MS) return;
     const page = host.current?.querySelector<HTMLElement>(`:scope > .editor-area > [data-view-id="${view}"]`);
-    if (!page || page.classList.contains('webviewer-pane')) return;
+    if (!page || page.classList.contains('webviewer-pane') || page.querySelector('.cm-editor, .agent-page')) return;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     for (const running of page.getAnimations()) if (running.id === PANE_SWITCH_ANIMATION) running.cancel();
     const tokens = getComputedStyle(document.documentElement);
-    page.animate([{ opacity: 0 }, { opacity: 1 }], {
+    const duration = tokens.getPropertyValue('--md-sys-motion-duration-short4').trim();
+    const ms = Number.parseFloat(duration) * (duration.endsWith('ms') ? 1 : 1000);
+    page.animate([{ opacity: .92 }, { opacity: 1 }], {
       id: PANE_SWITCH_ANIMATION,
-      duration: Number.parseFloat(tokens.getPropertyValue('--md-sys-motion-duration-short4')) || 200,
+      duration: Math.min(Number.isFinite(ms) ? ms : 80, 80),
       easing: tokens.getPropertyValue('--md-sys-motion-easing-standard').trim() || 'cubic-bezier(.2, 0, 0, 1)',
     });
   }, [host, view, key, lastDrop]);
@@ -121,7 +123,7 @@ export default function Workspace() {
   const tabs = useStore((s) => s.tabs);
   const mainKey = useStore((s) => paneTabKey(s));
   const splitKey = useStore((s) => paneTabKey(s, 'split'));
-  const notes = tabs.filter(tab => workspaceContent(tree, tab.path) === 'text').sort((a, b) => tabKey(a).localeCompare(tabKey(b)));
+  const notes = useMemo(() => tabs.filter(tab => workspaceContent(tree, tab.path) === 'text').sort((a, b) => tabKey(a).localeCompare(tabKey(b))), [tabs, tree]);
   const mainNote = notes.find(tab => tabKey(tab) === mainKey);
   const splitNote = splitKey !== mainKey && notes.find(tab => tabKey(tab) === splitKey);
   const activeIsHome = isHomepagePath(activePath);

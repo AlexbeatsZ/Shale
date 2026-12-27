@@ -36,7 +36,7 @@ try {
   const initial = [paths[0],'物化笔记.md',paths[2],paths[1]];
   await fs.writeFile(layout,JSON.stringify({tabs:initial.map(path=>({path})),activePath:paths[0],markdownTabOrder:paths,leftOpen:false,rightOpen:false}));
   app = await electron.launch({executablePath:path.resolve(process.argv[2]),args:['--user-data-dir='+profile,'--use-mock-keychain',
-    ...(process.platform==='darwin'?['--shale-test-background']:[])],env:{...process.env, HOME:root,USERPROFILE:root}});
+    ...(process.platform==='darwin'?['--shale-test-background']:[]), ...process.argv.slice(3)],env:{...process.env, HOME:root,USERPROFILE:root}});
   const page = await app.firstWindow();
   const errors=[];
   page.on('pageerror',err=>errors.push(String(err)));

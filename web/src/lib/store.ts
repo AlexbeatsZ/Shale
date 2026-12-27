@@ -47,16 +47,33 @@ let rightGeneration = 0;
 const linkGenerations = new Map<string, number>();
 const pendingFloatingAgentPaths = new Set<string>();
 
-async function saveLeavingDocument(tree: TreeNode | null, path: string | null | undefined) {
-  if (!path) return;
+function leavingDocumentPaths(tree: TreeNode | null, path: string | null | undefined): string[] {
+  if (!path) return [];
   const collection = findNode(tree, path)?.virtualDocument;
-  if (!collection) return documents.saveLeaving(path);
+  if (!collection) return [path];
   const paths = new Set([path + '/.virtual-document.json', ...collection.streams.flatMap(stream => stream.files.map(file => file.path))]);
-  for (const snapshot of documents.snapshots()) if (paths.has(snapshot.id)) await documents.saveLeaving(snapshot.id);
+  return documents.snapshots().filter(snapshot => paths.has(snapshot.id)).map(snapshot => snapshot.id);
 }
 
-function prepareWorkspaceDocument(tree: TreeNode | null, path: string) {
-  return workspaceContent(tree, path) === 'text' ? documents.open(path) : undefined;
+async function saveLeavingDocument(tree: TreeNode | null, path: string | null | undefined) {
+  for (const id of leavingDocumentPaths(tree, path)) await documents.saveLeaving(id);
+}
+
+/** All outgoing views survive this operation. Verify every latest version after
+ * all asynchronous drafts finish, not merely the version at the first click. */
+async function prepareRetainedDocuments(tree: TreeNode | null, ...paths: (string | null | undefined)[]) {
+  const ids = () => [...new Set(paths.flatMap(path => leavingDocumentPaths(tree, path)))];
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const current = ids();
+    await Promise.all(current.map(id => documents.prepareRetained(id)));
+    const safe = () => ids().every(id => documents.canRetain(id));
+    if (safe()) return safe;
+  }
+  throw new Error('准备切换期间笔记又有修改，请稍后重试');
+}
+
+function prepareWorkspaceDocument(tree: TreeNode | null, path: string, retained = false) {
+  return workspaceContent(tree, path) === 'text' ? (retained ? documents.openForActivation(path) : documents.open(path)) : undefined;
 }
 
 /** Per-tab id so we can ignore the echo of our own server-pushed state change. */
@@ -700,12 +717,27 @@ export const useStore = create<AppState>()(
         const current = claimPanes(ids);
         cancelNavigation(viewId, path);
         if (restoring || parking) cancelNavigation('split', restoring?.side);
+        // Only explicit selection of a tab already in the strip is non-destructive.
+        // Placeholder consumption is safe because it has no document session.
+        const retained = !transfer && !options.replaceCurrent && initial.tabs.some(tab => tabKey(tab) === requested);
+        const prepareTarget = () => Promise.all([prepareWorkspaceDocument(get().tree, path, retained),
+          restoring ? prepareWorkspaceDocument(get().tree, restoring.side, retained) : undefined]);
         try {
-          if (transfer) await saveLeavingDocument(initial.tree, sidebarFilePath(transfer.tab));
-          await saveLeavingDocument(initial.tree, origin);
-          if (parking && parking.side !== origin) await saveLeavingDocument(initial.tree, parking.side);
-          if (!current()) return false;
-          await Promise.all([prepareWorkspaceDocument(get().tree, path), restoring ? prepareWorkspaceDocument(get().tree, restoring.side) : undefined]);
+          if (retained) {
+            // Read a cold target first: edits made while it loads must also be backed up.
+            await prepareTarget();
+            if (!current()) return false;
+            const safe = await prepareRetainedDocuments(initial.tree, origin, parking?.side);
+            // Recheck on the committing microtask (a live Agent answer can edit
+            // again before this continuation, even without another click).
+            if (!safe()) throw new Error('准备切换期间笔记又有修改，请稍后重试');
+          } else {
+            if (transfer) await saveLeavingDocument(initial.tree, sidebarFilePath(transfer.tab));
+            await saveLeavingDocument(initial.tree, origin);
+            if (parking && parking.side !== origin) await saveLeavingDocument(initial.tree, parking.side);
+            if (!current()) return false;
+            await prepareTarget();
+          }
         } catch (error) {
           if (current()) get().notify(String(error));
           return false;
@@ -759,8 +791,10 @@ export const useStore = create<AppState>()(
             if (previousPosition) tabPositions[tabKey(target)] = previousPosition;
             moved = { ...detachSidebar(s, transfer.tab), viewOptions, tabPositions };
           }
-          return { ...moved, tabs, panes, recent: recentFiles(s, path), splitDirection: restoring?.direction ?? direction ?? s.splitDirection,
-            parkedSplits };
+          return { ...moved, tabs: tabs.length === s.tabs.length && tabs.every((tab, i) => tab === s.tabs[i]) ? s.tabs : tabs,
+            panes, recent: recentFiles(s, path), splitDirection: restoring?.direction ?? direction ?? s.splitDirection,
+            parkedSplits: parkedSplits.length === s.parkedSplits.length && parkedSplits.every((group, i) => group === s.parkedSplits[i])
+              ? s.parkedSplits : parkedSplits };
         });
         if (!current() || get().panes[viewId].path !== path) return false;
         activateNavigation(restoring && requested === restoring.sideId ? 'split' : viewId);
@@ -1255,10 +1289,11 @@ export const useStore = create<AppState>()(
         const valid = () => current() && sideIds.every(id => rightGenerations.get(id) === generation)
           && get().tabs === s.tabs && get().rightTabs === s.rightTabs && get().panes === s.panes;
         try {
-          await saveLeavingDocument(s.tree, origin);
-          if (!valid()) return;
-          const doc = await documents.open(path);
+          const doc = await documents.openForActivation(path);
           if (!valid() || !agentPage(doc.analysis)) return;
+          const safe = await prepareRetainedDocuments(s.tree, origin, path);
+          if (!valid() || !agentPage(doc.analysis)) return;
+          if (!safe()) throw new Error('准备切换期间笔记又有修改，请稍后重试');
           for (const id of visible) cancelNavigation(id);
           for (const id of sideIds) cancelNavigation('sidebar:' + id);
           set(swapAgentSlots(get(), source, origin, target, path));
@@ -1270,7 +1305,7 @@ export const useStore = create<AppState>()(
         }
       },
       selectedTabs: [],
-      setSelectedTabs: selectedTabs => set({ selectedTabs }),
+      setSelectedTabs: selectedTabs => set(s => selectedTabs.length === s.selectedTabs.length && selectedTabs.every((key, i) => key === s.selectedTabs[i]) ? s : { selectedTabs }),
       setTabGroup: (keys, color) => set(s => ({
         tabs: groupTabs(s.tabs, keys, tabKey, color),
         rightTabs: (['left', 'right'] as const).flatMap(side => groupTabs(s.rightTabs.filter(tab => (tab.side ?? 'right') === side), keys, tab => 'sidebar:' + tab.id, color)),

@@ -117,6 +117,7 @@ test('PDF and virtual document scroll containers reuse default and custom page c
       if (req.method() === 'PUT') { savedUiState = req.postDataJSON(); return route.fulfill({ json: { ok: true } }); }
       return route.fulfill({ json: savedUiState });
     }
+    if (url.pathname === '/api/drafts') return route.fulfill({ json: { ok: true } });
     if (url.pathname === '/api/files/content') {
       const p = url.searchParams.get('path') ?? '';
       if (p.endsWith('.pdf')) {
@@ -190,6 +191,7 @@ test('auto-remembers last reading position for Markdown, Agent Page, PDF and Vir
       if (req.method() === 'PUT') { savedUiState = req.postDataJSON(); return route.fulfill({ json: { ok: true } }); }
       return route.fulfill({ json: savedUiState });
     }
+    if (url.pathname === '/api/drafts') return route.fulfill({ json: { ok: true } });
     if (url.pathname === '/api/files/content') {
       const p = url.searchParams.get('path') ?? '';
       if (p === 'paper.pdf') return route.fulfill({ contentType: 'application/pdf', headers: { 'Accept-Ranges': 'bytes' }, body: req.method() === 'HEAD' ? Buffer.alloc(0) : pdf12 });

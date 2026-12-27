@@ -24,6 +24,7 @@ test.beforeEach(async ({ page }) => {
       if (route.request().method() === 'PUT') persisted = route.request().postDataJSON();
       return route.fulfill({ json: persisted });
     }
+    if (url.pathname === '/api/drafts') return route.fulfill({ json: { ok: true } });
     if (url.pathname === '/api/files/content') {
       if (route.request().method() === 'PUT') { const body = route.request().postDataJSON(); contents[body.path] = body.content; return route.fulfill({ json: { revision: 'saved' } }); }
       return route.fulfill({ json: { path: url.searchParams.get('path'), content: contents[url.searchParams.get('path')!] ?? '', revision: 'base', vault: 'browser-fixture' } });
@@ -113,7 +114,7 @@ test('central notes retain separate scroll and selection through single tabs and
   await expect(noteTab('long-b.md')).toHaveClass(/is-focused/);
 });
 
-test('restoring a split waits for both documents and publishes both panes together', async ({ page }) => {
+test('restoring a split waits for both activation sessions and publishes both panes together', async ({ page }) => {
   await page.evaluate(async () => {
     const { store, documents } = (window as any).groupFixture;
     await store.getState().showTab('a.md');
@@ -125,12 +126,12 @@ test('restoring a split waits for both documents and publishes both panes togeth
         changes.push([state.panes.main.path, state.panes.split.path, state.splitDirection]);
       }
     });
-    const open = documents.open.bind(documents);
+    const open = documents.openForActivation.bind(documents);
     let release!: () => void;
     const blocked = new Promise<void>(resolve => { release = resolve; });
     let start!: () => void;
     const started = new Promise<void>(resolve => { start = resolve; });
-    documents.open = async (path: string) => {
+    documents.openForActivation = async (path: string) => {
       if (path === 'b.md') { start(); await blocked; }
       return open(path);
     };
@@ -143,7 +144,7 @@ test('restoring a split waits for both documents and publishes both panes togeth
   await expect(page.locator('.tab-split-group')).toHaveClass(/is-parked/);
   await page.evaluate(() => {
     const { documents, open, release } = (window as any).groupFixture;
-    documents.open = open;
+    documents.openForActivation = open;
     release();
   });
   await expect(page.locator('.workspace .main-pane [data-document-id="a.md"]')).toBeVisible();

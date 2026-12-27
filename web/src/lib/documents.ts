@@ -26,6 +26,10 @@ export class DocumentRegistry {
   private diskListeners = new Set<() => void>();
   private reconciling = new Map<string, Promise<void>>();
   private diskReadEpochs = new WeakMap<DocumentSession, number>();
+  private lastDiskCheck = new WeakMap<DocumentSession, number>();
+  private lastActivationCheck = new WeakMap<DocumentSession, number>();
+  private missing = new WeakSet<DocumentSession>();
+  private activationChecks = new WeakSet<DocumentSession>();
   private saveFailures = new WeakMap<DocumentSession, number>();
   private drafts = new WeakMap<DocumentSession, Draft>();
   private draftListeners = new Set<() => void>();
@@ -195,6 +199,8 @@ export class DocumentRegistry {
       await session.whenSaved().catch(() => {});
       if (this.sessions.get(path) !== session) return;
       if (session.saveBase !== base || this.disks.get(path) !== review || this.diskReadEpochs.get(session) !== epoch) continue;
+      this.lastDiskCheck.set(session, Date.now());
+      if ('missing' in result) this.missing.add(session); else this.missing.delete(session);
       apply(result);
       return;
     }
@@ -275,6 +281,78 @@ export class DocumentRegistry {
     return session;
   }
 
+  /**
+   * An existing, retained tab can paint its current session without awaiting a
+   * full disk GET. Watcher/reconnect refreshes remain authoritative; a quiet
+   * periodic check also covers a missed event without serializing tab clicks.
+   * Cold or known-deleted clean notes still require a successful disk read.
+   */
+  async openForActivation(path: string): Promise<DocumentSession> {
+    await this.waitForPath(path);
+    const session = this.sessions.get(path);
+    if (!session) return this.open(path);
+    if (session.snapshot.locked) throw new Error('笔记正在移动，请稍后重试');
+    if (this.missing.has(session) && !session.snapshot.dirty) return this.open(path);
+    this.pin(session);
+    const stale = () => Date.now() - Math.max(this.lastDiskCheck.get(session) ?? 0, this.lastActivationCheck.get(session) ?? 0) >= 5000;
+    if (!session.snapshot.dirty && this.canRefresh(path) && !this.pending.has(path)
+      && !this.activationChecks.has(session) && stale()) {
+      this.activationChecks.add(session);
+      setTimeout(() => {
+        this.activationChecks.delete(session);
+        if (this.sessions.get(path) !== session || !this.canRefresh(path) || this.pending.has(path) || session.snapshot.dirty
+          || !stale()) return;
+        // Throttle failed checks as well as successful ones during backend outages.
+        this.lastActivationCheck.set(session, Date.now());
+        void this.refreshQuietly(path).then(() => {
+          if (this.sessions.get(path) === session && this.missing.has(session) && !session.snapshot.dirty)
+            this.onNotice(`${path} 在磁盘上已被删除，当前会话仅保留缓存内容`);
+        }).catch(error => this.onError(error));
+      }, 0);
+    }
+    return session;
+  }
+
+  /** Invalidate a cached existence check immediately, even before the tree refresh. */
+  markDeleted(path: string, recursive = false) {
+    for (const [id, session] of this.sessions) if (id === path || (recursive && this.under(id, path))) {
+      this.missing.add(session);
+      this.diskReadEpochs.set(session, (this.diskReadEpochs.get(session) ?? 0) + 1);
+    }
+  }
+
+  /** True only if the session can be hidden without losing the newest edits. */
+  canRetain(path: string): boolean {
+    const session = this.sessions.get(path);
+    return !session || (this.canRefresh(path) && !session.snapshot.locked &&
+      ((!session.snapshot.dirty && !session.snapshot.conflict && !session.snapshot.saving) || this.draftStatus(path) === 'saved'));
+  }
+
+  /** Keep the session and normal autosave alive; require durable recovery first. */
+  async prepareRetained(path: string): Promise<void> {
+    const session = this.sessions.get(path);
+    if (!session) return;
+    const ensureCurrent = () => {
+      if (this.sessions.get(path) !== session || session.snapshot.locked) throw new Error('笔记正在移动，请稍后重试');
+      if (!this.canRefresh(path)) throw new Error('Vault 已切换，请先处理旧会话的内容');
+    };
+    for (let attempt = 0; attempt < 4; attempt++) {
+      ensureCurrent();
+      if (this.canRetain(path)) break;
+      // Undo can restore the old baseline while an older write is in flight.
+      // Wait for that unusual case: "clean" is not yet a durable baseline.
+      if (session.snapshot.saving && !session.snapshot.dirty && !session.snapshot.conflict)
+        await session.whenSaved().catch(() => {});
+      else await this.backUp(session);
+      ensureCurrent();
+      if (this.draftStatus(path) === 'failed' && !this.canRetain(path))
+        throw new Error(`${path} 的恢复草稿保存失败，已保留当前标签和编辑，请重试`);
+    }
+    if (!this.canRetain(path)) throw new Error('准备切换期间笔记又有修改，请稍后重试');
+    if (session.snapshot.dirty && !session.snapshot.conflict && !session.snapshot.saving && !this.timers.has(session))
+      this.scheduleSave(session, 900);
+  }
+
   /** Virtual chapters share real sessions, without retaining every unread file. */
   async acquire(path: string) {
     const session = await this.openSession(path);
@@ -307,6 +385,7 @@ export class DocumentRegistry {
       const session = new WorkspaceDocumentSession(path, file.content, file.revision,
         (id, raw, revision) => api.write(id, raw, revision, file.vault), this);
       this.vaults.set(session, file.vault);
+      this.lastDiskCheck.set(session, Date.now());
       this.sessions.set(path, session);
       let previous = session.snapshot;
       this.stops.set(session, session.subscribe(() => {
@@ -323,7 +402,7 @@ export class DocumentRegistry {
           }
         } else {
           if (!snapshot.dirty || snapshot.locked) this.cancelSave(session);
-          else if (changed || previous.locked || previous.conflict) this.scheduleSave(session, 900);
+          else if (changed || !previous.dirty || previous.locked || previous.conflict) this.scheduleSave(session, 900);
           this.setDisk(session.id, undefined);
           if (!snapshot.dirty && (previous.dirty || previous.conflict)) this.clearSavedDraft(session);
         }

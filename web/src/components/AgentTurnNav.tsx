@@ -4,7 +4,7 @@ import { agentExcerpt } from '../lib/agentTabs';
 import Icon from './Icon';
 import '../styles/agent-turn-nav.css';
 
-type Props = { bookmarks: string[]; toggleBookmark(id: string): void; page: AgentPage; log: RefObject<HTMLDivElement>; onNavigate?: () => void };
+type Props = { active?: boolean; bookmarks: string[]; toggleBookmark(id: string): void; page: AgentPage; log: RefObject<HTMLDivElement>; onNavigate?: () => void };
 
 export function scrollToTurn(root: HTMLElement, item: HTMLElement) {
   root.scrollTop += item.getBoundingClientRect().top - root.getBoundingClientRect().top - 14;
@@ -14,7 +14,7 @@ export default function AgentTurnNav(props: Props) {
   return <TurnRail key={props.page.id} {...props} />;
 }
 
-function TurnRail({ page, log, onNavigate, bookmarks, toggleBookmark }: Props) {
+function TurnRail({ page, log, onNavigate, bookmarks, toggleBookmark, active: visible = true }: Props) {
   const turns = useMemo(() => page.messages.flatMap((message, i) => {
     if (message.role !== 'user') return [];
     const next = page.messages[i + 1];
@@ -29,7 +29,7 @@ function TurnRail({ page, log, onNavigate, bookmarks, toggleBookmark }: Props) {
 
   useLayoutEffect(() => {
     const root = log.current;
-    if (!root || !turns.length) return;
+    if (!visible || !root || !turns.length) return;
     const questions = root.querySelectorAll<HTMLElement>('.agent-message.user');
     function update() {
       if (!root || !questions.length) return;
@@ -56,16 +56,16 @@ function TurnRail({ page, log, onNavigate, bookmarks, toggleBookmark }: Props) {
     root.addEventListener('scroll', update);
     update();
     return () => { observer.disconnect(); root.removeEventListener('scroll', update); };
-  }, [log, turns]);
+  }, [log, turns, visible]);
 
   useLayoutEffect(() => {
     const list = rail.current;
     const item = list?.children[active] as HTMLElement | undefined;
-    if (!list || !item) return;
+    if (!visible || !list || !item) return;
     if (item.offsetTop < list.scrollTop || item.offsetTop + item.offsetHeight > list.scrollTop + list.clientHeight) {
       list.scrollTop = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2;
     }
-  }, [active, height, turns]);
+  }, [active, height, turns, visible]);
 
   if (!turns.length) return null;
   const show = (index: number, item: HTMLElement) => {

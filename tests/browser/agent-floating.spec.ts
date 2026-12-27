@@ -17,6 +17,7 @@ test.beforeEach(async ({ page }) => {
     if (url.pathname === '/api/settings/') {
       return route.fulfill({ json: { vault: { agentFolder: 'Agent' }, ui: {} } });
     }
+    if (url.pathname === '/api/drafts') return route.fulfill({ json: { ok: true } });
     if (url.pathname === '/api/files/content') {
       if (method === 'PUT') {
         const body = route.request().postDataJSON();
