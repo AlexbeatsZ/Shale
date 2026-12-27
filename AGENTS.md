@@ -17,7 +17,7 @@
 ## Current State
 - **仓库与身份**：远程 `AlexbeatsZ/Shale`；Mac 主检出 `/Users/meta/Developer/Shale`，OMEN 主检出 `C:\Users\Meta\source\repos\Shale`。原生 `identifier/applicationId=io.github.alexbeatsz.shale`，profile=`<appData>/Shale`，Vault 配置=`.shale/`，同步路径=`/shale-sync/v1/`。
 - **各端当前版本（截至 2026-12-26）**：
-  - **Mac arm64（日用）**：`0.2.87`（PRD 1.204：共享表格解析识别完整 TeX 内的竖线，单元格编辑保留公式原义；合并 PRD 1.203 已提交的保存同步、跨块选区、浮窗、OOM 和安全修复）。保留 0.2.86 的原文保存与 MathJax 容错。
+  - **Mac arm64（日用）**：`0.2.88`（PRD 1.205，缓存优先激活保留标签、后台复核与草稿持久化屏障；基于 `8ac4b312`，固定签名实包性能、Agent 切换、WebViewer 生命周期及原位启动验收通过）。保留 0.2.87 表格公式内竖线、原文保存及 MathJax 容错；Windows/Android 仍为 0.2.87。
   - **Windows（OMEN / ROG）**：`0.2.87`（正式 Release `v0.2.87`，两机均已原位静默更新并完成隔离启动 `healthz` 200 验收）。
   - **Android（K70 / 小米平板 6 Pro）**：`android-v0.2.87` / `versionCode=154`（非调试 `release`，arm64，16KB 对齐，1024MiB 堆，跳过全文 JSON 缓存；合并 PRD 1.203 锁屏 `uptimeMillis` 与嵌入式 `spawn git EACCES` 修复；原签名密钥在 OMEN）。
   - **ROG 独立同步服务**：`sync-server-v0.6.0` / `file-sync-core v0.4.0`，端口 `18744`，`workspaceId=76fcca29-885b-4dd1-832e-cfac4f07cc09`（同一数据根/凭据/回执必须保留）。
