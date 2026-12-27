@@ -175,7 +175,7 @@ interface AppState {
   floatTab: (key: string, options?: { anchor?: FloatingAnchor; bounds?: FloatingBounds }) => Promise<string | null>;
   dockFloatingWindow: (id: string, options?: { activate?: boolean; before?: string }) => Promise<string | null>;
   focusFloatingWindow: (id: string) => void;
-  updateFloatingWindowBounds: (id: string, bounds: FloatingBounds) => void;
+  updateFloatingWindowBounds: (id: string, bounds: FloatingBounds, options?: { remember?: boolean }) => void;
   closeFloatingWindow: (id: string) => Promise<void>;
   markdownTabOrder: string[];
   moveAgentTab: (from: string, to: string) => void;
@@ -341,7 +341,7 @@ interface AppState {
 }
 
 /** All file identities in the existing layout follow explicit path changes. */
-function remapWorkspacePaths(state: AppState, changes: readonly { from: string; to?: string }[]): Partial<AppState> {
+function remapWorkspacePaths(state: AppState, changes: readonly { from: string; to?: string }[], knownChats?: ReadonlySet<string>): Partial<AppState> {
   if (!changes.length) return {};
   const map = (value: string | null): string | null => {
     if (value === null) return null;
@@ -389,10 +389,66 @@ function remapWorkspacePaths(state: AppState, changes: readonly { from: string; 
         split: { ...group.panes.split, ...remapHistory(group.panes.split) },
       } }] : [];
   });
-  if (!panes.main.path && state.panes.main.path) {
-    const next = tabs.at(-1);
-    panes.main = panes.split.path ? movePane(panes.split, 'main') : { ...panes.main, path: next?.path ?? null, tabId: next ? tabKey(next) : null };
-    panes.split = emptyPane;
+  const deletedSplitPane: PaneId | null =
+    !panes.main.path && state.panes.main.path && !isHomepagePath(state.panes.main.path) && panes.split.path ? 'main'
+    : !panes.split.path && state.panes.split.path && !isHomepagePath(state.panes.split.path) && panes.main.path ? 'split'
+    : null;
+  if (deletedSplitPane) {
+    const survivorId = otherPane(deletedSplitPane);
+    const closingKey = paneTabKey(state, deletedSplitPane);
+    const closingIndex = closingKey ? state.tabs.findIndex(tab => tabKey(tab) === closingKey) : -1;
+    const closingTab = closingIndex >= 0 ? state.tabs[closingIndex] : undefined;
+    const survivorKey = panes[survivorId].tabId ?? panes[survivorId].path;
+    const reserved = new Set([...parkedSplits.flatMap(splitMembers), survivorKey]);
+    const available = tabs.filter(tab => !reserved.has(tabKey(tab)));
+    const deletedPath = state.panes[deletedSplitPane].path!;
+    const isLoadedChat = (p: string) => {
+      if (knownChats?.has(p)) return true;
+      const doc = documents.get(p);
+      return !!(doc?.snapshot.text.startsWith('---') && agentPage(doc.analysis));
+    };
+    const chat = knownChats?.has(deletedPath) ? available.find(tab => isLoadedChat(tab.path)) : undefined;
+    const target = chat || groupNeighbor(closingTab ? [...available, closingTab] : available, closingTab, 1);
+    if (target) {
+      const baseHistory = panes[deletedSplitPane].history.slice(0, panes[deletedSplitPane].histIndex + 1);
+      const history = baseHistory.at(-1)?.path === target.path
+        ? baseHistory
+        : [...baseHistory, { path: target.path, viewId: deletedSplitPane }].slice(-100);
+      panes[deletedSplitPane] = { path: target.path, tabId: tabKey(target), history, histIndex: history.length - 1 };
+    } else {
+      const homePath = 'home://' + crypto.randomUUID();
+      const homeTab: Tab = { path: homePath, title: tabTitle(homePath), ...(closingTab ? restoreTabGrouping(closingTab) : {}) };
+      const insertAt = closingIndex >= 0
+        ? state.tabs.slice(0, closingIndex).filter(tab => map(tab.path) !== null).length
+        : tabs.length;
+      tabs.splice(insertAt, 0, homeTab);
+      panes[deletedSplitPane] = { ...panes[deletedSplitPane], path: homePath, tabId: homePath };
+    }
+  } else if (!panes.main.path && state.panes.main.path) {
+    if (panes.split.path) {
+      panes.main = movePane(panes.split, 'main');
+      panes.split = emptyPane;
+    } else {
+      const closingKey = paneTabKey(state, 'main');
+      const closingIndex = closingKey ? state.tabs.findIndex(tab => tabKey(tab) === closingKey) : -1;
+      const parkedKeys = new Set(parkedSplits.flatMap(splitMembers));
+      const unparked = tabs.filter(tab => !parkedKeys.has(tabKey(tab)));
+      if (unparked.length) {
+        const beforeCount = closingIndex >= 0
+          ? state.tabs.slice(0, closingIndex).filter(tab => map(tab.path) !== null && !parkedKeys.has(tabKey(tab))).length
+          : unparked.length;
+        const next = unparked[Math.min(beforeCount, unparked.length - 1)];
+        panes.main = { ...panes.main, path: next.path, tabId: tabKey(next) };
+        panes.split = emptyPane;
+      } else if (parkedSplits.length) {
+        const restored = parkedSplits.pop()!;
+        panes.main = { ...(restored.panes?.main ?? emptyPane), path: restored.main, tabId: restored.mainId };
+        panes.split = { ...(restored.panes?.split ?? emptyPane), path: restored.side, tabId: restored.sideId };
+      } else {
+        panes.main = { ...panes.main, path: null, tabId: null };
+        panes.split = emptyPane;
+      }
+    }
   }
   return { tabs, rightTabs, floatingWindows, rememberedFloatBounds, panes, parkedSplits, markdownTabOrder: list(state.markdownTabOrder),
     viewOptions: Object.fromEntries(Object.entries(state.viewOptions).flatMap(([id, options]) => {
@@ -1213,16 +1269,19 @@ export const useStore = create<AppState>()(
         }
         activateNavigation(floatingViewId(id));
       },
-      updateFloatingWindowBounds: (id, bounds) => {
+      updateFloatingWindowBounds: (id, bounds, options) => {
         const viewport = currentFloatingViewport();
         const clamped = clampFloatingBounds(bounds, viewport);
+        const remember = options?.remember !== false;
         set(state => {
           const win = state.floatingWindows.find(item => item.id === id);
           if (!win) return {};
           if (win.x === clamped.x && win.y === clamped.y && win.width === clamped.width && win.height === clamped.height) return {};
           return {
             floatingWindows: state.floatingWindows.map(item => item.id === id ? { ...item, ...clamped } : item),
-            ...(!isHomepagePath(win.path) && !isWebViewerPath(win.path) ? { rememberedFloatBounds: { ...state.rememberedFloatBounds, [win.path]: clamped } } : {}),
+            ...(remember && !isHomepagePath(win.path) && !isWebViewerPath(win.path)
+              ? { rememberedFloatBounds: { ...state.rememberedFloatBounds, [win.path]: clamped } }
+              : {}),
           };
         });
       },
@@ -1842,10 +1901,51 @@ export const useStore = create<AppState>()(
       },
       removePath: async (path) => {
         claimPanes(paneIds);
+        const under = (p: string | null) => !!p && (p === path || p.startsWith(path + '/'));
+        const isChat = (p: string) => {
+          const doc = documents.get(p);
+          return !!(doc?.snapshot.text.startsWith('---') && agentPage(doc.analysis));
+        };
+        const initial = get();
+        const deletedPane: PaneId | null =
+          under(initial.panes.main.path) && !under(initial.panes.split.path) && initial.panes.split.path ? 'main'
+          : under(initial.panes.split.path) && !under(initial.panes.main.path) && initial.panes.main.path ? 'split'
+          : null;
+        const knownChats = new Set<string>();
+        if (deletedPane) {
+          const deletedPath = initial.panes[deletedPane].path!;
+          if (/\.(md|markdown)$/i.test(deletedPath) && !documents.get(deletedPath)) {
+            await documents.open(deletedPath).catch(() => undefined);
+          }
+          if (isChat(deletedPath)) {
+            knownChats.add(deletedPath);
+            const state = get();
+            const reserved = new Set([...state.parkedSplits.flatMap(splitMembers), paneTabKey(state, otherPane(deletedPane))]);
+            const candidates = state.tabs.filter(tab => !reserved.has(tabKey(tab)) && !under(tab.path));
+            for (const tab of candidates) {
+              if (isChat(tab.path)) { knownChats.add(tab.path); break; }
+            }
+            if (knownChats.size === 1) {
+              for (const tab of candidates) {
+                if (!/\.(md|markdown)$/i.test(tab.path) || documents.get(tab.path)) continue;
+                await documents.open(tab.path).catch(() => undefined);
+                if (isChat(tab.path)) { knownChats.add(tab.path); break; }
+              }
+            }
+          }
+        }
+        let replacement: string | null = null;
         const result = await documents.changePath(path, undefined, () => api.remove(path), () => {
-          set(state => remapWorkspacePaths(state, [{ from: path }]));
+          set(state => {
+            const patch = remapWorkspacePaths(state, [{ from: path }], knownChats);
+            if (deletedPane && patch.panes?.[deletedPane]?.path) replacement = patch.panes[deletedPane].path;
+            return patch;
+          });
         });
         await get().loadTree();
+        if (replacement && !isHomepagePath(replacement)) {
+          await Promise.resolve(prepareWorkspaceDocument(get().tree, replacement)).catch(() => undefined);
+        }
         return result;
       },
 

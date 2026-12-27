@@ -200,6 +200,7 @@ body.is-floating-dragging iframe {
   flex-direction: column;
   overflow: hidden;
   background: var(--background-primary);
+  --file-margins: 20px;
 }
 
 /* Compact adaptations for AgentPage & Markdown editors inside floating windows */
@@ -232,9 +233,15 @@ body.is-floating-dragging iframe {
   row-gap: 4px;
 }
 
-.floating-window-body .cm-editor .cm-content,
-.floating-window-body .cm-editor .cm-inline-title {
-  padding: 18px 20px 30vh;
+.floating-window-body > .markdown-source-view.is-readable-line-width > .cm-editor > .cm-scroller > .cm-content,
+.floating-window-body > .sync-conflict-view > .sync-conflict-content > .markdown-source-view.is-readable-line-width > .cm-editor > .cm-scroller > .cm-content {
+  padding-top: 18px;
+  padding-bottom: 30vh;
+}
+
+.floating-window-body > .markdown-source-view.is-readable-line-width > .cm-editor > .cm-scroller > .cm-note-title-row > .cm-inline-title,
+.floating-window-body > .sync-conflict-view > .sync-conflict-content > .markdown-source-view.is-readable-line-width > .cm-editor > .cm-scroller > .cm-note-title-row > .cm-inline-title {
+  padding-top: 18px;
 }
 
 /* 8-direction resize handles */

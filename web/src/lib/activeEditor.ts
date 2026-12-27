@@ -66,7 +66,13 @@ export function getActiveEditor(): EditorView | null {
 }
 export function getEditorForPath(path: string): EditorView | null {
   if (active && mounted.has(active) && isEditorAvailable(active) && contextOf(active).sourcePath === path) return active;
-  return [...mounted.keys()].find((view) => isEditorAvailable(view) && contextOf(view).sourcePath === path) ?? null;
+  let fallback: EditorView | null = null;
+  for (const view of mounted.keys()) {
+    if (!isEditorAvailable(view) || contextOf(view).sourcePath !== path) continue;
+    if (editorNavigationId(view) === activeNavigationId) return view;
+    fallback ??= view;
+  }
+  return fallback;
 }
 const editable = () => {
   const view = getActiveEditor();

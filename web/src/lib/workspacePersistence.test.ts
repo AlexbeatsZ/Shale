@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const host = vi.hoisted(() => ({ read: vi.fn(), write: vi.fn(), saveDraft: vi.fn(), getUiState: vi.fn(), putUiState: vi.fn(), mutations: 0, navigation: 'main' }));
-vi.mock('./api', () => ({ ApiError: class ApiError extends Error { status = 404; }, api: { read: host.read, write: host.write, getUiState: host.getUiState, putUiState: host.putUiState,
+const host = vi.hoisted(() => ({ read: vi.fn(), write: vi.fn(), remove: vi.fn(), tree: vi.fn(), saveDraft: vi.fn(), getUiState: vi.fn(), putUiState: vi.fn(), mutations: 0, navigation: 'main' }));
+vi.mock('./api', () => ({ ApiError: class ApiError extends Error { status = 404; }, api: { read: host.read, write: host.write, remove: host.remove, tree: host.tree, getUiState: host.getUiState, putUiState: host.putUiState,
   saveDraft: host.saveDraft, clearDraft: async () => ({ ok: true }) }, pendingMutations: () => host.mutations }));
 vi.mock('./tags/folderSession', async () => ({ WorkspaceDocumentSession: (await import('@shale/markdown-core')).DocumentSession }));
 vi.mock('./writing/format', () => ({ manualSave: vi.fn() }));
@@ -22,10 +22,12 @@ function deferred<T = void>() {
 beforeEach(async () => {
   vi.resetModules();
   vi.useFakeTimers();
-  vi.stubGlobal('window', globalThis);
-  vi.stubGlobal('document', { querySelectorAll: () => [] });
+  vi.stubGlobal('window', Object.assign(globalThis, { innerWidth: 1280, innerHeight: 800 }));
+  vi.stubGlobal('document', { querySelector: () => null, querySelectorAll: () => [] });
   host.read.mockReset().mockResolvedValue({ content: 'original', revision: 'base', vault: 'fixture' });
   host.write.mockReset().mockResolvedValue({ revision: 'saved' });
+  host.remove.mockReset().mockResolvedValue({ deleted: false });
+  host.tree.mockReset().mockResolvedValue({ name: 'vault', path: '', type: 'folder', children: [] });
   host.saveDraft.mockReset().mockResolvedValue({ ok: true });
   host.getUiState.mockReset().mockResolvedValue({});
   host.putUiState.mockReset().mockResolvedValue({ ok: true });
@@ -790,5 +792,55 @@ describe('tab reading positions', () => {
     await s.closeTab(movedKey);
     expect(get().tabPositions[movedKey]).toBeUndefined();
     expect(get().tabPositions['A.md']).toEqual({ kind: 'text', scrollAnchor: 640, scrollOffset: 8 });
+  });
+
+  it('keeps split view when deleting a note, switching to the next group member or a homepage buffer just like closing', async () => {
+    const get = workspace.useStore.getState, s = get();
+    for (const path of ['A.md', 'B.md', 'C.md']) await s.openFile(path);
+    s.setTabGroup(['A.md', 'B.md', 'C.md'], 'blue');
+    await s.showTab('A.md');
+    await s.openToSide('B.md');
+
+    // Deleting the main split note switches main to group member C.md while keeping split on B.md.
+    await s.removePath('A.md');
+    expect(get().panes).toMatchObject({ main: { path: 'C.md' }, split: { path: 'B.md' } });
+    expect(get().tabs.map(t => t.path)).toEqual(['B.md', 'C.md']);
+
+    // Deleting the split note when no unreserved group member remains replaces it with a homepage buffer.
+    await s.removePath('B.md');
+    expect(get().panes.main.path).toBe('C.md');
+    expect(get().panes.split.path).toMatch(/^home:/);
+    expect(get().tabs.map(t => t.path)).toContain('C.md');
+    expect(get().tabs.map(t => t.path)).toContain(get().panes.split.path);
+  });
+
+  it('prefers another unreserved Agent Page when deleting an Agent Page in split view', async () => {
+    const { newAgentPage } = await import('@shale/markdown-core');
+    const get = workspace.useStore.getState, s = get();
+    await s.openFile('neighbor.md');
+    await s.openFile('other.pdf');
+    host.read.mockImplementation(async (path: string) => ({
+      content: path === 'chat.md' || path === 'background.md' ? newAgentPage() : 'plain note',
+      revision: 'base',
+      vault: 'fixture',
+    }));
+    await s.openToSide('chat.md');
+    await s.navigate('background.md', { disposition: 'background' });
+    const background = get().tabs.at(-1)!.id;
+    s.setTabGroup(['chat.md', 'neighbor.md'], 'blue');
+
+    await s.removePath('chat.md');
+    expect(get().panes).toMatchObject({ main: { path: 'other.pdf' }, split: { path: 'background.md', tabId: background } });
+    expect(get().tabs.map(t => t.path)).toEqual(['neighbor.md', 'other.pdf', 'background.md']);
+  });
+
+  it('does not overwrite remembered floating bounds when expanding without remember', async () => {
+    const get = workspace.useStore.getState, s = get();
+    const id = await s.openFloatingWindow('A.md', { bounds: { x: 120, y: 80, width: 420, height: 500 } });
+    expect(id).toBeTruthy();
+    expect(get().rememberedFloatBounds['A.md']).toMatchObject({ width: 420, height: 500 });
+    s.updateFloatingWindowBounds(id!, { x: 24, y: 56, width: 820, height: 700 }, { remember: false });
+    expect(get().floatingWindows[0]).toMatchObject({ width: 820, height: 700 });
+    expect(get().rememberedFloatBounds['A.md']).toMatchObject({ width: 420, height: 500 });
   });
 });

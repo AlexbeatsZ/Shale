@@ -10,6 +10,8 @@ import {
   type FloatingWindow,
 } from '../lib/store';
 import {
+  DEFAULT_FLOATING_HEIGHT,
+  DEFAULT_FLOATING_WIDTH,
   clampFloatingBounds,
   currentFloatingViewport,
   expandedFloatingBounds,
@@ -97,6 +99,9 @@ const FloatingWindowCard = memo(function FloatingWindowCard({
   const [dockOver, setDockOver] = useState(false);
   const restoreBounds = useRef<FloatingBounds | null>(null);
   const gestureCleanup = useRef<(() => void) | null>(null);
+  const lastHeaderDragAt = useRef(0);
+  const lastHeaderClick = useRef<{ x: number; y: number; time: number; dragged: boolean } | null>(null);
+  const prevHeaderClick = useRef<{ x: number; y: number; time: number; dragged: boolean } | null>(null);
 
   useEffect(() => () => {
     gestureCleanup.current?.();
@@ -125,6 +130,9 @@ const FloatingWindowCard = memo(function FloatingWindowCard({
     const pointerId = event.pointerId;
     const startX = event.clientX;
     const startY = event.clientY;
+    const clickRecord = { x: startX, y: startY, time: performance.now(), dragged: false };
+    prevHeaderClick.current = lastHeaderClick.current;
+    lastHeaderClick.current = clickRecord;
     const origin: FloatingBounds = { x: win.x, y: win.y, width: win.width, height: win.height };
     let current = origin;
     let moved = false;
@@ -152,10 +160,16 @@ const FloatingWindowCard = memo(function FloatingWindowCard({
 
     const onMove = (next: PointerEvent) => {
       if (next.pointerId !== pointerId) return;
+      if (next.pointerType === 'mouse' && next.buttons === 0) {
+        onUp(next);
+        return;
+      }
       const dx = next.clientX - startX;
       const dy = next.clientY - startY;
       if (!moved && Math.hypot(dx, dy) < 3) return;
       moved = true;
+      clickRecord.dragged = true;
+      lastHeaderDragAt.current = performance.now();
       restoreBounds.current = null;
       const viewport = currentFloatingViewport();
       const drop = tabBarDropTarget(next.clientX, next.clientY);
@@ -181,6 +195,7 @@ const FloatingWindowCard = memo(function FloatingWindowCard({
       const dockBefore = beforeKey ?? undefined;
       const finalBounds = current;
       const didMove = moved;
+      if (didMove) lastHeaderDragAt.current = performance.now();
       cleanup();
       if (shouldDock) {
         void dockWindow(win.id, { activate: false, before: dockBefore });
@@ -222,6 +237,9 @@ const FloatingWindowCard = memo(function FloatingWindowCard({
     const pointerId = event.pointerId;
     const startX = event.clientX;
     const startY = event.clientY;
+    const clickRecord = { x: startX, y: startY, time: performance.now(), dragged: false };
+    prevHeaderClick.current = lastHeaderClick.current;
+    lastHeaderClick.current = clickRecord;
     const origin: FloatingBounds = { x: win.x, y: win.y, width: win.width, height: win.height };
     let current = origin;
     let moved = false;
@@ -245,6 +263,10 @@ const FloatingWindowCard = memo(function FloatingWindowCard({
 
     const onMove = (next: PointerEvent) => {
       if (next.pointerId !== pointerId) return;
+      if (next.pointerType === 'mouse' && next.buttons === 0) {
+        onUp(next);
+        return;
+      }
       moved = true;
       restoreBounds.current = null;
       current = resizeFloatingBounds(origin, edge, next.clientX - startX, next.clientY - startY, currentFloatingViewport());
@@ -286,11 +308,26 @@ const FloatingWindowCard = memo(function FloatingWindowCard({
     if (restoreBounds.current) {
       const prev = restoreBounds.current;
       restoreBounds.current = null;
-      updateBounds(win.id, prev);
+      updateBounds(win.id, prev, { remember: false });
+      return;
+    }
+    const expanded = expandedFloatingBounds(viewport);
+    const alreadyExpanded = Math.abs(win.width - expanded.width) <= 24 && Math.abs(win.height - expanded.height) <= 24;
+    if (alreadyExpanded) {
+      const remembered = useStore.getState().rememberedFloatBounds[win.path];
+      const compact = remembered && (remembered.width < expanded.width - 24 || remembered.height < expanded.height - 24)
+        ? remembered
+        : {
+          x: Math.round(viewport.width - DEFAULT_FLOATING_WIDTH - 28),
+          y: Math.round(viewport.top + 24),
+          width: Math.min(DEFAULT_FLOATING_WIDTH, Math.round(viewport.width * 0.44)),
+          height: Math.min(DEFAULT_FLOATING_HEIGHT, Math.round((viewport.height - viewport.top - viewport.bottom) * 0.78)),
+        };
+      updateBounds(win.id, compact, { remember: false });
       return;
     }
     restoreBounds.current = { x: win.x, y: win.y, width: win.width, height: win.height };
-    updateBounds(win.id, expandedFloatingBounds(viewport));
+    updateBounds(win.id, expanded, { remember: false });
   };
 
   const openHeaderMenu = (event: React.MouseEvent<HTMLElement>) => {
@@ -333,6 +370,10 @@ const FloatingWindowCard = memo(function FloatingWindowCard({
         onPointerDown={startMove}
         onDoubleClick={event => {
           if ((event.target as Element).closest('button')) return;
+          if (performance.now() - lastHeaderDragAt.current < 600) return;
+          const prev = prevHeaderClick.current, curr = lastHeaderClick.current;
+          if (prev?.dragged || curr?.dragged) return;
+          if (prev && curr && Math.hypot(curr.x - prev.x, curr.y - prev.y) >= 6) return;
           toggleExpand();
         }}
         onContextMenu={openHeaderMenu}
