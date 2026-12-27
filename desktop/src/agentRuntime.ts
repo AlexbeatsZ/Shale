@@ -6,7 +6,7 @@ import { executeWeb } from './agentWeb';
 import { executeTool, closeTerminals, commandPreview } from './agentTools';
 import { toolPrompts } from './agentToolPrompts';
 import { connectMcpPacks } from './agentMcp';
-import { ToolsUnavailable, type Functions, type Item } from './agentFunctions';
+import { ToolsUnavailable, type FunctionTool, type Functions, type Item, type ToolImageItem } from './agentFunctions';
 
 function compactOutput(raw: string, budget: number) {
   if (raw.length <= budget) return raw;
@@ -36,6 +36,8 @@ interface Environment {
   operationsUrl?: string;
   toolPrompts?: Record<string, string>;
   pinnedBytes?: number;
+  priorCallIds?: Iterable<string>;
+  priorDiscoveredTools?: FunctionTool[];
   updatePlan(data: AgentChecklist): void;
   ask(questions: AgentQuestion[]): Promise<unknown>;
   approved?: Record<string, string>;
@@ -54,23 +56,48 @@ export async function openRuntime(env: Environment, native: boolean) {
   const mcp = await connectMcpPacks(env.packs, ids, signal, env.approved);
   const prompts = toolPrompts(env.toolPrompts);
   const tools = prompts.functions(mode, mcp.tools.length > 0);
+  const discoveredTools: FunctionTool[] = [];
+  if (native && env.priorDiscoveredTools?.length && mcp.tools.length > 0) {
+    const availableMcp = new Map(mcp.tools.map(t => [t.name, t]));
+    for (const prev of env.priorDiscoveredTools) {
+      const live = availableMcp.get(prev.name);
+      if (live && !tools.some(t => t.name === live.name)) {
+        const entry: FunctionTool = { ...live, type: 'function', strict: false };
+        tools.push(entry);
+        discoveredTools.push(entry);
+      }
+    }
+  }
   const chatOnly = prompts.note('ChatOnly') + '\n' + prompts.note('Citations');
   const instructions = native ? prompts.instructions(mode, mcp.errors.map(e => e.id)) : chatOnly;
   let enabled = native;
-  function disable(reason: string) {
-    enabled = false;
+  const imageBytes = (url: string) => Buffer.byteLength(url.slice(url.indexOf(',') + 1), 'base64');
+  const history: Item[] = [];
+  const pictures: AgentInput[] = [];
+  let pictureBytes = 0;
+  function syncPictures() {
     pictures.length = 0;
     pictureBytes = 0;
+    for (const item of history) {
+      if (item.type === 'message' && item.role === 'user') {
+        pictures.push({ role: 'user', text: item.content, images: item.images });
+        for (const img of item.images) pictureBytes += imageBytes(img);
+      }
+    }
+  }
+  function disable(reason: string) {
+    enabled = false;
+    for (let i = history.length - 1; i >= 0; i--) {
+      const entry = history[i];
+      if (entry.type === 'message' && entry.role === 'user') history.splice(i, 1);
+    }
+    syncPictures();
     env.progress({ status: 'notice', text: reason + '，本轮改为直接回答' });
     return true;
   }
-  const history: Item[] = [];
-  const pictures: AgentInput[] = [];
-  const pictureCall = new WeakMap<AgentInput, string>();
-  const imageBytes = (url: string) => Buffer.byteLength(url.slice(url.indexOf(',') + 1), 'base64');
-  let pictureBytes = 0;
   const sources = new Set<string>(), results = new Set<string>();
-  const seen = new Set<string>();
+  const seen = new Set<string>(env.priorCallIds);
+  let turnCalls = 0;
   async function step(
     infer: (emit: (s: string) => void, functions?: Functions) => Promise<Item[]>,
     delta: (s: string) => void, budget: number,
@@ -93,11 +120,12 @@ export async function openRuntime(env: Environment, native: boolean) {
       if (item.type !== 'function_call') continue;
       await env.check();
       signal.throwIfAborted();
-      if (seen.size >= 96) return disable('已达到工具调用上限');
+      if (turnCalls >= 96) return disable('已达到工具调用上限');
       const duplicate = !item.call_id.trim() || seen.has(item.call_id);
       const call_id = duplicate ? 'invalid-' + randomUUID() : item.call_id;
       const known = tools.some(t => t.name === item.name);
       seen.add(call_id);
+      turnCalls++;
       const started = performance.now();
       let args;
       try { args = JSON.parse(item.arguments); } catch { /* Report as a tool error below. */ }
@@ -108,6 +136,7 @@ export async function openRuntime(env: Environment, native: boolean) {
       env.progress({ ...row, status: 'running' });
       let result: unknown;
       let toolError: string | undefined;
+      const producedImages: ToolImageItem[] = [];
       try {
         if (duplicate) throw Error('重复或缺失的 call_id，请生成新的工具调用标识。');
         if (!known) throw Error('未知工具 ' + item.name.slice(0, 64) + '，请改用当前可用工具。');
@@ -115,8 +144,13 @@ export async function openRuntime(env: Environment, native: boolean) {
           throw Error(prompts.note('InvalidArguments'));
         if (item.name === 'tool_search') {
           const matches = discover(args, mcp.tools);
-          for (const tool of matches.tools)
-            if (!tools.some(t => t.name === tool.name)) tools.push({ ...tool, type: 'function', strict: false });
+          for (const tool of [...matches.tools].sort((a, b) => a.name.localeCompare(b.name))) {
+            if (!tools.some(t => t.name === tool.name)) {
+              const entry: FunctionTool = { ...tool, type: 'function', strict: false };
+              tools.push(entry);
+              discoveredTools.push(entry);
+            }
+          }
           result = matches;
         } else if (item.name === 'update_plan') {
           env.updatePlan(parsePlan(args));
@@ -139,9 +173,7 @@ export async function openRuntime(env: Environment, native: boolean) {
             for (const [index, image] of visual.images.entries()) {
               const pages = Array.isArray(args.pages) ? [args.pages[index]] : undefined;
               const text = prompts.note('ImageResult') + '\n' + JSON.stringify({ call_id, path: args.path, pages });
-              const picture: AgentInput = { role: 'user', text, images: [image] };
-              pictureCall.set(picture, call_id);
-              pictures.push(picture);
+              producedImages.push({ type: 'message', role: 'user', content: text, images: [image], call_id });
               pictureBytes += imageBytes(image);
             }
           }
@@ -166,12 +198,15 @@ export async function openRuntime(env: Environment, native: boolean) {
       const replay = { ...item, call_id,
         name: /^[\w-]{1,64}$/.test(item.name) ? item.name : 'invalid_tool',
         arguments: args && typeof args === 'object' && !Array.isArray(args) ? item.arguments : '{}' };
-      history.push(...preceding.splice(0), replay, { type: 'function_call_output', call_id, output });
+      // Append tool-produced images right after their function_call_output so
+      // earlier tool calls/outputs stay prefix-cached instead of being shifted.
+      history.push(...preceding.splice(0), replay, { type: 'function_call_output', call_id, output }, ...producedImages);
+      if (producedImages.length) syncPictures();
     }
     // A failed document lookup or a slow renderer must not disable every
     // other tool in the turn. The model receives the concrete error result
     // and can correct the path or use list_dir/search_files next.
-    if (seen.size >= 96) return disable('已达到工具调用上限');
+    if (turnCalls >= 96) return disable('已达到工具调用上限');
     return items.some(item => item.type === 'function_call');
   }
   async function close() {
@@ -180,24 +215,44 @@ export async function openRuntime(env: Environment, native: boolean) {
   }
   function reduceContext() {
     const previous = history.length;
-    // Drop only complete groups, retaining the newest calls and their results.
+    const initialPictures = pictures.length;
+    // Drop only complete groups (including inline images following an output),
+    // retaining the newest calls and their results.
     const pairs = history.reduce((sum, item) => sum + Number(item.type === 'function_call_output'), 0);
     let discard = pairs > 1 ? Math.ceil(pairs / 2) : 0;
-    while (discard > 0) if (history.shift()?.type === 'function_call_output') discard--;
+    while (discard > 0 && history.length) {
+      const removed = history.shift();
+      if (removed?.type === 'function_call_output') {
+        discard--;
+        while (history[0]?.type === 'message' && history[0].role === 'user') history.shift();
+      }
+    }
     let changed = previous !== history.length;
     for (const item of history) {
       if (item.type !== 'function_call_output' || item.output.length <= 1024) continue;
       item.output = compactOutput(item.output, Math.min(8000, Math.max(1024, Math.floor(item.output.length / 2))));
       changed = true;
     }
-    if (pictures.length) {
-      const kept = new Set(history.flatMap(item => item.type === 'function_call' ? [item.call_id] : []));
-      // Keep page numbers attached to individual renders. Discard pictures
-      // whose matching call was dropped, then reclaim older images first.
-      const limit = Math.min(2, pictures.length - 1);
-      const recent = pictures.filter(picture => kept.has(pictureCall.get(picture)!));
-      pictures.splice(0, pictures.length, ...recent.slice(Math.max(0, recent.length - limit)));
-      pictureBytes = pictures.reduce((n, picture) => n + imageBytes(picture.images![0]), 0);
+    if (initialPictures) {
+      const imageIndices: number[] = [];
+      for (let i = 0; i < history.length; i++) {
+        const entry = history[i];
+        if (entry.type === 'message' && entry.role === 'user') imageIndices.push(i);
+      }
+      const keptCalls = new Set(history.flatMap(item => item.type === 'function_call' ? [item.call_id] : []));
+      const validIndices = imageIndices.filter(i => {
+        const img = history[i] as ToolImageItem;
+        return !img.call_id || keptCalls.has(img.call_id);
+      });
+      const limit = Math.min(2, initialPictures - 1);
+      const keepSet = new Set(validIndices.slice(Math.max(0, validIndices.length - limit)));
+      for (let i = imageIndices.length - 1; i >= 0; i--) {
+        const idx = imageIndices[i];
+        if (!keepSet.has(idx)) {
+          history.splice(idx, 1);
+        }
+      }
+      syncPictures();
       changed = true;
     }
     return changed;
@@ -205,13 +260,37 @@ export async function openRuntime(env: Environment, native: boolean) {
   function recentResults(budget: number) {
     const results: { tool: string; output: string }[] = [];
     for (let i = history.length - 1; i > 0 && budget >= 128; i--) {
-      const item = history[i], call = history[i - 1];
-      if (item.type !== 'function_call_output' || call.type !== 'function_call') continue;
+      const item = history[i];
+      if (item.type !== 'function_call_output') continue;
+      const call = history[i - 1];
+      if (call.type !== 'function_call') continue;
       const output = compactOutput(item.output, Math.min(12000, budget));
       results.unshift({ tool: call.name, output });
       budget -= output.length;
     }
     return results;
   }
-  return { instructions, chatOnly, priorResults: prompts.priorResults, history, pictures, get pictureBytes() { return pictureBytes; }, sources, results, step, close, fallbackChatOnly: disable, reduceContext, recentResults };
+  const baseTools = tools.slice();
+  function restoreSession(priorCallIds?: Iterable<string>, priorDiscovered?: readonly FunctionTool[]) {
+    if (priorCallIds) {
+      for (const id of priorCallIds) seen.add(id);
+    }
+    if (native && priorDiscovered?.length && mcp.tools.length > 0) {
+      const availableMcp = new Map(mcp.tools.map(t => [t.name, t]));
+      for (const prev of priorDiscovered) {
+        const live = availableMcp.get(prev.name);
+        if (live && !tools.some(t => t.name === live.name)) {
+          const entry: FunctionTool = { ...live, type: 'function', strict: false };
+          tools.push(entry);
+          discoveredTools.push(entry);
+        }
+      }
+    }
+  }
+  return {
+    instructions, chatOnly, priorResults: prompts.priorResults, history, tools, baseTools, discoveredTools,
+    restoreSession, pictures,
+    get pictureBytes() { return pictureBytes; },
+    sources, results, step, close, fallbackChatOnly: disable, reduceContext, recentResults,
+  };
 }

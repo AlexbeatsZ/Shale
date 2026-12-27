@@ -4,8 +4,16 @@ export interface FunctionTool {
   type: 'function'; name: string; description: string; parameters: Record<string, unknown>; strict: false;
 }
 export interface Call { type: 'function_call'; name: string; arguments: string; call_id: string }
+export interface ToolImageItem { type: 'message'; role: 'user'; content: string; images: string[]; call_id?: string }
 export type Item = Call | { type: 'reasoning'; encrypted_content: string; summary: [] }
   | { type: 'message'; role: 'assistant'; phase: 'commentary'; content: string }
+  | ToolImageItem
+  | { type: 'function_call_output'; call_id: string; output: string };
+export type InputItem =
+  | { type: 'message'; role: 'developer' | 'user' | 'assistant'; content: string; images?: string[] }
+  | { type: 'message'; role: 'assistant'; phase: 'commentary'; content: string }
+  | Call
+  | { type: 'reasoning'; encrypted_content: string; summary: [] }
   | { type: 'function_call_output'; call_id: string; output: string };
 export interface Functions { tools: FunctionTool[]; toolItems: Item[] }
 
@@ -71,7 +79,18 @@ export class FunctionStream {
 export function chatItems(items: Item[]) {
   let progress = '';
   return items.flatMap((item): unknown[] => {
-    if (item.type === 'message') progress += item.content;
+    if (item.type === 'message') {
+      if (item.role === 'user') {
+        return [{
+          role: 'user',
+          content: item.images?.length
+            ? [{ type: 'text', text: item.content }, ...item.images.map(url => ({ type: 'image_url', image_url: { url } }))]
+            : item.content,
+        }];
+      }
+      progress += item.content;
+      return [];
+    }
     if (item.type === 'function_call') {
       const content = progress || null;
       progress = '';

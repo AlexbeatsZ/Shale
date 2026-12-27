@@ -24,9 +24,20 @@ export function addUsage(previous: Counts = {}, next: Counts): Counts {
   return total;
 }
 
+export interface RequestUsage {
+  step: number;
+  input?: number;
+  cached?: number;
+  uncached?: number;
+  output?: number;
+  hitRate?: number;
+}
+
 export class TurnMeter {
   private total: Counts = {};
   last?: number;
+  readonly steps: RequestUsage[] = [];
+  constructor(private onRecord?: (step: RequestUsage) => void) {}
   record = (usage?: Meter) => {
     if (!usage) return;
     const input = usage.input_tokens ?? usage.prompt_tokens;
@@ -34,6 +45,15 @@ export class TurnMeter {
     const cached = usage.input_tokens_details?.cached_tokens ?? usage.prompt_tokens_details?.cached_tokens;
     this.total = addUsage(this.total, { input, output, cached });
     if (valid(input) && valid(output)) this.last = input + output;
+    const validCache = valid(input) && valid(cached) && cached <= input;
+    const step: RequestUsage = {
+      step: this.steps.length + 1,
+      ...(valid(input) ? { input } : {}),
+      ...(validCache ? { cached, uncached: input - cached, hitRate: input > 0 ? Math.round((cached / input) * 1000) / 10 : undefined } : {}),
+      ...(valid(output) ? { output } : {}),
+    };
+    this.steps.push(step);
+    this.onRecord?.(step);
   };
   result(window: number, estimate: number): AgentUsage {
     return { ...this.total, window, used: this.last ?? estimate, estimated: this.last === undefined };

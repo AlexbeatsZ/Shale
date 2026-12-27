@@ -1,3 +1,11 @@
+## 前缀缓存与跨轮工具上下文（PRD 1.206）
+
+- 稳定前缀（`System.md`、项目 `Agent.md`、`Directory.md`、`Memory.md`、工具说明与按 ID 固定排序的全部自动技能目录）统一放入 `input[0]` 的 `developer` 消息；Responses 顶层 `instructions` 仅留固定短占位，避免 GPT-6.2+ 顶层 `instructions` 排在 `input` 之后导致每步重复计算。直连 Responses 同步附带基于页面哈希的稳定 `prompt_cache_key`。
+- 动态长期记忆与本轮启用技能不再拼回静态指令，而作为当轮增量 `developer` 上下文放在当轮用户消息之前（Chat Completions 合并到当轮用户消息前）；同一内存会话内已注入且磁盘未被删除/改写的记忆条目与技能不重复发送，磁盘修改或删除立即失效重算。
+- 工具返回的视觉图片（`view_image`、`view_document render`）按实际发生顺序紧跟对应 `function_call_output` 内联保存，不再插在历史工具调用之前破坏前缀。
+- 主进程内存按页（LRU 上限 64 页）保留跨轮已提交的工具调用记录与 `tool_search` 发现的 MCP 工具顺序，不写入 Markdown 或磁盘；权限/模式切换、`/compact`、历史正文变更或记忆删除立即失效。超预算或窗口拒绝时优先裁剪旧轮工具记录，再触发压缩。
+- `agent/logs/agent.log` 新增脱敏 `cache` 事件（逐请求 `step`、`inputTokens`、`cachedTokens`、`uncachedTokens`、`hitRate` 及仅基于 SHA-256 的 `reusedItems`/`changed` 分类），内存「最近请求」同步记录 `cacheDiagnostics`。对接 `codex-plus 0.3.68+` 时通过 `developerInput`/`orderedInput`/`turnState` 握手发送有序 `items` 与 `turnId`（复用上游 `x-codex-turn-state`），旧版未重启进程自动沿用旧格式。
+
 ## 对话恢复与回答详情（PRD 1.197）
 
 - 每条回答末尾的详细信息支持悬停和键盘聚焦。显示问题时间、模型、服务返回的实际账户、耗时、工具次数、输入和输出 Token、缓存及最后一次上下文占用。每次请求按实际返回的用量累加，缓存命中率只计同时报告缓存的输入，估算值单独标注。缺失用量不补零。

@@ -12,8 +12,9 @@ import { pdfClient } from './agentVisual';
 import { convertLegacyPpt } from './agentOffice';
 import { AgentQuestions } from './agentInteraction';
 import { openRuntime } from './agentRuntime';
-import { TurnMeter } from './agentUsage';
-import { ToolsUnavailable, type Functions } from './agentFunctions';
+import { TurnMeter, type RequestUsage } from './agentUsage';
+import { ToolsUnavailable, type Functions, type InputItem } from './agentFunctions';
+import { PageSessionCache, PrefixTracker, formatDynamicContext, stripToolImageCallId, type BuiltSessionContext, type PrefixDiagnostic } from './agentSessionCache';
 import { agentImages } from './agentImages';
 import { agentVault, listAgentSkills, readAgentPrompts, readTitlePrompt } from './agentPrompts';
 import { connectPlus, endpointFile, external, plus, shared } from './agentPlus';
@@ -25,7 +26,7 @@ import { login, renew, type Grant } from './agentLogin';
 import { runCodex } from './agentCodex';
 import { pageContext, validWindow } from './agentContext';
 import { requestAnswer, type Recovery } from './agentRetry';
-import { ContextExceeded, endpoint, openAI, permission, requestBody, validateTurn, type Transport } from './agentResponses';
+import { ContextExceeded, MINIMAL_RESPONSES_INSTRUCTIONS, endpoint, openAI, permission, requestBody, validateTurn, type Transport } from './agentResponses';
 import type { AgentActivity, AgentInput, AgentAccount, AgentModel, AgentTurn } from './agentTypes';
 import { createAgentSecureStorage, type AgentSecureStorage } from './agentSecureStorage';
 import { effectiveVaultPath, openExistingPath } from './paths';
@@ -50,7 +51,9 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
   // Diagnostics accept counters and fixed event labels only. Provider text,
   // user-controlled model names and tool arguments never enter the log.
   const agentLog = async (event: { stage: string; event: string; status?: number; code?: string; attempt?: number;
-    durationMs?: number; inputTokens?: number; summaryTokens?: number; local?: boolean; failed?: boolean }) => {
+    durationMs?: number; inputTokens?: number; cachedTokens?: number; uncachedTokens?: number; hitRate?: number;
+    summaryTokens?: number; local?: boolean; failed?: boolean; step?: number; reusedItems?: number;
+    prevItems?: number; currItems?: number; changed?: string[]; replayedToolTurns?: number }) => {
     try {
       const dir = path.join(root, 'logs');
       await fs.mkdir(dir, { recursive: true, mode: 0o700 });
@@ -120,7 +123,10 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       return work(win, ...(args as T));
     });
   }
+  const sessionCache = new PageSessionCache();
+  const prefixTracker = new PrefixTracker();
   const permissions = accessStore(root, dataDir, key => {
+    sessionCache.invalidateVault(key);
     void memory.reset(key).catch(() => {});
     for (const task of active.values()) if (task.vault === key) task.controller.abort();
   });
@@ -382,7 +388,25 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     const signal = controller.signal;
     const deadline = agentDeadline(controller, work ? 'memory' : naming ? 'title' : 'answer');
     const vault = page.split('.')[0];
-    const meter = new TurnMeter();
+    let pendingCacheLog: { stage: string; prefix?: PrefixDiagnostic; replayedToolTurns?: number } | undefined;
+    const meter = new TurnMeter((step: RequestUsage) => {
+      if (!pendingCacheLog) return;
+      const meta = pendingCacheLog;
+      void agentLog({
+        stage: meta.stage,
+        event: 'cache',
+        step: step.step,
+        inputTokens: step.input,
+        cachedTokens: step.cached,
+        uncachedTokens: step.uncached,
+        hitRate: step.hitRate,
+        reusedItems: meta.prefix?.reusedItems,
+        prevItems: meta.prefix?.prevItems,
+        currItems: meta.prefix?.currItems,
+        changed: meta.prefix?.changed,
+        replayedToolTurns: meta.replayedToolTurns,
+      });
+    });
     let runtime: Awaited<ReturnType<typeof openRuntime>> | undefined;
     active.set(turn.id, { controller, owner: win.id, vault });
     win.once('closed', stop);
@@ -422,16 +446,62 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       const modelKey = p.id + ':' + turn.model;
       const dir = path.join(root, 'summaries'), target = path.join(dir, page);
       const infer = async (messages: AgentInput[], stream: (s: string) => void, instructions: string, selecting = false,
-        functions?: Functions, pictures: AgentInput[] = [], stage?: string, lowCost = false) => {
+        functions?: Functions, pictures: AgentInput[] = [], stage?: string, lowCost = false,
+        ordered?: { items: InputItem[]; replayedToolTurns?: number }) => {
         signal.throwIfAborted();
-        const request = { ...turn, messages: [...(images ? await images.encode(messages) : messages), ...pictures] };
+        const encodedMessages = images ? await images.encode(messages) : messages;
+        const request = { ...turn, messages: [...encodedMessages, ...pictures] };
+        let orderedItems: InputItem[] | undefined;
+        if (ordered?.items.length) {
+          orderedItems = await Promise.all(ordered.items.map(async item => {
+            if (item.type === 'message' && item.role === 'user' && item.images?.length &&
+                images && item.images.some(img => !img.startsWith('data:'))) {
+              const [encoded] = await images.encode([{ role: 'user', text: item.content, images: item.images }]);
+              return { ...item, images: encoded.images };
+            }
+            return item;
+          }));
+        }
         if (selecting || lowCost) {
           request.verbosity = 'low';
           request.effort = route?.efforts.includes('low') ? 'low' : '';
         }
         const task = stage ?? (naming ? '自动取名' : selecting ? '技能选择' : '正式回答');
         const logStage = work ? '记忆' : task;
-        library.capture(vault, task, instructions, request.messages, functions);
+        const useDeveloperOrdered = !!orderedItems && (connection ? (connection.developerInput && connection.orderedInput) : p.kind !== 'codex');
+        const effectiveInstructions = useDeveloperOrdered && (connection || p.kind === 'plan')
+          ? MINIMAL_RESPONSES_INSTRUCTIONS : instructions;
+        let prefixDiag: PrefixDiagnostic | undefined;
+        if (task === '正式回答' && !work && !naming) {
+          const trackItems: InputItem[] = useDeveloperOrdered && orderedItems
+            ? orderedItems
+            : [
+                ...request.messages.map(m => ({
+                  type: 'message' as const, role: m.role, content: m.text, ...(m.images?.length ? { images: m.images } : {}),
+                })),
+                ...(functions?.toolItems.map(stripToolImageCallId) ?? []),
+              ];
+          prefixDiag = prefixTracker.compareAndRecord(page, {
+            model: request.model,
+            effort: request.effort,
+            verbosity: request.verbosity,
+            instructions: effectiveInstructions,
+            tools: functions?.tools,
+            items: trackItems,
+          });
+          pendingCacheLog = { stage: logStage, prefix: prefixDiag, replayedToolTurns: ordered?.replayedToolTurns };
+        } else {
+          pendingCacheLog = undefined;
+        }
+        library.capture(
+          vault,
+          task,
+          effectiveInstructions,
+          request.messages,
+          functions,
+          useDeveloperOrdered ? orderedItems : undefined,
+          prefixDiag ? { prefix: prefixDiag, steps: meter.steps } : undefined,
+        );
         const final = stream === delta ? (isFinal: boolean) => {
           if (isFinal) transition();
           else commentary = true;
@@ -474,7 +544,9 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           if (plan && !verbosityModels.has(modelKey)) delete request.verbosity;
           const url = plan ? openAI + '/responses' : endpoint(p.base!) + '/chat/completions';
           return requestAnswer(fetch, url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream',
-            ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: requestBody(request, plan, instructions, functions) },
+            ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+            body: requestBody(request, plan, effectiveInstructions, functions,
+              useDeveloperOrdered ? { orderedItems, pageKey: page } : { pageKey: page }) },
             { signal, plan, tools: !!functions, delta: receive, meter, final, recovery,
               diagnose: event => { void agentLog({ stage: logStage, ...event }); } });
         };
@@ -483,8 +555,19 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
             event => { void agentLog({ stage: logStage, ...event }); }, names => {
               if (!work && !naming && !win.isDestroyed() && !signal.aborted)
                 win.webContents.send('agent:interaction', turn.id, { type: 'accounts', data: names });
-            })
+            }, useDeveloperOrdered ? orderedItems : undefined)
           : await sendDirect();
+        if (prefixDiag) {
+          library.capture(
+            vault,
+            task,
+            effectiveInstructions,
+            request.messages,
+            functions,
+            useDeveloperOrdered ? orderedItems : undefined,
+            { prefix: prefixDiag, steps: meter.steps },
+          );
+        }
         if (internal) stream(internal);
         return result;
       };
@@ -566,17 +649,62 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       }, native);
       if (connection && prompts.memoryInstructions && Buffer.byteLength(prompts.instructions + '\n' + runtime.instructions) > 128 * 1024) {
         prompts.instructions = prompts.instructions.slice(0, -prompts.memoryInstructions.length);
+        prompts.memoryItems = undefined;
+        prompts.memoryInstructions = undefined;
         prompts.sources = prompts.sources?.filter(name => !prompts.memorySources?.includes(name));
       }
       let base = prompts.instructions;
+      let staticBase = prompts.staticInstructions;
       const toolPrompt = base + '\n' + runtime.instructions;
-      if (native && prompts.catalog && Buffer.byteLength(toolPrompt + prompts.catalog) <= 128 * 1024)
+      if (native && prompts.catalog && Buffer.byteLength(toolPrompt + prompts.catalog) <= 128 * 1024) {
         base += prompts.catalog;
-      else prompts.sources = prompts.sources?.filter(name => !name.endsWith('/_Prompts/Instructions/SkillCatalog.md'));
+        staticBase += prompts.catalog;
+      } else {
+        prompts.sources = prompts.sources?.filter(name => !name.endsWith('/_Prompts/Instructions/SkillCatalog.md'));
+      }
       if (connection && Buffer.byteLength(toolPrompt) > 128 * 1024)
         throw Error('本轮提示词与工具说明超过 codex-plus 的 128 KiB 限制，请缩短系统或项目提示词、技能与记忆。');
+      const staticDeveloperNative = staticBase + '\n' + runtime.instructions;
+      const staticDeveloperChatOnly = prompts.staticInstructions + '\n' + runtime.chatOnly;
+      const fullDynamicContext = formatDynamicContext({
+        memoryDataHeader: prompts.memoryDataHeader,
+        memoryItems: prompts.memoryItems,
+        turnSkills: prompts.turnSkills,
+      });
       const { countTokens } = await import('gpt-tokenizer/encoding/o200k_base');
       const tokens = (text: string) => countTokens(text, { disallowedSpecial: new Set<string>() });
+      const supportsOrdered = connection ? (connection.developerInput && connection.orderedInput) : p.kind !== 'codex';
+      if (turn.forceCompaction || turn.continuation) sessionCache.invalidate(page);
+      let builtSession: BuiltSessionContext | undefined;
+      let droppedPriorTools = false;
+      const prepareSession = async (allowPriorTools: boolean) => {
+        if (!supportsOrdered || turn.forceCompaction || turn.continuation) return undefined;
+        const priorMessages = turn.messages.slice(0, -1);
+        const currentUser = turn.messages.at(-1)!;
+        const built = await sessionCache.build({
+          page,
+          account: turn.account,
+          model: turn.model,
+          mode: policy.mode,
+          native,
+          staticDeveloper: native ? staticDeveloperNative : staticDeveloperChatOnly,
+          baseTools: runtime!.baseTools,
+          priorMessages,
+          currentUser,
+          memoryDataHeader: prompts.memoryDataHeader,
+          memoryItems: prompts.memoryItems,
+          turnSkills: prompts.turnSkills,
+          usedSkills: prompts.usedSkills,
+          creating: prompts.creating,
+          contextWindow: attemptContextWindow,
+          tokens,
+          vaultRoot: location.root,
+          allowPriorToolItems: allowPriorTools,
+        });
+        runtime!.restoreSession(built.priorCallIds, built.carriedTools);
+        return built;
+      };
+      builtSession = await prepareSession(true);
       let toolFallbackAttempted = false, triedHistory = false;
       let reductions = 0, force = turn.forceCompaction;
       let prepared: Awaited<ReturnType<typeof pageContext>> | undefined;
@@ -597,8 +725,13 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
               if (results.length) messages[messages.length - 1] = { ...last, text: runtime!.priorResults(results, last.text) };
             }
             const pictures = runtime!.pictures;
-            const reserve = (functions ? tokens(JSON.stringify(functions)) : 0) +
-              pictures.reduce((sum, m) => sum + tokens(m.text) + 12 + (m.images?.length ?? 0) * 1024, 0);
+            const functionsForCount = functions ? {
+              tools: functions.tools,
+              toolItems: functions.toolItems.map(item =>
+                item.type === 'message' && item.role === 'user' ? { type: 'message', role: 'user', content: item.content } : item),
+            } : undefined;
+            const reserve = (functionsForCount ? tokens(JSON.stringify(functionsForCount)) : 0) +
+              pictures.reduce((sum, m) => sum + (m.images?.length ?? 0) * 1024, 0);
             const promptTokens = tokens(instructions);
             const cost = (m: AgentInput) => tokens(m.text) + 12 + (m.images?.length ?? 0) * 1024;
             // Prepare the conversation at the turn boundary. Keep it stable through
@@ -649,15 +782,54 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
               force = false;
             }
             compressed = prepared.compressed;
+            if (compressed > 0) {
+              sessionCache.invalidate(page);
+              builtSession = undefined;
+            }
+            let ordered: { items: InputItem[]; replayedToolTurns?: number } | undefined;
+            if (supportsOrdered) {
+              if (compressed === 0 && builtSession && (!native || !!functions)) {
+                const prefix = builtSession.prefixItems.slice();
+                if (!functions && messages.at(-1)!.text !== last.text) {
+                  prefix[prefix.length - 1] = {
+                    type: 'message', role: 'user', content: messages.at(-1)!.text,
+                    ...(messages.at(-1)!.images?.length ? { images: messages.at(-1)!.images } : {}),
+                  };
+                }
+                ordered = {
+                  items: functions
+                    ? [...prefix, ...runtime!.history.map(stripToolImageCallId)]
+                    : prefix,
+                  replayedToolTurns: functions ? builtSession.replayedPriorToolTurns : 0,
+                };
+              } else {
+                const items: InputItem[] = [
+                  { type: 'message', role: 'developer', content: functions ? staticDeveloperNative : staticDeveloperChatOnly },
+                  ...prepared.messages.slice(0, -1).map(m => ({
+                    type: 'message' as const, role: m.role, content: m.text, ...(m.images?.length ? { images: m.images } : {}),
+                  })),
+                ];
+                if (fullDynamicContext) items.push({ type: 'message', role: 'developer', content: fullDynamicContext });
+                const current = prepared.messages.at(-1)!;
+                items.push({ type: 'message', role: 'user', content: current.text, ...(current.images?.length ? { images: current.images } : {}) });
+                if (functions) items.push(...runtime!.history.map(stripToolImageCallId));
+                ordered = { items, replayedToolTurns: 0 };
+              }
+            }
             estimate = reserve + promptTokens + prepared.messages.reduce((sum, m) => sum + cost(m), 0);
             meter.last = undefined;
             await check();
             try {
-              return await infer(prepared.messages, emit, instructions, false, functions, pictures, '正式回答');
+              // When using orderedItems, tool-produced images are already embedded
+              // chronologically inside ordered.items, so pass pictures=[] to avoid duplicating them.
+              return await infer(prepared.messages, emit, instructions, false, functions,
+                ordered ? [] : pictures, '正式回答', false, ordered);
             } catch (error) {
               if (error instanceof ToolsUnavailable) {
                 if (!commentary && answer.trim()) throw Error('工具请求中断，已保留未完成的回答。');
                 toolFallbackAttempted = true;
+                sessionCache.invalidate(page);
+                builtSession = undefined;
               }
               throw error;
             }
@@ -667,6 +839,32 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           if (commentary || !answer.trim()) throw Error('模型未返回回答。');
           const references = webReferences(answer, runtime.sources, runtime.results);
           if (references) delta(references);
+          if (supportsOrdered && compressed === 0 && builtSession && !signal.aborted && !turn.continuation && !toolFallbackAttempted) {
+            const sentLast = turn.messages.at(-1)!;
+            sessionCache.commit({
+              page,
+              account: turn.account,
+              model: turn.model,
+              mode: policy.mode,
+              native,
+              staticDeveloper: native ? staticDeveloperNative : staticDeveloperChatOnly,
+              baseTools: runtime.baseTools,
+              discoveredTools: runtime.discoveredTools,
+              basePrefixCount: builtSession.basePrefixCount,
+              baseMessagesDigest: builtSession.baseMessagesDigest,
+              matchedTurns: builtSession.matchedTurns,
+              turn: {
+                rawUserText: question,
+                sentUserText: sentLast.text,
+                assistantText: answer,
+                dynamicContext: builtSession.dynamicContext,
+                toolItems: runtime.history.slice(),
+                memoryLines: builtSession.injectedMemoryLines,
+                skillIds: builtSession.injectedSkillIds,
+                createdSkill: builtSession.createdSkill,
+              },
+            });
+          }
           const usage = meter.result(advertisedContextWindow, estimate + tokens(answer));
           usage.sources = prompts.sources;
           if (p.kind !== 'codex' && policy.memory === 'auto' && (policy.mode === 'ask' || policy.mode === 'full') && !signal.aborted)
@@ -686,13 +884,23 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
               void agentLog({ stage: '上下文', event: 'reduced_tool_context' });
               continue;
             }
+            if (!droppedPriorTools && builtSession && builtSession.replayedPriorToolTurns > 0) {
+              droppedPriorTools = true;
+              builtSession = await prepareSession(false);
+              void agentLog({ stage: '上下文', event: 'dropped_prior_tool_context' });
+              continue;
+            }
             if (!triedHistory && prepared?.compressed === 0 && turn.messages.length > 1) {
               triedHistory = true;
               force = true;
               prepared = undefined;
+              sessionCache.invalidate(page);
+              builtSession = undefined;
               continue;
             }
             toolFallbackAttempted = true;
+            sessionCache.invalidate(page);
+            builtSession = undefined;
             runtime.fallbackChatOnly('上下文预算不足');
             continue;
           }

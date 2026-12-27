@@ -184,7 +184,7 @@ it('publishes a compact full tool set and requires approval before a web request
     expect(locked.history.at(-1)).toMatchObject({ output: expect.stringContaining('未知工具') });
 });
 
-it('keeps pictures out of the native tool transcript without a fixed photo limit', async () => {
+it('keeps tool-produced pictures inline right after their output without a fixed photo limit', async () => {
   const data = Buffer.from('89504e470d0a1a0a', 'hex');
   await fs.writeFile(path.join(root, 'test.png'), data);
   for (const pinnedBytes of [0, 20 * 1024 * 1024]) {
@@ -192,7 +192,8 @@ it('keeps pictures out of the native tool transcript without a fixed photo limit
     const r = await openRuntime({ ...env, pinnedBytes }, true);
     sessions.push(r);
     await r.step(async () => [{ ...read, name: 'view_image', arguments: JSON.stringify({ path: 'test.png' }) }], env.delta, 1024);
-    expect(JSON.stringify(r.history)).not.toContain(data.toString('base64'));
+    expect(r.history.at(-2)?.type).toBe('function_call_output');
+    expect(r.history.at(-1)).toMatchObject({ type: 'message', role: 'user', images: ['data:image/png;base64,' + data.toString('base64')] });
     expect(r.pictures[0].images).toEqual(['data:image/png;base64,' + data.toString('base64')]);
     expect(r.pictureBytes).toBe(data.length);
   }
@@ -308,7 +309,7 @@ it('removes old pairs and matching images before dropping recent tool results', 
   expect(r.reduceContext()).toBe(true);
   expect(r.pictures).toHaveLength(1);
   expect(r.pictures[0].text).toContain('"call_id":"three"');
-  expect(r.history.map(item => 'call_id' in item && item.call_id)).toEqual(['three', 'three', 'four', 'four']);
+  expect(r.history.filter(item => item.type === 'function_call' || item.type === 'function_call_output').map(item => item.call_id)).toEqual(['three', 'three', 'four', 'four']);
   const results = r.recentResults(600);
   const preview = JSON.parse(results.at(-1)!.output).preview;
   expect(preview).toContain('开头');

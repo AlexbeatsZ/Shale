@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto';
 import type { TurnMeter } from './agentUsage';
-import { ToolsUnavailable, FunctionStream, chatItems, type Functions, type Item } from './agentFunctions';
+import { ToolsUnavailable, FunctionStream, chatItems, type Functions, type InputItem, type Item } from './agentFunctions';
 import { isIP } from 'node:net';
 import { studyInstructions, type AgentTurn } from './agentTypes';
 export const openAI = 'https://api.openai.com/v1';
 export const permission = 'chatgpt.tokens.use.direct';
+export const MINIMAL_RESPONSES_INSTRUCTIONS = 'Follow the developer instructions in the conversation input.';
 export type Transport = (url: string, init: RequestInit) => Promise<Response>;
 
 function localServiceHost(hostname: string) {
@@ -165,14 +167,113 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
     throw new StreamInterrupted();
   } finally { await reader.cancel().catch(() => {}); }
 }
-export function requestBody(turn: AgentTurn, plan: boolean, instructions = studyInstructions, functions?: Functions) {
+function serializeResponsesItem(item: InputItem): unknown {
+  if (item.type === 'message') {
+    if ('phase' in item && item.phase === 'commentary') {
+      return { type: 'message', role: 'assistant', phase: 'commentary', content: item.content };
+    }
+    if (item.role === 'user' && item.images?.length) {
+      return {
+        role: 'user',
+        content: [{ type: 'input_text', text: item.content }, ...item.images.map(image_url => ({ type: 'input_image', image_url }))],
+      };
+    }
+    return { role: item.role, content: item.content };
+  }
+  return item;
+}
+
+function serializeChatOrderedItems(items: InputItem[]): unknown[] {
+  const out: unknown[] = [];
+  let pendingToolItems: Item[] = [];
+  let pendingDeveloper: string[] = [];
+  const flushTools = () => {
+    if (!pendingToolItems.length) return;
+    out.push(...chatItems(pendingToolItems));
+    pendingToolItems = [];
+  };
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (item.type === 'message') {
+      if ('phase' in item && item.phase === 'commentary') {
+        pendingToolItems.push(item);
+        continue;
+      }
+      if (item.role === 'developer') {
+        flushTools();
+        if (out.length === 0) {
+          out.push({ role: 'system', content: item.content });
+        } else {
+          pendingDeveloper.push(item.content);
+        }
+        continue;
+      }
+      if (item.role === 'user') {
+        flushTools();
+        const text = pendingDeveloper.length
+          ? pendingDeveloper.splice(0).join('\n\n') + '\n\n' + item.content
+          : item.content;
+        out.push({
+          role: 'user',
+          content: item.images?.length
+            ? [{ type: 'text', text }, ...item.images.map(url => ({ type: 'image_url', image_url: { url } }))]
+            : text,
+        });
+        continue;
+      }
+      flushTools();
+      out.push({ role: 'assistant', content: item.content });
+      continue;
+    }
+    pendingToolItems.push(item);
+  }
+  flushTools();
+  if (pendingDeveloper.length) {
+    out.push({ role: 'user', content: pendingDeveloper.join('\n\n') });
+  }
+  return out;
+}
+
+export function requestBody(
+  turn: AgentTurn,
+  plan: boolean,
+  instructions = studyInstructions,
+  functions?: Functions,
+  options?: { orderedItems?: InputItem[]; pageKey?: string },
+) {
+  if (options?.orderedItems?.length) {
+    if (plan) {
+      const cacheKey = options.pageKey ? 'shale-' + createHash('sha256').update(options.pageKey).digest('hex') : undefined;
+      return JSON.stringify({
+        model: turn.model,
+        instructions,
+        input: options.orderedItems.map(serializeResponsesItem),
+        stream: true,
+        store: false,
+        ...(cacheKey ? { prompt_cache_key: cacheKey } : {}),
+        ...(functions && { tools: functions.tools, include: ['reasoning.encrypted_content'] }),
+        ...(turn.verbosity ? { text: { verbosity: turn.verbosity } } : {}),
+        ...(turn.effort ? { reasoning: { effort: turn.effort } } : {}),
+      });
+    }
+    return JSON.stringify({
+      model: turn.model,
+      stream: true,
+      stream_options: { include_usage: true },
+      messages: serializeChatOrderedItems(options.orderedItems),
+      ...(functions && { tools: functions.tools.map(({ type, ...fn }) => ({ type, function: fn })) }),
+      ...(turn.effort ? { reasoning_effort: turn.effort } : {}),
+    });
+  }
   const messages = turn.messages.map(({ role, text, images }) => ({
     role, content: !images?.length ? text : plan
       ? [{ type: 'input_text', text }, ...images.map(image_url => ({ type: 'input_image', image_url }))]
       : [{ type: 'text', text }, ...images.map(url => ({ type: 'image_url', image_url: { url } }))],
   }));
+  const cacheKey = plan && options?.pageKey ? 'shale-' + createHash('sha256').update(options.pageKey).digest('hex') : undefined;
   return JSON.stringify(plan ? {
     model: turn.model, instructions, input: [...messages, ...(functions?.toolItems ?? [])], stream: true, store: false,
+    ...(cacheKey ? { prompt_cache_key: cacheKey } : {}),
     ...(functions && { tools: functions.tools, include: ['reasoning.encrypted_content'] }),
     ...(turn.verbosity ? { text: { verbosity: turn.verbosity } } : {}),
     ...(turn.effort ? { reasoning: { effort: turn.effort } } : {}),

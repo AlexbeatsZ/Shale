@@ -1,4 +1,5 @@
 import { AgentQuestions } from '../../../desktop/src/agentInteraction';
+import { PageSessionCache, PrefixTracker } from '../../../desktop/src/agentSessionCache';
 import { karabinerVim } from '../../../desktop/src/vimShortcuts';
 import { ImeHistory } from '../../../desktop/src/imeMonitor';
 import { InputMethodService } from '../../../desktop/src/inputMethod';
@@ -89,6 +90,7 @@ function fixture(platform = 'win32', switches: string[] = []) {
       : id === './paths' ? { effectiveVaultPath: vi.fn(), openExistingPath: vi.fn() }
       : id === './agentPromptLibrary' ? { promptLibrary: () => ({ view: vi.fn(), capture: vi.fn() }) }
       : id === './agentMemoryQueue' ? { memoryQueue: () => ({ action: vi.fn(), saved: vi.fn(), reset: vi.fn(), wake: vi.fn() }) }
+      : id === './agentSessionCache' ? { PageSessionCache, PrefixTracker }
       : id === './agentInteraction' ? { AgentQuestions } : id.startsWith('./agent') ? {} : nativeRequire(id),
   });
   const actionExports: Record<string, any> = {};

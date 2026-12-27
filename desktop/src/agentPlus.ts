@@ -1,14 +1,14 @@
 import { requestAccountManage, type AccountManageRequest } from './agentAccountManage';
 import { requestModelTest, type TestRequest } from './agentModelTest';
 import type { TurnMeter } from './agentUsage';
-import type { Functions } from './agentFunctions';
+import type { Functions, InputItem } from './agentFunctions';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { validWindow } from './agentContext';
 import { requestAnswer, type Recovery, type RequestDiagnostic } from './agentRetry';
-import { type Transport } from './agentResponses';
+import { MINIMAL_RESPONSES_INSTRUCTIONS, type Transport } from './agentResponses';
 import { studyInstructions, type AgentAccount, type AgentModel, type AgentTurn } from './agentTypes';
 
 export const plus: AgentAccount = { id: 'codex-plus', kind: 'plus', label: 'codex-plus · 自动', enabled: true };
@@ -64,19 +64,48 @@ export async function connectPlus(fetch: Transport, signal: AbortSignal, file = 
       return requestAccountManage(fetch, base, secret, request);
     },
     get accounts() { return [...seats.values()]; },
-    models, quotas: Array.isArray(data.quotas) ? data.quotas : [], functionTools: data.functionTools === true, imageInput: data.imageInput === true,
+    models, quotas: Array.isArray(data.quotas) ? data.quotas : [],
+    functionTools: data.functionTools === true,
+    imageInput: data.imageInput === true,
+    developerInput: data.developerInput === true,
+    orderedInput: data.orderedInput === true,
+    turnState: data.turnState === true,
     async send(turn: AgentTurn, page: string, delta: (text: string) => void, instructions = studyInstructions, functions?: Functions,
       meter?: TurnMeter, final?: (isFinal: boolean) => void, recovery?: Recovery, diagnose?: (event: RequestDiagnostic) => void,
-      onAccounts?: (names: string[]) => void) {
+      onAccounts?: (names: string[]) => void, orderedItems?: InputItem[]) {
       const route = models(turn.account).find(m => m.id === turn.model);
       if (!route || (turn.effort && !route.efforts.includes(turn.effort))) throw Error('模型配置已变化，请刷新服务。');
-      const body = JSON.stringify({
-        ...(functions && { tools: functions.tools, toolItems: data.assistantCommentary === true
-          ? functions.toolItems : functions.toolItems.filter(item => item.type !== 'message') }),
-        page: createHash('sha256').update(page).digest('hex'), model: turn.model, instructions,
-        input: turn.messages.map(({role, text, images}) => ({ role, content: text, images })), effort: turn.effort,
-        ...(route.verbosity ? { verbosity: turn.verbosity || 'high' } : {}),
-      });
+      const useOrdered = !!orderedItems?.length && data.developerInput === true && data.orderedInput === true;
+      let body: string;
+      if (useOrdered) {
+        const items = data.assistantCommentary === true
+          ? orderedItems
+          : orderedItems.filter(item => !(item.type === 'message' && 'phase' in item && item.phase === 'commentary'));
+        body = JSON.stringify({
+          ...(functions && { tools: functions.tools }),
+          page: createHash('sha256').update(page).digest('hex'),
+          model: turn.model,
+          instructions: MINIMAL_RESPONSES_INSTRUCTIONS,
+          items,
+          ...(data.turnState === true && /^[\da-f-]{36}$/i.test(turn.id) ? { turnId: turn.id } : {}),
+          effort: turn.effort,
+          ...(route.verbosity ? { verbosity: turn.verbosity || 'high' } : {}),
+        });
+      } else {
+        // Legacy handshake compatibility while an older codex-plus process is still running.
+        const legacyImages = (functions?.toolItems ?? [])
+          .filter(item => item.type === 'message' && item.role === 'user')
+          .map(item => ({ role: 'user' as const, content: item.content, images: item.images }));
+        const legacyToolItems = (functions?.toolItems ?? []).filter(item =>
+          !(item.type === 'message' && item.role === 'user') &&
+          (data.assistantCommentary === true || item.type !== 'message'));
+        body = JSON.stringify({
+          ...(functions && { tools: functions.tools, toolItems: legacyToolItems }),
+          page: createHash('sha256').update(page).digest('hex'), model: turn.model, instructions,
+          input: [...turn.messages.map(({role, text, images}) => ({ role, content: text, images })), ...legacyImages], effort: turn.effort,
+          ...(route.verbosity ? { verbosity: turn.verbosity || 'high' } : {}),
+        });
+      }
       const post: Transport = async (url, init) => {
         const response = await fetch(url, init);
         if (response.ok) {

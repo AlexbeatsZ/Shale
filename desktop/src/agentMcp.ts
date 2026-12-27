@@ -119,14 +119,15 @@ export async function connectMcpPacks(root: string, ids: string[], signal: Abort
     }
   }
 
-  const packs = await Promise.all([...new Set(ids)].map(open));
+  const packs = await Promise.all([...new Set(ids)].sort((a, b) => a.localeCompare(b)).map(open));
   if (signal.aborted) { await close(); signal.throwIfAborted(); }
   for (const pack of packs) {
     if (!pack.client) {
       errors.push({ id: pack.id, error: pack.error });
       continue;
     }
-    for (const tool of pack.entries) {
+    const sortedEntries = [...pack.entries].sort((a, b) => a.name.localeCompare(b.name));
+    for (const tool of sortedEntries) {
       const base = ('mcp__' + pack.id + '__' + tool.name).replace(/[^A-Za-z0-9_-]/g, '_');
       let name = base.slice(0, 64);
       for (let n = 2; routes.has(name); n++) {

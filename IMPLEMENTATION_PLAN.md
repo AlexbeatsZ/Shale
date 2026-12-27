@@ -2559,3 +2559,5 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 - 2026-11-29: boxed变量表22相关单元、11浏览器和Web类型通过，源Session/离屏来源/实际剪贴板/稳定公式身份已验收；AnyBlock多指令逗号分隔获答，引用C继续，未发版安装。
 
 - 2026-12-20：完成 PRD 1.189 Agent 后端修复，desktop Agent 相关测试 121 项通过，codex-plus 网关同步 128 KiB 限制。
+
+- 2026-12-27：完成 PRD 1.206（0.2.89）学习对话前缀缓存与跨轮上下文连续性优化（`developer` 静态前缀、动态记忆/技能增量、内联视觉图片顺序、内存跨轮工具历史、稳定工具排序、脱敏逐请求缓存诊断及 `codex-plus 0.3.68+` 协同），并全平台构建部署至 Mac / OMEN / ROG。

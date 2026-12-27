@@ -4,7 +4,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 import { VaultFolderSchema } from '../../server/src/contracts/filePlacement';
-import { readAgentMemory } from './agentMemoryRead';
+import { readAgentMemory, type MemoryData } from './agentMemoryRead';
 import { compactionInstructions, contextTemplates } from './agentContext';
 import { studyInstructions, type AgentSkill } from './agentTypes';
 
@@ -203,12 +203,19 @@ interface Selection {
 }
 interface Prompts {
   instructions: string;
+  /** Turn-invariant prompt prefix (System + Project + Directory + Memory policy). */
+  staticInstructions: string;
+  /** Per-turn dynamic skill bodies and SkillCreation instructions. */
+  turnSkills?: string;
+  creating?: boolean;
   compaction: string;
   contextTemplates?: typeof contextTemplates;
   usedSkills?: string[];
   skillWarning?: string;
   sources?: string[];
   memoryInstructions?: string;
+  memoryDataHeader?: string;
+  memoryItems?: MemoryData[];
   memorySources?: string[];
   catalog?: string;
   promptWarning?: string;
@@ -226,14 +233,14 @@ export function projectName(folder: string, pagePath: string) {
 
 export async function readAgentPrompts(dataDir: string, expectedVault: string, selection?: Selection, pagePath?: string, memoryEnabled = true): Promise<Prompts> {
   const { root, folder } = await agentVault(dataDir, expectedVault);
-  if (!folder) return { instructions: studyInstructions, compaction: compactionInstructions };
+  if (!folder) return { instructions: studyInstructions, staticInstructions: studyInstructions, compaction: compactionInstructions };
   const home = path.join(root, folder), directory = path.join(home, PROMPTS_DIR);
   let promptWarning = '';
   const load = (name: string) => optionalPrompt(directory, name, message => { promptWarning ||= message; });
   const system = await load('System.md');
   const base = system ?? studyInstructions;
   const compaction = await load('Tasks/Compaction.md') ?? compactionInstructions;
-  const result: Prompts = { instructions: base, compaction, ...(promptWarning ? { promptWarning } : {}) };
+  const result: Prompts = { instructions: base, staticInstructions: base, compaction, ...(promptWarning ? { promptWarning } : {}) };
   for (const key of Object.keys(contextTemplates) as (keyof typeof contextTemplates)[]) {
     const replacement = await load(key);
     if (replacement) (result.contextTemplates ??= { ...contextTemplates })[key] = replacement;
@@ -256,14 +263,28 @@ export async function readAgentPrompts(dataDir: string, expectedVault: string, s
       (token, key) => key === 'id' ? id ?? token : variables[key]);
   };
   const creating = !!selection && authoringSkill(selection.question);
-  const overrides = selection?.auto && !creating ? await projectSkills(home, project) : undefined;
+  const overrides = selection?.auto ? await projectSkills(home, project) : undefined;
   const creationTask = 'Tasks/SkillCreation.md';
   const creation = creating ? await load(creationTask) : undefined;
   const skills = selection ? await skillBodies(result, directory, dataDir, expectedVault, creating ? { ...selection, auto: false } : selection, instruction,
-    overrides, pagePath === undefined ? undefined : folder) : '';
-  if (extra) result.instructions += '\n\n' + await instruction('Project') + '\n' + extra;
-  if (skills) result.instructions += skills;
-  if (creating) result.instructions += '\n\n' + (creation ?? promptTemplates[creationTask]);
+    overrides, pagePath === undefined ? undefined : folder, selection.auto) : '';
+  if (extra) {
+    const projectBlock = '\n\n' + await instruction('Project') + '\n' + extra;
+    result.instructions += projectBlock;
+    result.staticInstructions += projectBlock;
+  }
+  let turnSkills = '';
+  if (skills) {
+    result.instructions += skills;
+    turnSkills += skills.trimStart();
+  }
+  if (creating) {
+    const creationBody = creation ?? promptTemplates[creationTask];
+    result.instructions += '\n\n' + creationBody;
+    turnSkills = turnSkills ? turnSkills + '\n\n' + creationBody : creationBody;
+    result.creating = true;
+  }
+  if (turnSkills) result.turnSkills = turnSkills;
 
   // Selection, titling and compression have separate tasks. Only the final
   // answer receives project instructions, skill bodies and memory data.
@@ -274,12 +295,21 @@ export async function readAgentPrompts(dataDir: string, expectedVault: string, s
     if (extra) sources.push(folder + '/' + projectFile);
     if (overrides) sources.push(folder + '/' + project + '/' + PROMPTS_DIR + '/Skills.md');
     for (const id of result.usedSkills ?? []) sources.push(folder + '/' + PROMPTS_DIR + '/Skills/' + id + '/SKILL.md');
-    result.instructions += '\n\n' + await instruction('Directory');
-    if (memoryEnabled) result.instructions += '\n' + await instruction('Memory');
+    const dirLine = '\n\n' + await instruction('Directory');
+    result.instructions += dirLine;
+    result.staticInstructions += dirLine;
+    if (memoryEnabled) {
+      const memLine = '\n' + await instruction('Memory');
+      result.instructions += memLine;
+      result.staticInstructions += memLine;
+    }
     if (!result.catalog) templates.delete('SkillCatalog');
     result.sources = [...sources, ...templates.values()];
     if (memory.length) {
-      result.memoryInstructions = '\n' + await instruction('MemoryData') + '\n' +
+      const memoryDataHeader = await instruction('MemoryData');
+      result.memoryDataHeader = memoryDataHeader;
+      result.memoryItems = memory;
+      result.memoryInstructions = '\n' + memoryDataHeader + '\n' +
         memory.map(item => JSON.stringify(item)).join('\n');
       result.memorySources = memory.map(item => item.source);
       const header = templates.get('MemoryData');
@@ -292,7 +322,7 @@ export async function readAgentPrompts(dataDir: string, expectedVault: string, s
   return result;
 }
 
-async function skillBodies(result: Prompts, directory: string, dataDir: string, expectedVault: string, selection: Selection, instruction: Instruction, overrides?: Map<string, boolean>, folder?: string) {
+async function skillBodies(result: Prompts, directory: string, dataDir: string, expectedVault: string, selection: Selection, instruction: Instruction, overrides?: Map<string, boolean>, folder?: string, includeCatalog = false) {
   const { question, auto, choose, contextWindow } = selection;
   const ids = new Set<string>();
   for (const token of question.trimStart().split(/\s+/)) {
@@ -300,29 +330,32 @@ async function skillBodies(result: Prompts, directory: string, dataDir: string, 
     ids.add(token.slice(1));
   }
   const manual = ids.size > 0;
-  if (!manual && auto) {
-    const available = (await catalog(directory, overrides)).filter(s => s.automatic);
-    if (available.length) {
-      const selector = await optionalPrompt(directory, 'Tasks/SkillSelection.md', msg => { result.promptWarning ||= msg; }) ?? selectionInstructions;
-      const input = JSON.stringify({ skills: available.map(({ id, description }) => ({ id, description })), question });
-      const { countTokens } = await import('gpt-tokenizer/encoding/o200k_base');
-      if (countTokens(selector + '\n' + input, { disallowedSpecial: new Set<string>() }) > contextWindow * 0.75 - 256) {
-        result.skillWarning = '技能目录或问题过长，已跳过自动选择';
-      } else {
-        const id = (await choose(selector, input)).trim();
-        if (available.some(s => s.id === id)) ids.add(id);
-        else if (id !== 'NONE') result.skillWarning = '模型未返回有效技能，已跳过自动选择';
-        if (folder) {
-          const entries = available.filter(s => !ids.has(s.id)).map(({ id, name, description }) =>
-            ({ name, description, path: folder + '/' + PROMPTS_DIR + '/Skills/' + id + '/SKILL.md' }));
-          if (entries.length) {
-            const listing = '\n' + await instruction('SkillCatalog') + '\n' + JSON.stringify(entries);
-            if (countTokens(listing, { disallowedSpecial: new Set<string>() }) <= Math.min(2048, contextWindow * .05))
-              result.catalog = listing;
-          }
-        }
-      }
+  const available = includeCatalog || (!manual && auto)
+    ? (await catalog(directory, overrides)).filter(s => s.automatic) : [];
+  if (!manual && auto && available.length) {
+    const selector = await optionalPrompt(directory, 'Tasks/SkillSelection.md', msg => { result.promptWarning ||= msg; }) ?? selectionInstructions;
+    const input = JSON.stringify({ skills: available.map(({ id, description }) => ({ id, description })), question });
+    const { countTokens } = await import('gpt-tokenizer/encoding/o200k_base');
+    if (countTokens(selector + '\n' + input, { disallowedSpecial: new Set<string>() }) > contextWindow * 0.75 - 256) {
+      result.skillWarning = '技能目录或问题过长，已跳过自动选择';
+    } else {
+      const id = (await choose(selector, input)).trim();
+      if (available.some(s => s.id === id)) ids.add(id);
+      else if (id !== 'NONE') result.skillWarning = '模型未返回有效技能，已跳过自动选择';
     }
+  }
+  // Keep the automatic skill catalog invariant across turns (sorted by id,
+  // never filtered by the current turn's selected skill) so the static
+  // developer prompt stays 100% prefix-cached across every turn.
+  if (includeCatalog && folder && available.length) {
+    const { countTokens } = await import('gpt-tokenizer/encoding/o200k_base');
+    const entries = [...available]
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map(({ id, name, description }) =>
+        ({ name, description, path: folder + '/' + PROMPTS_DIR + '/Skills/' + id + '/SKILL.md' }));
+    const listing = '\n' + await instruction('SkillCatalog') + '\n' + JSON.stringify(entries);
+    if (countTokens(listing, { disallowedSpecial: new Set<string>() }) <= Math.min(2048, contextWindow * .05))
+      result.catalog = listing;
   }
   if (!ids.size) return '';
   if (await promptDirectory(dataDir, expectedVault) !== directory) throw Error('学习目录已切换，请重试。');

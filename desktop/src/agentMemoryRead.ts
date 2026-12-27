@@ -3,7 +3,7 @@ import { core, readDraft, topicNames, topicVersion } from './agentMemoryFiles';
 import { constants, promises as fs } from 'node:fs';
 import path from 'node:path';
 
-interface MemoryData { source: string; content: string }
+export interface MemoryData { source: string; content: string }
 interface Passage extends MemoryData { score: number; date: string; order: number; project: boolean }
 
 const stop = new Set('这个 那个 什么 如何 之前 现在 可以 我们 我的 帮我 一下 还是 了吗 关于 有没有 有没 没有 的是 需要 一个 what when where which that this the how did does can for are and you our with please'.split(' '));

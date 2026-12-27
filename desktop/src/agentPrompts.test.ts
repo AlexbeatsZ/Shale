@@ -18,10 +18,10 @@ it('reads only the active Vault prompt files and applies independent defaults', 
     const load = () => readAgentPrompts(root, id);
     await fs.mkdir(directory, { recursive: true });
     await configure('06 Agents');
-    expect(await load()).toEqual({ instructions: studyInstructions, compaction: compactionInstructions });
+    expect(await load()).toEqual({ instructions: studyInstructions, staticInstructions: studyInstructions, compaction: compactionInstructions });
     const file = path.join(directory, 'System.md');
     await fs.writeFile(file, '学习要求\n');
-    expect(await load()).toEqual({ instructions: '学习要求', compaction: compactionInstructions });
+    expect(await load()).toEqual({ instructions: '学习要求', staticInstructions: '学习要求', compaction: compactionInstructions });
     await expect(readAgentPrompts(root, 'other')).rejects.toThrow('切换');
     await fs.writeFile(file, '   ');
     expect((await load()).instructions).toBe(studyInstructions);
@@ -92,7 +92,8 @@ it('enforces explicit and automatic invocation, sends only metadata to selection
     expect(result.catalog).not.toMatch(/BODY|tutor|blocked|验算/);
     expect(result.instructions).not.toContain('BODY');
     expect((await page('check', false)).catalog).toBeUndefined();
-    expect((await page('@tutor check')).catalog).toBeUndefined();
+    // Keep the automatic skill catalog invariant even on manual @skill turns for prompt cache stability.
+    expect((await page('@tutor check')).catalog).toContain('Agents/_Prompts/Skills/derive/SKILL.md');
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
@@ -325,7 +326,7 @@ it('applies a project automatic map in both directions to the menu, chooser and 
     expect(result.instructions).toContain('CHEM-BODY');
     expect(result.instructions).not.toMatch(/PRIVATE-COMMENT|MATH-BODY/);
     expect(result.sources).toContain('学习/Agents/' + file);
-    expect(result.catalog).toBeUndefined();
+    expect(result.catalog).toContain('学习/Agents/_Prompts/Skills/chem/SKILL.md');
     expect((await ask('@math 整理')).instructions).toContain('MATH-BODY');
     expect((await ask('热力学', false)).usedSkills).toBeUndefined();
     expect(calls).toEqual([['chem']]);
