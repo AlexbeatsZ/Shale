@@ -18,8 +18,8 @@
 - **仓库与身份**：远程 `AlexbeatsZ/Shale`；Mac 主检出 `/Users/meta/Developer/Shale`，OMEN 主检出 `C:\Users\Meta\source\repos\Shale`。原生 `identifier/applicationId=io.github.alexbeatsz.shale`，profile=`<appData>/Shale`，Vault 配置=`.shale/`，同步路径=`/shale-sync/v1/`。
 - **各端当前版本（截至 2026-12-26）**：
   - **Mac arm64（日用）**：`0.2.87`（PRD 1.204：共享表格解析识别完整 TeX 内的竖线，单元格编辑保留公式原义；合并 PRD 1.203 已提交的保存同步、跨块选区、浮窗、OOM 和安全修复）。保留 0.2.86 的原文保存与 MathJax 容错。
-  - **Windows（OMEN / ROG）**：`0.2.59`（正式 Release `v0.2.59`）。
-  - **Android（K70 / 小米平板 6 Pro）**：`android-v0.2.24`（非调试 `release`/`tabletRelease`，1024MiB 堆，跳过全文 JSON 缓存；原签名密钥在 OMEN）。
+  - **Windows（OMEN / ROG）**：`0.2.87`（正式 Release `v0.2.87`，两机均已原位静默更新并完成隔离启动 `healthz` 200 验收）。
+  - **Android（K70 / 小米平板 6 Pro）**：`android-v0.2.87` / `versionCode=154`（非调试 `release`，arm64，16KB 对齐，1024MiB 堆，跳过全文 JSON 缓存；合并 PRD 1.203 锁屏 `uptimeMillis` 与嵌入式 `spawn git EACCES` 修复；原签名密钥在 OMEN）。
   - **ROG 独立同步服务**：`sync-server-v0.6.0` / `file-sync-core v0.4.0`，端口 `18744`，`workspaceId=76fcca29-885b-4dd1-832e-cfac4f07cc09`（同一数据根/凭据/回执必须保留）。
 - **核心现状摘要**：
   - **Agent Page（0.2.63–0.2.76）**：统一格式 3（`@名称{参数}`）消息头；回答流式与保存均原样保留，不再自动套 `text` 围栏或因嵌入改写正文，阅读时仅等长恢复旧回答误加围栏；支持分批流式写入、生成中引用完整图表、`/compact`/`/rename`/`/dive`、动态 Topics 长期记忆、原生工具/MCP 与 sandbox 成品定位复制；macOS Agent/MCP 密文统一迁至固定签名 `mcp-keychain` 助手。
@@ -35,8 +35,8 @@
 - **墨笺笔记阅读（2026-12-25，Mac 0.2.83 已部署）**：Mac `view_document` 复用 Mojian 0.3.4 的只读原生 PDF 导出，现有 info/read/search/render 不变；需本机读取权限，不新增 AI 工具。见 agent-remote-mcp.md。
 - **统一学习助手 MCP（2026-12-25，Mac 0.2.84 已部署）**：移除旧原生 Context MCP（`/mcp`、stdio 与 `mcp-tunnel`），保留右侧栏「上下文（`Cmd+Shift+M`）」与「候选修改（diff 审阅）」及 `mcp-keychain`；远程学习助手 MCP 同时支持公网 OAuth HTTPS（ChatGPT/Claude 等）与本机 `127.0.0.1` 直连令牌（Codex/Claude Code），原生接入 `get_context`/`search_notes`/`read_note`/`find_targets`/`propose_changes`/`get_change_status`，移除不适合远程的 `update_plan`/`request_user_input`/`web_search`，放宽请求超时至 6 分钟，并在右侧栏与设置中提供图形化管理。见 [远程学习助手](docs/design/agent-remote-mcp.md)。
 - **Agent 后端可靠性修复（2026-12-20）**：记忆敏感片段按候选过滤并保留数学/代码事实；完全访问支持选定本机/局域网网页与模型服务，提示词预算为 128 KiB；选定学习目录、技能、记忆和 MCP 目录支持软链，MCP 指纹基于解析后的启动配置；工作成品支持本轮工作/成品目录来源，完整访问恢复目录检索工具。desktop Agent 测试 121 项通过。
-- **跨平台同步发版**：Mac 已演进至 `0.2.87`，Windows（`0.2.59`）与 Android（`0.2.24`）尚未合并打包更新；后续合并发布需按最新 `main` 重建。
-- **Android 遗留与待验收**：K70 锁屏启动 `healthz` 超时、两台 Android Git 自动同步报 `spawn git EACCES`；真机触控、PPT/图表显示、系统终止恢复与真实远端同步失败仍待验收。
+- **跨平台同步发版（2026-12-26 已同步至 0.2.87）**：Mac、Windows（OMEN 原 `0.2.52`、ROG 原 `0.2.59`）与 Android（K70 / 小米平板 6 Pro 原 `0.2.24` code 153）已统一基于 `d2be54d1` 更新部署至 `0.2.87`（Android `versionCode=154`），并公开 `v0.2.87`（桌面七资产 Latest）与 `android-v0.2.87`（预发布 APK）。ROG 独立 `sync-server` 仍运行 `0.6.0`（`73be0ac3` 对 `sync-server/backup.mjs` 的加固尚未单独重部署）。
+- **Android 遗留与待验收**：`0.2.87`（code 154）已合入锁屏 `uptimeMillis` 启动超时与嵌入式 `spawn git EACCES` 修复，小米平板 6 Pro 冷启动 6685 路径索引与 `healthz` HTTP 200 通过且启动后无 `spawn git EACCES`；K70 更新时处于息屏休眠，待亮屏后自然验证冷启动。真机触控、PPT/图表显示、系统终止恢复与真实远端同步失败仍待验收。
 - **OMEN 同步现场（用户 2026-11-26 要求暂停仅记录）**：OMEN 同步检查点 revision 445 与部分配置基线 469 冲突，连同两份 CSS 冲突保留待手动恢复，禁止自动覆盖。
 - **未复现/待观察问题**：连续撤回白屏、实体 Fn 偶发失联、WebViewer 访客偶发卡死、ChatGPT 对话重启后偶发跳回主页（再现时用 `logs/ime.json` 或访客诊断续查，勿宣称已根治）。
 - **待做/待定事项**：全文格式化 MCP 工具（接通 `web/src/lib/writing/format.ts` 并走审阅）；关闭标签历史保留/草稿找回的产品决定；真实 MCP 客户端遵守说明笔记及真实 Agent 账号 `mcp-keychain` 首次迁移待自然场景验证；旧本地审阅候选（`cf7be789...`、`0350f09d...`、`3b29206d...`）保留待用户审阅。
