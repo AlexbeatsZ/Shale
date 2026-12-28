@@ -221,12 +221,15 @@ export class DocumentSession {
     if (this.conflict && !diskReview)
       return Promise.reject(Object.assign(new Error('磁盘上的版本与本机不同，保存已暂停，未保存内容仍保留；请在笔记顶部审阅两个版本'), { code: 'DISK_REVIEW_PENDING' }));
     // A failed reviewed write keeps the original baseline and conflict.
+    if (!this.pending && !diskReview && this.source.raw === this.base.raw) return Promise.resolve();
     this.requested = true;
-    if (!this.pending) {
-      const promise = this.persist(diskReview);
-      this.pending = promise;
-    }
-    return this.pending;
+    if (this.pending) return this.pending;
+    // Publish the shared promise before persist can notify listeners, skip a
+    // write, or throw synchronously and clear pending in its finally block.
+    let resolve!: () => void, reject!: (error: unknown) => void;
+    const pending = this.pending = new Promise<void>((ok, fail) => { resolve = ok; reject = fail; });
+    void this.persist(diskReview).then(resolve, reject);
+    return pending;
   }
 
   /** Await an existing writer without requesting another save or formatting. */

@@ -54,3 +54,15 @@ describe('shared Chinese search contract', () => {
     expect(matchText('rlx', '热力学', { enabled: false })).toBeNull();
   });
 });
+
+it('bounds phonetic pairs while verifying order and mixed-script readings against source', () => {
+  const text = '😀重庆物理化学2026';
+  const tokens = new Set(phoneticTokens(text));
+  for (const query of ['😀chongqing', '重qingwl', 'cq物理hx2026', 'zhong庆']) {
+    expect(candidateTokens(query).every(token => tokens.has(token))).toBe(true);
+    expect(findText(query, text).length).toBeGreaterThan(0);
+  }
+  expect(candidateTokens('理物hx').every(token => tokens.has(token))).toBe(true);
+  expect(findText('理物hx', text)).toEqual([]);
+  expect([...tokens].filter(t => t.startsWith('b')).every(t => /^b[a-z]{2}$/.test(t))).toBe(true);
+});

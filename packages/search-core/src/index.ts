@@ -21,7 +21,7 @@ export interface CatalogEntry {
   tags: string[];
   headings: string[];
 }
-export const SEARCH_VERSION = 'pinyin-2-simplified';
+export const SEARCH_VERSION = 'pinyin-3-simplified';
 export const MAX_BODY = 100_000;
 export const searchDefaults = {
   enabled: true,
@@ -328,38 +328,45 @@ export function matchPath(query: string, path: string, options: SearchOptions = 
   return full ? { ...full, score: full.score - 1 } : null;
 }
 
-/** Conservative bigram candidate encoding in the SAME MiniSearch index.
- * All one-character suffixes of the pronunciation graph suffice; no full transliteration copies.
- * User preferences (fuzzy sounds) are applied during source verification.
- */
+/** Pinyin and initial pairs are selective. Literal Han/Han and mixed pairs
+ * otherwise create millions of mostly single-use terms. For those boundaries
+ * require the two individual symbols instead, then verify order on the source.
+ * The same code-point policy applies to the query and to every pronunciation. */
+const unit = (c: string) => 'u' + c.codePointAt(0)!.toString(16);
+const pair = (a: string, b: string) => 'b' + a + b;
+const latin = (c: string) => c >= 'a' && c <= 'z';
+
 export function phoneticTokens(text: string): string[] {
   const tokens = new Set<string>();
   let previous = new Set<string>();
+  const table = tableFor({});
   for (const char of text.toLowerCase()) {
-    const variants = forms(char, {});
+    const variants = forms(char, {}, table);
     if (variants.length > 1) tokens.add('han');
     const tails = new Set<string>();
     for (const form of variants) {
       const letters = [...form];
       for (let i = 0; i < letters.length; i++) {
-        tokens.add('u' + letters[i].codePointAt(0)!.toString(16));
-        if (i) tokens.add(pair(letters[i - 1], letters[i]));
+        tokens.add(unit(letters[i]));
+        if (i && latin(letters[i - 1]) && latin(letters[i])) tokens.add(pair(letters[i - 1], letters[i]));
       }
-      for (const tail of previous) tokens.add(pair(tail, letters[0]));
-      tails.add(letters.at(-1)!);
+      if (latin(letters[0])) for (const tail of previous) tokens.add(pair(tail, letters[0]));
+      const last = letters.at(-1)!;
+      if (latin(last)) tails.add(last);
     }
     previous = tails;
   }
   return [...tokens];
 }
-const pair = (a: string, b: string) => `b${a.codePointAt(0)!.toString(16)}x${b.codePointAt(0)!.toString(16)}`;
+
 export function candidateTokens(query: string): string[] {
   const chars = [...query.toLowerCase().replace(/\s+/g, '')];
-  return [
-    ...new Set(
-      chars.length > 1
-        ? chars.slice(1).map((c, i) => pair(chars[i], c))
-        : chars.map((c) => 'u' + c.codePointAt(0)!.toString(16)),
-    ),
-  ];
+  if (chars.length < 2) return chars.map(unit);
+  const tokens = new Set<string>();
+  for (let i = 1; i < chars.length; i++) {
+    const a = chars[i - 1], b = chars[i];
+    if (latin(a) && latin(b)) tokens.add(pair(a, b));
+    else { tokens.add(unit(a)); tokens.add(unit(b)); }
+  }
+  return [...tokens];
 }

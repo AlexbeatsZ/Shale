@@ -56,6 +56,9 @@ interface DesktopConfig {
 
 let serverProcess: ServerProcess | undefined;
 let serverReady = false;
+let shuttingDown = false;
+const restartAttempts: number[] = [];
+const loadingWindows = new WeakSet<BrowserWindow>();
 const rendererReady = new WeakSet<BrowserWindow>();
 let serverPort = 0;
 let mainWindow: BrowserWindow | null = null;
@@ -117,6 +120,7 @@ function requestWindowClose(window: BrowserWindow, quit: boolean): Promise<void>
       // Keep HTTP/WS, script IPC and browser helpers alive until it really closes.
       if (!await closePreparedWindow(window)) return;
       if (quitRequested) {
+        shuttingDown = true;
         remoteMcp?.stop();
         const helpers = await Promise.allSettled([userscripts?.stop()]);
         for (const helper of helpers) if (helper.status === 'rejected') console.error('[desktop shutdown]', helper.reason);
@@ -204,32 +208,69 @@ function augmentedPath(): string {
   return parts.join(path.delimiter);
 }
 
-async function startServer(cfg: DesktopConfig): Promise<void> {
-  const options = {
+function createServerProcess(cfg: DesktopConfig, initialVault?: string): ServerProcess {
+  const instance = new ServerProcess({
     executable: process.execPath, entry: serverEntry(), dataDir: DATA_DIR(), logFile: LOG_FILE(),
     env: {
       ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_ENV: 'production',
       DATA_DIR: DATA_DIR(), VAULT_PATH: cfg.vaultPath,
-      SHALE_INITIAL_VAULT: initialVaultChoice,
+      SHALE_INITIAL_VAULT: initialVault,
       SHALE_REQUIRE_VAULT: '1',
       ALLOWED_ROOTS_JSON: JSON.stringify([os.homedir(), cfg.vaultPath].filter(Boolean)),
       PATH: augmentedPath(),
     },
     onExit: (error: Error) => {
+      if (serverProcess !== instance || shuttingDown) return;
       serverReady = false;
       remoteMcp?.stop();
-      dialog.showErrorBox('本地服务已停止', `${error.message}\n请重新启动 Shale，当前页面的编辑仍保留在窗口中。`);
-      mainWindow?.webContents.send('desktop:server-stopped');
+      void recoverServer(cfg, instance, error).catch(failure => {
+        if (shuttingDown) return;
+        dialog.showErrorBox('本地服务已停止', `${failure.message}\n自动恢复失败，请先复制未保存的编辑，再重新启动 Shale。`);
+        mainWindow?.webContents.send('desktop:server-stopped');
+      });
     },
-  };
-  // Retry only before a workspace has loaded. Never replace a running editor's origin.
-  serverProcess = new ServerProcess(options);
+  });
+  return instance;
+}
+
+// A loaded editor owns this origin. Let its WebSocket reconnect and its
+// existing CAS writer retry in place. Never navigate it or replay agent work.
+async function recoverServer(cfg: DesktopConfig, failed: ServerProcess, error: Error) {
+  await failed.stop();
+  while (!shuttingDown) {
+    const now = Date.now();
+    while (restartAttempts.length && now - restartAttempts[0] >= 300_000) restartAttempts.shift();
+    if (restartAttempts.length >= 2) throw error;
+    restartAttempts.push(now);
+    await new Promise(resolve => setTimeout(resolve, restartAttempts.length * 750));
+    if (shuttingDown) return;
+    // Omit the one-shot Vault choice. settings.json owns the current Vault.
+    const replacement = serverProcess = createServerProcess(cfg);
+    try {
+      await replacement.start(serverPort);
+    } catch (failure) {
+      await replacement.stop();
+      error = failure instanceof Error ? failure : new Error(String(failure));
+      continue;
+    }
+    if (shuttingDown) return;
+    serverReady = true;
+    replacement.record('server recovered on original port');
+    if (mainWindow && loadingWindows.delete(mainWindow))
+      void mainWindow.loadURL(baseUrl(serverPort)).catch(console.error);
+    void remoteMcp?.start().catch(console.error);
+    return;
+  }
+}
+
+async function startServer(cfg: DesktopConfig): Promise<void> {
+  serverProcess = createServerProcess(cfg, initialVaultChoice);
   try {
     serverPort = await serverProcess.start();
   } catch (error) {
     await serverProcess.stop();
     if (quitRequested || finishingQuit || quitRequest) throw error;
-    serverProcess = new ServerProcess(options);
+    serverProcess = createServerProcess(cfg, initialVaultChoice);
     serverPort = await serverProcess.start();
   }
   serverReady = true;
@@ -388,6 +429,7 @@ function createWindow(starting = false): void {
 
   // Show a real window before cold Vault indexing. A second click must focus
   // this window rather than looking as though the first launch did nothing.
+  if (starting) loadingWindows.add(mainWindow);
   void mainWindow.loadURL(starting ? `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Shale</title>
 <style>html{color-scheme:dark}body{margin:0;background:#1e1e1e;color:#91d5ad;display:grid;place-content:center;height:100vh}.drag{-webkit-app-region:drag;position:fixed;inset:0 140px auto 0;height:32px}[role=status]{animation:appear 200ms cubic-bezier(.2,0,0,1) 150ms both}@keyframes appear{from{opacity:0}}@media(prefers-reduced-motion:reduce){[role=status]{animation:none}}${startupLoaderCss}</style></head>
@@ -779,9 +821,10 @@ if (!app.requestSingleInstanceLock()) {
       };
       powerMonitor.on('suspend', () => pauseSyncOnPower(300_000));
       powerMonitor.on('resume', () => pauseSyncOnPower(10_000));
-      if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(baseUrl(serverPort));
-      await remote.start();
+      if (serverReady && mainWindow && loadingWindows.delete(mainWindow)) await mainWindow.loadURL(baseUrl(serverPort));
+      if (serverReady) await remote.start();
     } catch (err) {
+      shuttingDown = true;
       remoteMcp?.stop();
       await userscripts?.stop().catch(() => {});
       await serverProcess?.stop();
@@ -804,13 +847,14 @@ if (!app.requestSingleInstanceLock()) {
     if (!finishingQuit && (remoteMcp || serverProcess || userscripts)) {
       event.preventDefault();
       if (!quitRequest) quitRequest = Promise.resolve().then(async () => {
+        shuttingDown = true;
         remoteMcp?.stop();
         await Promise.all([userscripts?.stop()]);
         await serverProcess?.stop();
         finishingQuit = true;
         app.quit();
       })
-        .catch(error => dialog.showErrorBox('无法退出 Shale', String(error))).finally(() => { quitRequest = undefined; });
+        .catch(error => { shuttingDown = false; dialog.showErrorBox('无法退出 Shale', String(error)); }).finally(() => { quitRequest = undefined; });
       return;
     }
   });

@@ -161,3 +161,27 @@ it('publishes exact source patches before snapshots, including grouped undo/redo
   expect(batches).toHaveLength(count);
   off();
 });
+
+it('persists the continued answer after saving a clean interrupted turn', async () => {
+  const writer = vi.fn(async () => ({ revision: 'r2' }));
+  const doc = new DocumentSession('turn.md', 'partial', 'r1', writer);
+  await doc.save();
+  expect(writer).not.toHaveBeenCalled();
+  doc.setText('partial answer');
+  await doc.save();
+  expect(writer).toHaveBeenCalledWith('turn.md', 'partial answer', 'r1');
+  expect(doc.snapshot.dirty).toBe(false);
+});
+
+it('can save again after a writer throws synchronously', async () => {
+  let first = true;
+  const doc = new DocumentSession('test.md', 'before', 'r1', () => {
+    if (first) { first = false; throw new Error('offline'); }
+    return Promise.resolve({ revision: 'r2' });
+  });
+  doc.setText('after');
+  await expect(doc.save()).rejects.toThrow('offline');
+  await doc.save();
+  expect(doc.snapshot.revision).toBe('r2');
+  expect(doc.snapshot.dirty).toBe(false);
+});

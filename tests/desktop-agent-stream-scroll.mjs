@@ -25,10 +25,14 @@ const server = createServer(async (req,res) => {
   send = content => delta({content});
   done = () => res.end('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
   if (request.messages.at(-1).content === '工具中断') {
-    send('已核对能级关系。');
+    send('正在读取资料。');
     delta({tool_calls:[{index:0,id:'lookup',type:'function',function:{name:'read_file',arguments:'{"path":"外部.md"}'}}]});
     res.end('data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}\n\ndata: [DONE]\n\n');
-  } else if(request.messages.at(-1).role === 'tool') res.end('data: {');
+  } else if(request.messages.at(-1).role === 'tool') {
+    // Text before a tool call is progress. Truncate an actual answer after it.
+    send('已核对能级关系。');
+    res.end('data: {');
+  }
   else if (request.messages.at(-1).content.includes('已核对能级关系。')) { send('接着计算。'); done(); }
 });
 try {
@@ -103,13 +107,22 @@ try {
   const start = await y();
   await sync('课程引入','课程概述');
   const offsets = [];
+  // The provider is still streaming in the desktop host when the local
+  // file service dies. Verify every delta reaches disk without a new turn.
+  const origin = new URL(page.url()).origin;
+  const {pid,url} = JSON.parse(await fs.readFile(path.join(data,'operations-endpoint.json'),'utf8'));
+  assert.equal(url,origin);
+  assert.ok(Number.isSafeInteger(pid) && pid>1 && pid!==app.process().pid);
+  assert.deepEqual(await (await fetch(origin+'/healthz')).json(),{ok:true,pid});
+  process.kill(pid,'SIGKILL');
   for(let i=0;i<36;i++) {
     send('逐步推导 '+i+'。\n\n$$E_{'+i+'}=h\\nu$$\n\n');
     await page.waitForTimeout(85);
     offsets.push(await y()-start);
     if(i===14 && process.env.SHALE_STREAM_SHOT) await page.screenshot({path:process.env.SHALE_STREAM_SHOT,scale:'css'});
   }
-  await expect.poll(read).toContain('逐步推导 35');
+  await expect.poll(read,{timeout:20000}).toContain('逐步推导 35');
+  assert.notEqual((await (await fetch(origin+'/healthz')).json()).pid,pid);
   await page.getByTitle('滚动到底部').click();
   await expect.poll(gap).toBeLessThan(2);
   for (let i=0;i<7;i++) await page.mouse.wheel(0,-130);
@@ -138,18 +151,22 @@ try {
   const result = await read();
   assert.ok(result.includes('课程概述') && !result.includes('state=streaming'));
   assert.equal(result.split('持续输出').length,2);
+  for(let i=0;i<48;i++) assert.equal(result.split('逐步推导 '+i+'。').length,2);
   await page.getByTitle('滚动到底部').click();
   await expect.poll(gap).toBeLessThan(2);
   await draft.fill('工具中断'); await draft.press('Enter');
-  await expect(page.getByTitle('从中断处继续写')).toBeVisible({timeout:15000});
+  // The tool response is truncated on all six attempts. Wait through the
+  // five exponential backoffs (up to ~35s) before manual continuation.
+  await expect(page.getByTitle('从中断处继续写')).toBeVisible({timeout:50000});
+  assert.equal(requests.filter(request=>request.messages.at(-1).role==='tool').length,6);
   await page.getByTitle('从中断处继续写').click();
   await expect.poll(read,{timeout:10000}).toContain('已核对能级关系。接着计算。');
   assert.equal((await read()).split('工具中断').length,2);
-  assert.equal(requests.length,4);
+  assert.equal(requests.length,9);
   // An external writer modified this exact turn. It must win, even
   // when the conversation and question IDs have not changed.
   await draft.fill('并发保护'); await draft.press('Enter');
-  await expect.poll(()=>requests.length).toBe(5);
+  await expect.poll(()=>requests.length).toBe(10);
   send('待同步正文。');
   await expect.poll(read).toContain('待同步正文。');
   await page.waitForTimeout(250);
@@ -163,10 +180,14 @@ try {
   assert.deepEqual(errors,[]);
   console.log('PASS saved stream, two external replacements, public progress and resume');
 } catch(error) {
+  console.error(error);
   if(page) console.log((await page.locator('body').innerText()).slice(-650));
   throw error;
 } finally {
   server.closeAllConnections(); server.close();
-  if (app) await app.close().catch(()=>{});
+  if (app) {
+    const timeout = setTimeout(()=>app.process().kill('SIGKILL'),10000);
+    try { await app.close().catch(()=>{}); } finally { clearTimeout(timeout); }
+  }
   await fs.rm(root,{recursive:true,force:true});
 }

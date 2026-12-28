@@ -57,6 +57,12 @@ export class QmdEngine {
   private loading: Promise<void> | undefined;
   private loadFailed = false;
   private readonly pending = new Map<string, QmdDoc | null>();
+  // MiniSearch.remove needs the exact indexed fields. Keep only a small working
+  // set of live revisions for repeated writes, never a vault-wide copy of bodies.
+  private readonly recent = new Map<string, { doc: QmdDoc; units: number }>();
+  private recentUnits = 0;
+  private readonly weights = new Map<string, number>();
+  private discardedUnits = 0;
   /** Grammar the parsed notes in this engine were built with; a saved cache is valid only for it. */
   readonly syntax = markdownSyntaxSignature();
   constructor(readonly catalog: VaultCatalog = activeCatalog) {
@@ -122,23 +128,50 @@ export class QmdEngine {
     this.indexDoc(rel, doc);
   }
 
-  private indexDoc(rel: string, doc: QmdDoc | null): void {
-    if (doc) {
-      for (const field of FIELDS) doc['py_' + field] = phoneticTokens(doc[field]).join(' ');
-      if (this.mini.has(rel)) this.mini.replace(doc);
-      else this.mini.add(doc);
-    } else if (this.mini.has(rel)) this.mini.discard(rel);
-    this.vacuumDiscarded();
+  private forgetRecent(rel: string) {
+    const old = this.recent.get(rel);
+    if (old) {
+      this.recent.delete(rel);
+      this.recentUnits -= old.units;
+    }
+    return old?.doc;
   }
 
-  /**
-   * Every replace/discard leaves stale postings. Batched (auto) vacuuming awaits
-   * while iterating the radix tree and crashes when edits interleave, so clean in
-   * one unbatched pass that finishes synchronously before any other mutation.
-   */
-  private vacuumDiscarded(): void {
-    if (this.mini.dirtCount >= 1000 && this.mini.dirtFactor >= 0.1)
+  private indexDoc(rel: string, doc: QmdDoc | null, incremental = true): void {
+    const prior = this.recent.get(rel)?.doc;
+    if (doc && prior && FIELDS.every(field => doc[field] === prior[field])) return;
+    let units = 0;
+    if (doc) {
+      for (const field of FIELDS) {
+        const phonetic = phoneticTokens(doc[field]).join(' ');
+        doc['py_' + field] = phonetic;
+        units += doc[field].length + phonetic.length;
+      }
+    }
+    const previous = this.forgetRecent(rel);
+    if (previous) this.mini.remove(previous);
+    else if (this.mini.has(rel)) {
+      this.mini.discard(rel);
+      // Restored caches omit field sizes. Charge a full body on the first edit.
+      this.discardedUnits += this.weights.get(rel) ?? MAX_BODY;
+    }
+    this.weights.delete(rel);
+    if (doc) {
+      this.mini.add(doc);
+      this.weights.set(rel, units);
+      if (incremental && this.ready && units <= 2_000_000) {
+        this.recent.set(rel, { doc, units });
+        this.recentUnits += units;
+        while (this.recent.size > 32 || this.recentUnits > 2_000_000)
+          this.forgetRecent(this.recent.keys().next().value!);
+      }
+    }
+    // Cold paths still use discard. Never yield inside the radix-tree walk:
+    // interleaved mutations invalidate MiniSearch's batched vacuum iterator.
+    if (this.discardedUnits >= 4_000_000 || this.mini.dirtCount >= 1000) {
+      this.discardedUnits = 0;
       void this.mini.vacuum({ batchSize: Number.MAX_SAFE_INTEGER });
+    }
   }
 
   async rename(from: string, to: string): Promise<void> {
@@ -474,7 +507,7 @@ export class QmdEngine {
           try {
             const note = parseNote(rel, await readFileText(rel));
             this.catalog.putNote(rel, note);
-            this.indexDoc(rel, this.fromNote(rel, note));
+            this.indexDoc(rel, this.fromNote(rel, note), false);
           } catch (error) {
             if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT')
               console.warn('[vault index] deferred note unreadable', rel, error);

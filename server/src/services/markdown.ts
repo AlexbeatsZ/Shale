@@ -21,7 +21,9 @@ export function parseNote(rel: string, raw: string): ParsedNote {
   let frontmatter: Record<string, unknown> = {};
   let body = raw;
   try {
-    const fm = matter(raw);
+    // gray-matter 4 caches by full source (including the original Buffer) when
+    // options are omitted. Each streamed save is unique, even without YAML.
+    const fm = matter(raw, {});
     frontmatter = (fm.data ?? {}) as Record<string, unknown>;
     body = fm.content;
   } catch {

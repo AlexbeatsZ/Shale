@@ -18,19 +18,25 @@ One `TargetIndex` resolves exact paths, with scope filtering before precedence a
 ambiguity decisions. Graph resolution retains Markdown-only scope and its existing
 attachment-node representation. No link resolution uses pinyin.
 
-One MiniSearch instance owns original and phonetic fields. Phonetic bigrams are
-generated over per-character pronunciation alternatives, retaining only adjacent
-suffix state rather than whole transliteration products. Candidate documents are
+One MiniSearch instance owns original and phonetic fields. In search schema
+`pinyin-3-simplified`, each pronunciation contributes individual code points.
+Adjacent Latin letters also contribute pairs, including across readings and initials.
+At other boundaries the query requires both individual symbols, which avoids
+materializing every pair of Han characters and mixed alternatives. Candidate documents are
 verified with the shared matcher before becoming results. UTF-16 source ranges
 drive body contexts. Arbitrary custom fuzzy-sound rules use the Han candidate
 token as a conservative fallback; these queries can inspect many Chinese notes.
 No second search library, persistent phonetic database or watcher is introduced.
 
-Replace/discard leave stale postings. MiniSearch's batched vacuum (including
-`autoVacuum`) awaits between batches while iterating its radix tree, and an
-interleaved save crashed `TreeIterator.dive`, so `autoVacuum` stays off. The engine
-vacuums once `dirtCount >= 1000` and `dirtFactor >= 0.1` with an unbounded batch
-size, which finishes synchronously inside the triggering mutation. Small vaults can restore
+Parse notes with explicit options to bypass gray-matter's global cache of
+source strings and original buffers. Retain the exact indexed fields of at
+most 32 recently edited paths and 2,000,000 UTF-16 units in total, excluding
+bulk indexing. Ignore identical fields and remove a previous hot revision
+synchronously before adding its replacement. Cold edits discard postings.
+Vacuum after 1,000 discarded documents or 4,000,000 estimated field units,
+charging MAX_BODY for a cache entry of unknown size. Keep autoVacuum off and
+use one unbatched pass. Yielding during radix-tree iteration previously let
+a concurrent edit invalidate `TreeIterator.dive`. Small vaults can restore
 the parsed cache with `MiniSearch.loadJSAsync`.
 
 Above 16 MiB of visible Markdown, publish the catalog and graph before building

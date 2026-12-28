@@ -22,7 +22,7 @@ export class ServerProcess {
     onExit(error: Error): void;
   }) {}
 
-  async start(): Promise<number> {
+  async start(port = 0): Promise<number> {
     if (this.stopping) throw new Error('本地服务启动已取消');
     const { executable, entry, dataDir, logFile, env } = this.options;
     await fs.mkdir(dataDir, { recursive: true });
@@ -43,7 +43,7 @@ export class ServerProcess {
     const startedAt = Date.now();
     log.write(`\n[desktop] starting server at ${new Date(startedAt).toISOString()}\n`);
     const child = this.child = spawn(executable, [entry], {
-      env: { ...env, PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], windowsHide: true,
+      env: { ...env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], windowsHide: true,
     });
     let failure: Error | undefined;
     let ready = false;
@@ -59,16 +59,17 @@ export class ServerProcess {
     let deadline = Date.now() + 120_000;
     while (Date.now() < deadline) {
       if (failure) throw failure;
+      if (this.stopping) throw new Error('本地服务启动已取消');
       try {
         const endpoint = JSON.parse(await fs.readFile(startingEndpoint, 'utf8').catch(() => fs.readFile(endpointFile, 'utf8')));
         const url = new URL(endpoint.url);
-        if (endpoint.protocol !== 1 || endpoint.pid !== child.pid || url.protocol !== 'http:' || url.hostname !== '127.0.0.1')
+        if (endpoint.protocol !== 1 || endpoint.pid !== child.pid || (port && Number(url.port) !== port) || url.protocol !== 'http:' || url.hostname !== '127.0.0.1')
           throw new Error('无效本地服务端点');
         const response = await fetch(new URL('/healthz', url), { signal: AbortSignal.timeout(1500) });
         const health = await response.json() as { ok?: boolean; pid?: number };
         if (health.pid === child.pid) {
           deadline = Date.now() + 120_000;
-          if (response.ok && health.ok) {
+          if (response.ok && health.ok && !failure && !this.stopping) {
             ready = true;
             log.write(`[desktop] server healthy after ${Date.now() - startedAt}ms\n`);
             return Number(url.port);
