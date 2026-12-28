@@ -154,19 +154,28 @@ try {
   for(let i=0;i<48;i++) assert.equal(result.split('逐步推导 '+i+'。').length,2);
   await page.getByTitle('滚动到底部').click();
   await expect.poll(gap).toBeLessThan(2);
+  // Force invoke completion to beat the final delta notification.
+  await app.evaluate(({ BrowserWindow }) => {
+    const contents = BrowserWindow.getAllWindows().find(win => win.webContents.getURL().startsWith('http://127.0.0.1:')).webContents;
+    const send = contents.send.bind(contents);
+    contents.send = (channel,...args) => {
+      if (channel === 'agent:delta' && args[1] === '已核对能级关系。') return;
+      return send(channel,...args);
+    };
+  });
   await draft.fill('工具中断'); await draft.press('Enter');
-  // The tool response is truncated on all six attempts. Wait through the
-  // five exponential backoffs (up to ~35s) before manual continuation.
-  await expect(page.getByTitle('从中断处继续写')).toBeVisible({timeout:50000});
-  assert.equal(requests.filter(request=>request.messages.at(-1).role==='tool').length,6);
+  // Once the tool follow-up emits text, only the user may continue it.
+  await expect(page.getByText(/未自动重发/)).toBeVisible({timeout:10000});
+  await expect(page.getByTitle('从中断处继续写')).toBeVisible();
+  assert.equal(requests.filter(request=>request.messages.at(-1).role==='tool').length,1);
   await page.getByTitle('从中断处继续写').click();
   await expect.poll(read,{timeout:10000}).toContain('已核对能级关系。接着计算。');
   assert.equal((await read()).split('工具中断').length,2);
-  assert.equal(requests.length,9);
+  assert.equal(requests.length,4);
   // An external writer modified this exact turn. It must win, even
   // when the conversation and question IDs have not changed.
   await draft.fill('并发保护'); await draft.press('Enter');
-  await expect.poll(()=>requests.length).toBe(10);
+  await expect.poll(()=>requests.length).toBe(5);
   send('待同步正文。');
   await expect.poll(read).toContain('待同步正文。');
   await page.waitForTimeout(250);

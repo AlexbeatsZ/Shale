@@ -165,3 +165,13 @@ it('preserves valid calls alongside conflicting and missing IDs, deduplicating t
   expect(items).toHaveLength(4);
   expect(items.at(-1)).toEqual(output.at(-1));
 });
+
+it('does not retract text on empty or duplicate final markers', async () => {
+  const phase = (phase: string) => ({ type:'response.output_item.added', item:{type:'message', phase} });
+  const text = (delta: string) => ({ type:'response.output_text.delta', delta });
+  const events: (boolean | string)[] = [];
+  await streamAnswer(sse(phase('commentary'), phase('final_answer'), text('甲'), phase('final_answer'),
+    text('乙'), { type:'response.completed', response:{status:'completed'} }),
+    true, part => events.push(part), true, undefined, value => events.push(value));
+  expect(events).toEqual([true, '甲', '乙']);
+});

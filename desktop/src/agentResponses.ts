@@ -100,6 +100,8 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
   }
   const reader = response.body.getReader(), decoder = new TextDecoder();
   let rest = '', emitted = 0, finished = false;
+  let phase: boolean | undefined;
+  let finalStarted = false;
   try {
     while (true) {
       const { done, value } = await reader.read().catch(error => {
@@ -140,13 +142,20 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
         if (enabled && event.choices?.[0]?.finish_reason === 'tool_calls' && !calls.hasChatCalls)
           throw new ToolsUnavailable();
         if (plan && event.type === 'response.output_item.added' && event.item?.type === 'message' &&
-            (event.item.phase === 'final_answer' || event.item.phase === 'commentary')) final?.(event.item.phase === 'final_answer');
+            (event.item.phase === 'final_answer' || event.item.phase === 'commentary')) phase = event.item.phase === 'final_answer';
         if (plan && event.type === 'response.completed' && event.response?.status === 'completed') {
           const items = calls.finish();
           if (emitted || items.length) return items;
         }
         const piece = plan ? event.type === 'response.output_text.delta' ? event.delta : null : event.choices?.[0]?.delta?.content;
         if (typeof piece === 'string' && piece.length) {
+          // An empty message or a repeated final marker must not clear an answer.
+          // Keep phase state local until the stream actually delivers text.
+          if (phase !== undefined) {
+            if (!finalStarted) final?.(phase);
+            if (phase) finalStarted = true;
+            phase = undefined;
+          }
           emitted += piece.length;
           if (enabled) calls.text(piece);
           delta(piece);

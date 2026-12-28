@@ -9,11 +9,11 @@ const done = 'data: {"type":"response.completed","response":{"status":"completed
 const ok = () => new Response(piece('完成') + done);
 function run(fetch: Transport, broker = true) {
   const controller = new AbortController();
-  const status = vi.fn(), delta = vi.fn(), replace = vi.fn();
+  const status = vi.fn(), delta = vi.fn();
   const result = requestAnswer(fetch, 'https://example.test/responses', { method: 'POST', body: 'fixed' }, {
-    broker, plan: true, tools: true, signal: controller.signal, delta, recovery: { status, replace },
+    broker, plan: true, tools: true, signal: controller.signal, delta, recovery: { status },
   });
-  return { controller, status, result, delta, replace };
+  return { controller, status, result, delta };
 }
 
 it('honors Retry-After, reuses the request, and budgets HTTP and SSE separately', async () => {
@@ -92,17 +92,34 @@ it('stops immediately during a server-directed wait', async () => {
   expect(fetch).toHaveBeenCalledOnce();
 });
 
-it('keeps the initial fragment until a complete replacement and drops incomplete tool calls', async () => {
-  const fetch = vi.fn<Transport>()
-    .mockResolvedValueOnce(new Response(piece('保留') + 'data: {"type":"response.output_item.done","item":{"type":"function_call","call_id":"a","name":"run","arguments":"{}"}}\n\n'))
-    .mockResolvedValueOnce(new Response(piece('丢弃') + 'data: {"type":"response.failed","response":{"error":{"code":"upstream_stream_error"}}}\n\n'))
-    .mockResolvedValueOnce(ok());
-  const { result, delta, replace } = run(fetch);
+it.each([
+  ['EOF', ''],
+  ['malformed ending', 'data: {'],
+  ['upstream failure', 'data: {"type":"response.failed","response":{"error":{"code":"upstream_stream_error"}}}\n\n'],
+  ['unfinished tool call', 'data: {"type":"response.output_item.done","item":{"type":"function_call","call_id":"a","name":"run","arguments":"{}"}}\n\n'],
+])('never replays published text after %s', async (_, suffix) => {
+  const fetch = vi.fn<Transport>().mockResolvedValueOnce(new Response(piece('保留') + suffix)).mockResolvedValueOnce(ok());
+  const { result, delta, status } = run(fetch);
+  const check = expect(result).rejects.toThrow('未自动重发');
   await vi.runAllTimersAsync();
-  expect(await result).toEqual([]);
-  expect(delta.mock.calls).toEqual([['保留'], ['完成']]);
-  expect(replace).toHaveBeenCalledOnce();
-  expect(replace.mock.invocationCallOrder[0]).toBeLessThan(delta.mock.invocationCallOrder[1]);
+  await check;
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(delta.mock.calls).toEqual([['保留']]);
+  expect(status).not.toHaveBeenCalled();
+});
+
+it('does not replay chat text when the connection breaks after an earlier 502', async () => {
+  const fetch = vi.fn<Transport>().mockResolvedValueOnce(new Response('', {status:502}))
+    .mockResolvedValueOnce(new Response('data: {"choices":[{"delta":{"content":"正文"}}]}\n\n'));
+  const delta = vi.fn();
+  const result = requestAnswer(fetch, 'https://example.test', {body:'fixed'}, {
+    plan:false, tools:true, signal:new AbortController().signal, delta,
+  });
+  const check = expect(result).rejects.toThrow('未自动重发');
+  await vi.runAllTimersAsync();
+  await check;
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(delta.mock.calls).toEqual([['正文']]);
 });
 
 it('retries an idle request but never a user abort', async () => {

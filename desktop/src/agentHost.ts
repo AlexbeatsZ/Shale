@@ -25,7 +25,7 @@ import path from 'node:path';
 import { login, renew, type Grant } from './agentLogin';
 import { runCodex } from './agentCodex';
 import { pageContext, validWindow } from './agentContext';
-import { requestAnswer, type Recovery } from './agentRetry';
+import { PartialAnswerInterrupted, requestAnswer, type Recovery } from './agentRetry';
 import { ContextExceeded, MINIMAL_RESPONSES_INSTRUCTIONS, endpoint, openAI, permission, requestBody, validateTurn, type Transport } from './agentResponses';
 import type { AgentActivity, AgentInput, AgentAccount, AgentModel, AgentTurn } from './agentTypes';
 import { createAgentSecureStorage, type AgentSecureStorage } from './agentSecureStorage';
@@ -517,7 +517,6 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           }, instructions, meter);
           return [];
         }
-        const before = activity.length;
         let internal = '';
         const receive = (text: string) => {
           if (text) deadline.progress();
@@ -528,15 +527,6 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           status: data => {
             if (!work && !naming && !win.isDestroyed() && !signal.aborted)
               win.webContents.send('agent:interaction', turn.id, { type: 'reconnecting', data });
-          },
-          replace: () => {
-            internal = '';
-            if (stream !== delta) return;
-            answer = '';
-            commentary = false;
-            activity.length = before;
-            if (!win.isDestroyed())
-              win.webContents.send('agent:interaction', turn.id, { type: 'activity', data: activity, final: false });
           },
         };
         const sendDirect = async () => {
@@ -915,6 +905,11 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     } catch (error) {
       void agentLog({ stage: naming ? '标题' : work ? '记忆' : '正式回答', event: 'error',
         failed: !signal.aborted });
+      // A rejected invoke can overtake the last delta. Return the complete
+      // partial snapshot as on success, without committing a finished turn.
+      if (error instanceof PartialAnswerInterrupted && !signal.aborted && !work && !naming && !commentary && answer.trim()) {
+        return { interrupted: error.message, answer, activity, compressed: 0, usedSkills: [] };
+      }
       // Fetch may replace the controller's reason with a generic AbortError.
       if (signal.aborted && signal.reason instanceof Error && signal.reason.name !== 'AbortError') throw signal.reason;
       throw error;

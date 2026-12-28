@@ -61,7 +61,8 @@ const server = createServer(async (req, res) => {
   }
   if (requests === commands.length + 2) {
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    res.write('data: {"type":"response.output_text.delta","delta":"暂存旧片段"}\n\n');
+    // A failure before any text can still recover automatically.
+    res.write('data: {"type":"response.output_item.added","item":{"type":"message","phase":"commentary"}}\n\n');
     return res.end('data: {"type":"response.failed","response":{"error":{"code":"upstream_stream_error"}}}\n\n');
   }
   const next = requests > commands.length ? requests - 2 : requests;
@@ -177,7 +178,7 @@ try {
   assert.doesNotMatch(await fs.readFile(path.join(profile, 'agent', 'logs', 'agent.log'), 'utf8'),
     /化学一号|课堂二号|gateway error|找到了六张图|echo check|暂存旧片段|第一讲/);
   await draft.fill('第二讲'); await draft.press('Enter');
-  await expect(page.getByText(/未收到完整结束事件/)).toBeVisible({ timeout: 45000 });
+  await expect(page.getByText(/未自动重发/)).toBeVisible({ timeout: 10000 });
   await expect.poll(read).toContain('state=streaming');
   await assert.rejects(fs.stat(path.join(profile, 'agent', 'recovery')), {code:'ENOENT'});
   await page.reload();
@@ -189,7 +190,7 @@ try {
   const doc = await read();
   assert.equal(doc.split(lesson).length, 2);
   assert.equal(doc.split(partial).length, 2);
-  assert.equal(requests, commands.length + 3 + 6);
+  assert.equal(requests, commands.length + 3 + 1);
   assert.doesNotMatch(JSON.stringify(turns.at(-1)), /找到了六张图|echo check|step-1/);
   console.log('PASS complete long lesson saved once, truncated response recovered after reload, no replay');
   await fs.writeFile(path.join(vault, '例题.md'), '取值是四十二');

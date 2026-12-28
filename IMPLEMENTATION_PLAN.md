@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-27（长时编辑内存与桌面服务恢复）
+Cập nhật lần cuối: 2026-12-28（学习回答防重发）
+
+- [x] PRD 1.209 学习回答防重发。1,346 项单元及 Mac 0.2.93 隔离实包通过，含同文分屏、空响应重连、正文断流及手动续写。
 
 - [x] PRD 1.208 控制解析和索引内存、同源恢复及续写保存。1,341 项单元、生产构建、三端类型检查、隔离实包与 Mac 0.2.92 原位部署验证通过。
 
@@ -1448,6 +1450,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-28 PRD 1.209 桌面端已有正文的模型步骤停止自动重发，保留中断快照，分屏只在显式续写时再发一次。
 
 - 2026-12-27 PRD 1.208 修复长对话流式保存积累旧原文与失效索引的问题，修正共享保存队列，实包验证断线、冲突、续写和正常退出。
 

@@ -2,8 +2,9 @@ import { ContextExceeded, streamAnswer, StreamInterrupted, type Transport } from
 import type { TurnMeter } from './agentUsage';
 
 const requestLimit = 4, streamLimit = 5;
+export class PartialAnswerInterrupted extends Error {}
 export interface RequestDiagnostic {
-  event: 'response' | 'error' | 'retry'; status?: number; code?: string; attempt: number; delayMs?: number;
+  event: 'response' | 'error' | 'retry' | 'partial_preserved'; status?: number; code?: string; attempt: number; delayMs?: number;
 }
 type Attempt = {
   signal: AbortSignal;
@@ -18,7 +19,6 @@ type Attempt = {
 };
 export interface Recovery {
   status: (message?: string) => void;
-  replace: () => void;
 }
 
 function delay(attempt: number, after: string | null) {
@@ -71,10 +71,11 @@ async function readFailure(response: Response) {
 // One immutable POST per inference. Tool execution lives outside this loop.
 export async function requestAnswer(fetch: Transport, url: string, init: RequestInit & { body: string }, opts: Attempt) {
   const { signal, recovery, plan, tools, meter, final, delta, diagnose } = opts;
-  let requests = 0, streams = 0, published = false;
+  let requests = 0, streams = 0;
   try {
     for (;;) {
       signal.throwIfAborted();
+      let receivedText = false;
       const idle = new AbortController();
       const timer = setTimeout(() => idle.abort(), 300_000);
       let response: Response | undefined;
@@ -112,33 +113,24 @@ export async function requestAnswer(fetch: Transport, url: string, init: Request
           attempt = ++requests;
           limit = requestLimit;
         } else {
-          // A replacement stream may fail too. Keep the original draft visible
-          // and durable until a complete replacement (including calls) exists.
-          if (!published && (requests || streams)) recovery?.status();
-          const replacement: (string | boolean)[] | undefined = published ? [] : undefined;
-          const emit = (part: string | boolean) => {
-            published = true;
-            if (typeof part === 'string') delta(part);
-            else final?.(part);
-          };
-          const receive = (part: string | boolean) => {
-            if (!replacement) return emit(part);
-            const last = replacement.length - 1;
-            if (typeof part === 'string' && typeof replacement[last] === 'string') replacement[last] += part;
-            else replacement.push(part);
-          };
-          const items = await streamAnswer(response, plan, receive, tools, meter, receive, () => timer.refresh());
+          if (requests || streams) recovery?.status();
+          // A repeated POST generates a new answer and can incur new usage.
+          // The manual continuation path owns any text we have already received.
+          const items = await streamAnswer(response, plan, text => {
+            receivedText = true;
+            delta(text);
+          }, tools, meter, final, () => timer.refresh());
           signal.throwIfAborted();
-          if (replacement) {
-            recovery?.replace();
-            for (const part of replacement) emit(part);
-          }
           return items;
         }
       } catch (error) {
         signal.throwIfAborted();
         diagnose?.({ event: 'error', attempt: requests + streams + 1 });
         if (error instanceof StreamInterrupted || (idle.signal.aborted && response?.ok)) {
+          if (receivedText) {
+            diagnose?.({ event: 'partial_preserved', attempt: requests + streams + 1 });
+            throw new PartialAnswerInterrupted('已收到部分内容，但未收到完整结束事件。为避免重复计费，未自动重发。');
+          }
           if (streams >= streamLimit) throw Error('回答中断，未收到完整结束事件。已重连 ' + streams + ' 次。');
           reason = idle.signal.aborted ? '响应超时' : '回答中断';
           after = error instanceof StreamInterrupted ? error.retryAfter : null;

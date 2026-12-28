@@ -472,7 +472,7 @@ class Conversation {
         timer ??= window.setTimeout(() => { timer = undefined; this.update({ partial: projection() }); }, 65);
       });
       const startedAt = performance.now();
-      const { answer, accounts, activity, usage, compressed, usedSkills, skillWarning } = await host.start(turn, pageKey);
+      const { answer, accounts, activity, usage, compressed, usedSkills, skillWarning, interrupted } = await host.start(turn, pageKey);
       if (accounts?.length) currentAccounts = accounts;
       activeSaves.delete(flush);
       offInteraction();
@@ -481,6 +481,10 @@ class Conversation {
       partial = prefix + answer;
       if (this.stopped) throw Error('已停止');
       checkTurn();
+      if (interrupted) {
+        if (activity) this.update({ activity: [...carried, ...activity] });
+        throw Error(interrupted);
+      }
       const completed = activity?.length ? [...carried, ...activity] : this.state.activity;
       const toolCalls = completed.filter(row => 'tool' in row).length;
       const details: AgentMessageOptions = {

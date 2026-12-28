@@ -28,13 +28,14 @@
 
 主进程复用专用入口的双向验证，只接收测试操作白名单。codex-plus 0.3.55 负责来源校验、账户实时额度检查、隔离采样、原版 Dubias 评分和最近 50 次记录。Shale 仅读展示摘要。0.3.56 起额度、测试和历史统一取 codex-plus 的当前账号别名，未设置别名才按额度顺序显示编号，不保存凭据、探针或历史副本。序号随排序变化，不能用于绑定。Astra 快测页复用同一匿名测试入口，列出全部已保存订阅账户（不受 `gpt-6.3-astra` 勾选、账户池参与状态或保留阈值影响），支持单账户快测和 2 并发批量快测，展示 `top_p` 与 1 秒静音音频 HTTP 状态（结果仅保存在当前会话内存中，关闭面板后不再拉起队列新账户）。复用其他项目代码前须重新审查双方 docs/design/ 的数据边界。
 
-## 学习请求自动恢复（PRD 1.194）
+## 学习请求自动恢复（PRD 1.194、1.209）
 
-- 参照 OpenAI Codex CLI rust-v0.162.1 的 codex-client/src/retry.rs、model-provider-info/src/lib.rs、core/src/responses_retry.rs 和 codex-api/src/sse/responses_error.rs。桌面端 codex-plus、Responses、Chat Completions 在单次推理内部重发同一份请求体。直接调用 Codex CLI 仍由 CLI 管理重试。工具只在收到完整结束事件后交给运行时，已完成的调用结果继续跟随当前模型请求。
+- 参照 OpenAI Codex CLI rust-v0.162.1 的 codex-client/src/retry.rs、model-provider-info/src/lib.rs、core/src/responses_retry.rs 和 codex-api/src/sse/responses_error.rs。桌面端 codex-plus、Responses、Chat Completions 仅在本步骤尚未收到文字时自动重发同一份请求体。直接调用 Codex CLI 仍由 CLI 管理重试。工具只在收到完整结束事件后交给运行时，已完成的调用结果继续跟随当前模型请求。
 - 每个推理步骤内，网络连接、超时、HTTP 408 和 5xx 合计最多重试 4 次。断流、缺结束事件、流式临时错误合计最多重连 5 次。两个计数在同一步内均不重置。优先遵守 Retry-After 或流式限速提示，缺省从 1 秒开始加倍并随机浮动 10%。单次等待响应或流空闲上限 5 分钟，仍受原有整轮无进展与后台任务期限约束。
 - 停止和插话取消等待与请求。HTTP 429、明确的额度或授权错误、账户池停用、配置无效、内容与输出上限不自动重放。上下文超限和工具兼容错误继续走既有分支。仅在状态栏显示临时重连信息。
-- 已经输出部分回答时，保留第一份草稿，后续尝试在内存中单独接收。拿到完整结果后仅替换当前模型步骤的片段和进度。重试耗尽时仍可找回原片段，重新打开页面不会自动恢复工具执行。重发推理可能产生额外用量。
-- 回归使用 desktop/src/agentRetry.test.ts 和 tests/desktop-agent-stream-end.mjs 的隔离服务，覆盖工具完成后的 502、断流、恢复与持续中断。
+- 同一文档的分屏共享 DocumentSession 和发送状态。每个模型步骤收到首个非空文字片段后，断流或超时立即停止自动重发。仅记录 partial_preserved 和尝试序号等诊断信息，不记录正文。工具调用前的进度仍归处理过程。空消息和重复的 final_answer 标识不得清掉已显示正文。
+- 中断时主进程随结果回传本步正文快照，避免 IPC 的结束通知先于最后一段文字抵达。页面先停止订阅，再沿用原有的版本校验与未完成保存路径。重新打开页面不自动推理。用户可手动继续写或从头重试。
+- 回归见 desktop/src/agentRetry.test.ts、agentResponses.test.ts 和 tests/desktop-agent-{split-retry,stream-end,stream-scroll}.mjs。隔离服务覆盖同文分屏计数、工具后空响应恢复、正文断流、中断快照与跨分屏续写。
 
 ## 插话、重试与对话移动（PRD 1.192）
 
