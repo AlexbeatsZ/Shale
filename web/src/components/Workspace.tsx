@@ -2,10 +2,9 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSPr
 import { useStore, GRAPH_PATH, isHomepagePath, isWebViewerPath } from '../lib/store';
 import { paneTabKey, tabKey } from '../lib/tabIdentity';
 import { activateNavigation } from '../lib/activeEditor';
-import { canOpenWorkspaceContent, workspaceContent } from '../lib/workspaceContent';
-import { TAB_DRAG_TYPE, tabDrag, sidebarDrag, draggedSidebarKey, paneDropTarget } from '../lib/tabDrag';
-import { currentFloatingViewport, isFloatModifier, placeNewFloatingWindow, setTabFloatPreview } from '../lib/floatingWindows';
-import { isMacOS } from '../lib/platform';
+import { workspaceContent } from '../lib/workspaceContent';
+import { paneDropTarget } from '../lib/tabDrag';
+import { subscribePaneDrag } from '../lib/useTabPointerDrag';
 import GraphView from './GraphView';
 import Icon from './Icon';
 import StatusBar from './StatusBar';
@@ -142,160 +141,42 @@ export default function Workspace() {
     const clear = () => {
       lastDrop.current = performance.now();
       setDrop(null);
-      setTabFloatPreview(null);
       document.body.classList.remove('is-app-dragging');
-    };
-    const previewFromNative = (e: DragEvent) => {
-      const data = e.dataTransfer;
-      if (!data) return null;
-      const isTab = data.types.includes(TAB_DRAG_TYPE);
-      const sidebar = draggedSidebarKey(data);
-      if (!isTab && !sidebar) return null;
-      const floatActive = isFloatModifier(e);
-      if (isTab) tabDrag.float = floatActive;
-      if (sidebar) sidebarDrag.float = floatActive;
-      if (!floatActive) return null;
-      const key = sidebar ?? tabDrag.path;
-      if (!key) return null;
-      const state = useStore.getState();
-      const path = sidebar
-        ? state.rightTabs.find(tab => 'sidebar:' + tab.id === sidebar)?.state.file ?? sidebar
-        : state.tabs.find(tab => tabKey(tab) === key)?.path ?? key;
-      if (!canOpenWorkspaceContent(path)) return null;
-      const title = sidebar ? sidebarDrag.title : tabDrag.title || path.split('/').pop() || path;
-      return { key, path, title };
-    };
-    const onWindowDragOver = (e: DragEvent) => {
-      if (e.target instanceof Element && e.target.closest('.tab-scroll, .editor-area')) return;
-      const info = previewFromNative(e);
-      if (!info) return;
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = isMacOS() ? 'move' : 'copy';
-      const state = useStore.getState();
-      const bounds = placeNewFloatingWindow(
-        state.floatingWindows,
-        currentFloatingViewport(),
-        { x: e.clientX, y: e.clientY },
-        state.rememberedFloatBounds[info.key] ?? state.rememberedFloatBounds[info.path],
-      );
-      setDrop(null);
-      setTabFloatPreview({ key: info.key, title: info.title, ...bounds });
-    };
-    const onWindowDrop = (e: DragEvent) => {
-      if (e.target instanceof Element && e.target.closest('.tab-scroll, .editor-area')) return;
-      const info = previewFromNative(e);
-      if (!info) return;
-      e.preventDefault();
-      e.stopPropagation();
-      tabDrag.path = null; tabDrag.title = ''; tabDrag.float = false;
-      sidebarDrag.key = null; sidebarDrag.title = ''; sidebarDrag.float = false;
-      setTabFloatPreview(null);
-      setDrop(null);
-      void useStore.getState().floatTab(info.key, { anchor: { x: e.clientX, y: e.clientY } });
     };
     window.addEventListener('dragstart', start, true);
     window.addEventListener('dragend', clear, true);
     window.addEventListener('drop', clear, true);
-    window.addEventListener('dragover', onWindowDragOver, true);
-    window.addEventListener('drop', onWindowDrop, true);
     return () => {
       window.removeEventListener('dragstart', start, true);
       window.removeEventListener('dragend', clear, true);
       window.removeEventListener('drop', clear, true);
-      window.removeEventListener('dragover', onWindowDragOver, true);
-      window.removeEventListener('drop', onWindowDrop, true);
-      setTabFloatPreview(null);
       document.body.classList.remove('is-app-dragging');
     };
   }, []);
 
-  const floatPreviewFor = (e: React.DragEvent) => {
-    const sidebar = draggedSidebarKey(e.dataTransfer);
-    const key = sidebar ?? (e.dataTransfer.types.includes(TAB_DRAG_TYPE) ? tabDrag.path : null);
-    if (!key) return null;
-    const state = useStore.getState();
-    const path = sidebar
-      ? state.rightTabs.find(tab => 'sidebar:' + tab.id === sidebar)?.state.file ?? sidebar
-      : state.tabs.find(tab => tabKey(tab) === key)?.path ?? key;
-    if (!canOpenWorkspaceContent(path)) return null;
-    const title = sidebar ? sidebarDrag.title : tabDrag.title || path.split('/').pop() || path;
-    const bounds = placeNewFloatingWindow(
-      state.floatingWindows,
-      currentFloatingViewport(),
-      { x: e.clientX, y: e.clientY },
-      state.rememberedFloatBounds[key] ?? state.rememberedFloatBounds[path],
-    );
-    return { key, title, ...bounds };
-  };
-
-  // A dragged tab replaces the pane under the pointer; without a split, the far
-  // half of the editor opens it side by side (right) or below (down).
-  const dropTarget = (e: React.DragEvent) => {
-    const host = workspace.current, area = host?.querySelector<HTMLElement>(':scope > .editor-area'), path = draggedSidebarKey(e.dataTransfer) ?? tabDrag.path;
-    if (!host || !area || !path) return null;
+  useEffect(() => subscribePaneDrag((drag, release) => {
+    const host = workspace.current, area = host?.querySelector<HTMLElement>(':scope > .editor-area');
+    if (release) lastDrop.current = performance.now();
+    if (!drag || !host || !area || !area.contains(drag.target)) { setDrop(null); return; }
+    const { key, sidebar, target, clientX, clientY } = drag;
     const origin = host.getBoundingClientRect(), box = area.getBoundingClientRect();
-    const file = useStore.getState().tabs.find(tab => (tab.id ?? tab.path) === path)?.path ?? path;
-    if (!canOpenWorkspaceContent(file)) return null;
-    const at = (view: 'main' | 'split' | 'right' | 'down', r: { left: number; top: number; width: number; height: number }) =>
-      ({ view, left: r.left - origin.left, top: r.top - origin.top, width: r.width, height: r.height });
-    const view = paneDropTarget(e.target as Element, box, e.clientX, e.clientY, !!splitPath);
-    if (splitPath && (view === 'main' || view === 'split')) {
-      const element = area.querySelector<HTMLElement>(`:scope > [data-view-id="${view}"]`);
-      return element ? at(view, element.getBoundingClientRect()) : null;
-    }
-    if (view === 'right') return at('right', { left: box.left + box.width / 2, top: box.top, width: box.width / 2, height: box.height });
-    if (view === 'down') return at('down', { left: box.left, top: box.top + box.height / 2, width: box.width, height: box.height / 2 });
-    return at('main', box);
-  };
-  const onTabDragOver = (e: React.DragEvent) => {
-    const isTab = e.dataTransfer.types.includes(TAB_DRAG_TYPE);
-    const sidebar = draggedSidebarKey(e.dataTransfer);
-    if (!isTab && !sidebar) return;
-    // Capture before CodeMirror so a tab never drops as text into the note.
-    e.preventDefault(); e.stopPropagation();
-    const floatActive = isFloatModifier(e);
-    if (isTab) tabDrag.float = floatActive;
-    if (sidebar) sidebarDrag.float = floatActive;
-    if (floatActive) {
-      e.dataTransfer.dropEffect = isMacOS() ? 'move' : 'copy';
+    const view = paneDropTarget(target, box, clientX, clientY, !!splitPath);
+    if (release) {
       setDrop(null);
-      setTabFloatPreview(floatPreviewFor(e));
+      const s = useStore.getState();
+      if (sidebar) void s.moveSidebarToCenter(key, view);
+      else if (view === 'right' || view === 'down') void s.openToSide(key, view);
+      else if (s.panes.split.path) void s.replacePane(view, key);
+      else if (paneTabKey(s) !== key) void s.showTab(key);
       return;
     }
-    setTabFloatPreview(null);
-    e.dataTransfer.dropEffect = 'move';
-    const next = dropTarget(e);
-    setDrop(prev => prev && next && (Object.keys(next) as (keyof typeof next)[]).every(key => prev[key] === next[key]) ? prev : next);
-  };
-  const onTabDrop = (e: React.DragEvent) => {
-    const isTab = e.dataTransfer.types.includes(TAB_DRAG_TYPE);
-    const sidebar = draggedSidebarKey(e.dataTransfer);
-    if (!isTab && !sidebar) return;
-    e.preventDefault(); e.stopPropagation();
-    const floatActive = isFloatModifier(e);
-    if (isTab) tabDrag.float = floatActive;
-    if (sidebar) sidebarDrag.float = floatActive;
-    setTabFloatPreview(null);
-    if (floatActive) {
-      setDrop(null);
-      const key = sidebar ?? tabDrag.path;
-      if (key) {
-        tabDrag.path = null; tabDrag.title = ''; tabDrag.float = false;
-        sidebarDrag.key = null; sidebarDrag.title = ''; sidebarDrag.float = false;
-        void useStore.getState().floatTab(key, { anchor: { x: e.clientX, y: e.clientY } });
-      }
-      return;
-    }
-    const target = dropTarget(e), path = tabDrag.path;
-    setDrop(null);
-    if (!target) return;
-    const s = useStore.getState();
-    if (sidebar) { void s.moveSidebarToCenter(sidebar, target.view); return; }
-    if (!path) return;
-    if (target.view === 'right' || target.view === 'down') void s.openToSide(path, target.view);
-    else if (s.panes.split.path) void s.replacePane(target.view, path);
-    else if (paneTabKey(s) !== path) void s.showTab(path);
-  };
+    const rect = view === 'right' ? { left: box.left + box.width / 2, top: box.top, width: box.width / 2, height: box.height }
+      : view === 'down' ? { left: box.left, top: box.top + box.height / 2, width: box.width, height: box.height / 2 }
+      : splitPath ? area.querySelector<HTMLElement>(`:scope > [data-view-id="${view}"]`)?.getBoundingClientRect() : box;
+    if (!rect) { setDrop(null); return; }
+    const next = { view, left: rect.left - origin.left, top: rect.top - origin.top, width: rect.width, height: rect.height } as const;
+    setDrop(prev => prev && (Object.keys(next) as (keyof typeof next)[]).every(key => prev[key] === next[key]) ? prev : next);
+  }), [splitPath]);
 
   // Paste uses each MarkdownView's clipboard handler, including sidebar embeds.
   const onDrop = (e: React.DragEvent) => {
@@ -311,8 +192,7 @@ export default function Workspace() {
   return (
     <div className="workspace" ref={workspace} onDrop={onDrop} onDragOver={(e) => e.preventDefault()}>
       <div className={`editor-area${splitPath ? ' is-split' : ''}${splitDirection === 'down' ? ' split-down' : ''}`}
-        style={splitTracks} onDragOverCapture={onTabDragOver} onDropCapture={onTabDrop}
-        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(null); }}>
+        style={splitTracks}>
         {(!activePath || activeIsHome) && (
           <div className="empty-state" data-view-id="main" tabIndex={-1} onPointerDownCapture={() => activateNavigation('main')} onFocusCapture={() => activateNavigation('main')}>
             <WorkspaceLauncher key={activePath} />

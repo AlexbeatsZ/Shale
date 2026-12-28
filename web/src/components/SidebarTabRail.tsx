@@ -6,8 +6,8 @@ import { toggleTabSelection } from '../lib/tabMenu';
 import { groupColorValue, groupDescription } from '../lib/tabGroups';
 import { sidebarFilePath, sidebarTabKey, tabSide } from '../lib/workspaceTabs';
 import { isTabMultiselect, openWorkspaceTabMenu } from '../lib/workspaceTabMenu';
-import { SIDEBAR_TAB_DRAG_TYPE, TAB_INSERT_DWELL_MS, TAB_TOUCH_LIFT_MS, sidebarDrag, paneDropTarget } from '../lib/tabDrag';
-import { isFloatModifier, setTabFloatPreview } from '../lib/floatingWindows';
+import { TAB_INSERT_DWELL_MS, TAB_TOUCH_LIFT_MS, paneDropTarget } from '../lib/tabDrag';
+import { useTabPointerDrag } from '../lib/useTabPointerDrag';
 import { useIsMobile } from '../lib/useIsMobile';
 
 interface DropTarget { key: string | null; mode: 'swap' | 'before' }
@@ -21,6 +21,7 @@ export default function SidebarTabRail({ side }: { side: 'left' | 'right' }) {
   const close = useStore(s => s.closeTab);
   const selected = useStore(s => s.selectedTabs);
   const mobile = useIsMobile();
+  const mouseDrag = useTabPointerDrag();
   const rail = useRef<HTMLDivElement>(null);
   const dragged = useRef<string>(), target = useRef<DropTarget>(), dwell = useRef<number>();
   const touchCleanup = useRef<() => void>(), suppressClick = useRef(false);
@@ -29,14 +30,11 @@ export default function SidebarTabRail({ side }: { side: 'left' | 'right' }) {
   const finish = (apply: boolean) => {
     window.clearTimeout(dwell.current);
     const from = dragged.current, to = target.current;
-    if (sidebarDrag.key === from) { sidebarDrag.key = null; sidebarDrag.title = ''; sidebarDrag.float = false; }
-    setTabFloatPreview(null);
     dragged.current = undefined;
     update();
     if (apply && from && to) useStore.getState().arrangeSidebarTabs(side, from, to.key, to.mode);
   };
   useEffect(() => () => {
-    if (sidebarDrag.key === dragged.current) { sidebarDrag.key = null; sidebarDrag.title = ''; sidebarDrag.float = false; }
     window.clearTimeout(dwell.current); touchCleanup.current?.();
   }, []);
   const track = (element: Element | null) => {
@@ -102,29 +100,29 @@ export default function SidebarTabRail({ side }: { side: 'left' | 'right' }) {
   return <>
     <div className="ribbon-divider" />
     <button title="主页" aria-label={`新建${label}标签页`} onClick={() => void useStore.getState().openSidebarTab(side, 'empty')}><Icon name="plus" size={18} /></button>
-    <div ref={rail} className="ribbon-tabs" role="tablist" aria-label={`${label}标签页`} aria-orientation="vertical"
-      onDragEnter={event => { if (dragged.current && event.dataTransfer.types.includes(SIDEBAR_TAB_DRAG_TYPE)) event.preventDefault(); }}
-      onDragOver={event => {
-        if (!dragged.current || !event.dataTransfer.types.includes(SIDEBAR_TAB_DRAG_TYPE)) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = 'move';
-        track(event.target as Element);
-      }} onDrop={event => {
-        if (!dragged.current || !event.dataTransfer.types.includes(SIDEBAR_TAB_DRAG_TYPE)) return;
-        event.preventDefault(); event.stopPropagation(); finish(true);
-      }}>
+    <div ref={rail} className="ribbon-tabs" role="tablist" aria-label={`${label}标签页`} aria-orientation="vertical">
       {tabs.map((tab, index) => {
         const key = sidebarTabKey(tab);
         return <button key={key} data-tab-id={key} data-tab-group={tab.groupColor} role="tab" aria-selected={activeId === tab.id}
           title={[tab.title, groupDescription(tabs, tab)].filter(Boolean).join(' · ')}
           style={{ ['--tab-group-color' as string]: groupColorValue(tab) }}
           aria-label={tab.title} className={`${activeId === tab.id ? 'active' : ''}${selected.includes(key) ? ' is-multiselected' : ''}${hint?.key === key ? ' is-drop-' + hint.mode : ''}`}
-          draggable onDragStart={event => {
-            sidebarDrag.key = sidebarFilePath(tab) || ['graph', 'webviewer', 'empty'].includes(tab.type) ? key : null;
-            sidebarDrag.title = tab.title;
-            sidebarDrag.float = isFloatModifier(event);
-            dragged.current = key; event.dataTransfer.effectAllowed = 'copyMove'; event.dataTransfer.setData(SIDEBAR_TAB_DRAG_TYPE, key);
-          }} onDragEnd={() => finish(false)} onPointerDown={event => touchStart(event, key)}
+          onPointerDown={event => {
+            if (event.pointerType !== 'mouse') return touchStart(event, key);
+            if (!rail.current) return;
+            const file = sidebarFilePath(tab);
+            mouseDrag(event, {
+              strip: rail.current,
+              page: file || ['graph', 'webviewer', 'empty'].includes(tab.type)
+                ? { key, path: file ?? key, title: tab.title, sidebar: true } : null,
+              start: () => { dragged.current = key; },
+              hover: element => {
+                if (element) track(element);
+                else { window.clearTimeout(dwell.current); update(); }
+              },
+              finish,
+            });
+          }}
           onClick={event => {
             if (suppressClick.current) { suppressClick.current = false; return; }
             if (isTabMultiselect(event)) toggleTabSelection(key);

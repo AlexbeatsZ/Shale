@@ -347,7 +347,7 @@ body:is(.wo-col-resizing, .wo-row-resizing) :is(webview, iframe) { pointer-event
 .webviewer-toolbar .tool-btn:disabled { opacity: .4; cursor: default; }
 .webviewer-content, .webviewer-content webview { display: flex; flex: 1; min-height: 0; }
 /* Guest pages swallow host drag events; let an in-app drag reach the pane drop target. */
-body.is-app-dragging webview { pointer-events: none; }
+body.is-app-dragging webview, body.is-app-dragging iframe { pointer-events: none; }
 .launch-action > span { flex: 1; }
 .launch-action kbd { border-radius: 8px; background: var(--background-modifier-hover); color: var(--text-muted); padding: 2px 5px; }
 .launch-action { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 12px; border: 1px solid var(--background-modifier-border); border-radius: 20px; color: var(--text-normal); background: transparent; text-align: left; }

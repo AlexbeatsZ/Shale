@@ -1,16 +1,6 @@
 import type { Tab } from './store';
 import { tabKey } from './tabIdentity';
 
-/** Central tabs dragged onto a workspace pane; dragover cannot read transfer data, so the path is kept here.
- *  `path` is the single page a pane drop would open (null when a whole split group is dragged). */
-export const TAB_DRAG_TYPE = 'application/x-shale-tab';
-export const tabDrag: { path: string | null; title: string; float: boolean } = { path: null, title: '', float: false };
-export const SIDEBAR_TAB_DRAG_TYPE = 'application/x-shale-sidebar-tab';
-export const sidebarDrag: { key: string | null; title: string; float: boolean } = { key: null, title: '', float: false };
-export function draggedSidebarKey(data: DataTransfer) {
-  return data.types.includes(SIDEBAR_TAB_DRAG_TYPE) ? sidebarDrag.key : null;
-}
-
 export function paneDropTarget(element: Element, box: DOMRect, clientX: number, clientY: number, split: boolean) {
   if (split) return element.closest<HTMLElement>('[data-view-id]')?.dataset.viewId === 'split' ? 'split' : 'main';
   const x = (clientX - box.left) / box.width, y = (clientY - box.top) / box.height;

@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-28（学习回答防重发）
+Cập nhật lần cuối: 2026-12-28（标签页快速拖动转浮窗）
+
+- [x] PRD 1.201 快速下拖及中途按 Command/Ctrl 转浮窗。42 项定向浏览器测试及隔离 Mac 实包网页回归通过，未部署。
 
 - [x] PRD 1.209 学习回答防重发。1,346 项单元及 Mac 0.2.93 隔离实包通过，含同文分屏、空响应重连、正文断流及手动续写。
 
@@ -1450,6 +1452,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-28 PRD 1.201 标签拖动改用指针捕获，按键变化即时切换分屏和浮窗预览，松手按最终坐标放置。覆盖指针直接跨入内嵌网页的情况。
 
 - 2026-12-28 PRD 1.209 桌面端已有正文的模型步骤停止自动重发，保留中断快照，分屏只在显式续写时再发一次。
 

@@ -430,7 +430,7 @@ async function beginMouseTabDrag(page: Page) {
 }
 
 test('tab drag clears after the source unmounts on drop and pane drop still receives its path', async ({ page }) => {
-  await page.evaluate(() => window.addEventListener('drop', () => {
+  await page.evaluate(() => window.addEventListener('pointerup', () => {
     const store = (window as any).groupFixture.store;
     store.setState((state: any) => ({ tabs: state.tabs.filter((tab: any) => tab.path !== 'a.md') }));
   }, { capture: true, once: true }));
@@ -446,25 +446,20 @@ test('tab drag clears after the source unmounts on drop and pane drop still rece
   expect(await tabEndGap(page)).toBe(2);
 });
 
-test('a global dragend clears a removed source even without the original tab handler', async ({ page }) => {
-  await page.locator('.tab[data-tab-id="a.md"]').evaluate(element => element.dispatchEvent(new DragEvent('dragstart', {
-    bubbles: true, cancelable: true, dataTransfer: new DataTransfer(),
-  })));
-  await expect(page.locator('.tab-drop-end')).toHaveCount(1);
+test('a global pointerup clears a removed source even without the original tab handler', async ({ page }) => {
+  await beginMouseTabDrag(page);
   await page.evaluate(() => (window as any).groupFixture.store.setState((state: any) => ({ tabs: state.tabs.filter((tab: any) => tab.path !== 'a.md') })));
   await expect(page.locator('.tab[data-tab-id="a.md"]')).toHaveCount(0);
-  await page.evaluate(() => window.dispatchEvent(new DragEvent('dragend')));
+  await page.mouse.up();
   await expect(page.locator('.tab-drop-end')).toHaveCount(0);
   expect(await tabEndGap(page)).toBe(2);
 });
 
 test('the next pointer clears a drag whose source and ending events were both lost', async ({ page }) => {
-  await page.locator('.tab[data-tab-id="a.md"]').evaluate(element => element.dispatchEvent(new DragEvent('dragstart', {
-    bubbles: true, cancelable: true, dataTransfer: new DataTransfer(),
-  })));
-  await expect(page.locator('.tab-drop-end')).toHaveCount(1);
+  await beginMouseTabDrag(page);
   await page.evaluate(() => (window as any).groupFixture.store.setState((state: any) => ({ tabs: state.tabs.filter((tab: any) => tab.path !== 'a.md') })));
-  await page.getByRole('button', { name: '新建中央标签页', exact: true }).click();
+  await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerdown')));
+  await page.mouse.up();
   await expect(page.locator('.tab-drop-end')).toHaveCount(0);
   expect(await tabEndGap(page)).toBe(2);
 });
@@ -483,18 +478,19 @@ test('real dragging to the end still reorders tabs and removes its temporary zon
   expect(await tabEndGap(page)).toBe(2);
 });
 
-test('delayed drop cleanup cannot cancel a newer drag', async ({ page }) => {
-  await page.evaluate(() => {
-    const begin = (id: string) => document.querySelector(`[data-tab-id="${id}"]`)!.dispatchEvent(new DragEvent('dragstart', {
-      bubbles: true, cancelable: true, dataTransfer: new DataTransfer(),
-    }));
-    begin('a.md'); window.dispatchEvent(new DragEvent('drop')); begin('b.md');
-  });
+test('cancelling one drag cannot clear the next drag', async ({ page }) => {
+  await beginMouseTabDrag(page);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  const source = (await page.locator('.tab[data-tab-id="b.md"]').boundingBox())!;
+  await page.mouse.move(source.x + 35, source.y + source.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(source.x + 60, source.y + source.height / 2);
   await expect(page.locator('.tab[data-tab-id="b.md"]')).toHaveClass(/is-drag-source/);
   await expect(page.locator('.tab-drop-end')).toHaveCount(1);
   await page.evaluate(() => new Promise<void>(resolve => setTimeout(resolve, 20)));
   await expect(page.locator('.tab-scroll')).toHaveClass(/is-dragging/);
-  await page.evaluate(() => window.dispatchEvent(new DragEvent('dragend')));
+  await page.mouse.up();
   await expect(page.locator('.tab-drop-end')).toHaveCount(0);
 });
 

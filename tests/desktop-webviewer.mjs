@@ -348,6 +348,25 @@ try {
   await centralTab.locator('.title').click();
   await expect(mainAddress).toHaveValue(origin + '/central');
 
+  // Switch to a float without a second pointer movement above the guest.
+  const floatKey = process.platform === 'darwin' ? 'Meta' : 'Control';
+  const noteBox = await noteTab.boundingBox();
+  await page.mouse.move(noteBox.x + noteBox.width / 2, noteBox.y + noteBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(targetX, targetY);
+  await expect(page.locator('.pane-drop-indicator')).toBeVisible();
+  await page.keyboard.down(floatKey);
+  await expect(page.locator('.floating-drop-preview')).toBeVisible();
+  await page.mouse.up();
+  await page.keyboard.up(floatKey);
+  const floatedNote = page.locator('.floating-window[data-floating-path="Note.md"]');
+  await expect(floatedNote.locator('.cm-content')).toContainText('WebViewer fixture');
+  await expect(noteTab).toHaveCount(0);
+  await expect(page.locator('.pane-drop-indicator, .floating-drop-preview, body.is-app-dragging')).toHaveCount(0);
+  await floatedNote.getByRole('button', { name: '收起到标签栏' }).click();
+  await expect(noteTab).toBeVisible();
+  await expect(mainAddress).toHaveValue(origin + '/central');
+
   const openSideFile = async (side, area, name) => {
     await page.getByRole('button', { name: `新建${side}标签页` }).click();
     await area.getByRole('button', { name: /打开文件/ }).click();

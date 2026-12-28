@@ -132,3 +132,18 @@ test('the side rail orders document views and exposes the shared file actions', 
   await tab('three').press('Delete');
   await expect(tab('two')).toHaveAttribute('aria-selected', 'true');
 });
+
+test('a side tab switches to a floating window on a quick modifier drag', async ({ page }) => {
+  await page.evaluate(() => (window as any).sidebarFixture.store.getState().openSidebarTab('right', 'markdown', { file: 'b.md' }, 'side'));
+  const tab = page.locator('[data-tab-id="sidebar:side"]');
+  const box = (await tab.boundingBox())!;
+  const key = process.platform === 'darwin' ? 'Meta' : 'Control';
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.keyboard.down(key);
+  await page.mouse.move(600, 240);
+  await page.mouse.up();
+  await page.keyboard.up(key);
+  await expect(tab).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).sidebarFixture.store.getState().floatingWindows.map((win: { path: string }) => win.path))).toEqual(['b.md']);
+});

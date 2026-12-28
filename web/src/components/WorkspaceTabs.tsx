@@ -1,15 +1,8 @@
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useStore, toolbarOpenFor, GRAPH_PATH, isHomepagePath, isWebViewerPath, type ContextMenuItem, type Tab } from '../lib/store';
-import { TAB_DRAG_TYPE, TAB_INSERT_DWELL_MS, TAB_TOUCH_LIFT_MS, tabDrag, draggedSidebarKey } from '../lib/tabDrag';
-import {
-  currentFloatingViewport,
-  getFloatingDragSnapshot,
-  isFloatModifier,
-  placeNewFloatingWindow,
-  setTabFloatPreview,
-  subscribeFloatingDrag,
-} from '../lib/floatingWindows';
-import { isMacOS } from '../lib/platform';
+import { TAB_INSERT_DWELL_MS, TAB_TOUCH_LIFT_MS } from '../lib/tabDrag';
+import { getFloatingDragSnapshot, subscribeFloatingDrag } from '../lib/floatingWindows';
+import { useTabPointerDrag } from '../lib/useTabPointerDrag';
 import { useIsMobile } from '../lib/useIsMobile';
 import { useCurrentPdf } from '../lib/pdf/react';
 import { useActivePage } from '../lib/useActivePage';
@@ -138,7 +131,7 @@ export default function WorkspaceTabs() {
     openWorkspaceTabMenu(event, key, layout, custom, isMobile);
   };
 
-  // ---------- Dragging tabs: one model for mouse (HTML5 drag) and touch (hold, then drag) ----------
+  // ---------- Dragging tabs: one model for mouse (move to lift) and touch (hold, then drag) ----------
   // Over another tab a quick drop swaps the two; resting there opens a gap before it
   // (with a ghost of the dragged tab) and the drop inserts there. A split group moves
   // as one unit; dropping a tab on a visible group member puts it into that pane.
@@ -157,18 +150,12 @@ export default function WorkspaceTabs() {
     const title = (member ?? unit).querySelector('.title')?.textContent ?? '';
     return { key, paths: unitPaths.current.get(key) ?? [key], path, title, width: unit.offsetWidth, group: isGroup };
   };
-  const beginDrag = (next: DragSource, floatMod = false) => {
+  const beginDrag = (next: DragSource) => {
     source.current = next;
-    tabDrag.path = next.path;
-    tabDrag.title = next.title;
-    tabDrag.float = floatMod;
-    // Chrome aborts a drag whose source is re-rendered inside dragstart.
-    window.requestAnimationFrame(() => { if (source.current === next) setDragging(next); });
+    setDragging(next);
   };
   const endDrag = () => {
     clearDwell(); source.current = null;
-    tabDrag.path = null; tabDrag.title = ''; tabDrag.float = false;
-    setTabFloatPreview(null);
     hintRef.current = null; setHintState(null); setDragging(null);
   };
   const hitTest = (element: Element | null): Hit => {
@@ -225,51 +212,31 @@ export default function WorkspaceTabs() {
     else if (at.mode === 'swap') { if (from.path && at.path) void s.swapTabs(from.path, at.path).catch(error => notify(String(error))); }
     else s.arrangeTabs(from.paths, at.key === END_KEY ? null : unitPaths.current.get(at.key) ?? [at.key], 'before');
   };
-  useEffect(() => {
-    let pendingDrop: number | undefined;
-    const finish = () => { if (source.current) endDrag(); };
-    const afterDrop = () => {
-      const current = source.current;
-      if (!current) return;
-      window.clearTimeout(pendingDrop);
-      // Capture survives source unmount and stopped propagation. A new task
-      // lets pane/tab drop handlers consume tabDrag.path before clearing it.
-      pendingDrop = window.setTimeout(() => {
-        pendingDrop = undefined;
-        if (source.current === current) endDrag();
-      }, 0);
-    };
-    const clearStaleMouseDrag = () => { if (!touch.current) finish(); };
-    const syncFloatModifier = (event: KeyboardEvent) => {
-      if (!source.current) return;
-      const key = isMacOS() ? 'Meta' : 'Control';
-      if (event.key !== key) return;
-      tabDrag.float = event.type === 'keydown';
-      if (tabDrag.float) { clearDwell(); setHint(null); }
-      else setTabFloatPreview(null);
-    };
-    window.addEventListener('drop', afterDrop, true);
-    window.addEventListener('dragend', finish, true);
-    window.addEventListener('pointerdown', clearStaleMouseDrag, true);
-    window.addEventListener('keydown', syncFloatModifier, true);
-    window.addEventListener('keyup', syncFloatModifier, true);
-    return () => {
-      window.removeEventListener('drop', afterDrop, true);
-      window.removeEventListener('dragend', finish, true);
-      window.removeEventListener('pointerdown', clearStaleMouseDrag, true);
-      window.removeEventListener('keydown', syncFloatModifier, true);
-      window.removeEventListener('keyup', syncFloatModifier, true);
-      window.clearTimeout(pendingDrop); clearDwell(); touch.current?.cleanup();
-      if (source.current) { source.current = null; tabDrag.path = null; tabDrag.title = ''; tabDrag.float = false; setTabFloatPreview(null); }
-    };
-  }, []);
+  const mouseDrag = useTabPointerDrag();
+  useEffect(() => () => { clearDwell(); touch.current?.cleanup(); }, []);
 
   // Touch: hold to lift a tab, then drag; holding and releasing without moving opens its menu.
   // Moving before the lift scrolls the strip as before.
   const onUnitPointerDown = (event: React.PointerEvent<HTMLElement>) => {
-    if (event.pointerType === 'mouse' || !event.isPrimary) return;
+    if (!event.isPrimary) return;
     touch.current?.cleanup();
     const unit = event.currentTarget, from = sourceFor(unit, event.target as Element);
+    if (event.pointerType === 'mouse') {
+      if (!from || isMobile || !scroll.current || (event.target as Element).closest('.close')) return;
+      const path = tabs.find(tab => tabKey(tab) === from.path)?.path;
+      mouseDrag(event, {
+        strip: scroll.current,
+        page: from.path && path ? { key: from.path, path, title: from.title } : null,
+        start: () => beginDrag(from),
+        hover: (element, x) => {
+          if (!element) { clearDwell(); setHint(null); return; }
+          track(hitTest(element));
+          autoScroll(x);
+        },
+        finish: onStrip => onStrip ? drop() : endDrag(),
+      });
+      return;
+    }
     const menuTarget = (event.target as Element).closest<HTMLElement>('.tab');
     if (!from || !menuTarget) return;
     const id = event.pointerId, start = { x: event.clientX, y: event.clientY };
@@ -321,17 +288,7 @@ export default function WorkspaceTabs() {
   };
   const unitDragProps = (key: string) => ({
     'data-tab-unit': key,
-    draggable: !isMobile,
     onPointerDown: onUnitPointerDown,
-    onDragStart: (event: React.DragEvent<HTMLElement>) => {
-      const from = touch.current ? null : sourceFor(event.currentTarget, event.target as Element);
-      if (!from) { event.preventDefault(); return; }
-      event.stopPropagation();
-      event.dataTransfer.setData(TAB_DRAG_TYPE, from.path ?? '');
-      event.dataTransfer.effectAllowed = 'copyMove';
-      beginDrag(from, isFloatModifier(event));
-    },
-    onDragEnd: endDrag,
   });
 
   const tabNode = (tab: Tab, view?: Pane, unitKey?: string) => {
@@ -341,8 +298,7 @@ export default function WorkspaceTabs() {
     const asUnit = unitKey !== undefined;
     return (
       <div key={view ? `${view}:${key}` : key} data-tab-path={tab.path} data-tab-id={key} data-tab-group={tab.groupColor} data-pane={view}
-        // Group members are draggable themselves so dragstart names the member; the group handles it.
-        {...(asUnit ? unitDragProps(unitKey) : { draggable: !isMobile })}
+        {...(asUnit ? unitDragProps(unitKey) : {})}
         className={`tab${selected ? ' active is-focused' : ''}`
           + `${view && hint?.mode === 'pane' && hint.view === view ? ' is-drop-target' : ''}`
           + `${hint?.mode === 'swap' && hint.path === key ? ' is-drop-swap' : ''}`
@@ -426,81 +382,7 @@ export default function WorkspaceTabs() {
         <Icon name={isMobile ? 'menu' : 'panel-left'} size={16} />
       </button>
       <div className={`tab-scroll${dragging ? ' is-dragging' : ''}`} role="tablist" aria-label="已打开的文件" ref={scroll}
-        onClickCapture={(event) => { if (suppressClick.current) { suppressClick.current = false; event.preventDefault(); event.stopPropagation(); } }}
-        onDragOver={(event) => {
-          const sidebar = draggedSidebarKey(event.dataTransfer);
-          const floatActive = isFloatModifier(event);
-          tabDrag.float = floatActive;
-          if (source.current && source.current.path && floatActive && event.dataTransfer.types.includes(TAB_DRAG_TYPE)) {
-            event.preventDefault();
-            event.dataTransfer.dropEffect = isMacOS() ? 'move' : 'copy';
-            clearDwell(); setHint(null);
-            const state = useStore.getState();
-            const path = state.tabs.find(tab => tabKey(tab) === source.current!.path)?.path ?? source.current.path;
-            const bounds = placeNewFloatingWindow(state.floatingWindows, currentFloatingViewport(), undefined,
-              state.rememberedFloatBounds[source.current.path] ?? state.rememberedFloatBounds[path]);
-            setTabFloatPreview({ key: source.current.path, title: source.current.title, ...bounds });
-            return;
-          }
-          if (sidebar && floatActive) {
-            event.preventDefault();
-            event.dataTransfer.dropEffect = isMacOS() ? 'move' : 'copy';
-            clearDwell(); setHint(null);
-            const state = useStore.getState();
-            const tab = state.rightTabs.find(t => 'sidebar:' + t.id === sidebar);
-            const path = tab?.state.file ?? sidebar;
-            const bounds = placeNewFloatingWindow(state.floatingWindows, currentFloatingViewport(), undefined,
-              state.rememberedFloatBounds[sidebar] ?? state.rememberedFloatBounds[path]);
-            setTabFloatPreview({ key: sidebar, title: tab?.title ?? path.split('/').pop() ?? path, ...bounds });
-            return;
-          }
-          if (sidebar) {
-            setTabFloatPreview(null);
-            event.preventDefault(); event.dataTransfer.dropEffect = 'move';
-            return;
-          }
-          if (!source.current || !event.dataTransfer.types.includes(TAB_DRAG_TYPE)) return;
-          setTabFloatPreview(null);
-          event.preventDefault(); event.dataTransfer.dropEffect = 'move';
-          track(hitTest(event.target as Element));
-          autoScroll(event.clientX);
-        }}
-        // Accepting dragenter too keeps the strip a drop target when the gap appears under the pointer.
-        onDragEnter={(event) => { if (draggedSidebarKey(event.dataTransfer) || source.current && event.dataTransfer.types.includes(TAB_DRAG_TYPE)) event.preventDefault(); }}
-        onDragLeave={(event) => {
-          // Chrome often omits relatedTarget on dragleave, so test the pointer against the strip.
-          const box = event.currentTarget.getBoundingClientRect();
-          if (event.clientX > box.left && event.clientX < box.right && event.clientY > box.top && event.clientY < box.bottom) return;
-          clearDwell(); setHint(null);
-        }}
-        onDrop={(event) => {
-          const sidebar = draggedSidebarKey(event.dataTransfer);
-          const floatActive = isFloatModifier(event);
-          if (source.current && source.current.path && floatActive && event.dataTransfer.types.includes(TAB_DRAG_TYPE)) {
-            event.preventDefault(); event.stopPropagation();
-            const key = source.current.path;
-            endDrag();
-            void useStore.getState().floatTab(key).catch(error => notify(String(error)));
-            return;
-          }
-          if (sidebar && floatActive) {
-            event.preventDefault(); event.stopPropagation();
-            setTabFloatPreview(null);
-            void useStore.getState().floatTab(sidebar).catch(error => notify(String(error)));
-            return;
-          }
-          if (sidebar) {
-            event.preventDefault(); event.stopPropagation();
-            setTabFloatPreview(null);
-            const hit = hitTest(event.target as Element);
-            const before = hit && hit !== 'gap' ? unitPaths.current.get(hit.key)?.[0] : undefined;
-            void useStore.getState().moveSidebarToCenter(sidebar, 'tabs', before);
-            return;
-          }
-          if (!source.current || !event.dataTransfer.types.includes(TAB_DRAG_TYPE)) return;
-          event.preventDefault(); event.stopPropagation();
-          drop();
-        }}>
+        onClickCapture={(event) => { if (suppressClick.current) { suppressClick.current = false; event.preventDefault(); event.stopPropagation(); } }}>
         {units.map((unit) => <Fragment key={unit.key}>
           {hint?.mode === 'insert' && hint.key === unit.key && gap}
           {unit.node()}

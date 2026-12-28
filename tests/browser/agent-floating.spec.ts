@@ -210,16 +210,13 @@ test('drags floating window to tab bar to stash without switching, then Command/
   await expect(dockedTab).toHaveClass(/is-multiselected/);
 
   // Command / Ctrl + drag tab onto workspace turns it back into a floating window with remembered size & draft
-  await page.evaluate(({ path, isMac }) => {
-    const tabEl = document.querySelector<HTMLElement>(`.tab[data-tab-path="${path}"]`)!;
-    const areaEl = document.querySelector<HTMLElement>('.editor-area')!;
-    const data = new DataTransfer();
-    const mods = isMac ? { metaKey: true, ctrlKey: false } : { metaKey: false, ctrlKey: true };
-    tabEl.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: data, ...mods }));
-    areaEl.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data, clientX: 620, clientY: 340, ...mods }));
-    areaEl.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data, clientX: 620, clientY: 340, ...mods }));
-    tabEl.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: data, ...mods }));
-  }, { path: floatPath!, isMac: process.platform === 'darwin' });
+  const tabBox = (await dockedTab.boundingBox())!;
+  await page.mouse.move(tabBox.x + 28, tabBox.y + tabBox.height / 2);
+  await page.keyboard.down(modKey);
+  await page.mouse.down();
+  await page.mouse.move(620, 340);
+  await page.mouse.up();
+  await page.keyboard.up(modKey);
 
   await expect(win).toHaveCount(1);
   await expect(dockedTab).toHaveCount(0);
@@ -263,4 +260,83 @@ test('supports header open-as-tab, z-order focus, rename sync, close without del
   // Closing the remaining floating window removes it cleanly
   await page.locator('.floating-window').getByRole('button', { name: /关闭浮窗/ }).click();
   await expect(wins).toHaveCount(0);
+});
+
+const floatKey = process.platform === 'darwin' ? 'Meta' : 'Control';
+
+for (const timing of ['before', 'during'] as const) {
+  test(`quick tab drag floats with modifier pressed ${timing} movement`, async ({ page }) => {
+    const tab = page.locator('.tab[data-tab-path="other.md"]');
+    const box = (await tab.boundingBox())!;
+    await page.mouse.move(box.x + 32, box.y + box.height / 2);
+    if (timing === 'before') await page.keyboard.down(floatKey);
+    await page.mouse.down();
+    if (timing === 'during') {
+      await page.mouse.move(box.x + 32, box.y + box.height + 30, { steps: 3 });
+      await page.keyboard.down(floatKey);
+    }
+    await page.mouse.move(920, 340);
+    await page.mouse.up();
+    await page.keyboard.up(floatKey);
+    await expect(page.locator('.floating-window')).toHaveCount(1, { timeout: 2000 });
+    await expect(tab).toHaveCount(0);
+    await expect(page.locator('.workspace .main-pane .cm-content')).toContainText('研究笔记');
+    await expect(page.locator('.split-pane, .floating-drop-preview, .pane-drop-indicator, body.is-app-dragging')).toHaveCount(0);
+  });
+}
+
+test('holding the tab still switches between split and float immediately, and Escape cancels', async ({ page }) => {
+  const tab = page.locator('.tab[data-tab-path="other.md"]');
+  const box = (await tab.boundingBox())!;
+  await page.mouse.move(box.x + 32, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(960, 300, { steps: 8 });
+  const pane = page.locator('.pane-drop-indicator');
+  const preview = page.locator('.floating-drop-preview');
+  await expect(pane).toBeVisible();
+  await page.keyboard.down(floatKey);
+  await expect(preview).toBeVisible({ timeout: 1500 });
+  await expect(pane).toHaveCount(0);
+  await page.keyboard.up(floatKey);
+  await expect(pane).toBeVisible();
+  await expect(preview).toHaveCount(0);
+  await page.keyboard.down(floatKey);
+  await expect(preview).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await page.keyboard.up(floatKey);
+  await expect(tab).toBeVisible();
+  await expect(page.locator('.floating-window, .split-pane, .floating-drop-preview, .pane-drop-indicator, body.is-app-dragging')).toHaveCount(0);
+});
+
+test('a quick release with no intermediate move uses the final pointer coordinates', async ({ page }) => {
+  const tab = page.locator('.tab[data-tab-path="other.md"]');
+  const box = (await tab.boundingBox())!;
+  const input = await page.context().newCDPSession(page);
+  const modifiers = process.platform === 'darwin' ? 4 : 2;
+  await input.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1,
+    x: box.x + 32, y: box.y + box.height / 2, modifiers });
+  await input.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', buttons: 0, clickCount: 1,
+    x: 750, y: 152, modifiers });
+  await input.detach();
+  const win = page.locator('.floating-window[data-floating-path="other.md"]');
+  await expect(win).toBeVisible();
+  const bounds = (await win.boundingBox())!;
+  expect(Math.abs(bounds.x + bounds.width / 2 - 750)).toBeLessThan(2);
+  expect(Math.abs(bounds.y + 18 - 152)).toBeLessThan(2);
+  await expect(tab).toHaveCount(0);
+});
+
+test('releasing the modifier before the mouse drops into the pane', async ({ page }) => {
+  const tab = page.locator('.tab[data-tab-path="other.md"]');
+  const box = (await tab.boundingBox())!;
+  await page.keyboard.down(floatKey);
+  await page.mouse.move(box.x + 32, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(960, 300);
+  await expect(page.locator('.floating-drop-preview')).toBeVisible();
+  await page.keyboard.up(floatKey);
+  await page.mouse.up();
+  await expect(page.locator('.split-pane .cm-content')).toContainText('参考笔记');
+  await expect(page.locator('.floating-window, .floating-drop-preview, .pane-drop-indicator')).toHaveCount(0);
 });
