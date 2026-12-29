@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
 import type { FunctionTool, Item } from './agentFunctions';
-import { connectPlus, plus } from './agentPlus';
+import { connectPlus, plus, readRouteDiagnostic } from './agentPlus';
 import { MINIMAL_RESPONSES_INSTRUCTIONS, requestBody, type Transport } from './agentResponses';
 import { PageSessionCache, PrefixTracker } from './agentSessionCache';
 import { TurnMeter } from './agentUsage';
@@ -207,14 +207,20 @@ it('serializes ordered developer and interleaved tool items for Responses, Chat 
         });
       }
       captured = JSON.parse(String(init.body));
-      return new Response('data: {"type":"response.output_text.delta","delta":"OK"}\n\ndata: {"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":1000,"output_tokens":50,"input_tokens_details":{"cached_tokens":900}}}}\n\n');
+      return new Response('data: {"type":"response.output_text.delta","delta":"OK"}\n\ndata: {"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":1000,"output_tokens":50,"input_tokens_details":{"cached_tokens":900}}}}\n\n',
+        { headers: { 'x-shale-route': 'a'.repeat(32) + '.same.1' } });
     };
     const steps: unknown[] = [];
     const meter = new TurnMeter(step => steps.push(step));
     const connection = await connectPlus(transport, AbortSignal.timeout(3000), file);
     expect(connection.developerInput && connection.orderedInput && connection.turnState).toBe(true);
+    const diagnostics: unknown[] = [];
     await connection.send(turn, 'vault.page', () => {}, 'LEGACY', { tools: baseTools, toolItems: [] },
-      meter, undefined, undefined, undefined, undefined, orderedItems);
+      meter, undefined, undefined, event => diagnostics.push(event), undefined, orderedItems);
+    expect(diagnostics[0]).toMatchObject({ route: { sample: 'a'.repeat(32), binding: 'same', turnStateSent: true } });
+    expect(readRouteDiagnostic('a'.repeat(32) + '.same.1.extra')).toBeUndefined();
+    expect(readRouteDiagnostic('a'.repeat(32) + '.account-name.1')).toBeUndefined();
+    expect(readRouteDiagnostic(null)).toBeUndefined();
     expect(captured?.instructions).toBe(MINIMAL_RESPONSES_INSTRUCTIONS);
     expect(captured?.turnId).toBe(turn.id);
     expect(captured?.items).toEqual(orderedItems);
@@ -223,4 +229,23 @@ it('serializes ordered developer and interleaved tool items for Responses, Chat 
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
+});
+
+it('matches storage-normalized newlines only and never replays changed text, pins or another mode', async () => {
+  const cache = new PageSessionCache();
+  const options = { page: 'page', account: 'pool', model: 'model', mode: 'vault' as const, native: true,
+    staticDeveloper: 'stable', baseTools, currentUser: { role: 'user' as const, text: '后续' }, contextWindow: 40000, tokens };
+  const first = await cache.build({ ...options, priorMessages: [] });
+  const commit = (sentUserText: string) => cache.commit({ ...options, ...first, discoveredTools: [],
+    turn: { rawUserText: '题目\n', sentUserText, assistantText: '答\r\n案\n', toolItems: [],
+      memoryLines: {}, skillIds: [], createdSkill: false } });
+  commit('题目\n');
+  const priorMessages = [{ role: 'user' as const, text: '题目' }, { role: 'assistant' as const, text: '答\n案' }];
+  const restored = await cache.build({ ...options, priorMessages });
+  expect(restored.matchedTurns).toBe(1);
+  expect(restored.prefixItems[2]).toMatchObject({ content: '答\r\n案\n' });
+  expect((await cache.build({ ...options, priorMessages, mode: 'machine' })).matchedTurns).toBe(0);
+  expect((await cache.build({ ...options, priorMessages: [priorMessages[0], { role: 'assistant', text: '答\n改' }] })).matchedTurns).toBe(0);
+  commit('引用资料\n题目\n');
+  expect((await cache.build({ ...options, priorMessages })).matchedTurns).toBe(0);
 });

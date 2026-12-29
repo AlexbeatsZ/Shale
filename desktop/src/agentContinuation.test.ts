@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { collectSources, continuationMode, continuationStore } from './agentContinuation';
+import { splitContinuation, collectSources, continuationMode, continuationStore } from './agentContinuation';
 import type { InputItem } from './agentFunctions';
 import type { AgentMode, AgentTurn } from './agentTypes';
 
@@ -76,4 +76,17 @@ it('isolates encrypted evidence across notes, edits, answers, accounts, models a
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
+});
+
+it('preserves the exact original ordered prefix and keeps lookup data and partial text in a user item', () => {
+  const original: InputItem[] = [
+    { type: 'message', role: 'developer', content: '固定说明' },
+    { type: 'message', role: 'user', content: '原题', images: ['image'] },
+  ];
+  const items: InputItem[] = [original[0], { type: 'message', role: 'user', content: '模板与资料', images: ['image'] }];
+  splitContinuation(items, '原题', '上次查阅的内容和断点');
+  expect(items.slice(0, 2)).toEqual(original);
+  expect(items[2]).toMatchObject({ role: 'developer', content: expect.stringContaining('只读') });
+  expect(items[3]).toEqual({ type: 'message', role: 'user', content: '上次查阅的内容和断点' });
+  expect(() => splitContinuation([], '原题', '断点')).toThrow();
 });

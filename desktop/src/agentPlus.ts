@@ -7,7 +7,7 @@ import { promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { validWindow } from './agentContext';
-import { requestAnswer, type Recovery, type RequestDiagnostic } from './agentRetry';
+import { requestAnswer, type Recovery, type RequestDiagnostic, type RouteDiagnostic } from './agentRetry';
 import { MINIMAL_RESPONSES_INSTRUCTIONS, type Transport } from './agentResponses';
 import { studyInstructions, type AgentAccount, type AgentModel, type AgentTurn } from './agentTypes';
 
@@ -26,6 +26,12 @@ function responseSeat(headers: Headers) {
   const name = Buffer.from(match[2], 'base64url').toString('utf8').trim();
   if (!name || /[\u0000-\u001f\u007f\ufffd]/.test(name) || Array.from(name).length > 128) return;
   return { key: match[1], name };
+}
+// Strictly decode only the local broker's anonymous routing metadata.
+export function readRouteDiagnostic(value: string | null): RouteDiagnostic | undefined {
+  const match = /^([a-f0-9]{32})\.(new|same|changed)\.([01])$/.exec(value ?? '');
+  if (!match) return;
+  return { sample: match[1], binding: match[2] as RouteDiagnostic['binding'], turnStateSent: match[3] === '1' };
 }
 export async function connectPlus(fetch: Transport, signal: AbortSignal, file = endpointFile) {
   // The endpoint is private to the desktop host. Never take an origin or credential from Markdown or IPC.
@@ -106,9 +112,12 @@ export async function connectPlus(fetch: Transport, signal: AbortSignal, file = 
           ...(route.verbosity ? { verbosity: turn.verbosity || 'high' } : {}),
         });
       }
+      let diagnostic: RouteDiagnostic | undefined;
       const post: Transport = async (url, init) => {
+        diagnostic = undefined;
         const response = await fetch(url, init);
         if (response.ok) {
+          if (route.subscription) diagnostic = readRouteDiagnostic(response.headers.get('x-shale-route'));
           const seat = route.subscription ? responseSeat(response.headers) : { key: route.id, name: route.label };
           if (seat && !seats.has(seat.key)) {
             seats.set(seat.key, seat.name);
@@ -119,7 +128,8 @@ export async function connectPlus(fetch: Transport, signal: AbortSignal, file = 
       };
       return requestAnswer(post, base + 'responses', { method: 'POST', redirect: 'error', credentials: 'omit',
         headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body },
-        { signal, plan: true, broker: true, tools: !!functions, delta, meter, final, recovery, diagnose });
+        { signal, plan: true, broker: true, tools: !!functions, delta, meter, final, recovery,
+          diagnose: event => diagnose?.(diagnostic ? { ...event, route: diagnostic } : event) });
     },
   };
 }

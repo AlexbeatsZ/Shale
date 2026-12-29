@@ -20,7 +20,7 @@ function setup() {
   let emit: (id: string, event: AgentEvent) => void, delta: (id: string, text: string) => void;
   const start = vi.fn(async (_turn: AgentTurn) => ({ answer: '完成', compressed: 0, usedSkills: [] }));
   const agent = {
-    start, memorySaved: async () => {}, stop: vi.fn(async () => {}),
+    start, pageInfo: async () => ({ bookmarks: [] }), memorySaved: async () => {}, stop: vi.fn(async () => {}),
     onInteraction: (fn: typeof emit) => { emit = fn; return () => {}; },
     subscribe: (fn: typeof delta) => { delta = fn; return () => {}; },
     onCompacting: () => () => {},
@@ -32,7 +32,7 @@ function setup() {
     ] });
     if (body) delta(id, body);
   }
-  return { chat, agent, progress, messages: () => agentPage(doc.analysis)!.messages };
+  return { chat, agent, progress, emit: (id: string, event: AgentEvent) => emit(id, event), messages: () => agentPage(doc.analysis)!.messages };
 }
 
 it.each(['', '半条回答'])('keeps interrupted progress and isolates the new turn with body "%s"', async body => {
@@ -228,4 +228,55 @@ it('retries the exact failed checkpoint and retires its backup after a confirmed
   expect(retireAnswerBackup.mock.calls).toEqual(backupAnswer.mock.calls);
   expect(chat.snapshot().backupId).toBeUndefined();
   expect(chat.snapshot().error).toContain('写入笔记');
+});
+
+it('keeps reported cache across two interruptions, restart and a final zero without double counting', async () => {
+  const { chat, agent, messages, emit } = setup();
+  const first = { reports: 2, counts: { input: 200, cached: 150, output: 20 } };
+  agent.start.mockImplementationOnce(async turn => {
+    emit(turn.id, { type: 'usage', data: first });
+    return { answer: '开头', compressed: 0, usedSkills: [], interrupted: '断流',
+      activity: [{ status: 'done', tool: 'read_file' }], usageSnapshot: first };
+  });
+  await chat.send('模型', '');
+  const initial = messages().at(-1)!;
+  expect(initial).toMatchObject({ state: 'streaming', usageIncomplete: true, inputTokens: 200,
+    cachedTokens: 150, usageReports: 2, toolCalls: 1, outputTokens: 20 });
+  doc = new DocumentSession('课程.md', doc.snapshot.text, '', async () => ({}));
+  const restored = conversation(doc);
+  restored.update({ account: 'test', model: 'test' });
+  await restored.restore();
+  agent.start.mockImplementationOnce(async () => ({
+    answer: '中间', compressed: 0, usedSkills: [], interrupted: '断流',
+    usageSnapshot: { reports: 1, counts: { input: 30, output: 5 } },
+  }));
+  await restored.send('模型', '', undefined, 'continue', '第一问');
+  expect(messages().at(-1)).toMatchObject({ id: initial.id, continuations: 1, inputTokens: 230,
+    cacheReportedInput: 200, usageReports: 3, toolCalls: 1 });
+  const counts = { input: 100, cached: 0, output: 10 };
+  agent.start.mockImplementationOnce(async () => ({
+    answer: '结尾', compressed: 0, usedSkills: [], activity: [{ status: 'done', tool: 'search_files' }],
+    usage: { ...counts, used: 110, window: 8192, estimated: false }, usageSnapshot: { counts, reports: 1 },
+  }));
+  await restored.send('模型', '', undefined, 'continue', '第一问');
+  const result = messages().at(-1)!;
+  expect(result).toMatchObject({ id: initial.id, text: '开头中间结尾', continuations: 2,
+    inputTokens: 330, cachedTokens: 150, cacheReportedInput: 300, outputTokens: 35, toolCalls: 2,
+    usageIncomplete: true, usageReports: 4, usedTokens: 110, contextWindow: 8192 });
+  expect(result.durationMs).toBeGreaterThanOrEqual(initial.durationMs!);
+  expect(restored.snapshot().usage).toMatchObject({ input: 330, cached: 150, output: 35, used: 110 });
+  expect(JSON.stringify(agent.start.mock.calls)).not.toMatch(/usageReports|cachedTokens|usageIncomplete/);
+});
+
+it('persists the latest tool usage on a thrown transport error, without fabricating cache hits', async () => {
+  const { chat, agent, progress, emit, messages } = setup();
+  agent.start.mockImplementationOnce(async ({ id }) => {
+    emit(id, { type: 'usage', data: { counts: { input: 123, output: 12 }, reports: 1 } });
+    progress(id, '正文');
+    await vi.waitFor(() => expect(messages().at(-1)?.text).toBe('正文'));
+    throw Error('中断');
+  });
+  await chat.send('模型', '');
+  expect(messages().at(-1)).toMatchObject({ inputTokens: 123, outputTokens: 12, usageIncomplete: true });
+  expect(messages().at(-1)?.cachedTokens).toBeUndefined();
 });

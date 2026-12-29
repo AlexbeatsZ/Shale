@@ -39,6 +39,9 @@ export interface AgentMessage {
   usageEstimated?: boolean;
   durationMs?: number;
   toolCalls?: number;
+  continuations?: number;
+  usageIncomplete?: boolean;
+  usageReports?: number;
   text: string;
   from: number;
 }
@@ -46,11 +49,11 @@ export interface AgentPage { id: string; messages: AgentMessage[]; effort?: stri
 export interface AgentMessageOptions {
   state?: string; tail?: string; pins?: AgentPin[]; modelId?: string; effort?: string; verbosity?: string; createdAt?: string; account?: string;
   topP?: string; inputTokens?: string; cachedTokens?: string; cacheReportedInput?: string; outputTokens?: string; usedTokens?: string; contextWindow?: string;
-  usageEstimated?: string; durationMs?: string; toolCalls?: string;
+  usageEstimated?: string; durationMs?: string; toolCalls?: string; continuations?: string; usageIncomplete?: string; usageReports?: string;
 }
 const effortPattern = /^[\w-]{0,32}$/;
 const optionKeys = ['modelId', 'effort', 'verbosity', 'state', 'tail', 'createdAt', 'account',
-  'topP', 'inputTokens', 'cachedTokens', 'cacheReportedInput', 'outputTokens', 'usedTokens', 'contextWindow', 'usageEstimated', 'durationMs', 'toolCalls'] as const;
+  'topP', 'inputTokens', 'cachedTokens', 'cacheReportedInput', 'outputTokens', 'usedTokens', 'contextWindow', 'usageEstimated', 'durationMs', 'toolCalls', 'continuations', 'usageIncomplete', 'usageReports'] as const;
 function messageOptions(options?: AgentMessageOptions) {
   const fields: string[] = [];
   for (const key of optionKeys) {
@@ -170,7 +173,7 @@ function readPage(model: MarkdownModel): AgentPage | null {
     return { id, messages: [], error: '消息标识、角色或正文有误，请在源码模式中修复。' };
   const messages: AgentMessage[] = result.targets.filter(t => t.kind === 'message').map(t => {
     const options = readAgentMessageOptions(t.messageOptions);
-    const { topP, inputTokens, cachedTokens, cacheReportedInput, outputTokens, usedTokens, contextWindow, usageEstimated, durationMs, toolCalls, ...metadata } = options;
+    const { topP, inputTokens, cachedTokens, cacheReportedInput, outputTokens, usedTokens, contextWindow, usageEstimated, durationMs, toolCalls, continuations, usageIncomplete, usageReports, ...metadata } = options;
     const probability = topP && /^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(topP) ? Number(topP) : undefined;
     const integer = (value?: string) => value !== undefined && /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : undefined;
     return {
@@ -184,6 +187,9 @@ function readPage(model: MarkdownModel): AgentPage | null {
       ...(integer(usedTokens) !== undefined ? { usedTokens: integer(usedTokens) } : {}),
       ...(integer(contextWindow) !== undefined ? { contextWindow: integer(contextWindow) } : {}),
       ...(integer(durationMs) !== undefined ? { durationMs: integer(durationMs) } : {}),
+      ...(integer(continuations) !== undefined ? { continuations: integer(continuations) } : {}),
+      ...(integer(usageReports) !== undefined ? { usageReports: integer(usageReports) } : {}),
+      ...(usageIncomplete === 'true' ? { usageIncomplete: true } : {}),
       ...(integer(toolCalls) !== undefined ? { toolCalls: integer(toolCalls) } : {}),
       ...(usageEstimated === 'true' ? { usageEstimated: true } : usageEstimated === 'false' ? { usageEstimated: false } : {}),
       id: t.id, role: t.id.startsWith('msg-u-') ? 'user' : 'assistant', from: t.from, text: model.text.slice(t.from, t.to),

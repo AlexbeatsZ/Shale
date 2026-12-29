@@ -44,17 +44,18 @@ const server = createServer(async (req, res) => {
   // The second lookup finishes, then inference fails before the first new character.
   if (step === 4) return res.writeHead(400, { 'Content-Type': 'application/json' })
     .end(JSON.stringify({ error: { message: 'synthetic failure' } }));
-  res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'x-shale-route': step.toString().padStart(32, '0') + '.same.0' });
+  const usage = { input_tokens: 100 * step, output_tokens: 10, input_tokens_details: { cached_tokens: step === 5 ? 0 : 50 } };
   const frame = data => res.write('data: ' + JSON.stringify(data) + '\n\n');
   if (step === 1 || step === 3) {
     const item = { type: 'function_call', name: 'view_document', call_id: 'call-' + step,
       arguments: JSON.stringify({ path: '课程.pdf', action: 'read', pages: [step === 1 ? 1 : 2] }) };
     frame({ type: 'response.output_item.done', item });
-    frame({ type: 'response.completed', response: { status: 'completed', output: [item] } });
+    frame({ type: 'response.completed', response: { status: 'completed', usage, output: [item] } });
   } else {
     frame({ type: 'response.output_text.delta', delta: step === 2 ? '已完成第九题。' : '已核对第十题。' });
     if (step === 2) return res.end('data: {');
-    frame({ type: 'response.completed', response: { status: 'completed', output: [] } });
+    frame({ type: 'response.completed', response: { status: 'completed', usage, output: [] } });
   }
   res.end();
 });
@@ -105,10 +106,15 @@ try {
   await page.getByTitle('从中断处继续写').click();
   await expect.poll(() => requests.length, { timeout: 15000 }).toBe(4);
   await expect(page.getByTitle('从中断处继续写')).toBeVisible({ timeout: 15000 });
-  assert.equal(await read(), before);
+  const afterLookup = await read();
+  assert.equal(afterLookup.split(answerId)[1], before.split(answerId)[1]);
+  assert.match(afterLookup, /inputTokens=400;cachedTokens=100/);
+  assert.match(afterLookup, /toolCalls=2;continuations=1;usageIncomplete=true;usageReports=2/);
   assert.equal(requests.length, 4);
   const resume = requests[2];
-  assert.match(resume.items.at(-1).content, /A123[\s\S]*核对第九题和第十题[\s\S]*已完成第九题。/);
+  assert.equal(resume.items.at(-3).content, '核对第九题和第十题');
+  assert.equal(resume.items.at(-2).role, 'developer');
+  assert.match(resume.items.at(-1).content, /A123[\s\S]*已完成第九题。/);
   assert.ok(resume.items.every(i => i.type === 'message'));
   assert.ok(resume.tools.some(t => t.name === 'view_document'));
   assert.ok(resume.tools.every(t => ['view_document', 'view_image', 'list_dir', 'read_file', 'search_files',
@@ -120,6 +126,16 @@ try {
   assert.match(requests[4].items.at(-1).content, /A123[\s\S]*B456[\s\S]*已完成第九题。/);
   const result = await read();
   assert.doesNotMatch(result, /state=streaming|A123|B456/);
+  assert.deepEqual(requests[4].items.slice(0, -1), resume.items.slice(0, -1));
+  assert.match(result, /inputTokens=900;cachedTokens=100;outputTokens=30;usedTokens=510/);
+  assert.match(result, /toolCalls=2;continuations=2;usageIncomplete=true;usageReports=3/);
+  const logs = (await fs.readFile(path.join(profile, 'agent/logs/agent.log'), 'utf8')).trim().split('\n').map(JSON.parse);
+  const cache = logs.filter(row => row.event === 'cache');
+  assert.deepEqual(cache.map(r => r.route.sample), [1, 3, 5].map(x => String(x).padStart(32, '0')));
+  assert.equal(new Set(cache.map(r => r.answerTag)).size, 1);
+  assert.equal(new Set(cache.map(r => r.turnTag)).size, 3);
+  assert.doesNotMatch(JSON.stringify(logs), /A123|B456|课程\.pdf|核对第九题|msg-a-/);
+  await expect(page.locator('.agent-answer-details').last()).toHaveAttribute('aria-label', /缓存命中 100 （11%）.*部分用量未报告|部分用量未报告.*缓存命中 100 （11%）/);
   assert.equal(result.split(answerId).length, 2);
   assert.equal(result.split('已完成第九题。').length, 2);
   assert.deepEqual(await fs.readdir(dir), []);

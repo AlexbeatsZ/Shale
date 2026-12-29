@@ -1,7 +1,7 @@
 import { clipboardImage } from './attachmentImages';
 import { api, vaultRequestIdentity } from './api';
 import { analyzeMarkdown, repairAgentBoundaries, answerParts, resumeAnswer, writeAgentAnswer, answerReferencePlan, contentTargets, agentPage, appendAgentMessage, updateAgentPins, withoutAgentPinTrailers, setAgentEffort, type AgentMessageOptions, type DocumentSession } from '@shale/markdown-core';
-import type { AgentActivity, AgentChecklist, AgentInquiry, AgentInput, AgentTurn, AgentUsage } from '../../../desktop/src/agentTypes';
+import type { AgentActivity, AgentChecklist, AgentInquiry, AgentInput, AgentTurn, AgentUsage, UsageSnapshot } from '../../../desktop/src/agentTypes';
 import { addUsage } from '../../../desktop/src/agentUsage';
 import { needsAgentTitle, titledPath, titleInput } from './agentTitle';
 import { findNode } from './tree';
@@ -374,11 +374,36 @@ class Conversation {
         return reason + ' 本机副本也未能保存。请先复制窗口中的回答，暂时不要关闭页面。';
       }
     };
+    // Always combine with the frozen header from before this attempt. A streamed
+    // checkpoint already includes this attempt and must never be added twice.
+    const prior = continuing && last?.state === 'streaming' ? last : undefined;
+    const previousCounts = { input: prior?.inputTokens, cached: prior?.cachedTokens,
+      output: prior?.outputTokens, cacheReportedInput: prior?.cacheReportedInput };
+    let snapshot: UsageSnapshot | undefined;
+    let startedAt = 0;
+    let finalUsage: AgentUsage | undefined;
+    const counts = () => addUsage(previousCounts, snapshot?.counts ?? finalUsage ?? {});
+    const usageDetails = (pending: boolean, usage?: AgentUsage): AgentMessageOptions => {
+      const sum = counts();
+      const toolCalls = (prior?.toolCalls ?? carried.filter(row => 'tool' in row).length) +
+        this.state.activity.slice(carried.length).filter(row => 'tool' in row).length;
+      return {
+        inputTokens: sum.input?.toString(), cachedTokens: sum.cached?.toString(),
+        cacheReportedInput: sum.cacheReportedInput?.toString(), outputTokens: sum.output?.toString(),
+        usedTokens: usage?.used?.toString(), contextWindow: usage?.window?.toString(),
+        usageEstimated: usage?.estimated?.toString(),
+        durationMs: String((prior?.durationMs ?? 0) + Math.max(0, Math.round(performance.now() - startedAt))),
+        toolCalls: String(toolCalls),
+        ...(continuing && { continuations: String((prior?.continuations ?? 0) + 1) }),
+        ...(pending || (continuing && (prior?.usageIncomplete || prior?.usageReports === undefined)) || snapshot?.incomplete || usage?.estimated ? { usageIncomplete: 'true' } : {}),
+        ...(snapshot && { usageReports: String((prior?.usageReports ?? 0) + snapshot.reports) }),
+      };
+    };
     let lastWrite = 0;
     const write = async (raw: string, pending: boolean, generation: number, details?: AgentMessageOptions) => {
       if (generation !== epoch || !raw.trim()) return;
       checkTurn();
-      if (pending && savedRaw === raw) {
+      if (pending && savedRaw === raw && !details) {
         await doc.save();
         await retireBackup(raw);
         return;
@@ -389,7 +414,7 @@ class Conversation {
         if (generation !== epoch || (!pending && this.stopped)) return;
         checkTurn();
         const change = writeAgentAnswer(doc.analysis, liveId, resolved, rest, name,
-          { modelId: model, effort, verbosity, account: source(), topP: currentTopP?.toString(), ...details }, pending);
+          { modelId: model, effort, verbosity, account: source(), topP: currentTopP?.toString(), ...(details ?? usageDetails(true)) }, pending);
         doc.edit(version, [change], 'agent-answer');
         version = doc.snapshot.version;
         expected = doc.analysis;
@@ -448,7 +473,8 @@ class Conversation {
     };
     const offInteraction = host.onInteraction((key, event) => {
       if (key !== id || this.stopped) return;
-      if (event.type === 'accounts') currentAccounts = event.data;
+      if (event.type === 'usage') snapshot = event.data;
+      else if (event.type === 'accounts') currentAccounts = event.data;
       else if (event.type === 'reconnecting') this.update({ reconnecting: event.data });
       else if (event.type === 'activity') {
         window.clearTimeout(timer);
@@ -526,8 +552,10 @@ class Conversation {
         timer ??= window.setTimeout(() => { timer = undefined; this.update({ partial: projection() }); }, 65);
       });
       started = true;
-      const startedAt = performance.now();
-      const { answer, topP, accounts, activity, usage, compressed, usedSkills, skillWarning, interrupted } = await host.start(turn, pageKey);
+      startedAt = performance.now();
+      const { answer, topP, accounts, activity, usage, usageSnapshot, compressed, usedSkills, skillWarning, interrupted } = await host.start(turn, pageKey);
+      snapshot = usageSnapshot ?? snapshot;
+      finalUsage = usage;
       currentTopP = topP;
       if (accounts?.length) currentAccounts = accounts;
       activeSaves.delete(flush);
@@ -542,25 +570,14 @@ class Conversation {
         throw Error(interrupted);
       }
       const completed = activity?.length ? [...carried, ...activity] : this.state.activity;
-      const toolCalls = completed.filter(row => 'tool' in row).length;
-      const details: AgentMessageOptions = {
-        ...(usage?.input !== undefined ? { inputTokens: String(usage.input) } : {}),
-        ...(usage?.cached !== undefined ? { cachedTokens: String(usage.cached) } : {}),
-        ...(usage?.cacheReportedInput !== undefined ? { cacheReportedInput: String(usage.cacheReportedInput) } : {}),
-        ...(usage?.output !== undefined ? { outputTokens: String(usage.output) } : {}),
-        ...(usage?.used !== undefined ? { usedTokens: String(usage.used) } : {}),
-        ...(usage?.window !== undefined ? { contextWindow: String(usage.window) } : {}),
-        ...(usage ? { usageEstimated: String(usage.estimated) } : {}),
-        durationMs: String(Math.max(0, Math.round(performance.now() - startedAt))),
-        toolCalls: String(toolCalls),
-      };
-      await write(partial, false, epoch, details);
+      if (activity?.length) this.update({ activity: completed });
+      await write(partial, false, epoch, usageDetails(false, usage));
       const reply = agentPage(doc.analysis)?.messages.at(-1);
       const savedRecords = completed.length && reply?.role === 'assistant'
         ? { ...this.state.records, [reply.id]: completed } : this.state.records;
       this.update({ records: savedRecords, activity: [], partial: '' });
       if (usage) {
-        this.update({ usage: { ...usage, ...addUsage(this.state.usage, usage) } });
+        this.update({ usage: { ...usage, ...addUsage(this.state.usage, counts()) } });
         this.persistInfo();
       }
       this.update({ compressed, usedSkills, skillWarning, retry: undefined });
@@ -580,7 +597,7 @@ class Conversation {
       } else if (partial.trim()) {
         try {
           if (appended) { checkTurn(); await doc.save(); await retireBackup(partial); }
-          else await write(partial, true, epoch);
+          else await write(partial, true, epoch, partial !== prefix || snapshot?.reports ? usageDetails(true) : undefined);
           reason = appended ? '回答已重新保存到笔记。' : reason + ' 已接收的内容已写入笔记，可点「继续写」。';
           this.update({ backupId: undefined });
         } catch (e) {

@@ -41,7 +41,12 @@ export interface AgentInquiry { token: string; questions: AgentQuestion[] }
 export type AgentActivity =
   | { status: 'comment' | 'notice'; text: string }
   | { status: 'running' | 'done' | 'failed' | 'interrupted'; tool: string; file?: string; error?: string; command?: { cmd: string; workdir: string } };
-export type AgentEvent = { type: 'accounts'; data: string[] } | { type: 'reconnecting'; data?: string } | { type: 'activity'; data: AgentActivity[]; final: boolean } | { type: 'plan'; data: AgentChecklist } | { type: 'questions'; data?: AgentInquiry };
+export interface UsageSnapshot {
+  counts: Pick<AgentUsage, 'input' | 'cached' | 'output' | 'cacheReportedInput'>;
+  reports: number;
+  incomplete?: boolean;
+}
+export type AgentEvent = { type: 'usage'; data: UsageSnapshot } | { type: 'accounts'; data: string[] } | { type: 'reconnecting'; data?: string } | { type: 'activity'; data: AgentActivity[]; final: boolean } | { type: 'plan'; data: AgentChecklist } | { type: 'questions'; data?: AgentInquiry };
 export interface AgentBridge {
   onPdf?(handle: (request: { name: string; input: {path: string}; data?: Uint8Array }) => Promise<object>): void;
   onInteraction(listener: (id: string, event: AgentEvent) => void): () => void;
@@ -73,7 +78,7 @@ export interface AgentBridge {
   remove(id: string): Promise<void>;
   models(id: string): Promise<AgentModel[]>;
   importFragment(key: string, consumed?: boolean): Promise<string>;
-  start(turn: AgentTurn, page: string): Promise<{ topP?: number; accounts?: string[]; activity?: AgentActivity[]; usage?: AgentUsage; interrupted?: string; answer: string; compressed: number; usedSkills: string[]; skillWarning?: string }>;
+  start(turn: AgentTurn, page: string): Promise<{ topP?: number; accounts?: string[]; activity?: AgentActivity[]; usage?: AgentUsage; usageSnapshot?: UsageSnapshot; interrupted?: string; answer: string; compressed: number; usedSkills: string[]; skillWarning?: string }>;
   onCompacting(listener: (id: string) => void): () => void;
   stop(id: string): Promise<void>;
   subscribe(listener: (id: string, text: string, topP?: number) => void): () => void;

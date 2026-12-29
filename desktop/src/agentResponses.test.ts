@@ -202,3 +202,14 @@ it('does not retract text on empty or duplicate final markers', async () => {
     true, part => events.push(part), true, undefined, value => events.push(value));
   expect(events).toEqual([true, '甲', '乙']);
 });
+
+it('counts terminal incomplete usage and identifies a lost final report without inferring zero', async () => {
+  const meter = new TurnMeter();
+  const usage = { input_tokens: 450, output_tokens: 20, input_tokens_details: { cached_tokens: 350 } };
+  await expect(streamAnswer(sse({ type: 'response.incomplete', response: { usage } }),
+    true, () => {}, false, meter)).rejects.toThrow();
+  expect(meter.snapshot()).toEqual({ reports: 1, counts: { input: 450, cached: 350, output: 20 }, incomplete: false });
+  await expect(streamAnswer(sse({ type: 'response.output_text.delta', delta: '部分' }),
+    true, () => {}, false, meter)).rejects.toThrow();
+  expect(meter.snapshot()).toEqual({ reports: 1, counts: { input: 450, cached: 350, output: 20 }, incomplete: true });
+});

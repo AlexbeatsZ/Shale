@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-29（中断续写查阅原资料）
+Cập nhật lần cuối: 2026-12-29（续写用量与前缀缓存）
+
+- [x] PRD 1.213 续写用量、前缀复用和匿名路由诊断。1,370 项单测和 Mac 隔离签名包验证通过，仅源码，未部署。
 
 - [x] PRD 1.212 中断续写可重新查阅原页，恢复同一回答的近期查阅结果。1,365 项单测、生产构建、Mac 0.2.96 隔离实包连续中断与后台网页回归通过。
 
@@ -1458,6 +1460,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-29 PRD 1.213 修复续写累计用量，验证末段零命中、重启、只读查阅和脱敏路由关联。
 
 - 2026-12-29 PRD 1.212 修复中断续写丢失查阅结果和无法打开原文的问题。
 

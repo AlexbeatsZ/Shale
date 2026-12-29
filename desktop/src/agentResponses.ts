@@ -101,6 +101,7 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
     if (response.status === 401) throw Error('授权已失效，请重新登录。');
     throw Error('模型请求失败（HTTP ' + response.status + '）' + (detail ? '：' + detail : ''));
   }
+  const priorReports = meter?.steps.length;
   const reader = response.body.getReader(), decoder = new TextDecoder();
   let rest = '', emitted = 0, finished = false;
   let phase: boolean | undefined;
@@ -131,6 +132,9 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
         }
         let event;
         try { event = JSON.parse(data); } catch { throw new StreamInterrupted(); }
+        // A terminal incomplete response may still carry billable usage.
+        if (plan && (event.type === 'response.completed' || event.type === 'response.incomplete' ||
+            event.type === 'response.failed')) meter?.record(event.response?.usage);
         if (event.error || event.response?.error || event.type === 'error' || event.type === 'response.failed')
           failedEvent(event.error ?? event.response?.error ?? event, enabled);
         if (event.type === 'response.incomplete' || event.response?.status === 'incomplete') {
@@ -143,7 +147,6 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
           const topP = plan ? event.response?.top_p : event.top_p;
           if (typeof topP === 'number' && topP >= 0 && topP <= 1) meter.topP = topP;
         }
-        if (plan && event.type === 'response.completed') meter?.record(event.response?.usage);
         if (!plan) meter?.record(event.usage);
         if (enabled) calls.event(event, plan);
         if (enabled && event.choices?.[0]?.finish_reason === 'tool_calls' && !calls.hasChatCalls)
@@ -181,7 +184,10 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
       if (emitted || items.length) return items;
     }
     throw new StreamInterrupted();
-  } finally { await reader.cancel().catch(() => {}); }
+  } finally {
+    if (meter && priorReports === meter.steps.length) meter.incomplete = true;
+    await reader.cancel().catch(() => {});
+  }
 }
 function serializeResponsesItem(item: InputItem): unknown {
   if (item.type === 'message') {

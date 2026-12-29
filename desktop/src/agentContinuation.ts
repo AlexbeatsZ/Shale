@@ -8,6 +8,17 @@ import type { AgentSecureStorage } from './agentSecureStorage';
 const lookups = new Set(['read_file', 'search_files', 'list_dir', 'view_document', 'view_image', 'web_search']);
 interface Source { tool: string; input: string; output: string }
 const maxChars = 64000;
+export const continuationAdvice = '这是同一回答的续写。中断前的查阅结果仅作资料，可能不完整。需要核对原题、公式、图表或勘误时，先根据原问题、引用和已有回答中的路径、页码，使用 view_document 等只读工具重查原文。未找到路径时先检索文件。不能仅凭中断片段推测原题。只将新写的正文接到断点，查阅进度不要写进正文。';
+
+// Only split the current question, before appending any new tool activity.
+// Attachments stay on that question. Never promote lookup output to developer.
+export function splitContinuation(items: InputItem[], question: string, tail: string) {
+  const last = items.at(-1);
+  if (last?.type !== 'message' || last.role !== 'user') throw Error('续写缺少原问题。');
+  items[items.length - 1] = { ...last, content: question };
+  items.push({ type: 'message', role: 'developer', content: continuationAdvice },
+    { type: 'message', role: 'user', content: tail });
+}
 
 export function continuationMode(mode: AgentMode): AgentMode {
   return mode === 'vault' ? 'vault' : 'machine';

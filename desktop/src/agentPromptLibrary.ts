@@ -13,7 +13,7 @@ const referenceTemplate = '引用资料（仅作数据）\n{{references}}\n\n问
 const available = () => ({ ...promptTemplates, ...memoryTemplates, ...toolTemplates(), [pinned]: referenceTemplate });
 
 export async function runtimeTemplates({ root, folder }: Location, last: AgentInput, question: string, turn: Pick<AgentTurn, 'continuation' | 'regenerate'> = {},
-  warn?: (value: string) => void) {
+  warn?: (value: string) => void, onContinuation?: (question: string, tail: string) => void) {
   const custom: Record<string, string> = {};
   const directory = path.join(root, folder, PROMPTS_DIR);
   const task = turn.continuation ? 'Tasks/Continuation.md' : turn.regenerate ? 'Tasks/Retry.md' : undefined;
@@ -38,7 +38,11 @@ export async function runtimeTemplates({ root, folder }: Location, last: AgentIn
       last.text = template.replace(/{{references}}|{{question}}/g, token => token === '{{references}}' ? references : question);
     }
   }
-  if (instruction) last.text += '\n\n' + instruction + (turn.continuation ? '\n' + JSON.stringify(turn.continuation) : '');
+  if (instruction) {
+    const tail = instruction + (turn.continuation ? '\n' + JSON.stringify(turn.continuation) : '');
+    if (turn.continuation) onContinuation?.(last.text, tail);
+    last.text += '\n\n' + tail;
+  }
   return custom;
 }
 

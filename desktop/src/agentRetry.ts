@@ -3,7 +3,13 @@ import type { TurnMeter } from './agentUsage';
 
 const requestLimit = 4, streamLimit = 5;
 export class PartialAnswerInterrupted extends Error {}
+export interface RouteDiagnostic {
+  sample: string;
+  binding: 'same' | 'changed' | 'new';
+  turnStateSent: boolean;
+}
 export interface RequestDiagnostic {
+  route?: RouteDiagnostic;
   event: 'response' | 'error' | 'retry' | 'partial_preserved'; status?: number; code?: string; attempt: number; delayMs?: number;
 }
 type Attempt = {

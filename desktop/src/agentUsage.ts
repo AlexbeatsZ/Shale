@@ -35,6 +35,7 @@ export interface RequestUsage {
 
 export class TurnMeter {
   private total: Counts = {};
+  incomplete = false;
   last?: number;
   /** Sampling metadata belongs to one response, never to the cumulative usage. */
   topP?: number;
@@ -45,6 +46,7 @@ export class TurnMeter {
     const input = usage.input_tokens ?? usage.prompt_tokens;
     const output = usage.output_tokens ?? usage.completion_tokens;
     const cached = usage.input_tokens_details?.cached_tokens ?? usage.prompt_tokens_details?.cached_tokens;
+    if (!valid(input) || !valid(output)) this.incomplete = true;
     this.total = addUsage(this.total, { input, output, cached });
     if (valid(input) && valid(output)) this.last = input + output;
     const validCache = valid(input) && valid(cached) && cached <= input;
@@ -57,6 +59,9 @@ export class TurnMeter {
     this.steps.push(step);
     this.onRecord?.(step);
   };
+  snapshot() {
+    return { counts: { ...this.total }, reports: this.steps.length, incomplete: this.incomplete };
+  }
   result(window: number, estimate: number): AgentUsage {
     return { ...this.total, window, used: this.last ?? estimate, estimated: this.last === undefined };
   }

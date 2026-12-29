@@ -89,7 +89,7 @@ const server = createServer(async (req, res) => {
       }
     } else {
       memoryTurns.push(input);
-      content = question.endsWith(remember) ? acknowledgment : system.includes(fact) ? fact : '没有找到进度。';
+      content = question.endsWith(remember) ? acknowledgment : question.includes(fact) ? fact : '没有找到进度。';
     }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     res.end('data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\ndata: [DONE]\n\n');
@@ -521,7 +521,10 @@ try {
   assert.deepEqual(JSON.parse(selections[0].messages.at(-1).content), {
     skills: [{ id: 'derive', description: '推导' }], question: '继续讨论',
   });
-  assert.ok(requests[3].messages[0].content.includes('技能正文-derive'));
+  // Chat Completions keeps the static system prefix and folds dynamic developer
+  // items into the current user message, including after compaction.
+  assert.doesNotMatch(requests[3].messages[0].content, /技能正文/);
+  assert.match(requests[3].messages.at(-1).content, /技能正文-derive[\s\S]*继续讨论$/);
   await expect(long.locator('.agent-foot')).toContainText('上轮使用 @derive');
   assert.ok(summaries.length > 0);
   assert.match(summaries[0].messages.at(-1).content, /^测试摘要上限 \d+ tokens/);
@@ -543,8 +546,9 @@ try {
   await expect(page.locator('.agent-context')).toContainText('仅统计有缓存数据的 120 个输入标记');
   await page.keyboard.press('Escape');
   assert.equal(selections.length, 1);
-  assert.ok(requests[4].messages[0].content.includes('技能正文-tutor'));
-  assert.ok(!requests[4].messages[0].content.includes('技能正文-derive'));
+  assert.equal(requests[4].messages[0].content, requests[3].messages[0].content);
+  assert.match(requests[4].messages.at(-1).content, /技能正文-tutor[\s\S]*@tutor 接着推导$/);
+  assert.doesNotMatch(requests[4].messages.at(-1).content, /技能正文-derive/);
   await expect(long.locator('.agent-foot')).toContainText('上轮使用 @tutor');
   assert.equal(summaries.length, total);
   assert.ok(requests[4].messages[2].content.includes('测试摘要'));
@@ -627,7 +631,9 @@ try {
   await toggle.click();
   assert.equal(lookups.length, 4);
   for (const request of lookups) {
-    assert.match(request.messages[0].content, /^第二版学习提示词[\s\S]*本项目采用波数[\s\S]*偏好逐步演算/);
+    assert.match(request.messages[0].content, /^第二版学习提示词[\s\S]*本项目采用波数/);
+    assert.doesNotMatch(request.messages[0].content, /偏好逐步演算/);
+    assert.match(request.messages.findLast(m => m.role === 'user').content, /偏好逐步演算[\s\S]*查找我的谱线编号$/);
   }
   assert.ok(!JSON.stringify(lookups[0]).includes('Q73'));
   for (const request of lookups.slice(1))
@@ -885,8 +891,9 @@ try {
   assert.equal(memoryTurns.length, 2);
   const recalled = memoryTurns[1].messages;
   assert.deepEqual(recalled.map(m => m.role), ['system', 'user']);
-  assert.ok(recalled[0].content.includes(fact));
-  assert.doesNotMatch(recalled[1].content, /拉曼散射/);
+  assert.doesNotMatch(recalled[0].content, /拉曼散射/);
+  assert.ok(recalled[1].content.includes(fact));
+  assert.ok(recalled[1].content.endsWith(recall));
   await review.locator('.agent-context-button').click();
   await expect(sourceLinks().getByRole('link', { name: 'Topics/raman-study.md', exact: true })).toHaveAttribute('href', topic);
   await page.keyboard.press('Escape');
@@ -915,7 +922,11 @@ try {
   await expect(preview).toContainText(fact);
   const sent = JSON.parse(await preview.textContent());
   assert.ok(sent.instructions.includes('第二版学习提示词') && sent.instructions.includes('本项目采用波数'));
-  assert.ok(JSON.stringify(sent.messages).includes(recall));
+  assert.equal(sent.items.at(-1).role, 'user');
+  assert.equal(sent.items.at(-1).content, recall);
+  assert.equal(sent.items.at(-2).role, 'developer');
+  assert.ok(sent.items.at(-2).content.includes(fact));
+  assert.equal(sent.cacheDiagnostics.prefix.currItems, sent.items.length);
   assert.ok(JSON.stringify(sent.tools).includes('read_file'));
   assert.doesNotMatch(JSON.stringify(sent), /data:image|127\.0\.0\.1/);
   await preview.scrollIntoViewIfNeeded();

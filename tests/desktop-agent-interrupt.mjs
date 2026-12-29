@@ -26,13 +26,13 @@ const server = createServer(async (req, res) => {
   const delta = value => res.write('data: ' + JSON.stringify({ choices: [{ delta: value }] }) + '\n\n');
   const last = request.messages.at(-1);
   if (last.role === 'tool') return;
-  if (last.content === '开始查阅') {
+  if (last.content.endsWith('开始查阅')) {
     delta({ content: '正在核对教材。' });
     delta({ tool_calls: [{ index: 0, id: 'lookup', type: 'function', function: { name: 'read_file', arguments: '{"path":"外部.md"}' } }] });
     res.end('data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}\n\ndata: [DONE]\n\n');
     return;
   }
-  delta({ content: last.content === '插话' ? '插话已收到。' : '重试成功。' });
+  delta({ content: last.content.endsWith('插话') ? '插话已收到。' : '重试成功。' });
   res.end('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
 });
 try {
@@ -81,8 +81,9 @@ try {
   await expect(log.locator('.assistant')).toContainText('重试成功。');
   for (const request of requests.slice(0, 2)) {
     assert.match(request.messages.at(-1).content, /固定快照/);
-    assert.match(request.messages[0].content, /本课进度/);
-    assert.doesNotMatch(request.messages[0].content, /已移出内容/);
+    assert.doesNotMatch(request.messages[0].content, /本课进度/);
+    assert.match(request.messages.at(-1).content, /本课进度/);
+    assert.doesNotMatch(JSON.stringify(request.messages), /已移出内容/);
   }
   assert.ok((await read()).includes(pins));
   assert.equal(await fs.readFile(path.join(topics, 'progress.md'), 'utf8'), progress);

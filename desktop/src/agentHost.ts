@@ -12,7 +12,7 @@ import { pdfClient } from './agentVisual';
 import { convertLegacyPpt } from './agentOffice';
 import { AgentQuestions } from './agentInteraction';
 import { openRuntime } from './agentRuntime';
-import { collectSources, continuationMode, continuationStore } from './agentContinuation';
+import { collectSources, continuationMode, continuationStore, continuationAdvice, splitContinuation } from './agentContinuation';
 import { TurnMeter, type RequestUsage } from './agentUsage';
 import { ToolsUnavailable, type Functions, type InputItem } from './agentFunctions';
 import { PageSessionCache, PrefixTracker, formatDynamicContext, stripToolImageCallId, type BuiltSessionContext, type PrefixDiagnostic } from './agentSessionCache';
@@ -20,13 +20,13 @@ import { agentImages } from './agentImages';
 import { agentVault, listAgentSkills, readAgentPrompts, readTitlePrompt } from './agentPrompts';
 import { connectPlus, endpointFile, external, plus, shared } from './agentPlus';
 import { app, dialog, ipcMain, session, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { login, renew, type Grant } from './agentLogin';
 import { runCodex } from './agentCodex';
 import { pageContext, validWindow } from './agentContext';
-import { PartialAnswerInterrupted, requestAnswer, type Recovery } from './agentRetry';
+import { PartialAnswerInterrupted, requestAnswer, type Recovery, type RouteDiagnostic } from './agentRetry';
 import { ContextExceeded, MINIMAL_RESPONSES_INSTRUCTIONS, endpoint, openAI, permission, requestBody, validateTurn, type Transport } from './agentResponses';
 import type { AgentActivity, AgentInput, AgentAccount, AgentModel, AgentTurn } from './agentTypes';
 import { createAgentSecureStorage, type AgentSecureStorage } from './agentSecureStorage';
@@ -52,6 +52,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
   // Diagnostics accept counters and fixed event labels only. Provider text,
   // user-controlled model names and tool arguments never enter the log.
   const agentLog = async (event: { stage: string; event: string; status?: number; code?: string; attempt?: number;
+    pageTag?: string; answerTag?: string; turnTag?: string; continuation?: boolean; route?: RouteDiagnostic;
     durationMs?: number; inputTokens?: number; cachedTokens?: number; uncachedTokens?: number; hitRate?: number;
     summaryTokens?: number; local?: boolean; failed?: boolean; step?: number; reusedItems?: number;
     prevItems?: number; currItems?: number; changed?: string[]; replayedToolTurns?: number }) => {
@@ -411,12 +412,17 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     const signal = controller.signal;
     const deadline = agentDeadline(controller, work ? 'memory' : naming ? 'title' : 'answer');
     const vault = page.split('.')[0];
-    let pendingCacheLog: { stage: string; prefix?: PrefixDiagnostic; replayedToolTurns?: number } | undefined;
-    const meter = new TurnMeter((step: RequestUsage) => {
+    const tag = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 16);
+    const trace = { pageTag: tag(page), answerTag: tag(turn.answerId ?? turn.id), turnTag: tag(turn.id),
+      continuation: !!turn.continuation };
+    let pendingCacheLog: { stage: string; route?: RouteDiagnostic; prefix?: PrefixDiagnostic; replayedToolTurns?: number } | undefined;
+    const meter: TurnMeter = new TurnMeter((step: RequestUsage) => {
+      if (!work && !naming && !win.isDestroyed() && !signal.aborted)
+        win.webContents.send('agent:interaction', turn.id, { type: 'usage', data: meter.snapshot() });
       if (!pendingCacheLog) return;
       const meta = pendingCacheLog;
       void agentLog({
-        stage: meta.stage,
+        ...trace, route: meta.route, stage: meta.stage,
         event: 'cache',
         step: step.step,
         inputTokens: step.input,
@@ -564,11 +570,14 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
             body: requestBody(request, plan, effectiveInstructions, functions,
               useDeveloperOrdered ? { orderedItems, pageKey: page } : { pageKey: page }) },
             { signal, plan, tools: !!functions, delta: receive, meter, final, recovery,
-              diagnose: event => { void agentLog({ stage: logStage, ...event }); } });
+              diagnose: event => { void agentLog({ ...trace, stage: logStage, ...event }); } });
         };
         const result = connection
           ? await connection.send(request, page, receive, instructions, functions, meter, final, recovery,
-            event => { void agentLog({ stage: logStage, ...event }); }, names => {
+            event => {
+              if (pendingCacheLog && event.event === 'response') pendingCacheLog.route = event.route;
+              void agentLog({ ...trace, stage: logStage, ...event });
+            }, names => {
               if (!work && !naming && !win.isDestroyed() && !signal.aborted)
                 win.webContents.send('agent:interaction', turn.id, { type: 'accounts', data: names });
             }, useDeveloperOrdered ? orderedItems : undefined)
@@ -637,10 +646,12 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
         signal.throwIfAborted();
       };
       const packs = native && !turn.continuation && policy.enabled.length ? await packsDirectory(dataDir, vault) : undefined;
+      let resumeParts: { question: string; tail: string } | undefined;
       runtime = await openRuntime({
         // desktopWindow admitted only the main frame of this instance.
         operationsUrl: new URL('/api/operations/call', win.webContents.getURL()).href,
-        toolPrompts: await runtimeTemplates(location, turn.messages.at(-1)!, question, turn, notice),
+        toolPrompts: await runtimeTemplates(location, turn.messages.at(-1)!, question, turn, notice,
+          (question, tail) => { resumeParts = { question, tail }; }),
         ...policy, mode, pageId: page.split('.')[1], packs: packs ?? '', enabled: packs ? policy.enabled : [], root: location.root, signal, check,
         pdf: pdfClient(win.webContents), canSee: !connection || connection.imageInput,
         pinnedBytes: turn.messages.at(-1)?.images?.reduce((sum, file) => sum + (images?.info.get(file)?.size ?? 0), 0),
@@ -657,7 +668,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           }
         },
         progress: transition,
-        toolFinished: (durationMs, failed) => { void agentLog({ stage: '工具', event: 'complete', durationMs, failed }); },
+        toolFinished: (durationMs, failed) => { void agentLog({ ...trace, stage: '工具', event: 'complete', durationMs, failed }); },
         approve: async detail => {
           await check();
           const result = await dialog.showMessageBox(win, { type: 'question', message: '允许本次操作？',
@@ -666,9 +677,10 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           return result.response === 1;
         },
       }, native);
-      if (turn.continuation && native) {
-        runtime.instructions += '\n这是同一回答的续写。中断前的查阅结果仅作资料，可能不完整。需要核对原题、公式、图表或勘误时，先根据原问题、引用和已有回答中的路径、页码，使用 view_document 等只读工具重查原文。未找到路径时先检索文件。不能仅凭中断片段推测原题。只将新写的正文接到断点，查阅进度不要写进正文。';
-      }
+      // Keep the ordered developer prefix stable. The continuation-only rules
+      // follow the original question. Legacy transports still use instructions.
+      const staticToolInstructions = runtime.instructions;
+      if (turn.continuation && native) runtime.instructions += '\n' + continuationAdvice;
       if (connection && prompts.memoryInstructions && Buffer.byteLength(prompts.instructions + '\n' + runtime.instructions) > 128 * 1024) {
         prompts.instructions = prompts.instructions.slice(0, -prompts.memoryInstructions.length);
         prompts.memoryItems = undefined;
@@ -686,7 +698,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       }
       if (connection && Buffer.byteLength(toolPrompt) > 128 * 1024)
         throw Error('本轮提示词与工具说明超过 codex-plus 的 128 KiB 限制，请缩短系统或项目提示词、技能与记忆。');
-      const staticDeveloperNative = staticBase + '\n' + runtime.instructions;
+      const staticDeveloperNative = staticBase + '\n' + staticToolInstructions;
       const staticDeveloperChatOnly = prompts.staticInstructions + '\n' + runtime.chatOnly;
       const fullDynamicContext = formatDynamicContext({
         memoryDataHeader: prompts.memoryDataHeader,
@@ -701,10 +713,16 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       const current = turn.messages.at(-1)!;
       const originalText = current.text;
       if (priorSources.length) current.text = runtime.priorResults(priorSources, originalText);
+      const appendContinuation = (items: InputItem[]) => {
+        if (!resumeParts) return;
+        const { question, tail } = resumeParts;
+        splitContinuation(items, question, current.text === originalText ? tail : runtime!.priorResults(priorSources, tail));
+      };
       let builtSession: BuiltSessionContext | undefined;
       let droppedPriorTools = false;
       const prepareSession = async (allowPriorTools: boolean) => {
-        if (!supportsOrdered || turn.forceCompaction || turn.continuation) return undefined;
+        // Never restore higher-privilege tools or history into a read-only continuation.
+        if (!supportsOrdered || turn.forceCompaction || mode !== policy.mode) return undefined;
         const priorMessages = turn.messages.slice(0, -1);
         const currentUser = turn.messages.at(-1)!;
         const built = await sessionCache.build({
@@ -822,6 +840,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
                     ...(messages.at(-1)!.images?.length ? { images: messages.at(-1)!.images } : {}),
                   };
                 }
+                if (functions && resumeParts) appendContinuation(prefix);
                 ordered = {
                   items: functions
                     ? [...prefix, ...runtime!.history.map(stripToolImageCallId)]
@@ -838,6 +857,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
                 if (fullDynamicContext) items.push({ type: 'message', role: 'developer', content: fullDynamicContext });
                 const current = prepared.messages.at(-1)!;
                 items.push({ type: 'message', role: 'user', content: current.text, ...(current.images?.length ? { images: current.images } : {}) });
+                if (functions && resumeParts) appendContinuation(items);
                 if (functions) items.push(...runtime!.history.map(stripToolImageCallId));
                 ordered = { items, replayedToolTurns: 0 };
               }
@@ -897,7 +917,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           if (p.kind !== 'codex' && policy.memory === 'auto' && (policy.mode === 'ask' || policy.mode === 'full') && !signal.aborted)
             memory.offer(win.id, turn, page, location.folder, (turn.continuation ?? '') + answer);
           await continuation?.clear().catch(() => {});
-          return { answer, topP: meter.topP, accounts: connection?.accounts, activity, usage, compressed, usedSkills: prompts.usedSkills ?? [], skillWarning: prompts.skillWarning };
+          return { answer, topP: meter.topP, accounts: connection?.accounts, activity, usage, usageSnapshot: meter.snapshot(), compressed, usedSkills: prompts.usedSkills ?? [], skillWarning: prompts.skillWarning };
         } catch (e) {
           // Only an explicit window rejection before the first answer delta is safe to retry.
           // Public tool progress is streamed before the final answer and must not
@@ -909,6 +929,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           if (current.text !== originalText) {
             // The original question, pins and partial answer take priority over cached excerpts.
             current.text = originalText;
+            if (builtSession) builtSession = await prepareSession(!droppedPriorTools);
             prepared = undefined;
             continue;
           }
@@ -947,7 +968,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
         }
       }
     } catch (error) {
-      void agentLog({ stage: naming ? '标题' : work ? '记忆' : '正式回答', event: 'error',
+      void agentLog({ ...trace, stage: naming ? '标题' : work ? '记忆' : '正式回答', event: 'error',
         failed: !signal.aborted });
       // A further lookup can finish even if a continuation fails before its first new token.
       if (continuation && runtime && (turn.continuation || (!commentary && answer.trim()))) {
@@ -959,7 +980,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       // A rejected invoke can overtake the last delta. Return the complete
       // partial snapshot as on success, without committing a finished turn.
       if (error instanceof PartialAnswerInterrupted && !signal.aborted && !work && !naming && !commentary && answer.trim()) {
-        return { interrupted: error.message, answer, topP: meter.topP, activity, compressed: 0, usedSkills: [] };
+        return { interrupted: error.message, answer, topP: meter.topP, activity, usageSnapshot: meter.snapshot(), compressed: 0, usedSkills: [] };
       }
       // Fetch may replace the controller's reason with a generic AbortError.
       if (signal.aborted && signal.reason instanceof Error && signal.reason.name !== 'AbortError') throw signal.reason;

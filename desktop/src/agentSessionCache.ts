@@ -56,6 +56,12 @@ export function digestTools(tools: readonly FunctionTool[]): string {
   return sha256(JSON.stringify(tools));
 }
 
+// appendAgentMessage normalizes CRLF and removes trailing line breaks on disk.
+// Replay the exact original model input only for those lossless storage changes.
+function sameStoredText(stored: string, original: string) {
+  return stored === original || stored === original.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+}
+
 function digestMessages(messages: readonly AgentInput[]): string {
   return sha256(JSON.stringify(messages.map(m => [m.role, m.text, m.images ?? []])));
 }
@@ -266,8 +272,8 @@ export class PageSessionCache {
         const u = priorMessages[cursor];
         const a = priorMessages[cursor + 1];
         if (!u || !a || u.role !== 'user' || a.role !== 'assistant' ||
-            u.text !== turn.rawUserText || turn.rawUserText !== turn.sentUserText ||
-            (u.images?.length ?? 0) > 0 || a.text !== turn.assistantText) {
+            !sameStoredText(u.text, turn.rawUserText) || turn.rawUserText !== turn.sentUserText ||
+            (u.images?.length ?? 0) > 0 || !sameStoredText(a.text, turn.assistantText)) {
           break;
         }
         candidate.push(turn);
