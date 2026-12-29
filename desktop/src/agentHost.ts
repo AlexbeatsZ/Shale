@@ -152,6 +152,28 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     },
   }, secureStorage);
   handle('memory', memory.action);
+  // The renderer supplies a request ID, never a file path.
+  const backupPath = (id: string) => {
+    if (typeof id !== 'string' || !ids.test(id)) throw Error('无效的回答编号。');
+    return path.join(root, 'unsaved', id + '.md');
+  };
+  handle('backup-answer', async (_win, id: string, body: string) => {
+    const target = backupPath(id);
+    if (typeof body !== 'string' || !body.trim()) throw Error('回答为空。');
+    await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+    await atomic(target, body);
+  });
+  handle('retire-answer-backup', async (_win, id: string, expected: string) => {
+    const target = backupPath(id);
+    // Only retire the exact temporary copy this request published.
+    if (typeof expected === 'string' && expected && await fs.readFile(target, 'utf8') === expected)
+      await fs.unlink(target);
+  });
+  handle('show-answer-backup', async (_win, id: string) => {
+    const target = backupPath(id);
+    await fs.access(target);
+    shell.showItemInFolder(target);
+  });
   handle('memory-saved', memory.saved);
   handle('access', async (...args: Parameters<typeof permissions.access>) => {
     const policy = await permissions.access(...args);

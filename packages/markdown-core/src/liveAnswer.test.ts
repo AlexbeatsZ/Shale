@@ -69,3 +69,23 @@ it('preserves named diagrams through unsafe text and incomplete lines later in a
     expect(resumeAnswer(mid.message)).toBe(start + suffix);
   }
 });
+
+it.each([['\\[', '\\]'], ['$$', '$$']])('reversibly closes nested environments inside %s', (open, close) => {
+  const write = turn();
+  const head = '前文\n\n' + open + '\n\\begin{aligned}\nA &= \\begin{pmatrix}\nx % \\end{pmatrix}';
+  const suffix = '\n\\end{pmatrix}\n\\end{aligned}\n' + close;
+  const { message } = write(head + '\n\n');
+  expect(message.text).toBe(head + suffix);
+  expect(resumeAnswer(message)).toBe(head + '\n\n');
+  const edited = { ...message, text: message.text + '手改' };
+  expect(resumeAnswer(edited)).toBe(edited.text);
+  expect(write(head + '\n + y' + suffix, false).message.text).toBe(head + '\n + y' + suffix);
+  expect(turn()(head, false).message.text).toBe(head + suffix);
+});
+
+it('keeps TeX examples and link escapes literal during repair', () => {
+  for (const text of ['~~~tex\n\\[\n\\begin{matrix}\n~~~', '示例 \x60\\[\x60', '\\\\[', '[标题](book\\(2.md)', '\\[x\\]']) {
+    expect(turn()(text, false).message.text).toBe(text);
+  }
+  expect(turn()('沿 \\(x', false).message.text).toBe('沿 \\(x\\)');
+});

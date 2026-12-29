@@ -1,6 +1,6 @@
 import { clipboardImage } from './attachmentImages';
 import { api, vaultRequestIdentity } from './api';
-import { answerParts, resumeAnswer, writeAgentAnswer, answerReferencePlan, contentTargets, agentPage, appendAgentMessage, updateAgentPins, withoutAgentPinTrailers, setAgentEffort, type AgentMessageOptions, type DocumentSession } from '@shale/markdown-core';
+import { analyzeMarkdown, repairAgentBoundaries, answerParts, resumeAnswer, writeAgentAnswer, answerReferencePlan, contentTargets, agentPage, appendAgentMessage, updateAgentPins, withoutAgentPinTrailers, setAgentEffort, type AgentMessageOptions, type DocumentSession } from '@shale/markdown-core';
 import type { AgentActivity, AgentChecklist, AgentInquiry, AgentInput, AgentTurn, AgentUsage } from '../../../desktop/src/agentTypes';
 import { addUsage } from '../../../desktop/src/agentUsage';
 import { needsAgentTitle, titledPath, titleInput } from './agentTitle';
@@ -61,6 +61,7 @@ interface State {
   liveId?: string; draft: string; partial: string; error: string; pending: string; pins: Pin[];
   account: string; model: string; verbosity: string; compacting: boolean; compressed: number; compactNext: boolean;
   reconnecting?: string;
+  backupId?: string;
   retry?: { version: number; draft: string };
 }
 const activeSaves = new Set<() => Promise<void>>();
@@ -146,7 +147,7 @@ class Conversation {
     const doc = this.doc;
     if (useStore.getState().vaultSessionStale || documents.get(doc.id) !== doc || doc.snapshot.locked ||
         doc.snapshot.conflict || doc.snapshot.version !== version)
-      throw Error('笔记已变化，请核对源码和未保存的回答。');
+      throw Error('笔记已变化，无法确认本轮写入位置。已保留你的修改。');
   }
   private loaded = false;
   private saving = Promise.resolve();
@@ -240,7 +241,7 @@ class Conversation {
     }
     this.update({ retry: { version: this.doc.snapshot.version, draft },
       ...(!this.state.pins.length && message.pins && { pins: message.pins }),
-      ...(partial && { liveId, partial, draft, error: '已找回未完成的回答，可继续写或重新回答。' }) });
+      ...(partial && { liveId, partial, draft, error: '已找回未完成的回答，内容已保存在笔记中。点「继续写」可从中断处接着生成。' }) });
   }
   async paste(files: File[], from: number, to: number) {
     const { draft, pending, uploading } = this.state;
@@ -325,14 +326,15 @@ class Conversation {
     let nameAfterSave: (() => Promise<void>) | undefined;
     this.stopped = false;
     let partial = prefix, timer: number | undefined, release: (() => void) | undefined;
-    let version = doc.snapshot.version, submitted = false, appended = false;
+    let version = doc.snapshot.version, submitted = false, started = false, appended = false;
     let checkpoint = Promise.resolve(), saveTimer: number | undefined, epoch = 0, expedited = false;
     let baseLength = doc.snapshot.text.length;
     // Rebase only if the entire submitted turn, including its IDs, pins
     // and provisional answer, survived the external replacement verbatim.
     let expected = doc.analysis;
     const checkTurn = () => {
-      if (version !== doc.snapshot.version) {
+      if (version !== doc.snapshot.version && !doc.snapshot.locked && !doc.snapshot.conflict &&
+          !useStore.getState().vaultSessionStale && documents.get(doc.id) === doc) {
         const previous = agentPage(expected);
         const current = agentPage(doc.analysis);
         const question = previous?.messages.findLast(m => m.role === 'user');
@@ -340,7 +342,10 @@ class Conversation {
         if (question && next && next.id === question.id && current?.id === page.id && !current.error &&
             expected.text.slice(question.from) === doc.analysis.text.slice(next.from) &&
             JSON.stringify(question.pins) === JSON.stringify(next.pins)) {
-          baseLength += next.from - question.from;
+          // Earlier source edits may themselves have opened a formula.
+          const repaired = repairAgentBoundaries(doc.analysis, liveId);
+          if (repaired.changes.length) doc.edit(doc.snapshot.version, repaired.changes, 'agent-repair');
+          baseLength += agentPage(doc.analysis)!.messages.findLast(m => m.role === 'user')!.from - question.from;
           version = doc.snapshot.version;
           expected = doc.analysis;
         }
@@ -349,10 +354,34 @@ class Conversation {
     };
     let savedRaw = prefix, savedBody = prefix;
     const projection = () => partial.startsWith(savedRaw) ? savedBody + partial.slice(savedRaw.length) : partial;
+    let backedUp = '';
+    const retireBackup = async (raw: string) => {
+      if (!backedUp || !raw.startsWith(backedUp) || doc.snapshot.dirty || doc.snapshot.conflict ||
+          doc.snapshot.version !== version) return;
+      await host.retireAnswerBackup(id, backedUp).catch(() => {});
+      backedUp = '';
+      this.update({ backupId: undefined, error: '' });
+    };
+    const backup = async (raw: string, reason: string) => {
+      try {
+        await host.backupAnswer(id, raw);
+        backedUp = raw;
+        this.update({ backupId: id });
+        return reason + ' 回答已另存到本机，点「显示副本」查看。';
+      } catch {
+        this.update({ backupId: undefined });
+        return reason + ' 本机副本也未能保存。请先复制窗口中的回答，暂时不要关闭页面。';
+      }
+    };
     let lastWrite = 0;
     const write = async (raw: string, pending: boolean, generation: number, details?: AgentMessageOptions) => {
-      if (generation !== epoch || !raw.trim() || (pending && savedRaw === raw)) return;
+      if (generation !== epoch || !raw.trim()) return;
       checkTurn();
+      if (pending && savedRaw === raw) {
+        await doc.save();
+        await retireBackup(raw);
+        return;
+      }
       lastWrite = Date.now();
       const { body, rest } = answerParts(raw, pending);
       await appendAnswer(doc, body, resolved => {
@@ -378,6 +407,11 @@ class Conversation {
           await new Promise(resolve => setTimeout(resolve, 500));
         }
       }
+      await retireBackup(raw);
+    };
+    const saveFailure = async (e: unknown, generation: number) => {
+      if (generation === epoch && partial.trim())
+        this.update({ error: await backup(partial, e instanceof Error ? e.message : String(e)) });
     };
     // Coalesce deltas while a catalog lookup or file save is in flight.
     const schedule = (urgent: boolean) => {
@@ -387,9 +421,7 @@ class Conversation {
       saveTimer = window.setTimeout(() => {
         saveTimer = undefined;
         const generation = epoch;
-        checkpoint = checkpoint.then(() => write(partial, true, generation)).catch(e => {
-          if (generation === epoch) this.update({ error: e instanceof Error ? e.message : String(e) });
-        });
+        checkpoint = checkpoint.then(() => write(partial, true, generation)).catch(e => saveFailure(e, generation));
       }, urgent ? Math.max(35, lastWrite + 150 - Date.now()) : 650);
     };
     const drain = async () => {
@@ -404,13 +436,13 @@ class Conversation {
     const records = !continuing && previous.length && last && (last.role === 'user' || last.id === this.state.liveId)
       ? { ...this.state.records, [last.id]: [...(this.state.records[last.id] ?? []), ...previous] }
       : this.state.records;
-    this.update({ pending: id, pins: [], final: false, records, activity: carried, draft: '', error: '', partial, liveId, compacting: false, compactNext: false, plan: undefined, inquiry: undefined });
+    this.update({ pending: id, backupId: undefined, pins: [], final: false, records, activity: carried, draft: '', error: '', partial, liveId, compacting: false, compactNext: false, plan: undefined, inquiry: undefined });
     const flush = () => {
       window.clearTimeout(saveTimer);
       saveTimer = undefined;
       const generation = epoch;
       const saved = checkpoint.then(() => write(partial, true, generation));
-      checkpoint = saved.catch(() => {});
+      checkpoint = saved.catch(e => saveFailure(e, generation));
       return saved;
     };
     const offInteraction = host.onInteraction((key, event) => {
@@ -442,15 +474,28 @@ class Conversation {
     const off = host.onCompacting(key => { if (key === id && !this.stopped && !partial) this.update({ compacting: true }); });
     try {
       this.check(version);
-      const prior = continuing && last?.state === 'streaming' ? page.messages.slice(0, -2) : reuse ? page.messages.slice(0, -1) : page.messages;
+      const repaired = repairAgentBoundaries(doc.analysis, continuing ? liveId : undefined);
+      const history = agentPage(repaired.model)!.messages;
+      const prior = continuing && last?.state === 'streaming' ? history.slice(0, -2) : reuse ? history.slice(0, -1) : history;
       const turn: AgentTurn = { id, pagePath: originalPath, skillQuestion: draft, model, effort, verbosity, account,
         forceCompaction: compactNext,
         continuation: prefix || undefined, regenerate: action === 'regenerate', messages: [
         ...prior.map(({ role, text }) => agentInput(role, text)), agentInput('user', draft, pins),
       ] };
-      const change = continuing || reuse ? updateAgentPins(doc.analysis, pins)
-        : appendAgentMessage(doc.analysis, 'user', draft, '', { pins, createdAt: new Date().toISOString() });
-      if (change) doc.edit(version, [change], 'agent-question');
+      const change = continuing || reuse ? updateAgentPins(repaired.model, pins)
+        : appendAgentMessage(repaired.model, 'user', draft, '', { pins, createdAt: new Date().toISOString() });
+      // Probe a formula-bearing reply and the next question before committing.
+      const text = repaired.model.text;
+      const candidate = change ? analyzeMarkdown(text.slice(0, change.from) + change.insert + text.slice(change.to)) : repaired.model;
+      writeAgentAnswer(candidate, liveId, prefix + '\n\\[x\\]\n\n$$y$$', '', name, {}, false);
+      // All repairs precede the question or its pin trailer. Publish the
+      // repairs and submission as a single version and a single undo step.
+      const edits = [...repaired.changes];
+      if (change) {
+        const offset = text.length - doc.snapshot.text.length;
+        edits.push({ from: change.from - offset, to: change.to - offset, insert: change.insert });
+      }
+      if (edits.length) doc.edit(version, edits, 'agent-question');
       submitted = true;
       version = doc.snapshot.version;
       expected = doc.analysis;
@@ -471,6 +516,7 @@ class Conversation {
         schedule(!savedRaw || /(\x60{3}|~{3}|\$\$|\\\]|\n\n|\^[\w-]+\n)/.test(boundary));
         timer ??= window.setTimeout(() => { timer = undefined; this.update({ partial: projection() }); }, 65);
       });
+      started = true;
       const startedAt = performance.now();
       const { answer, accounts, activity, usage, compressed, usedSkills, skillWarning, interrupted } = await host.start(turn, pageKey);
       if (accounts?.length) currentAccounts = accounts;
@@ -511,7 +557,7 @@ class Conversation {
       if (!this.stopped && !doc.snapshot.dirty && !doc.snapshot.conflict && doc.id === originalPath) {
         void host.memorySaved(id, questionId).catch(() => {});
       }
-      this.update({ partial: '', error: '' });
+      this.update({ partial: '', error: '', backupId: undefined });
       nameAfterSave = () => this.namePage(originalPath, pageKey, turn, partial);
     } catch (error) {
       activeSaves.delete(flush);
@@ -519,9 +565,18 @@ class Conversation {
       await drain();
       let reason = error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '请求失败';
       if (this.stopped) reason = partial.trim() ? '已停止，可继续写或重新发送。' : '已停止，可重试。';
-      if (!appended && partial.trim()) {
-        try { await write(partial, true, epoch); }
-        catch (e) { reason += ' ' + String(e); }
+      if (!started) {
+        reason = '未调用模型，问题已保留。' + reason;
+      } else if (partial.trim()) {
+        try {
+          if (appended) { checkTurn(); await doc.save(); await retireBackup(partial); }
+          else await write(partial, true, epoch);
+          reason = appended ? '回答已重新保存到笔记。' : reason + ' 已接收的内容已写入笔记，可点「继续写」。';
+          this.update({ backupId: undefined });
+        } catch (e) {
+          const failure = e instanceof Error ? e.message : String(e);
+          reason = await backup(partial, reason === failure ? reason : reason + ' ' + failure);
+        }
       }
       // Tool-stage commentary is progress metadata. Keep it in activity so a
       // retry does not present a status sentence as an unfinished answer.
@@ -532,7 +587,7 @@ class Conversation {
           ...(!this.state.draft && { draft }),
           pins: [...pins, ...this.state.pins.filter(pin => !pins.some(p => samePin(p, pin)))],
         }),
-        retry: submitted && !appended ? { version, draft } : undefined });
+        retry: submitted && !appended ? { version, draft } : started ? undefined : retry });
     } finally {
       offInteraction(); off(); window.clearTimeout(timer); release?.();
       this.update({ plan: undefined, inquiry: undefined, compacting: false, reconnecting: undefined });

@@ -1,9 +1,9 @@
 import { blockContainers } from './blocks.js';
 import { contentTargets } from './contentTargets.js';
-import { mathRegions } from './math.js';
+import { isEscaped, mathRegions } from './math.js';
 import { parseYamlSource } from './properties.js';
 import { analyzeMarkdown, markdownComments, type MarkdownModel } from './syntax.js';
-import { changesBetween, type SourceChange } from './source.js';
+import { changesBetween, SourceDocument, type SourceChange } from './source.js';
 
 export const agentPinLimit = 60000;
 type Point = { line: number; ch: number };
@@ -215,6 +215,31 @@ function localFileReference(target: string) {
 export function safeAnswer(body: string) {
   return body;
 }
+// Only pair actual TeX environments. An ambiguous stack still gets the
+// outer delimiter, but we never guess the missing terms of an equation.
+function endEnvironments(tex: string) {
+  const stack: string[] = [];
+  for (const token of tex.matchAll(/\\[%\\]|%[^\n]*|\\(begin|end)\s*\{([a-zA-Z]+\*?)\}/g)) {
+    if (isEscaped(tex, token.index) || !token[1]) continue;
+    if (token[1] === 'begin') stack.push(token[2]);
+    else if (stack.pop() !== token[2]) return '';
+  }
+  return stack.reverse().map(name => '\n\\end{' + name + '}').join('');
+}
+
+// A bare \[ has no math region until a later \] appears. Probe in isolation
+// so a future reply cannot complete the pair across intervening messages.
+function unfinishedTex(text: string) {
+  for (const [open, close, kind] of [['\\[', '\n\\]', 'bracket'], ['\\(', '\\)', 'paren']] as const) {
+    const at = text.lastIndexOf(open), end = text.lastIndexOf(close.trim());
+    if (at < 0 || (end > at && !isEscaped(text, end))) continue;
+    const probe = analyzeMarkdown(text + close);
+    const region = mathRegions(probe).find(r => r.to === probe.text.length && r.delimiter === kind);
+    if (region) return endEnvironments(region.tex) + close;
+  }
+  return '';
+}
+
 function closeUnclosedMarkdown(input: string) {
   let text = input;
   for (let pass = 0; pass < 3; pass++) {
@@ -235,11 +260,13 @@ function closeUnclosedMarkdown(input: string) {
         continue;
       }
     }
+    const tex = unfinishedTex(text);
+    if (tex) { text += tex; continue; }
     const openMath = mathRegions(model)
       .filter(region => !region.closed && region.kind === 'dollar' && region.display && region.to === text.length)
       .at(-1);
     if (openMath) {
-      text += '\n$$';
+      text += endEnvironments(openMath.tex) + '\n$$';
       continue;
     }
     const openHtml = [...model.htmlBlocks, ...markdownComments(model)]
@@ -258,6 +285,34 @@ function closeUnclosedMarkdown(input: string) {
   }
   return text;
 }
+// Check the repaired document as a whole before publishing any edit. A
+// continuation replaces its own provisional tail, so leave that one intact.
+export function repairAgentBoundaries(model: MarkdownModel, continuingId?: string) {
+  const page = agentPage(model);
+  if (!page || page.error) throw Error(page?.error || '无法读取对话。');
+  const changes: SourceChange[] = [];
+  const texts = page.messages.map(message => {
+    const { id, text, from } = message;
+    if (id === continuingId || (message.tail && !message.tail.startsWith('n')) ||
+        !/\\[\[(]|\$\$|\x60{3}|~{3}|<(?:!|\?|script|style|pre|textarea)/i.test(text)) return text;
+    const closed = closeUnclosedMarkdown(text);
+    if (closed !== text) changes.push({ from: from + text.length, to: from + text.length, insert: closed.slice(text.length) });
+    return closed;
+  });
+  if (!changes.length) return { model, changes };
+  const source = new SourceDocument(model.text);
+  source.apply(changes);
+  const repaired = analyzeMarkdown(source.text);
+  const next = agentPage(repaired);
+  if (!next || next.error || next.id !== page.id || next.messages.length !== texts.length ||
+      page.messages.some(({ id, role, pins }, i) => {
+        const current = next.messages[i];
+        return current.id !== id || current.role !== role || current.text !== texts[i] ||
+          JSON.stringify(current.pins) !== JSON.stringify(pins);
+      })) throw Error('自动补齐后无法完整读回历史消息或引用，已保留原文。');
+  return { model: repaired, changes };
+}
+
 function literalAnswer(body: string, language = 'text') {
   let width = 3;
   for (const run of body.matchAll(/\x60+/g)) width = Math.max(width, run[0].length + 1);
@@ -289,6 +344,14 @@ export function answerReadingText(message: AgentMessage): string {
 export function resumeAnswer(message: AgentMessage) {
   if (message.state !== 'streaming' || !message.tail) return message.text;
   if (/^n\d{1,6}$/.test(message.tail)) return message.text + '\n'.repeat(Number(message.tail.slice(1)));
+  // Discard only a reproducible, automatically added suffix. If the
+  // author edited it, continue from the edited source without losing text.
+  const closure = /^c(\d+)-(\d{1,6})$/.exec(message.tail);
+  if (closure) {
+    const head = message.text.slice(0, -Number(closure[1]));
+    return head && closeUnclosedMarkdown(head) === message.text
+      ? head + '\n'.repeat(Number(closure[2])) : message.text;
+  }
   const size = Number(message.tail);
   const end = message.text.lastIndexOf('\n');
   const fence = message.text.slice(end + 1);
@@ -334,6 +397,15 @@ export function writeAgentAnswer(model: MarkdownModel, id: string, body: string,
   };
   // Preserve exact line breaks for continuation without showing an empty code block.
   const plain = body && rest.length < 1_000_000 && !/[^\n]/.test(rest);
+  if (plain && /\\[\[(]|\$\$/.test(body)) {
+    const closed = closeUnclosedMarkdown(body);
+    if (closed !== body && /(?:\\\]|\\\)|\$\$)$/.test(closed)) {
+      const metadata = { ...options, state: 'streaming', tail: 'c' + (closed.length - body.length) + '-' + rest.length };
+      const change = appendAgentMessage(base, 'assistant', closed, name, metadata, id);
+      if (change.insert.endsWith('\n\n' + closed + '\n'))
+        return { from, to: model.text.length, insert: change.insert };
+    }
+  }
   const change = plain ? attempt(body, '', rest.length) : attempt(body, rest);
   if (change) return change;
   // The next-message probe may detect an unfinished math delimiter or fence.
@@ -362,7 +434,7 @@ export function appendAgentMessage(model: MarkdownModel, role: AgentMessage['rol
   // Prefer closing unclosed fences, display math or HTML blocks at the tail so
   // the message stays normal Markdown instead of turning into a text fence.
   const closed = closeUnclosedMarkdown(raw);
-  if (closed !== raw) bodies.push(closed);
+  if (closed !== raw) bodies.unshift(closed);
   // If the next header would still be broken (e.g. a literal message header),
   // quote only the final paragraph so earlier figures and references stay intact.
   const split = raw.lastIndexOf('\n\n');
@@ -379,5 +451,5 @@ export function appendAgentMessage(model: MarkdownModel, role: AgentMessage['rol
       page.messages.every((item, i) => item.id === next.messages[i].id && item.text === next.messages[i].text))
       return { from, to: from, insert };
   }
-  throw new Error('无法安全追加消息，请检查未闭合的 Markdown。');
+  throw new Error('自动修复后仍无法分隔对话中的消息，原文已保留。');
 }

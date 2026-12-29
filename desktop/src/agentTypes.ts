@@ -60,6 +60,9 @@ export interface AgentBridge {
   access(vault: string, change?: AccessChange): Promise<AgentAccess>;
   prompts(vault: string, action: 'view' | 'open'): Promise<Record<string, string>>;
   memory(vault: string, action: 'status' | 'run' | 'open'): Promise<AgentMemoryStatus>;
+  backupAnswer(id: string, body: string): Promise<void>;
+  retireAnswerBackup(id: string, expected: string): Promise<void>;
+  showAnswerBackup(id: string): Promise<void>;
   memorySaved(turnId: string, questionId: string): Promise<void>;
   onAccessChange(listener: () => void): () => void;
   skills(vault: string, pagePath?: string): Promise<AgentSkill[]>;

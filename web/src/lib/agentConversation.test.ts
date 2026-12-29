@@ -120,3 +120,86 @@ it('keeps all actual account names even when the encoded message header exceeds 
     cacheReportedInput: 130, usedTokens: 360, text: '课堂记录' });
   expect(doc.snapshot.text).not.toContain('codex-plus');
 });
+
+it('repairs an earlier interrupted equation before the model starts and keeps the intervening turns', async () => {
+  const { chat, agent, messages } = setup();
+  await chat.send('模型', '');
+  chat.update({draft: '第二问'});
+  await chat.send('模型', '');
+  const old = messages().map(m => m.id);
+  const end = messages()[1].from + messages()[1].text.length;
+  doc.edit(doc.snapshot.version, [{from:end, to:end, insert:'\n\\[\n\\begin{aligned}\nv &='}], 'source');
+  chat.update({draft: '第三问'});
+  agent.start.mockImplementationOnce(async turn => {
+    expect(doc.snapshot.dirty).toBe(false);
+    expect(messages()[1].text).toMatch(/\\end\{aligned\}\n\\\]$/);
+    expect(turn.messages[1].text).toBe(messages()[1].text);
+    return {answer:'\\[x\\]', compressed:0, usedSkills:[]};
+  });
+  await chat.send('模型', '');
+  expect(messages().slice(0,4).map(m=>m.id)).toEqual(old);
+  expect(messages()[0].pins).toEqual([pin]);
+  expect(messages().slice(2).map(m=>m.text)).toEqual(['第二问','完成','第三问','\\[x\\]']);
+  expect(doc.snapshot.dirty).toBe(false);
+  expect(agent.start).toHaveBeenCalledTimes(3);
+});
+
+it('keeps the question without calling the model if the initial save fails', async () => {
+  const { chat, agent } = setup();
+  vi.spyOn(doc, 'save').mockRejectedValueOnce(Error('磁盘空间不足'));
+  await chat.send('模型', '');
+  expect(agent.start).not.toHaveBeenCalled();
+  expect(chat.snapshot().error).toContain('未调用模型');
+  expect(chat.snapshot().draft).toBe('第一问');
+  await chat.send('模型', '');
+  expect(agent.start).toHaveBeenCalledOnce();
+  expect(agentPage(doc.analysis)?.messages).toHaveLength(2);
+});
+
+it('backs up the entire final answer on persistent write failure', async () => {
+  const { chat, agent } = setup();
+  const backupAnswer = vi.fn(async (_id: string, _text: string) => {});
+  Object.assign(agent, { backupAnswer });
+  agent.start.mockImplementationOnce(async () => {
+    vi.spyOn(doc, 'save').mockRejectedValue(Error('文件被占用'));
+    return {answer:'第一行\n第二行', compressed:0, usedSkills:[]};
+  });
+  await chat.send('模型', '');
+  expect(backupAnswer).toHaveBeenCalledWith(chat.snapshot().backupId, '第一行\n第二行');
+  expect(chat.snapshot().error).toContain('显示副本');
+  expect(doc.snapshot.dirty).toBe(true);
+});
+
+it('keeps a source correction made during generation and closes its new math before the reply', async () => {
+  const { chat, agent, messages } = setup();
+  await chat.send('模型', '');
+  const first = messages()[1];
+  chat.update({draft:'第二问'});
+  agent.start.mockImplementationOnce(async () => {
+    doc.edit(doc.snapshot.version, [{from:first.from, to:first.from + first.text.length,
+      insert:'改过的前文\n\\[\n\\begin{aligned}\nx &= '}], 'source');
+    return {answer:'第二答\n\\[y\\]', compressed:0, usedSkills:[]};
+  });
+  await chat.send('模型', '');
+  expect(messages().map(m=>m.text)).toEqual(['第一问','改过的前文\n\\[\n\\begin{aligned}\nx &= \n\\end{aligned}\n\\]', '第二问','第二答\n\\[y\\]']);
+  expect(doc.snapshot.dirty).toBe(false);
+});
+
+it('retries the exact failed checkpoint and retires its backup after a confirmed save', async () => {
+  const { chat, agent, progress, messages } = setup();
+  const backupAnswer = vi.fn(async (_id: string, _text: string) => {});
+  const retireAnswerBackup = vi.fn(async (_id: string, _text: string) => {});
+  Object.assign(agent, { backupAnswer, retireAnswerBackup });
+  agent.start.mockImplementationOnce(async ({id}) => {
+    vi.spyOn(doc, 'save').mockRejectedValueOnce(Error('服务重启'));
+    progress(id, '当前片段');
+    await vi.waitFor(() => expect(backupAnswer).toHaveBeenCalledOnce());
+    throw Error('断流');
+  });
+  await chat.send('模型', '');
+  expect(messages().at(-1)?.text).toBe('当前片段');
+  expect(doc.snapshot.dirty).toBe(false);
+  expect(retireAnswerBackup.mock.calls).toEqual(backupAnswer.mock.calls);
+  expect(chat.snapshot().backupId).toBeUndefined();
+  expect(chat.snapshot().error).toContain('写入笔记');
+});

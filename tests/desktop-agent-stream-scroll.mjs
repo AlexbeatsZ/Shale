@@ -185,6 +185,13 @@ try {
   send('新内容。');
   done();
   await expect(page.locator('.agent-bottom [role=alert]')).toContainText('笔记已变化');
+  await expect(page.getByRole('button',{name:'显示副本'})).toBeVisible();
+  await expect.poll(async () => {
+    const dir = path.join(profile, 'agent', 'unsaved');
+    const names = await fs.readdir(dir);
+    assert.equal(names.length, 1);
+    return fs.readFile(path.join(dir, names[0]), 'utf8');
+  }).toBe('待同步正文。新内容。');
   assert.equal(await read(),changed);
   assert.deepEqual(errors,[]);
   console.log('PASS saved stream, two external replacements, public progress and resume');

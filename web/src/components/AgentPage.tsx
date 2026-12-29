@@ -943,6 +943,9 @@ export default function AgentPage({ doc, page, context, source, active = true, t
         </div>}
         {error && <div className="agent-banner is-error" role="alert">
           <Icon name="triangle-alert" size={16} /><span>{error}</span>
+          {state.backupId && host && <button type="button" className="agent-action-btn"
+            onClick={() => void host.showAnswerBackup(state.backupId!).catch(() =>
+              update({ error: '无法定位副本，请检查 Shale 数据目录中的 agent/unsaved 文件夹。' }))}>显示副本</button>}
           <button type="button" className="agent-icon-btn" aria-label="关闭提示" onClick={() => update({ error: '' })}><Icon name="x" size={14} /></button>
         </div>}
         {host && !page.error && <>

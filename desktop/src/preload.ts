@@ -68,6 +68,9 @@ const desktopApi: DesktopBridge = {
     access: (vault, change) => ipcRenderer.invoke('agent:access', vault, change),
     prompts: (vault, action) => ipcRenderer.invoke('agent:prompts', vault, action),
     memory: (vault, action) => ipcRenderer.invoke('agent:memory', vault, action),
+    backupAnswer: (id, body) => ipcRenderer.invoke('agent:backup-answer', id, body),
+    retireAnswerBackup: (id, expected) => ipcRenderer.invoke('agent:retire-answer-backup', id, expected),
+    showAnswerBackup: id => ipcRenderer.invoke('agent:show-answer-backup', id),
     memorySaved: (turnId, questionId) => ipcRenderer.invoke('agent:memory-saved', turnId, questionId),
     onAccessChange: listener => {
       const run = () => listener();

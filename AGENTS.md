@@ -17,7 +17,7 @@
 ## Current State
 - **仓库与身份**：远程 `AlexbeatsZ/Shale`；Mac 主检出 `/Users/meta/Developer/Shale`，OMEN 主检出 `C:\Users\Meta\source\repos\Shale`。原生 `identifier/applicationId=io.github.alexbeatsz.shale`，profile=`<appData>/Shale`，Vault 配置=`.shale/`，同步路径=`/shale-sync/v1/`。
 - **各端当前版本（截至 2026-12-28）**：
-  - **Mac arm64**：`0.2.93`（PRD 1.209 正文断流不自动重发、分屏续写，含 1.208 长时编辑内存、同端口恢复和保存修复，保留 0.2.91 的账户管理组件，未含 ffc59c32 标签拖动变更）。0.2.91 在 `0.2.90` 修复同文分屏/浮窗指令报错、浮窗排版与误放大及分屏删除行为基础上，进一步修复新建标签页/非替换打开误走阻塞保存触发「笔记保存期间又有修改」，并加固非编辑类全局工作区指令校验。**Windows（OMEN / ROG）**：`0.2.89`（PRD 1.206，学习对话前缀缓存架构优化：`developer` 静态系统前缀、动态记忆/技能增量分离、跨轮内存工具历史与内联视觉图片顺序、稳定工具排序、逐请求脱敏缓存诊断及 `codex-plus 0.3.68+` `developerInput`/`orderedInput`/`turnState` 接入）。
+  - **Mac arm64**：`0.2.94`（PRD 1.210 发送前补齐公式环境及试写、冲突副本和长代码滚动，含 1.209 正文断流不自动重发、分屏续写，含 1.208 长时编辑内存、同端口恢复和保存修复，保留 0.2.91 的账户管理组件，未含 ffc59c32 标签拖动变更）。0.2.91 在 `0.2.90` 修复同文分屏/浮窗指令报错、浮窗排版与误放大及分屏删除行为基础上，进一步修复新建标签页/非替换打开误走阻塞保存触发「笔记保存期间又有修改」，并加固非编辑类全局工作区指令校验。**Windows（OMEN / ROG）**：`0.2.89`（PRD 1.206，学习对话前缀缓存架构优化：`developer` 静态系统前缀、动态记忆/技能增量分离、跨轮内存工具历史与内联视觉图片顺序、稳定工具排序、逐请求脱敏缓存诊断及 `codex-plus 0.3.68+` `developerInput`/`orderedInput`/`turnState` 接入）。
   - **Android（K70 / 小米平板 6 Pro）**：`android-v0.2.87` / `versionCode=154`（非调试 `release`，arm64，16KB 对齐，1024MiB 堆，跳过全文 JSON 缓存；合并 PRD 1.203 锁屏 `uptimeMillis` 与嵌入式 `spawn git EACCES` 修复；原签名密钥在 OMEN）。
   - **ROG 独立同步服务**：`sync-server-v0.6.0` / `file-sync-core v0.4.0`，端口 `18744`，`workspaceId=76fcca29-885b-4dd1-832e-cfac4f07cc09`（同一数据根/凭据/回执必须保留）。
 - **核心现状摘要**：
