@@ -76,6 +76,28 @@ it.each(['retry', 'continue'] as const)('retains original pins on %s and honors 
   }
 });
 
+it('keeps the interrupted header, pins and body when a continuation switches to a tool and fails', async () => {
+  const { chat, agent, progress, messages } = setup();
+  agent.start.mockImplementationOnce(async ({ id }) => { progress(id, '原回答'); throw Error('断流'); });
+  await chat.send('模型', '');
+  const initial = doc.snapshot.text;
+  const answerId = messages().at(-1)!.id;
+  agent.start.mockImplementationOnce(async turn => {
+    expect(turn.answerId).toBe(answerId);
+    expect(turn.messages.at(-1)!.text).toContain(pin.text);
+    expect(turn.continuation).toBe('原回答');
+    progress(turn.id, '我先重新查阅。');
+    await vi.waitFor(() => expect(doc.snapshot.text).toContain('我先重新查阅。'));
+    progress(turn.id, '');
+    throw Error('工具后请求失败');
+  });
+  await chat.send('模型', '', undefined, 'continue', '第一问');
+  expect(chat.snapshot().error).toContain('工具后请求失败');
+  expect(doc.snapshot.text).toBe(initial);
+  expect(chat.snapshot().partial).toBe('原回答');
+  expect(chat.snapshot().pins).toEqual([pin]);
+});
+
 it('reuses an unanswered question on Enter and allows removing a restored pin', async () => {
   const { chat, agent, messages } = setup();
   agent.start.mockRejectedValueOnce(Error('failed')).mockRejectedValueOnce(Error('failed'));

@@ -8,6 +8,7 @@ export interface AgentTurn {
   forceCompaction?: boolean;
   pagePath?: string;
   skillQuestion?: string;
+  answerId?: string;
   continuation?: string;
   regenerate?: boolean;
   id: string; account: string; model: string; effort: string; verbosity?: string; messages: AgentInput[];

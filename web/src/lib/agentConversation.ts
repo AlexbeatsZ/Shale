@@ -329,7 +329,7 @@ class Conversation {
     let partial = prefix, timer: number | undefined, release: (() => void) | undefined;
     let version = doc.snapshot.version, submitted = false, started = false, appended = false;
     let checkpoint = Promise.resolve(), saveTimer: number | undefined, epoch = 0, expedited = false;
-    let baseLength = doc.snapshot.text.length;
+    let baseLength = doc.snapshot.text.length, baseAnswer = '';
     // Rebase only if the entire submitted turn, including its IDs, pins
     // and provisional answer, survived the external replacement verbatim.
     let expected = doc.analysis;
@@ -458,10 +458,10 @@ class Conversation {
         epoch++;
         // An unphased provider may switch to a tool call after emitting text.
         // Drop only this request's provisional message, never a concurrent edit.
-        if (savedRaw !== prefix && !continuing) {
+        if (savedRaw !== prefix) {
           checkpoint = checkpoint.then(async () => {
             checkTurn();
-            doc.edit(version, [{ from: baseLength, to: doc.snapshot.text.length, insert: '' }], 'agent-activity');
+            doc.edit(version, [{ from: baseLength, to: doc.snapshot.text.length, insert: baseAnswer }], 'agent-activity');
             version = doc.snapshot.version;
             expected = doc.analysis;
             await doc.save();
@@ -478,7 +478,7 @@ class Conversation {
       const repaired = repairAgentBoundaries(doc.analysis, continuing ? liveId : undefined);
       const history = agentPage(repaired.model)!.messages;
       const prior = continuing && last?.state === 'streaming' ? history.slice(0, -2) : reuse ? history.slice(0, -1) : history;
-      const turn: AgentTurn = { id, pagePath: originalPath, skillQuestion: draft, model, effort, verbosity, account,
+      const turn: AgentTurn = { id, answerId: liveId, pagePath: originalPath, skillQuestion: draft, model, effort, verbosity, account,
         forceCompaction: compactNext,
         continuation: prefix || undefined, regenerate: action === 'regenerate', messages: [
         ...prior.map(({ role, text }) => agentInput(role, text)), agentInput('user', draft, pins),
@@ -501,6 +501,13 @@ class Conversation {
       version = doc.snapshot.version;
       expected = doc.analysis;
       baseLength = doc.snapshot.text.length;
+      if (continuing && last?.state === 'streaming') {
+        // A lookup may arrive after a checkpoint of unphased progress. Restore
+        // the exact pre-continuation message, including the original tail marker.
+        const interrupted = agentPage(expected)!.messages.at(-1)!;
+        baseLength = expected.text.lastIndexOf('\n@', interrupted.from - 1) + 1;
+        baseAnswer = expected.text.slice(baseLength);
+      }
       await doc.save();
       checkTurn();
       const questionId = continuing && last?.state === 'streaming' ? page.messages.at(-2)!.id : agentPage(doc.analysis)?.messages.at(-1)?.id;

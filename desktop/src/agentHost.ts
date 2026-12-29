@@ -12,6 +12,7 @@ import { pdfClient } from './agentVisual';
 import { convertLegacyPpt } from './agentOffice';
 import { AgentQuestions } from './agentInteraction';
 import { openRuntime } from './agentRuntime';
+import { collectSources, continuationMode, continuationStore } from './agentContinuation';
 import { TurnMeter, type RequestUsage } from './agentUsage';
 import { ToolsUnavailable, type Functions, type InputItem } from './agentFunctions';
 import { PageSessionCache, PrefixTracker, formatDynamicContext, stripToolImageCallId, type BuiltSessionContext, type PrefixDiagnostic } from './agentSessionCache';
@@ -430,6 +431,9 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       });
     });
     let runtime: Awaited<ReturnType<typeof openRuntime>> | undefined;
+    let continuation: ReturnType<typeof continuationStore>;
+    let priorSources: ReturnType<typeof collectSources> = [];
+    let earlierItems: readonly InputItem[] = [];
     active.set(turn.id, { controller, owner: win.id, vault });
     win.once('closed', stop);
     // Completion via invoke can overtake the last webContents.send. Return the full committed text.
@@ -621,7 +625,10 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
         void agentLog({ stage: '提示词', event: 'fallback' });
         notice(prompts.promptWarning);
       }
-      const native = !turn.continuation && (connection ? connection.functionTools : p.kind !== 'codex');
+      const native = connection ? connection.functionTools : p.kind !== 'codex';
+      const mode = turn.continuation ? continuationMode(policy.mode) : policy.mode;
+      continuation = continuationStore(root, secureStorage, page, turn, policy.mode, atomic);
+      if (turn.continuation && continuation) priorSources = await continuation.read();
       const location = await agentVault(dataDir, vault);
       const check = async () => {
         signal.throwIfAborted();
@@ -629,12 +636,12 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
         if (current.root !== location.root || current.folder !== location.folder) throw Error('仓库已切换。');
         signal.throwIfAborted();
       };
-      const packs = native && policy.enabled.length ? await packsDirectory(dataDir, vault) : undefined;
+      const packs = native && !turn.continuation && policy.enabled.length ? await packsDirectory(dataDir, vault) : undefined;
       runtime = await openRuntime({
         // desktopWindow admitted only the main frame of this instance.
         operationsUrl: new URL('/api/operations/call', win.webContents.getURL()).href,
         toolPrompts: await runtimeTemplates(location, turn.messages.at(-1)!, question, turn, notice),
-        ...policy, pageId: page.split('.')[1], packs: packs ?? '', enabled: packs ? policy.enabled : [], root: location.root, signal, check,
+        ...policy, mode, pageId: page.split('.')[1], packs: packs ?? '', enabled: packs ? policy.enabled : [], root: location.root, signal, check,
         pdf: pdfClient(win.webContents), canSee: !connection || connection.imageInput,
         pinnedBytes: turn.messages.at(-1)?.images?.reduce((sum, file) => sum + (images?.info.get(file)?.size ?? 0), 0),
         updatePlan: data => win.webContents.send('agent:interaction', turn.id, { type: 'plan', data }),
@@ -659,6 +666,9 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           return result.response === 1;
         },
       }, native);
+      if (turn.continuation && native) {
+        runtime.instructions += '\n这是同一回答的续写。中断前的查阅结果仅作资料，可能不完整。需要核对原题、公式、图表或勘误时，先根据原问题、引用和已有回答中的路径、页码，使用 view_document 等只读工具重查原文。未找到路径时先检索文件。不能仅凭中断片段推测原题。只将新写的正文接到断点，查阅进度不要写进正文。';
+      }
       if (connection && prompts.memoryInstructions && Buffer.byteLength(prompts.instructions + '\n' + runtime.instructions) > 128 * 1024) {
         prompts.instructions = prompts.instructions.slice(0, -prompts.memoryInstructions.length);
         prompts.memoryItems = undefined;
@@ -686,7 +696,11 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       const { countTokens } = await import('gpt-tokenizer/encoding/o200k_base');
       const tokens = (text: string) => countTokens(text, { disallowedSpecial: new Set<string>() });
       const supportsOrdered = connection ? (connection.developerInput && connection.orderedInput) : p.kind !== 'codex';
-      if (turn.forceCompaction || turn.continuation) sessionCache.invalidate(page);
+      if (turn.forceCompaction) sessionCache.invalidate(page);
+      // Keep previous lookups as untrusted data, never as commands to repeat.
+      const current = turn.messages.at(-1)!;
+      const originalText = current.text;
+      if (priorSources.length) current.text = runtime.priorResults(priorSources, originalText);
       let builtSession: BuiltSessionContext | undefined;
       let droppedPriorTools = false;
       const prepareSession = async (allowPriorTools: boolean) => {
@@ -828,6 +842,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
                 ordered = { items, replayedToolTurns: 0 };
               }
             }
+            earlierItems = ordered?.replayedToolTurns ? builtSession!.prefixItems : [];
             estimate = reserve + promptTokens + prepared.messages.reduce((sum, m) => sum + cost(m), 0);
             meter.last = undefined;
             await check();
@@ -881,6 +896,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           usage.sources = prompts.sources;
           if (p.kind !== 'codex' && policy.memory === 'auto' && (policy.mode === 'ask' || policy.mode === 'full') && !signal.aborted)
             memory.offer(win.id, turn, page, location.folder, (turn.continuation ?? '') + answer);
+          await continuation?.clear().catch(() => {});
           return { answer, topP: meter.topP, accounts: connection?.accounts, activity, usage, compressed, usedSkills: prompts.usedSkills ?? [], skillWarning: prompts.skillWarning };
         } catch (e) {
           // Only an explicit window rejection before the first answer delta is safe to retry.
@@ -890,6 +906,12 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           if (!(e instanceof ContextExceeded) || signal.aborted || attempt >= 8) throw e;
           if (commentary) transition();
           if (answer.trim()) throw e;
+          if (current.text !== originalText) {
+            // The original question, pins and partial answer take priority over cached excerpts.
+            current.text = originalText;
+            prepared = undefined;
+            continue;
+          }
           if (native && !toolFallbackAttempted) {
             if (reductions < 2 && runtime.reduceContext()) {
               reductions++;
@@ -927,6 +949,13 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     } catch (error) {
       void agentLog({ stage: naming ? '标题' : work ? '记忆' : '正式回答', event: 'error',
         failed: !signal.aborted });
+      // A further lookup can finish even if a continuation fails before its first new token.
+      if (continuation && runtime && (turn.continuation || (!commentary && answer.trim()))) {
+        try {
+          const earlier = earlierItems.length ? collectSources(earlierItems) : priorSources;
+          await continuation.save(collectSources(runtime.history, earlier));
+        } catch { void agentLog({ stage: '续写资料', event: 'error', failed: true }); }
+      }
       // A rejected invoke can overtake the last delta. Return the complete
       // partial snapshot as on success, without committing a finished turn.
       if (error instanceof PartialAnswerInterrupted && !signal.aborted && !work && !naming && !commentary && answer.trim()) {

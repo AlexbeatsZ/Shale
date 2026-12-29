@@ -30,6 +30,7 @@ export function validateTurn(request: AgentTurn) {
       !request.model.trim() || request.model.length > 250 || typeof request.effort !== 'string' ||
       (request.verbosity !== undefined && !['low', 'medium', 'high'].includes(request.verbosity)) ||
       !/^[\w-]{0,32}$/.test(request.effort) || !Array.isArray(request.messages) || !request.messages.length ||
+      (request.answerId !== undefined && (typeof request.answerId !== 'string' || !/^msg-a-[a-f0-9]{32}$/.test(request.answerId))) ||
       (request.continuation !== undefined && (typeof request.continuation !== 'string' || !request.continuation ||
         request.regenerate || request.purpose)) ||
       (request.regenerate !== undefined && typeof request.regenerate !== 'boolean') ||

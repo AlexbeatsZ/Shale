@@ -172,6 +172,8 @@ try {
   await expect.poll(read,{timeout:10000}).toContain('已核对能级关系。接着计算。');
   assert.equal((await read()).split('工具中断').length,2);
   assert.equal(requests.length,4);
+  assert.match(requests[3].messages.at(-1).content,/外部\.md/);
+  assert.ok(requests[3].tools.some(tool=>tool.function.name==='view_document'));
   // An external writer modified this exact turn. It must win, even
   // when the conversation and question IDs have not changed.
   await draft.fill('并发保护'); await draft.press('Enter');

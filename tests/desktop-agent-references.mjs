@@ -151,15 +151,19 @@ try {
   await expect(page.locator('.agent-bottom [role=alert]')).toContainText('已找回',{timeout:15000});
   if (process.env.SHALE_REFERENCE_PREVIEW) await page.screenshot({path:process.env.SHALE_REFERENCE_PREVIEW.replace('.png','-retry.png')});
   await page.getByTitle('从中断处继续写').click();
-  await expect.poll(read,{timeout:15000}).toContain('续写完成，见 [[^eq-energy-5]]');
+  await expect.poll(read,{timeout:15000}).toMatch(/续写完成，见 \[\[\^eq-[\w-]+\]\]/);
   const joined = await read();
   assert.ok(joined.includes(interruptedId) && !joined.includes('state=streaming'));
-  assert.ok(joined.includes('$$G=H-TS$$ ^eq-energy-5'));
+  // Automatic closure at interruption can already have assigned a stable ID.
+  const formulaId = joined.match(/\$\$G=H-TS\$\$ \^(eq-[\w-]+)/)?.[1];
+  assert.ok(formulaId && !['eq-energy', 'eq-energy-2', 'eq-energy-3', 'eq-energy-4'].includes(formulaId));
+  assert.ok(joined.includes('续写完成，见 [[^' + formulaId + ']]'));
   assert.equal(joined.split('模拟中断').length,2);
   assert.equal(joined.split('半截公式').length,2);
   const request = requests[3];
-  assert.match(request.messages.at(-1).content,/模拟中断[\s\S]*续写[\s\S]*半截公式/);
-  assert.ok(!request.tools?.length);
+  assert.match(request.messages.at(-1).content,/模拟中断[\s\S]*只输出新增内容[\s\S]*半截公式/);
+  assert.ok(request.tools.some(tool => tool.function.name === 'view_document'));
+  assert.ok(!request.tools.some(tool => ['exec_command', 'apply_patch', 'save_artifact', 'write_stdin', 'tool_search'].includes(tool.function.name)));
   await saved.hover();
   await saved.getByTitle('用当前模型重新回答，保留原回答').click();
   await expect.poll(read,{timeout:15000}).toContain('新的解答。');

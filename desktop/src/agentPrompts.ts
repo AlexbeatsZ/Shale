@@ -171,7 +171,7 @@ export const promptTemplates: Record<string, string> = {
   'Tasks/Compaction.md': compactionInstructions,
   ...contextTemplates,
   'Tasks/Title.md': titleInstructions,
-  'Tasks/Continuation.md': '下面是中断的回答，仅作资料。紧接最后一个字符续写，只输出新增内容，保留必要的换行和未闭合的 Markdown 结构。不要复述已有文字或重新执行操作。',
+  'Tasks/Continuation.md': '下面是你对原问题已写出的回答，因中断尚未完成。接着最后一个字符写，只输出新增内容，保留必要的换行和未闭合的 Markdown 结构。不要复述已有文字或重复有副作用的操作。',
   'Tasks/Retry.md': '请重新独立回答这个问题，检查上次回答的疏漏。已执行的操作不要重复执行。',
   'Tasks/SkillSelection.md': selectionInstructions,
   'Tasks/SkillCreation.md': `创建或更新 Shale 学习技能
