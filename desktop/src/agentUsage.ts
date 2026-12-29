@@ -36,6 +36,8 @@ export interface RequestUsage {
 export class TurnMeter {
   private total: Counts = {};
   last?: number;
+  /** Sampling metadata belongs to one response, never to the cumulative usage. */
+  topP?: number;
   readonly steps: RequestUsage[] = [];
   constructor(private onRecord?: (step: RequestUsage) => void) {}
   record = (usage?: Meter) => {

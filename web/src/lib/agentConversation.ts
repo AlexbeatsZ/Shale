@@ -315,6 +315,7 @@ class Conversation {
     const prefix = continuing ? this.state.partial : '';
     const priorAccounts = continuing && last?.account ? last.account.split('、') : [];
     let currentAccounts: string[] = [];
+    let currentTopP: number | undefined;
     const source = () => {
       const names = [...priorAccounts, ...currentAccounts.filter(label => !priorAccounts.includes(label))];
       return names.join('、') || (account === 'codex-plus' ? undefined : accountLabel);
@@ -388,7 +389,7 @@ class Conversation {
         if (generation !== epoch || (!pending && this.stopped)) return;
         checkTurn();
         const change = writeAgentAnswer(doc.analysis, liveId, resolved, rest, name,
-          { modelId: model, effort, verbosity, account: source(), ...details }, pending);
+          { modelId: model, effort, verbosity, account: source(), topP: currentTopP?.toString(), ...details }, pending);
         doc.edit(version, [change], 'agent-answer');
         version = doc.snapshot.version;
         expected = doc.analysis;
@@ -508,8 +509,9 @@ class Conversation {
       if (!questionId) throw Error('请核对末条问题。');
       if (this.stopped) throw Error('已停止');
       activeSaves.add(flush);
-      release = host.subscribe((key, text) => {
+      release = host.subscribe((key, text, topP) => {
         if (key !== id || this.stopped) return;
+        currentTopP = topP;
         if (this.state.compacting) this.update({ compacting: false });
         const boundary = partial.slice(-3) + text;
         partial += text;
@@ -518,7 +520,8 @@ class Conversation {
       });
       started = true;
       const startedAt = performance.now();
-      const { answer, accounts, activity, usage, compressed, usedSkills, skillWarning, interrupted } = await host.start(turn, pageKey);
+      const { answer, topP, accounts, activity, usage, compressed, usedSkills, skillWarning, interrupted } = await host.start(turn, pageKey);
+      currentTopP = topP;
       if (accounts?.length) currentAccounts = accounts;
       activeSaves.delete(flush);
       offInteraction();

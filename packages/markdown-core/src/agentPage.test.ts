@@ -178,12 +178,16 @@ it('round-trips per-answer usage details without changing the answer body', () =
   const question = appendAgentMessage(doc, 'user', '问题', '', { createdAt: '2026-12-22T08:15:00.000Z' });
   const withQuestion = analyzeMarkdown(doc.text + question.insert);
   const answer = appendAgentMessage(withQuestion, 'assistant', '回答正文', 'Codex/GPT-6.3 Astra', {
-    account: 'codex-plus · 自动', modelId: 'gpt-6.3', inputTokens: '1200', cachedTokens: '800',
+    account: 'codex-plus · 自动', modelId: 'gpt-6.3', topP: '0.98', inputTokens: '1200', cachedTokens: '800',
     outputTokens: '240', usedTokens: '1440', contextWindow: '128000', usageEstimated: 'false',
     durationMs: '1850', toolCalls: '3',
   });
   const page = agentPage(analyzeMarkdown(withQuestion.text + answer.insert))!;
-  expect(page.messages[1]).toMatchObject({ inputTokens: 1200, cachedTokens: 800, outputTokens: 240,
+  const readTopP = (raw: string) => agentPage(analyzeMarkdown(withQuestion.text + answer.insert.replace('topP=0.98', 'topP=' + raw)))!.messages[1].topP;
+  expect(readTopP('0')).toBe(0);
+  expect(readTopP('1e-7')).toBe(1e-7);
+  for (const raw of ['', '1.2', '-0.5', 'NaN', '0x1', '0.5junk']) expect(readTopP(raw)).toBeUndefined();
+  expect(page.messages[1]).toMatchObject({ topP: 0.98, inputTokens: 1200, cachedTokens: 800, outputTokens: 240,
     usedTokens: 1440, contextWindow: 128000, usageEstimated: false, durationMs: 1850, toolCalls: 3, text: '回答正文' });
 });
 

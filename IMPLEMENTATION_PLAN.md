@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-28（学习对话自动修复与保存）
+Cập nhật lần cuối: 2026-12-29（回答详情中的 top_p）
+
+- [x] PRD 1.211 回答详情显示 top_p，0.98 常驻警告。1,360 项单测、生产构建、Mac 0.2.95 隔离实包对话及后台网页回归通过。
 
 - [x] PRD 1.210 自动补齐公式环境、发送前验证、回答保存与长代码滚动。1,354 项单测、三端类型检查、生产构建、隔离实包和 Mac 0.2.94 原位部署回读通过。
 
@@ -1454,6 +1456,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-29 PRD 1.211 通过学习对话已有响应读取 top_p，在回答详情展示并标记 0.98。验证生成中、保存后、断流重载和双分屏续写。
 
 - 2026-12-28 PRD 1.201 标签拖动改用指针捕获，按键变化即时切换分屏和浮窗预览，松手按最终坐标放置。覆盖指针直接跨入内嵌网页的情况。
 

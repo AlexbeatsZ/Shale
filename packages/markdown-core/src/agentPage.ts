@@ -29,6 +29,7 @@ export interface AgentMessage {
   verbosity?: string;
   createdAt?: string;
   account?: string;
+  topP?: number;
   inputTokens?: number;
   cachedTokens?: number;
   cacheReportedInput?: number;
@@ -44,12 +45,12 @@ export interface AgentMessage {
 export interface AgentPage { id: string; messages: AgentMessage[]; effort?: string; error?: string }
 export interface AgentMessageOptions {
   state?: string; tail?: string; pins?: AgentPin[]; modelId?: string; effort?: string; verbosity?: string; createdAt?: string; account?: string;
-  inputTokens?: string; cachedTokens?: string; cacheReportedInput?: string; outputTokens?: string; usedTokens?: string; contextWindow?: string;
+  topP?: string; inputTokens?: string; cachedTokens?: string; cacheReportedInput?: string; outputTokens?: string; usedTokens?: string; contextWindow?: string;
   usageEstimated?: string; durationMs?: string; toolCalls?: string;
 }
 const effortPattern = /^[\w-]{0,32}$/;
 const optionKeys = ['modelId', 'effort', 'verbosity', 'state', 'tail', 'createdAt', 'account',
-  'inputTokens', 'cachedTokens', 'cacheReportedInput', 'outputTokens', 'usedTokens', 'contextWindow', 'usageEstimated', 'durationMs', 'toolCalls'] as const;
+  'topP', 'inputTokens', 'cachedTokens', 'cacheReportedInput', 'outputTokens', 'usedTokens', 'contextWindow', 'usageEstimated', 'durationMs', 'toolCalls'] as const;
 function messageOptions(options?: AgentMessageOptions) {
   const fields: string[] = [];
   for (const key of optionKeys) {
@@ -169,11 +170,13 @@ function readPage(model: MarkdownModel): AgentPage | null {
     return { id, messages: [], error: '消息标识、角色或正文有误，请在源码模式中修复。' };
   const messages: AgentMessage[] = result.targets.filter(t => t.kind === 'message').map(t => {
     const options = readAgentMessageOptions(t.messageOptions);
-    const { inputTokens, cachedTokens, cacheReportedInput, outputTokens, usedTokens, contextWindow, usageEstimated, durationMs, toolCalls, ...metadata } = options;
+    const { topP, inputTokens, cachedTokens, cacheReportedInput, outputTokens, usedTokens, contextWindow, usageEstimated, durationMs, toolCalls, ...metadata } = options;
+    const probability = topP && /^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(topP) ? Number(topP) : undefined;
     const integer = (value?: string) => value !== undefined && /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : undefined;
     return {
       ...(t.id.startsWith('msg-a-') && t.messageAuthor !== '助手' ? { model: t.messageAuthor } : {}),
       ...metadata,
+      ...(probability !== undefined && probability <= 1 ? { topP: probability } : {}),
       ...(integer(inputTokens) !== undefined ? { inputTokens: integer(inputTokens) } : {}),
       ...(integer(cachedTokens) !== undefined ? { cachedTokens: integer(cachedTokens) } : {}),
       ...(integer(cacheReportedInput) !== undefined ? { cacheReportedInput: integer(cacheReportedInput) } : {}),

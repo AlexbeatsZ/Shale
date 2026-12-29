@@ -75,6 +75,8 @@ function failedEvent(error: ResponseFailure | undefined, enabled: boolean) {
   throw new StreamInterrupted(after);
 }
 export async function streamAnswer(response: Response, plan: boolean, delta: (s: string) => void, enabled = false, meter?: TurnMeter, final?: (isFinal: boolean) => void, progress?: () => void): Promise<Item[]> {
+  // Each retry or tool follow-up starts a new response, even without usage.
+  if (meter) meter.topP = undefined;
   const calls = new FunctionStream();
   if (!response.ok || !response.body) {
     const data = await response.json().catch(() => null);
@@ -135,6 +137,10 @@ export async function streamAnswer(response: Response, plan: boolean, delta: (s:
           if (reason === 'max_output_tokens') throw Error('回答达到输出上限，可继续写。');
           if (reason === 'content_filter') throw Error('模型因内容限制停止生成。');
           throw new StreamInterrupted();
+        }
+        if (meter) {
+          const topP = plan ? event.response?.top_p : event.top_p;
+          if (typeof topP === 'number' && topP >= 0 && topP <= 1) meter.topP = topP;
         }
         if (plan && event.type === 'response.completed') meter?.record(event.response?.usage);
         if (!plan) meter?.record(event.usage);

@@ -92,7 +92,7 @@ const desktopApi: DesktopBridge = {
     },
     stop: id => ipcRenderer.invoke('agent:stop', id),
     subscribe: listener => {
-      const onDelta = (_event: unknown, id: string, text: string) => listener(id, text);
+      const onDelta = (_event: unknown, id: string, text: string, topP?: number) => listener(id, text, topP);
       ipcRenderer.on('agent:delta', onDelta);
       return () => ipcRenderer.removeListener('agent:delta', onDelta);
     },

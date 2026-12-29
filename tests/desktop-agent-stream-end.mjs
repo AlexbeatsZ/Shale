@@ -23,7 +23,7 @@ const progress = '找到了六张图。';
 const update = '正在检查标签。';
 const commands = ["echo '<svg>sample</svg>'\necho second", 'echo check', 'exit 7'];
 const turns = [];
-let finishTools;
+let finishTools, finishAnswer;
 let compactRequests;
 const server = createServer(async (req, res) => {
   if (req.url === '/shale/v1/models') {
@@ -46,6 +46,7 @@ const server = createServer(async (req, res) => {
     }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const item = { type: 'function_call', name: 'read_file', call_id: 'proof', arguments: '{"path":"例题.md"}' };
+    if (index <= 3) res.write(event({ type: 'response.created', response: { top_p: 0.5 } }));
     if (index === 3) res.write(event({ type: 'response.output_item.done', item }));
     else res.write(event({ type: 'response.output_text.delta', delta: index === 1 ? '电场'.repeat(22000)
       : index === 2 ? '缩短后的历史摘要' : '保留计算结果' }));
@@ -62,6 +63,7 @@ const server = createServer(async (req, res) => {
   if (requests === commands.length + 2) {
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     // A failure before any text can still recover automatically.
+    res.write('data: {"type":"response.created","response":{"top_p":0.7}}\n\n');
     res.write('data: {"type":"response.output_item.added","item":{"type":"message","phase":"commentary"}}\n\n');
     return res.end('data: {"type":"response.failed","response":{"error":{"code":"upstream_stream_error"}}}\n\n');
   }
@@ -78,12 +80,16 @@ const server = createServer(async (req, res) => {
   } else if (next === commands.length + 1) {
     await new Promise(resolve => { finishTools = resolve; });
     res.write('data: {"type":"response.output_item.added","item":{"type":"message","phase":"final_answer"}}\n\n');
-    for (let i = 0; i < lesson.length; i += 900) delta(lesson.slice(i, i + 900));
+    res.write('data: {"type":"response.created","response":{"top_p":0.98}}\n\n');
+    delta(lesson.slice(0, 12));
+    await new Promise(resolve => { finishAnswer = resolve; });
+    for (let i = 12; i < lesson.length; i += 900) delta(lesson.slice(i, i + 900));
     // The old relay stopped after one LF. The large final record also crosses HTTP chunks.
     res.end('event: response.completed\ndata: ' + JSON.stringify({ type: 'response.completed',
       response: { status: 'completed', usage: { input_tokens: 1000, output_tokens: 450 }, output: [{ type: 'message', content: [{ type: 'output_text', text: lesson }] }] },
     }) + '\n');
   } else {
+    res.write('data: {"type":"response.in_progress","response":{"top_p":1}}\n\n');
     delta(partial);
     res.end('event: response.completed\ndata: {"type":"response.completed","response":{');
   }
@@ -151,6 +157,13 @@ try {
   await expect(first).toContainText('对话工作目录');
   if (process.env.SHALE_ACTIVITY_IMAGE) await live.screenshot({ path: process.env.SHALE_ACTIVITY_IMAGE, scale: 'css' });
   finishTools();
+  const liveInfo = page.locator('.agent-turn-live .agent-answer-details');
+  await expect(liveInfo).toHaveAttribute('aria-label', /top_p 0\.98/);
+  await expect(liveInfo.locator('.is-warn')).toHaveText('top_p 0.98');
+  await liveInfo.locator('.is-warn').hover();
+  await expect(page.locator('.agent-answer-details-tooltip')).toContainText('top_p0.98（异常）');
+  await page.mouse.move(10, 10);
+  finishAnswer();
   await expect.poll(async () => (await read()).split(lesson).length, { timeout: 20000 }).toBe(2);
   await expect(page.locator('.agent-message.assistant')).toHaveCount(1);
   await expect(page.locator('.agent-log')).toBeFocused();
@@ -164,11 +177,21 @@ try {
   assert.doesNotMatch(await read(), /暂存旧片段|找到了六张图|echo check|step-1/);
   console.log('PASS three commands, public progress once per follow-up, live and folded details, clean Markdown');
   const info = page.locator('.agent-message.assistant .agent-answer-details');
-  await info.hover();
+  await expect(info.locator('.is-warn')).toBeVisible();
+  await info.locator('.is-warn').hover();
   const tooltip = page.locator('.agent-answer-details-tooltip');
   await expect(tooltip).toBeInViewport({ ratio: 1 });
   await expect(tooltip).toContainText('化学一号、课堂二号');
+  await expect(tooltip).toContainText('top_p0.98（异常）');
   await expect(tooltip).toContainText('输出 Token450');
+  if (process.env.SHALE_DETAILS_IMAGE) {
+    const button = await info.boundingBox(), panel = await tooltip.boundingBox();
+    const x = Math.min(button.x, panel.x), y = Math.min(button.y, panel.y);
+    await page.screenshot({ path: process.env.SHALE_DETAILS_IMAGE, clip: {
+      x: x - 6, y: y - 6, width: Math.max(button.x + button.width, panel.x + panel.width) - x + 12,
+      height: Math.max(button.y + button.height, panel.y + panel.height) - y + 12,
+    } });
+  }
   await expect(tooltip).toContainText('工具调用3');
   await expect(tooltip).toContainText('提问时间');
   await tooltip.hover();
@@ -187,7 +210,18 @@ try {
   await expect(page.locator('.agent-log')).toBeFocused();
   await info.hover();
   await expect(tooltip).toContainText('化学一号、课堂二号');
+  await expect(tooltip).toContainText('top_p0.98（异常）');
+  await expect(info.locator('.is-warn')).toHaveText('top_p 0.98');
+  await page.mouse.move(10, 10);
+  await expect(tooltip).toHaveCount(0);
+  await expect(liveInfo.locator('.is-warn')).toHaveCount(0);
+  await liveInfo.hover();
+  await expect(tooltip).toContainText('top_p1.0');
   const doc = await read();
+  assert.match(doc, /topP=0\.98[;}]/);
+  assert.match(doc, /topP=1[;}]/);
+  assert.doesNotMatch(JSON.stringify(turns), /topP|top_p/);
+  console.log('PASS live, saved and interrupted top_p after reload, sample settings absent from requests');
   assert.equal(doc.split(lesson).length, 2);
   assert.equal(doc.split(partial).length, 2);
   assert.equal(requests, commands.length + 3 + 1);
@@ -203,6 +237,7 @@ try {
       forceCompaction: true,
     }, vault + '.' + crypto.randomUUID());
   });
+  assert.equal(result.topP, undefined, 'summary and tool values cannot stand in for missing answer top_p');
   assert.equal(result.compressed, 2);
   assert.equal(result.answer, '保留计算结果');
   assert.equal(compactRequests.length, 5);
@@ -228,6 +263,7 @@ try {
   console.log('PASS manual compaction, bounded second summary, stable prefix and last tool result after HTTP 413');
 } finally {
   finishTools?.();
+  finishAnswer?.();
   await app?.close().catch(() => {});
   server.close();
   await fs.rm(root, { recursive: true, force: true });

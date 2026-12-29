@@ -33,6 +33,33 @@ it('encodes pictures as Responses or chat parts and rejects URLs or assistant at
 
 import { TurnMeter } from './agentUsage';
 const sse = (...events: unknown[]) => new Response(events.map(e => 'data: ' + JSON.stringify(e) + '\n\n').join(''));
+it('tracks reported top_p for this stream only, independently of token usage', async () => {
+  const meter = new TurnMeter();
+  const text = { type: 'response.output_text.delta', delta: '回答' };
+  const done = { type: 'response.completed', response: { status: 'completed' } };
+  await streamAnswer(sse({ type: 'response.created', response: { top_p: 0.98 } }, text,
+    { ...done, response: { status: 'completed', top_p: 1 } }), true, () => expect(meter.topP).toBe(0.98), false, meter);
+  expect(meter.topP).toBe(1);
+  await streamAnswer(sse({ type: 'response.in_progress', response: { top_p: 0 } }, text, done), true, () => {}, false, meter);
+  expect(meter.topP).toBe(0);
+  await streamAnswer(sse(text, done), true, () => {}, false, meter);
+  expect(meter.topP).toBeUndefined();
+  await streamAnswer(sse({ top_p: 0.85, choices: [{ delta: { content: '回答' }, finish_reason: 'stop' }] }),
+    false, () => {}, false, meter);
+  expect(meter.topP).toBe(0.85);
+  expect(meter.steps).toHaveLength(0);
+  expect(requestBody(turn, true)).not.toContain('top_p');
+});
+
+it.each([null, '0.98', false, -0.01, 1.01])('ignores invalid top_p %j after a failed attempt', async top_p => {
+  const meter = new TurnMeter();
+  await expect(streamAnswer(sse({ type: 'response.created', response: { top_p: 1 } }), true, () => {}, false, meter))
+    .rejects.toThrow('中断');
+  await streamAnswer(sse({ type: 'response.output_text.delta', delta: '回答' },
+    { type: 'response.completed', response: { status: 'completed', top_p } }), true, () => {}, false, meter);
+  expect(meter.topP).toBeUndefined();
+});
+
 it('replays only one copy of native tool calls and encrypted reasoning without upstream messages', async () => {
   const call = { type: 'function_call', name: 'read_file', arguments: '{"path":"a.md"}', call_id: 'x' };
   const reason = { type: 'reasoning', encrypted_content: 'encrypted', summary: [] };

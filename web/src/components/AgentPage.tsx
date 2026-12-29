@@ -102,12 +102,16 @@ function AnswerDetails({ message, at, account, model, rows, answerText, live = f
     ? '（' + Math.round(message.cachedTokens / covered * 100) + '%'+ (message.cacheReportedInput ? '，部分请求' : '') + '）' : '';
   const total = message?.inputTokens !== undefined && message.outputTokens !== undefined
     ? message.inputTokens + message.outputTokens : undefined;
+  const topP = message?.topP;
+  const warnTopP = topP === 0.98;
+  const topPLabel = warnTopP ? '0.98（异常）' : topP === 1 ? '1.0' : topP?.toString() ?? '未记录';
   const rowsData = [
     source && ['账户', source],
     displayModel && ['模型', displayModel],
     message?.modelId && ['模型 ID', message.modelId],
     message?.effort && ['推理强度', message.effort],
     message?.verbosity && ['输出风格', message.verbosity],
+    (topP !== undefined || !live) && ['top_p', topPLabel],
     time && ['提问时间', time],
     message?.inputTokens !== undefined && ['输入 Token', formatInteger(message.inputTokens)!],
     message?.cachedTokens !== undefined && ['缓存命中', `${formatInteger(message.cachedTokens)} ${cachedRatio}`.trim()],
@@ -126,6 +130,7 @@ function AnswerDetails({ message, at, account, model, rows, answerText, live = f
   return <span className="agent-answer-details" ref={anchor} tabIndex={0} aria-label={aria}
     onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}
     onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
+    {warnTopP && <span className="agent-meta-pill is-warn"><Icon name="triangle-alert" size={13} />top_p {topP}</span>}
     <span className="agent-answer-details-trigger"><Icon name="info" size={13} /><span>{label}</span></span>
     {open && createPortal(<span ref={panel} className="agent-answer-details-tooltip" role="tooltip"
       onMouseEnter={show} onMouseLeave={hide}>

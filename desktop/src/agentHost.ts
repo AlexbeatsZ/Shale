@@ -454,7 +454,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     };
     const delta = (s: string) => {
       answer += s;
-      if (!commentary && !win.isDestroyed() && !signal.aborted) win.webContents.send('agent:delta', turn.id, s);
+      if (!commentary && !win.isDestroyed() && !signal.aborted) win.webContents.send('agent:delta', turn.id, s, meter.topP);
     };
     try {
       const connection = shared(turn.account) ? await connectPlus(fetch, signal) : undefined;
@@ -881,7 +881,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           usage.sources = prompts.sources;
           if (p.kind !== 'codex' && policy.memory === 'auto' && (policy.mode === 'ask' || policy.mode === 'full') && !signal.aborted)
             memory.offer(win.id, turn, page, location.folder, (turn.continuation ?? '') + answer);
-          return { answer, accounts: connection?.accounts, activity, usage, compressed, usedSkills: prompts.usedSkills ?? [], skillWarning: prompts.skillWarning };
+          return { answer, topP: meter.topP, accounts: connection?.accounts, activity, usage, compressed, usedSkills: prompts.usedSkills ?? [], skillWarning: prompts.skillWarning };
         } catch (e) {
           // Only an explicit window rejection before the first answer delta is safe to retry.
           // Public tool progress is streamed before the final answer and must not
@@ -930,7 +930,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       // A rejected invoke can overtake the last delta. Return the complete
       // partial snapshot as on success, without committing a finished turn.
       if (error instanceof PartialAnswerInterrupted && !signal.aborted && !work && !naming && !commentary && answer.trim()) {
-        return { interrupted: error.message, answer, activity, compressed: 0, usedSkills: [] };
+        return { interrupted: error.message, answer, topP: meter.topP, activity, compressed: 0, usedSkills: [] };
       }
       // Fetch may replace the controller's reason with a generic AbortError.
       if (signal.aborted && signal.reason instanceof Error && signal.reason.name !== 'AbortError') throw signal.reason;

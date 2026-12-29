@@ -23,7 +23,7 @@ const server = createServer(async (req,res) => {
   // The answer looks complete, but the connection closes before the end marker.
   const content = requests.length === 1 ? '原回答已经显示。'
     : request.messages.at(-1).content.includes('原回答已经显示。') ? '用户手动续写。' : '第二次生成覆盖。';
-  res.write('data: '+JSON.stringify({choices:[{delta:{content}}]})+'\n\n');
+  res.write('data: '+JSON.stringify({top_p: requests.length === 1 ? 0.98 : undefined, choices:[{delta:{content}}]})+'\n\n');
   if (requests.length === 1) res.end();
   else res.end('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
 });
@@ -69,11 +69,18 @@ try {
   for (const pane of [panes.first(),panes.last()]) {
     await expect(pane.locator('.agent-log')).toContainText('原回答已经显示。');
     await expect(pane.getByTitle('从中断处继续写')).toBeVisible();
+    await expect(pane.locator('.agent-answer-details').first()).toHaveAttribute('aria-label', /top_p 未记录/);
+    await expect(pane.locator('.agent-answer-details .is-warn')).toHaveText('top_p 0.98');
   }
   await panes.first().getByTitle('从中断处继续写').click();
   await expect.poll(read).toContain('原回答已经显示。用户手动续写。');
   const result = await read();
   assert.equal(requests.length,2);
+  assert.doesNotMatch(result, /topP=/);
+  for (const pane of [panes.first(),panes.last()]) {
+    await expect(pane.locator('.agent-answer-details .is-warn')).toHaveCount(0);
+    await expect(pane.locator('.agent-answer-details').last()).toHaveAttribute('aria-label', /top_p 未记录/);
+  }
   for (const text of ['同一问题只问一次','原回答已经显示。','用户手动续写。']) assert.equal(result.split(text).length,2);
   assert.ok(!result.includes('第二次生成覆盖。'));
   assert.deepEqual(errors,[]);

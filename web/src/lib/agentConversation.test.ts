@@ -111,14 +111,18 @@ it('keeps all actual account names even when the encoded message header exceeds 
   const { chat, agent, messages } = setup();
   const accounts = ['甲'.repeat(80), '乙'.repeat(80), '丙'.repeat(80)];
   agent.start.mockImplementationOnce(async () => ({
-    accounts, answer: '课堂记录', compressed: 0, usedSkills: [],
+    accounts, topP: 0, answer: '课堂记录', compressed: 0, usedSkills: [],
     usage: { input: 900, output: 80, cached: 65, cacheReportedInput: 130, used: 360, window: 8192, estimated: false },
   }));
   chat.update({ account: 'codex-plus' });
   await chat.send('模型', '', undefined, undefined, undefined, undefined, 'codex-plus · 自动');
-  expect(messages().at(-1)).toMatchObject({ account: accounts.join('、'), inputTokens: 900, outputTokens: 80,
+  expect(messages().at(-1)).toMatchObject({ account: accounts.join('、'), topP: 0, inputTokens: 900, outputTokens: 80,
     cacheReportedInput: 130, usedTokens: 360, text: '课堂记录' });
   expect(doc.snapshot.text).not.toContain('codex-plus');
+  chat.update({ draft: '下一问' });
+  await chat.send('模型', '');
+  expect(messages().at(-1)?.topP).toBeUndefined();
+  expect(JSON.stringify(agent.start.mock.calls[1])).not.toMatch(/topP|top_p/);
 });
 
 it('repairs an earlier interrupted equation before the model starts and keeps the intervening turns', async () => {
