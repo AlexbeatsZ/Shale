@@ -145,7 +145,8 @@ it('uses editable compression templates, validates placeholders and invalidates 
   expect(calls[0][0]).toContain('[提问]\n用户原文 {{records}} 和 {{summary}}');
   expect(calls[0][0]).toContain('[回答]\n消息-1');
   expect(calls[1][0]).toContain('A 摘要原文 {{records}} B');
-  expect(first.messages[0].text).toBe('前文摘要，仅供参考。');
+  expect(first.messages[0].text.startsWith('前文摘要，仅供参考。')).toBe(true);
+  expect(first.messages[0].text).toContain('用户原话');
   const initial = calls.length;
   options.contextTemplates['Instructions/CompactionRecords.md'] = 'C {{summary}} D {{records}}';
   await pageContext(messages, options);
@@ -169,7 +170,7 @@ it('compresses even a single complete exchange on /compact', async () => {
 it('never saves a second-pass summary after cancellation', async () => {
   const { options, cache } = setup();
   const stop = new AbortController();
-  const summarize = vi.fn().mockResolvedValueOnce('甲'.repeat(5000)).mockImplementationOnce(async () => {
+  const summarize = vi.fn().mockResolvedValueOnce('甲'.repeat(1400)).mockImplementationOnce(async () => {
     stop.abort(Error('停止')); return '过期';
   });
   await expect(pageContext(history(5, 3), { ...options, force: true, signal: stop.signal, summarize })).rejects.toThrow('停止');

@@ -17,6 +17,8 @@ function builtins(): Completion[] {
   return [
     { label: '/compact', detail: '压缩历史对话', type: 'keyword', apply: replacement('/compact ') },
     { label: '/压缩', detail: '压缩历史对话', type: 'keyword', apply: replacement('/compact ') },
+    { label: '/task', detail: '加入同名学习任务，输入 - 退出', type: 'keyword', apply: replacement('/task ') },
+    { label: '/任务', detail: '关联学习对话，按需互查', type: 'keyword', apply: replacement('/任务 ') },
     { label: '/dive', detail: '从当前内容创建学习分支', type: 'keyword', apply: replacement('/dive ') },
     { label: '/分支', detail: '从当前内容创建学习分支', type: 'keyword', apply: replacement('/dive ') },
     { label: '/rename', detail: '重命名当前对话', type: 'keyword', apply: replacement('/rename ') },

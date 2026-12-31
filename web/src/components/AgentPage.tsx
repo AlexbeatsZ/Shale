@@ -32,7 +32,7 @@ import AgentDraft, { type AgentDraftHandle } from './AgentDraft';
 import Icon from './Icon';
 import LoadingIndicator from './LoadingIndicator';
 import { AgentSkills, type AgentSkillsHandle } from './AgentSkills';
-import { promptInput } from '../lib/shale/ui';
+import { Menu, promptInput } from '../lib/shale/ui';
 import '../styles/agent-page.css';
 
 const toolLabels: Record<string, string> = {
@@ -483,6 +483,18 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   }, [host, doc]);
   const chat = conversation(doc), state = useSyncExternalStore(chat.subscribe, chat.snapshot);
   const { draft, pins, pending, partial, account, model, error, compacting, compressed, compactNext } = state;
+  const [task, setTask] = useState<import('../../../desktop/src/agentTypes').StudyTask>();
+  const taskPath = doc.id;
+  useEffect(() => {
+    let live = true;
+    setTask(undefined);
+    if (host?.studyTask && active) void vaultRequestIdentity()
+      .then(vault => host.studyTask(vault + '.' + page.id, taskPath))
+      .then(value => { if (live) setTask(value); })
+      .catch(() => { if (live) chat.update({ error: '无法读取本机学习任务。' }); });
+    return () => { live = false; };
+  }, [taskPath, page.id, active, host, chat]);
+  const stats = state.historyStats;
   const storedEffort = page.effort ?? '';
   const { groups, loading, error: catalogError } = useAgentModels();
   const [skillsOpen, openSkills] = useState(false);
@@ -737,7 +749,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   const ready = host && currentModel && !page.error && !loading && !pending && !state.uploading;
   const displayedUsage = state.usage && currentModel?.contextWindow && state.usage.window < currentModel.contextWindow
     ? { ...state.usage, window: currentModel.contextWindow } : state.usage;
-  const instruction = /^\/(compact|压缩|dive|分支|rename|重命名)(?:[ \t]+([^\r\n]+))?$/i.exec(draft.trim());
+  const instruction = /^\/(compact|压缩|dive|分支|rename|重命名|task|任务)(?:[ \t]+([^\r\n]+))?$/i.exec(draft.trim());
   const canInterject = !!pending && !state.uploading && !!draft.trim() && !instruction;
   const canSend = instruction ? !pending && !state.uploading : pending ? canInterject : ready && draft.trim();
   const last = page.messages.at(-1);
@@ -776,6 +788,17 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   const command = async (name: string, argument: string) => {
     if (pending) return;
     name = ({ '压缩': 'compact', '分支': 'dive', '重命名': 'rename' } as Record<string, string>)[name] ?? name;
+    if (name === 'task' || name === '任务') {
+      try {
+        const target = argument || await promptInput(undefined, '同名学习任务的对话可按需互查。输入 - 退出任务', task?.name ?? '');
+        if (!target?.trim() || !host?.studyTask || doc.id !== taskPath) return;
+        const key = (await vaultRequestIdentity()) + '.' + page.id;
+        const value = await host.studyTask(key, taskPath, target.trim() === '-' ? '' : target.trim());
+        setTask(value);
+        chat.update({ draft: '', error: '' });
+      } catch (e) { update({ error: reason(e) }); }
+      return;
+    }
     if (argument && name !== 'rename') {
       update({ error: '该指令不接受参数。' });
       return;
@@ -819,7 +842,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   </button>, [retry, submitFromHistory]);
   const hasPinsBar = pins.length > 0 || !!candidate;
   const previewIsCandidate = !!preview && !!candidate && same(preview, candidate) && !pins.some(p => same(p, candidate));
-  const hasFootMeta = Boolean(state.reconnecting || state.uploading || compacting || compactNext || compressed > 0 || state.usedSkills.length > 0 || state.skillWarning || pins.length > 0);
+  const hasFootMeta = Boolean(task || state.reconnecting || state.uploading || compacting || compactNext || compressed > 0 || state.usedSkills.length > 0 || state.skillWarning || pins.length > 0);
 
   // Active-tab, reader cursor, scroll and composer UI changes do not rebuild
   // the history's keyed element list. Retain all message DOM/editor instances
@@ -1035,12 +1058,35 @@ export default function AgentPage({ doc, page, context, source, active = true, t
               .catch(error => update({ error: reason(error) }))}><Icon name="folder" size={14} /><span>生成文件</span></button>}
           <button type="button" className="agent-source-btn" onClick={source}><Icon name="code" size={14} /><span>源码模式</span></button>
           {hasFootMeta && <div className="agent-foot-meta">
+            {task && <button type="button" className="agent-meta-pill is-accent" title="查看本机任务中的学习对话"
+              onClick={async event => {
+                const point = event.currentTarget.getBoundingClientRect();
+                try {
+                  const live = await host?.studyTask((await vaultRequestIdentity()) + '.' + page.id, taskPath);
+                  setTask(live);
+                  if (!live) return;
+                  const menu = new Menu();
+                  for (const member of live.pages) menu.addItem(item => item.setTitle(member.path.replace(/\.md$/i, ''))
+                    .setChecked(member.id === page.id).onClick(() => {
+                      if (member.id !== page.id) void useStore.getState().openFile(member.path, true, context.navigationId ?? 'main')
+                        .catch(e => update({ error: reason(e) }));
+                    }));
+                  menu.addSeparator();
+                  menu.addItem(item => item.setTitle('更改学习任务').onClick(() => { void command('task', ''); }));
+                  menu.addItem(item => item.setTitle('退出任务').onClick(() => { void command('task', '-'); }));
+                  menu.showAtPosition({ x: point.left, y: point.top });
+                } catch (e) { update({ error: reason(e) }); }
+              }}>任务 · {task.name}</button>}
             {state.reconnecting && <span className="agent-meta-pill is-warn" role="status">{state.reconnecting}</span>}
             {state.uploading && <span className="agent-meta-pill" role="status"><LoadingIndicator size="inline" label="正在保存图片" /><span>正在保存图片…</span></span>}
             {compacting
               ? <span className="agent-meta-pill" role="status"><LoadingIndicator size="inline" label="正在压缩早期对话" /><span>正在压缩早期对话…</span></span>
               : compactNext ? <span className="agent-meta-pill" role="status">下一轮发送前压缩历史</span>
-              : compressed > 0 ? <span className="agent-meta-pill" title="完整对话仍保存在本页">上次已压缩前 {compressed} 条消息</span> : null}
+              : compressed > 0 ? <span className="agent-meta-pill" title={stats
+                ? '完整对话仍保存在本页 · 仅整理历史部分 · ' + stats.durationMs + ' ms · ' + stats.requests + ' 次请求' +
+                  (stats.requests ? ' · 输入 ' + (stats.input ?? '未报告') + ' · 缓存 ' + (stats.cached ?? '未报告') + ' · 输出 ' + (stats.output ?? '未报告') : '')
+                : '完整对话仍保存在本页'}>{stats ? ({ index: '本地索引', cache: '复用摘要', summary: '模型摘要', excerpt: '临时摘录' }[stats.method]) +
+                  ' · ' + stats.inputTokens.toLocaleString() + ' → ' + stats.summaryTokens.toLocaleString() : '上次已压缩前 ' + compressed + ' 条消息'}</span> : null}
             {state.usedSkills.length > 0 && <span className="agent-meta-pill is-accent">上轮使用 {state.usedSkills.map(s => '@' + s).join(' ')}</span>}
             {state.skillWarning && <span className="agent-meta-pill is-warn">{state.skillWarning}</span>}
             {pins.length > 0 && <span className="agent-meta-pill">已固定 {pins.length} 项</span>}

@@ -203,6 +203,12 @@ try {
   console.log('PASS Ask Agent swaps answer and note tabs in place, leaves counterpart visible, opens with exact pin and empty draft');
   const activeChat = main.locator('.agent-page');
   const commandInput = draftEditor(activeChat);
+  await commandInput.fill('/任务 物化期末');
+  await commandInput.press('Enter');
+  await expect(activeChat.getByText('任务 · 物化期末')).toBeVisible();
+  await commandInput.fill('/任务 -');
+  await commandInput.press('Enter');
+  await expect(activeChat.getByText('任务 · 物化期末')).toHaveCount(0);
   await commandInput.fill('/compact');
   await commandInput.press('Enter');
   await expect(activeChat.getByText('下一轮发送前压缩历史')).toBeVisible();

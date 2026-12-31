@@ -117,7 +117,8 @@ try {
   assert.match(resume.items.at(-1).content, /A123[\s\S]*已完成第九题。/);
   assert.ok(resume.items.every(i => i.type === 'message'));
   assert.ok(resume.tools.some(t => t.name === 'view_document'));
-  assert.ok(resume.tools.every(t => ['view_document', 'view_image', 'list_dir', 'read_file', 'search_files',
+  assert.ok(resume.tools.some(t => t.name === 'read_history'));
+  assert.ok(resume.tools.every(t => ['read_history', 'view_document', 'view_image', 'list_dir', 'read_file', 'search_files',
     'request_user_input', 'update_plan'].includes(t.name)));
   assert.match(JSON.stringify(requests[3].items), /B456/);
   await page.getByTitle('从中断处继续写').click();

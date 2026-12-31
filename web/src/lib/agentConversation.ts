@@ -59,7 +59,7 @@ interface State {
   records: Record<string, AgentActivity[]>;
   usedSkills: string[]; skillWarning?: string;
   liveId?: string; draft: string; partial: string; error: string; pending: string; pins: Pin[];
-  account: string; model: string; verbosity: string; compacting: boolean; compressed: number; compactNext: boolean;
+  account: string; model: string; verbosity: string; compacting: boolean; historyStats?: import('../../../desktop/src/agentTypes').HistoryStats; compressed: number; compactNext: boolean;
   reconnecting?: string;
   backupId?: string;
   retry?: { version: number; draft: string };
@@ -553,7 +553,7 @@ class Conversation {
       });
       started = true;
       startedAt = performance.now();
-      const { answer, topP, accounts, activity, usage, usageSnapshot, compressed, usedSkills, skillWarning, interrupted } = await host.start(turn, pageKey);
+      const { answer, topP, accounts, activity, usage, usageSnapshot, compressed, historyStats, usedSkills, skillWarning, interrupted } = await host.start(turn, pageKey);
       snapshot = usageSnapshot ?? snapshot;
       finalUsage = usage;
       currentTopP = topP;
@@ -580,7 +580,7 @@ class Conversation {
         this.update({ usage: { ...usage, ...addUsage(this.state.usage, counts()) } });
         this.persistInfo();
       }
-      this.update({ compressed, usedSkills, skillWarning, retry: undefined });
+      this.update({ compressed, historyStats, usedSkills, skillWarning, retry: undefined });
       if (!this.stopped && !doc.snapshot.dirty && !doc.snapshot.conflict && doc.id === originalPath) {
         void host.memorySaved(id, questionId).catch(() => {});
       }

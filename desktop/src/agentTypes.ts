@@ -2,6 +2,11 @@ export interface AgentAccount { id: string; label: string; kind: 'plus' | 'plan'
 export interface AgentModel { id: string; label?: string; verbosity?: boolean; efforts: string[]; contextWindow?: number }
 export interface AgentInput { role: 'user' | 'assistant'; text: string; images?: string[] }
 export interface AgentSkill { id: string; name: string; description: string; manual: boolean; automatic: boolean; error?: string }
+export interface HistoryStats {
+  inputTokens: number; summaryTokens: number; durationMs: number;
+  method: 'index' | 'cache' | 'summary' | 'excerpt'; requests: number;
+  input?: number; cached?: number; output?: number;
+}
 export interface AgentTurn {
   purpose?: 'title';
   /** Ask the next normal answer to rebuild the local history summary first. */
@@ -47,7 +52,9 @@ export interface UsageSnapshot {
   incomplete?: boolean;
 }
 export type AgentEvent = { type: 'usage'; data: UsageSnapshot } | { type: 'accounts'; data: string[] } | { type: 'reconnecting'; data?: string } | { type: 'activity'; data: AgentActivity[]; final: boolean } | { type: 'plan'; data: AgentChecklist } | { type: 'questions'; data?: AgentInquiry };
+export interface StudyTask { name: string; pages: { id: string; path: string }[] }
 export interface AgentBridge {
+  studyTask(key: string, file: string, change?: string): Promise<StudyTask | undefined>;
   onPdf?(handle: (request: { name: string; input: {path: string}; data?: Uint8Array }) => Promise<object>): void;
   onInteraction(listener: (id: string, event: AgentEvent) => void): () => void;
   respond(token: string, answers: string[]): Promise<void>;
@@ -78,7 +85,7 @@ export interface AgentBridge {
   remove(id: string): Promise<void>;
   models(id: string): Promise<AgentModel[]>;
   importFragment(key: string, consumed?: boolean): Promise<string>;
-  start(turn: AgentTurn, page: string): Promise<{ topP?: number; accounts?: string[]; activity?: AgentActivity[]; usage?: AgentUsage; usageSnapshot?: UsageSnapshot; interrupted?: string; answer: string; compressed: number; usedSkills: string[]; skillWarning?: string }>;
+  start(turn: AgentTurn, page: string): Promise<{ historyStats?: HistoryStats; topP?: number; accounts?: string[]; activity?: AgentActivity[]; usage?: AgentUsage; usageSnapshot?: UsageSnapshot; interrupted?: string; answer: string; compressed: number; usedSkills: string[]; skillWarning?: string }>;
   onCompacting(listener: (id: string) => void): () => void;
   stop(id: string): Promise<void>;
   subscribe(listener: (id: string, text: string, topP?: number) => void): () => void;

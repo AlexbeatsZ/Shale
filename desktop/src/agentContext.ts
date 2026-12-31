@@ -1,3 +1,4 @@
+import { measured, studyIndex, userRecord } from './agentStudyHistory';
 import { ContextExceeded } from './agentResponses';
 import type { ImageInfo } from './agentImages';
 import { createHash } from 'node:crypto';
@@ -30,6 +31,7 @@ export interface ContextOptions {
   warning?: (message: string) => void;
   /** Compress an earlier prefix even when the current history still fits. */
   force?: boolean;
+  lookup?: boolean;
 }
 
 export function validWindow(value: unknown): value is number {
@@ -91,7 +93,7 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
     .update(JSON.stringify([compaction, templates, messages.slice(0, count).map(m =>
       m.images?.length ? [m.role, m.text, m.images.map(name => [name, options.imageInfo?.get(name)])] : [m.role, m.text])])).digest('hex');
   const imageTokens = 1024;
-  const size = (message: AgentInput) => tokens(message.text) + 12 + imageTokens * (message.images?.length ?? 0);
+  const size = (message: AgentInput) => measured(message.text, tokens) + 12 + imageTokens * (message.images?.length ?? 0);
   const limit = Math.floor(contextWindow * 0.8) - 256 - tokens(instructions);
   const last = messages.length - 1;
   const capacity = limit - size(messages[last]);
@@ -108,19 +110,47 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
   if (suffix[0] <= capacity && (!options.force || last === 0)) return { messages, compressed: 0 };
 
   const overhead = Math.max(96, tokens(note) + 24);
-  // Large-window models need a summary budget that scales with the window.
-  // Keep a floor for small windows and a hard ceiling for pathological prompts.
-  const maxSummary = Math.min(16384, Math.max(512, Math.floor(limit * 0.25)), capacity - overhead);
+  // A local outline is useful only when the model can page the original.
+  // Keep the most recent complete exchanges, even for a very long /compact.
+  if (options.lookup && suffix[0] >= 12000 && capacity >= 2048) {
+    const indexBudget = Math.min(16000, Math.floor((capacity - overhead) * .35), Math.floor(suffix[0] * .35));
+    const keepBudget = Math.min(capacity - overhead - indexBudget, Math.floor(capacity * .55),
+      Math.floor(suffix[0] * .6));
+    let boundary = 1;
+    while (boundary < last && (messages[boundary].role !== 'user' || suffix[boundary] > keepBudget)) boundary++;
+    const index = studyIndex(messages, boundary, indexBudget, tokens);
+    const history = summaryInput(index);
+    if (history.reduce((n, m) => n + size(m), 0) + suffix[boundary] <= capacity) {
+      signal.throwIfAborted();
+      options.metrics?.({ inputTokens: suffix[0] - suffix[boundary], summaryTokens: tokens(index), local: true });
+      return { messages: [...history, ...messages.slice(boundary)], compressed: boundary };
+    }
+  }
+  const maxSummary = Math.min(4096, Math.max(512, Math.floor(limit * 0.25)), capacity - overhead);
   if (maxSummary < 128) throw tooLarge();
   let start = 0, summary = '';
-  const result = (count: number) => ({ messages: [...summaryInput(summary), ...messages.slice(count)], compressed: count });
+  const result = (count: number) => {
+    const history = summaryInput(summary);
+    const spare = capacity - suffix[count] - history.reduce((n, m) => n + size(m), 0);
+    if (spare > 64) {
+      const raw = userRecord(messages, count, Math.min(20000, spare - 32), tokens);
+      const noteWithQuestions = note + '\n用户原话（过长时节选）\n' + raw;
+      if (raw && tokens(noteWithQuestions) - tokens(note) <= spare) history[0].text = noteWithQuestions;
+    }
+    return { messages: [...history, ...messages.slice(count)], compressed: count };
+  };
   const cache = await options.read();
-  if (!options.force && cache && Number.isSafeInteger(cache.count) && cache.count > 0 && cache.count <= last &&
+  if (cache && Number.isSafeInteger(cache.count) && cache.count > 0 && cache.count <= last &&
       cache.digest === prefixDigest(cache.count) && typeof cache.text === 'string' && cache.text.trim() &&
-      tokens(cache.text) <= maxSummary) {
+      !cache.text.includes('…（摘要已压缩）…') && tokens(cache.text) <= maxSummary) {
     start = cache.count;
     summary = cache.text;
-    if (suffix[start] + summaryInput(summary).reduce((sum, m) => sum + size(m), 0) <= capacity) return result(start);
+    if ((!options.force || start === last) && suffix[start] + summaryInput(summary).reduce((sum, m) => sum + size(m), 0) <= capacity) {
+      const prepared = result(start);
+      options.metrics?.({ inputTokens: suffix[0] - suffix[start],
+        summaryTokens: tokens(summary) + tokens(prepared.messages[0].text) - tokens(note), local: false });
+      return prepared;
+    }
   }
 
   // Leave growth room so the next turn can normally reuse the same summary.
@@ -139,7 +169,7 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
   if (!options.force && latest >= start && latest < end && suffix[latest] <= capacity - maxSummary - overhead) end = latest;
 
   options.progress();
-  const budget = String(Math.floor(maxSummary * 0.7));
+  const budget = String(Math.min(Math.floor(maxSummary * .7), Math.max(256, Math.ceil((suffix[start] - suffix[end] + tokens(summary)) * .12))));
   const prompt = (compaction.includes('{{maxTokens}}') ? compaction : compaction + '\n' + limitText)
     .replaceAll('{{maxTokens}}', budget);
   const labels = templates['Instructions/CompactionLabels.md'].split(/\r?\n/).map(value => value.trim());
@@ -171,18 +201,21 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
     signal.throwIfAborted();
     const records = format.replace(/\{\{(summary|records)\}\}/g, (_, key) =>
       key === 'summary' ? summary : block);
-    const ask = async (task: string) => {
-      const input = task + '\n' + records;
-      const result = pictures.length ? await options.summarize(input, pictures) : await options.summarize(input);
+    const ask = async (task: string, source: string, images: string[]) => {
+      const input = task + '\n' + source;
+      const result = images.length ? await options.summarize(input, images) : await options.summarize(input);
       signal.throwIfAborted();
       return result.trim();
     };
     let next = '';
     if (!local) {
       try {
-        next = await ask(prompt);
+        next = await ask(prompt, records, pictures);
         if (tokens(next) > maxSummary) {
-          const shorter = await ask(prompt + '\n上次摘要为 ' + tokens(next) + ' tokens，请缩到 ' + budget + ' tokens 以内。');
+          // Never resend the original records or pictures. A truncated draft
+          // cannot be made complete by asking a model to rewrite it.
+          if (tokens(next) > summaryLimit - tokens(prompt) - 128) throw Error('摘要超出改写窗口。');
+          const shorter = await ask(prompt + '\n只缩短以下已有摘要，保留用户纠正、进度与待办，限制 ' + budget + ' tokens。', next, []);
           if (shorter) next = shorter;
         }
       } catch {
@@ -193,7 +226,8 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
         local = true;
         options.warning?.('模型摘要不可用，本轮改用历史首尾摘录。');
       } else if (tokens(next) > maxSummary) {
-        options.warning?.('摘要仍过长，本轮保留摘要首尾。');
+        local = true;
+        options.warning?.('摘要过长，本轮临时保留首尾，不替换已保存的摘要。');
       }
     }
     summary = fitSummary(next || (summary + '\n' + block).trim());
@@ -223,7 +257,9 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
   await flush();
   if (!summary || suffix[end] + summaryInput(summary).reduce((sum, m) => sum + size(m), 0) > capacity) throw tooLarge();
   signal.throwIfAborted();
-  options.metrics?.({ inputTokens: suffix[0] - suffix[end], summaryTokens: tokens(summary), local });
+  const prepared = result(end);
+  options.metrics?.({ inputTokens: suffix[0] - suffix[end],
+    summaryTokens: tokens(summary) + tokens(prepared.messages[0].text) - tokens(note), local });
   // A local excerpt may omit whole exchanges. Never replace a good persistent summary with it.
   if (!local) {
     try { await options.save({ count: end, digest: prefixDigest(end), text: summary }); }
@@ -233,5 +269,5 @@ export async function pageContext(messages: AgentInput[], options: ContextOption
     }
     signal.throwIfAborted();
   }
-  return result(end);
+  return prepared;
 }

@@ -61,6 +61,7 @@ const desktopApi: DesktopBridge = {
     localDocument: path => ipcRenderer.invoke('agent:local-document', path),
     openLocal: path => ipcRenderer.invoke('agent:open-local', path),
     importLocal: path => ipcRenderer.invoke('agent:import-local', path),
+    studyTask: (key, file, change) => ipcRenderer.invoke('agent:study-task', key, file, change),
     pageInfo: (key, value) => ipcRenderer.invoke('agent:page-info', key, value),
     modelTest: request => ipcRenderer.invoke('agent:model-test', request),
     accountManage: request => ipcRenderer.invoke('agent:account-manage', request),
