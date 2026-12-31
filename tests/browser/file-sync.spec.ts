@@ -43,7 +43,7 @@ test.beforeEach(async ({ page }) => {
 
 test('keeps address order, retains the masked token and does not synchronize just by opening settings', async ({ page }) => {
   expect(await page.evaluate(() => (window as any).fileSyncRequests())).toEqual([]);
-  await expect(page.getByText('随 Vault 保存；请使用私有仓库', { exact: true })).toBeVisible();
+  await expect(page.getByText('保存在当前仓库配置中，请勿公开分享仓库。', { exact: true })).toBeVisible();
   // Preferences apply as they change: the switch saves at once and carries the edited addresses.
   await page.getByRole('textbox', { name: '同步地址', exact: true }).fill('100.106.169.46:18744\n192.168.1.10:18744\nhttps://example.com/shale-sync/v1/');
   await page.getByRole('checkbox', { name: '启用文件同步' }).check();
@@ -104,4 +104,30 @@ test('shows completed sync only after all work reaches the discovered revision',
   await update({ phase: 'recovery' }, '等待恢复同步未完成，原因未知');
   await update({ phase: 'conflict', conflictCount: 2 }, '2 个冲突');
   await update({}, '已同步');
+});
+
+test('background sync keeps the active field focused and accepts input until release', async ({ page }) => {
+  const field = page.getByRole('textbox', { name: '同步地址', exact: true });
+  await field.focus();
+  const ack = await page.evaluate(async () => {
+    const load = (module: string) => import(module);
+    const { bindVaultMaintenance } = await load('/src/lib/vaultMaintenance.ts');
+    const socket = Object.assign(new EventTarget(), { readyState: WebSocket.OPEN, send: (raw: string) => { reply = JSON.parse(raw); } });
+    let reply;
+    const unbind = bindVaultMaintenance(socket);
+    const emit = (phase: string) => socket.dispatchEvent(new MessageEvent('message', {
+      data: JSON.stringify({ type: 'maintenance', phase, token: 'sync', check: 'c', syncPaths: true }),
+    }));
+    (window as any).releaseSync = () => { emit('release'); unbind(); };
+    emit('prepare');
+    return reply;
+  });
+  expect(ack).toMatchObject({ blockers: [], pathBlockers: [] });
+  await expect(field).toBeFocused();
+  await expect(page.getByText('正在维护仓库，编辑已暂时暂停…')).toHaveCount(0);
+  await page.keyboard.press('End');
+  await page.keyboard.type('abc');
+  await expect(field).toHaveValue(/abc/);
+  await page.evaluate(() => (window as any).releaseSync());
+  await expect(field).toBeFocused();
 });

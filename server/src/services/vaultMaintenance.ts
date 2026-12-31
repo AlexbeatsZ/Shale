@@ -24,12 +24,15 @@ const isUiOnlySettingsPatch = (body: unknown) =>
   !!body && typeof body === 'object' && !Array.isArray(body) && Object.keys(body).length === 1 && Object.hasOwn(body, 'ui');
 const appDataOnlyRequest = (req: Request) => {
   const target = requestPath(req);
-  if (target === '/api/uistate' || target === '/api/drafts' || target === '/api/settings/debug' || target === '/api/file-sync/pause') return true;
+  if (target === '/api/uistate' || target === '/api/drafts' || target === '/api/settings/debug') return true;
   if (req.method === 'GET' && target === '/api/file-sync') return true;
   if (req.method === 'PUT' && target === '/api/settings' && isUiOnlySettingsPatch(req.body)) return true;
   return false;
 };
 const adapterReadRequest = (req: Request) => req.method === 'POST' && requestPath(req) === '/api/plugins/adapter' && isReadOnlyAdapterOperation(req.body?.op);
+// Only revision-checked saves can safely wait through incoming sync and then recheck the disk.
+const revisionSave = (req: Request) => req.method === 'PUT' && requestPath(req) === '/api/files/content' &&
+  typeof req.body?.baseRevision === 'string';
 const readOnlyRequest = (req: Request) => ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ||
   req.method === 'POST' && ['/api/attachments/scan', '/api/tags/preview', '/api/search/matches', '/api/agent-memory-sources'].includes(requestPath(req)) || adapterReadRequest(req);
 
@@ -47,7 +50,7 @@ export async function withVaultRequest<T>(req: Request, work: () => Promise<T>):
     throw Object.assign(conflict('缺少 Vault 身份，请重新加载应用'), { code: 'VAULT_CHANGED' });
   const exclusive = isVaultMaintenanceRequest(req.method, req.originalUrl || req.url, req.body);
   const readOnly = readOnlyRequest(req);
-  while (lease?.released && (adapterReadRequest(req) || (readOnly && lease.paths !== undefined))) await lease.released;
+  while (lease?.released && (adapterReadRequest(req) || (lease.paths !== undefined && (readOnly || revisionSave(req))))) await lease.released;
   if (lease) throw conflict('正在维护仓库，请稍后重试');
   const release = exclusive ? () => {} : beginOperation(!readOnly);
   const operation = { active: !exclusive, vault: expected };
@@ -80,7 +83,7 @@ export function maintenanceClientMessage(client: WebSocket, message: unknown): v
 
 export const guardVaultMutations: RequestHandler = (req, res, next) => {
   // App-data routes (drafts, uistate, UI-only settings) never touch the Vault, so a maintenance lease must not refuse them.
-  if (readOnlyRequest(req) || appDataOnlyRequest(req) || req.path === '/api/attachments/execute') {
+  if (readOnlyRequest(req) || appDataOnlyRequest(req) || revisionSave(req) || req.path === '/api/attachments/execute') {
     next(); return;
   }
   if (lease) { res.status(409).json({ error: '正在维护仓库，请稍后保存', code: 'VAULT_BUSY' }); return; }

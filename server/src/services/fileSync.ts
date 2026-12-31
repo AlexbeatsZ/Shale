@@ -19,13 +19,7 @@ let debounce: NodeJS.Timeout | undefined;
 let deferredRetry: NodeJS.Timeout | undefined;
 let deferredAttempts = 0;
 let lastAttempt = 0;
-let suspendUntil = 0;
 let stopping = false;
-
-export function pauseFileSync(durationMs: number): void {
-  if (durationMs <= 0) { suspendUntil = 0; return; }
-  suspendUntil = Math.max(suspendUntil, Date.now() + Math.min(durationMs, 300_000));
-}
 
 function clearDeferredRetry() {
   if (deferredRetry) {
@@ -127,12 +121,10 @@ export function noteFileSyncChange(relative: string): void {
   clearDeferredRetry();
   deferredAttempts = 0;
   if (debounce) clearTimeout(debounce);
-  const wait = Math.max(1500, suspendUntil - Date.now());
   debounce = setTimeout(() => {
     debounce = undefined;
-    if (Date.now() < suspendUntil) return;
     void runFileSync().catch(error => console.warn('[file-sync]', error.message));
-  }, wait);
+  }, 1500);
   debounce.unref();
 }
 
@@ -142,7 +134,6 @@ export function startFileSync(): void {
   if (timer) clearInterval(timer);
   timer = setInterval(() => {
     void (async () => {
-      if (Date.now() < suspendUntil) return;
       const preferences = await fileSyncPreferences();
       if (preferences.enabled && Date.now() - lastAttempt >= preferences.intervalSec * 1000) await runFileSync();
     })().catch(error => console.warn('[file-sync]', error.message));

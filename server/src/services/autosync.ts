@@ -32,13 +32,16 @@ async function tick(): Promise<void> {
     if (!preferences.remote && !native) return;
     const intervalMs = preferences.intervalSec * 1000;
     if (Date.now() - (lastRun ?? 0) < intervalMs) return;
-    lastRun = Date.now();
+    const started = Date.now();
     const res = await sync();
+    lastRun = started;
     if (res.ok) console.log('[autosync] ok:', res.log.join(' | '));
     else console.warn('[autosync] not-ok:', res.log.join(' | '));
-  } catch (e: any) {
+  } catch (e) {
+    // Maintenance did not admit this backup. Leave it due for the next tick.
+    if (e instanceof Error && 'code' in e && e.code === 'VAULT_BUSY') return;
     lastRun = Date.now();
-    console.warn('[autosync] failed:', e.message);
+    console.warn('[autosync] failed:', e instanceof Error ? e.message : String(e));
   } finally {
     running = false;
   }

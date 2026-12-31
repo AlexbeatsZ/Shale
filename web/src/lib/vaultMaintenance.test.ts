@@ -34,3 +34,21 @@ it('retains pending writes after the bounded wait and retains dirty/conflict sta
   const next = inspect(); host.pending = 0; host.changed?.(); await vi.advanceTimersByTimeAsync(0);
   expect(JSON.parse(next.send.mock.lastCall![0]).blockers).toContain('有未保存或冲突的文档，请先保存');
 });
+
+it('answers sync immediately with only affected paths even with native plugins and pending saves', () => {
+  Object.assign(window, { shaleDesktop: { nativePlugins: true } });
+  host.pending = 1;
+  host.snapshots = [{ id: 'edited.md', dirty: true }, { id: 'clean.md' }, { id: 'saving.md', saving: true }];
+  const socket = Object.assign(new EventTarget(), { readyState: 1, send: vi.fn() });
+  unbind = bindVaultMaintenance(socket as unknown as WebSocket);
+  const prepare = () => socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({
+    type: 'maintenance', phase: 'prepare', token: 'sync', check: 'c', syncPaths: true,
+  }) }));
+  prepare();
+  expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({
+    type: 'maintenance-ack', token: 'sync', check: 'c', blockers: [], pathBlockers: ['edited.md', 'saving.md'],
+  });
+  host.stale = true;
+  prepare();
+  expect(JSON.parse(socket.send.mock.lastCall![0]).blockers).toHaveLength(1);
+});

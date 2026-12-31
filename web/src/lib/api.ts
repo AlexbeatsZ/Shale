@@ -68,7 +68,6 @@ async function req<T>(url: string, opts: RequestInit & { vault?: string } = {}, 
     pathname !== '/api/settings/debug' &&
     pathname !== '/api/uistate' &&
     pathname !== '/api/drafts' &&
-    pathname !== '/api/file-sync/pause' &&
     !['/api/attachments/scan', '/api/tags/preview', '/api/search/matches'].includes(pathname);
   if (mutation) { mutations++; mutationChanged(); }
   try {

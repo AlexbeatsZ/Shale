@@ -7,7 +7,7 @@ import { performNativeEdit } from './editShortcuts';
 import { RemoteMcpService } from './agentRemote';
 import { pdfClient } from './agentVisual';
 import { installAgentHost } from './agentHost';
-import { app, powerMonitor, session, BrowserWindow, Menu, dialog, ipcMain, shell, safeStorage, clipboard, webContents, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
+import { app, session, BrowserWindow, Menu, dialog, ipcMain, shell, safeStorage, clipboard, webContents, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { configureWebViewer } from './webViewer';
 import { UserscriptService } from './userscripts/service';
 import { existsSync, promises as fs } from 'node:fs';
@@ -811,16 +811,6 @@ if (!app.requestSingleInstanceLock()) {
       userscripts = new UserscriptService({ dataDir: DATA_DIR(), fallbackVault: cfg.vaultPath,
         window: () => mainWindow, hostAllowed: event => !!desktopWindow(event) });
       await userscripts.start();
-      const pauseSyncOnPower = (durationMs: number) => {
-        if (!serverReady) return;
-        void fetch(`${baseUrl(serverPort)}/api/file-sync/pause`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ durationMs }),
-        }).catch(() => {});
-      };
-      powerMonitor.on('suspend', () => pauseSyncOnPower(300_000));
-      powerMonitor.on('resume', () => pauseSyncOnPower(10_000));
       if (serverReady && mainWindow && loadingWindows.delete(mainWindow)) await mainWindow.loadURL(baseUrl(serverPort));
       if (serverReady) await remote.start();
     } catch (err) {

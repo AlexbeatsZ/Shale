@@ -12,24 +12,25 @@ function maintenanceBlockers(syncPaths: boolean): { blockers: string[]; pathBloc
   if (state.vaultSessionStale) blockers.push('Vault 已切换，请重新加载应用后扫描');
   const documentPaths = documents.snapshots().filter(snapshot => snapshot.dirty || snapshot.conflict || snapshot.saving || snapshot.locked)
     .map(snapshot => snapshot.id);
-  if (!syncPaths && documentPaths.length)
-    blockers.push('有未保存或冲突的文档，请先保存');
+  // The server drains active writes before sync and queues new revision-checked saves.
+  if (syncPaths) return { blockers, pathBlockers: [...new Set(documentPaths)] };
+  if (documentPaths.length) blockers.push('有未保存或冲突的文档，请先保存');
   if (pendingMutations()) blockers.push('仍有写入请求未完成');
   if ((window as any).shaleDesktop?.nativePlugins)
     blockers.push('可信原生插件可直接写入文件，请关闭该模式并重启应用后重试');
-  return { blockers, pathBlockers: syncPaths ? [...new Set(documentPaths)] : undefined };
+  return { blockers };
 }
 
 /** Workspace/UI autosaves may overlap a read-only inspection. Let real writes
  * settle, then take a fresh snapshot; timeout and dirty/conflict state still block. */
-async function settledMaintenanceBlockers(syncPaths: boolean) {
+async function settledMaintenanceBlockers() {
   if (pendingMutations()) await new Promise<void>(resolve => {
     const finish = () => { clearTimeout(timer); unsubscribe(); resolve(); };
     const timer = setTimeout(finish, 750);
     const unsubscribe = subscribeMutations(() => { if (!pendingMutations()) finish(); });
     if (!pendingMutations()) finish();
   });
-  return maintenanceBlockers(syncPaths);
+  return workspaceMaintenanceBlockers();
 }
 
 /** Coordinate the existing document registry over the existing application socket. */
@@ -55,11 +56,17 @@ export function bindVaultMaintenance(socket: WebSocket): () => void {
     if (msg.type !== 'maintenance' || typeof msg.token !== 'string') return;
     if (msg.phase === 'release') { if (token === msg.token) release(); return; }
     if (!['prepare', 'inspect'].includes(msg.phase ?? '') || typeof msg.check !== 'string') return;
-    if (msg.phase === 'inspect') {
-      const snapshot = await settledMaintenanceBlockers(false);
+    if (msg.phase === 'prepare' && msg.syncPaths) {
+      // No focus change or animation frame: a hidden window must answer too.
       if (socket.readyState === WebSocket.OPEN)
         socket.send(JSON.stringify({ type: 'maintenance-ack', token: msg.token, check: msg.check,
-          ...snapshot }));
+          ...maintenanceBlockers(true) }));
+      return;
+    }
+    if (msg.phase === 'inspect') {
+      const blockers = await settledMaintenanceBlockers();
+      if (socket.readyState === WebSocket.OPEN)
+        socket.send(JSON.stringify({ type: 'maintenance-ack', token: msg.token, check: msg.check, blockers }));
       return;
     }
     if (!token) {
@@ -76,10 +83,9 @@ export function bindVaultMaintenance(socket: WebSocket): () => void {
     }
     // Let the current React event and queued document transactions settle first.
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    const snapshot = await settledMaintenanceBlockers(msg.syncPaths === true);
+    const blockers = await settledMaintenanceBlockers();
     if (token !== msg.token || socket.readyState !== WebSocket.OPEN) return;
-    socket.send(JSON.stringify({ type: 'maintenance-ack', token, check: msg.check,
-      ...snapshot }));
+    socket.send(JSON.stringify({ type: 'maintenance-ack', token, check: msg.check, blockers }));
   };
   socket.addEventListener('message', receive);
   socket.addEventListener('close', release);

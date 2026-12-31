@@ -41,8 +41,6 @@ export default function NativeSyncButton() {
     setRunning(true);
     try {
       const next = await runFileSync({ rescan: true }); setStatus(next as FileSyncStatus); await useStore.getState().loadTree();
-      const problem = syncProblem(next);
-      if (problem) useStore.getState().notify(`同步未完成：${problem}`, 10000);
     }
     catch (error) { useStore.getState().notify(`同步失败：${(error as Error).message}`, 10000); }
     finally { setRunning(false); }

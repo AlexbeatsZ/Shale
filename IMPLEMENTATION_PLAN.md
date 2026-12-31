@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-31（空对话与回答预览）
+Cập nhật lần cuối: 2026-12-31（后台同步不中断编辑）
+
+- [x] PRD 1.217 删除目录归属推断、休眠暂停和同步时的窗口锁定，已验证并发保存及可信插件模式下的双向自动同步。
 
 - [x] PRD 1.216 复用已关闭的初始对话，流式 HTML 围栏闭合即显示，修复屏幕外公式和冒号文本误着色。
 
@@ -1464,6 +1466,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-31 PRD 1.217 简化文件同步和编辑协调。
 
 - 2026-12-31 PRD 1.216 验证对话复用、流式 HTML 交互、屏幕外公式、正文颜色与桌面网页浏览。
 

@@ -91,6 +91,29 @@ it('denies opaque-origin reads and writes before reaching Vault routes', async (
   expect(await fs.readFile(path.join(state.root, 'same.md'), 'utf8')).toBe('same bytes');
 });
 
+it('queues revision saves during sync and detects remote edits after publication', async () => {
+  const vault = (await vaultConfigurationIdentity()).vault;
+  const headers = { 'X-Vault-Identity': vault, 'Content-Type': 'application/json' };
+  const content = url + '/api/files/content';
+  const { revision } = await (await fetch(content + '?path=same.md', { headers })).json() as { revision: string };
+  await fs.writeFile(path.join(state.root, 'other.md'), 'same bytes');
+  const save = (path: string, baseRevision?: string) => fetch(content, {
+    method: 'PUT', headers, body: JSON.stringify({ path, content: 'new edit', baseRevision }),
+  });
+  let edited!: Promise<Response>, unrelated!: Promise<Response>;
+  await withVaultMaintenance(async () => {}, async () => {
+    edited = save('same.md', revision);
+    unrelated = save('other.md', revision);
+    expect(await (await save('same.md')).json()).toMatchObject({ code: 'VAULT_BUSY' });
+    expect(await fs.readFile(path.join(state.root, 'other.md'), 'utf8')).toBe('same bytes');
+    await fs.writeFile(path.join(state.root, 'same.md'), 'incoming');
+  }, { syncPaths: ['same.md'] });
+  expect(await (await edited).json()).toMatchObject({ code: 'REVISION_CONFLICT' });
+  expect((await unrelated).status).toBe(200);
+  expect(await fs.readFile(path.join(state.root, 'same.md'), 'utf8')).toBe('incoming');
+  expect(await fs.readFile(path.join(state.root, 'other.md'), 'utf8')).toBe('new edit');
+});
+
 it('rejects stale same-path same-revision writes and structural requests without any socket notification', async () => {
   const vault = (await vaultConfigurationIdentity()).vault;
   const initial = await fetch(url + '/api/files/content?path=same.md', { headers: { 'X-Vault-Identity': vault } });

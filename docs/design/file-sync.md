@@ -97,16 +97,18 @@ Only .shale is included from .shale; plugin state, workspace layouts,
 credentials intentionally travel with the Vault configuration: use a private Vault
 repository and grant access only to trusted devices. General settings and connection
 responses never expose the plaintext token; the dedicated password field returns a mask.
-User-authored files are not scanned for secrets. A link or Syncthing-managed Vault root is refused,
-because two writers would own one library; inside the Vault they are failed items (see v2).
+User-authored files are not scanned for secrets. The Vault's sync configuration determines whether
+to sync. Syncthing markers in the Vault, an ancestor or a subfolder say nothing about whether another
+writer is active. Exclude the metadata itself and process ordinary files in those folders. A symlink
+root is refused and links inside the Vault are failed items (see v2).
 No automatic live-Vault selection, migration or seed choice. Configured Vault files
 propagate through the same native file transport; no separate configuration channel.
 
 Three-way comparison uses local bytes, acknowledged baseline and remote manifest.
 Persist staged outgoing blobs and one stable operation before submission; uncertain
 commits retry the same ID. Incoming blobs are verified before an on-disk apply journal
-is written. The existing maintenance gate blocks dirty editor/Canvas sessions during
-publication, while the shared physical writer uses binary CAS.
+is written. The server defers incoming changes related to dirty editor or Canvas sessions.
+The shared physical writer checks the on-disk revision before replacing a file.
 Notifications produced during maintenance are released only after the existing client
 lease is released, so refreshed documents never read a partially published pass.
 Read-only plugin adapter operations share one operation predicate with the server
@@ -218,25 +220,25 @@ the app restarted. Mojian has the same shape: one retained conflict blocked unre
 Mature tools (Syncthing, Dropbox, Obsidian Sync, Dayweave's own hub) isolate problems per file. Rules now:
 - The renderer socket reconnects with backoff (0.5 s doubling to 10 s, immediately on
   visibilitychange/online/pageshow). On every reconnect it reloads the tree, refreshes every open
-  document and conflict list, because file events sent while disconnected are lost. Returning to the
-  foreground also requests one sync pass (throttled to 5 s), like Dayweave's scheduler.
+  document and conflict list, because file events sent while disconnected are lost. Sleep and wake
+  leave the existing interval and watcher debounce intact.
 - The server pings sockets every 30 s and terminates those that miss a pong, so a vanished window
   cannot stall each gate check for its 5 s acknowledgement timeout.
-- Sync publishes with `withVaultMaintenance(..., { unattended: true })`: zero connected windows is treated as no
-  unsaved buffer, and a window with a dead socket still saves through `baseRevision` CAS and gets a document
-  conflict instead of overwriting. (2026-11-28: the assumption is weaker on Android, where a backgrounded WebView
-  loses its socket but keeps unsaved text. That case is safe because the document conflict is now a diff review,
-  see editor-disk-conflict.md; the maintenance lease answers saves with a retryable `VAULT_BUSY`.) Connected windows are still asked and their blockers
-  (unsaved/conflicted/saving documents) still refuse publication. Attachment cleanup keeps requiring a window.
+- Sync can publish without an attached window. Connected windows immediately report dirty, saving,
+  locked and conflicted paths without waiting for a frame or freezing input. The server drains existing
+  writes before asking. New saves carrying a base revision wait for publication, then check the Vault
+  identity and disk revision. An edit made after the window answered is thus still checked. Diverged
+  versions go to diff review (see editor-disk-conflict.md). Exclusive maintenance such as attachment
+  cleanup still requires a connected window and a settled workspace.
 - A gate refusal (HTTP 409) of the journaled downloads at the start of a pass is not fatal: the pass still
   scans and uploads, then retries the journal at the end. Uploads and downloads cover disjoint paths, so
   the outbox is submitted before the journal is applied.
 - A retained conflict holds back only its own paths (and paths still journaled). Every other path keeps
   synchronizing in both directions; status stays `conflict` with "其他文件已同步；N 个冲突文件待处理".
-- Windows report blocked document paths for sync and retain global blockers for stale Vault sessions,
-  active mutations and trusted native plugins. One maintenance lease keeps notifications and writes
-  paused while it publishes eligible groups. An older renderer that reports only global blockers
-  continues to block the lease conservatively.
+- A stale Vault session still blocks publication. Enabling trusted native plugins does not block
+  file sync. A plugin writing outside Shale is an external writer like any other editor. Notifications
+  are held until publication finishes. If maintenance prevents a scheduled Git backup from starting,
+  it remains due on the next 30-second tick.
 - A group joins affected parent/child names and unambiguous same-revision moves with identical bytes.
   A dirty path defers its whole group. A local edit after planning retains both sides of the group
   in the same checkpoint transition that retires its journal entries. Unrelated groups can continue.
@@ -257,9 +259,9 @@ mobile layout hid every status bar item except the view selector. Rules now:
   on its own: it keeps its last known identity, stays dirty and is listed in `deferredPaths`. The rest
   of the pass continues; `lastSuccess` is not advanced while any path is deferred.
 - Errors name the Vault path that failed. Status carries the first 20 `pendingPaths` and `deferredPaths`.
-- Any error, recovery or deferral is shown as text next to the sync button and announced once as a
-  toast for each new problem. Nothing is hover-only. The mobile layout shows the full status bar and
-  scrolls it horizontally instead of hiding items.
+- The sync button shows error, recovery and deferral details as text. The application announces
+  new problems once. Ordinary updates, temporary editor waits and the first automated deferral stay
+  quiet. Settings retain recent automatic resolutions. Mobile keeps the status bar scrollable.
 
 ## Protocol v2: folders and per-item failures (2026-11-27)
 
@@ -276,7 +278,7 @@ requirement; Mojian keeps structure in `library.json`, Shale's folders are the u
   live item in one batch. Scans and application check the exact on-disk spelling of every component;
   the receiver renames through a temporary name instead of delete-then-create, which would lose the
   file on a case-insensitive disk. Two live local names differing only by case are failed items.
-- Symlinks, nested `.stfolder` trees, non-regular files and names other devices cannot store are failed
+- Symlinks, non-regular files and names other devices cannot store are failed
   items: they keep their last known identity, are held in both directions and are listed in
   `failedPaths`. Every other item keeps synchronizing; `lastSuccess` waits until none remain.
 - More than 20,000 changes upload in server-sized batches (deletions first); the follow-up pass continues.

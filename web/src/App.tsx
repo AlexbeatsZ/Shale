@@ -138,7 +138,7 @@ export default function App() {
     const stopCallouts = initializeCalloutConfiguration(error => useStore.getState().notify('Callout 配置：' + formatUserError(error)));
     let treeTimer: number | undefined;
     let indexTimer: number | undefined;
-    let syncSeen: { conflict: string; resolution: string; problem: string } | undefined;
+    let syncSeen: { conflict: string; problem: string } | undefined;
     const receive = async (ev: MessageEvent) => {
       try {
         const msg = JSON.parse(ev.data);
@@ -193,20 +193,17 @@ export default function App() {
           useStore.getState().notify(`文件索引失败：${msg.path}；已保存内容保留。${formatUserError(msg.error, '')}`, 0);
         } else if (msg.type === 'file-sync') {
           window.dispatchEvent(new CustomEvent('file-sync-status', { detail: msg }));
-          // Surface conflicts and automatic merges instead of leaving them inside the settings page.
+          // Ordinary updates stay in sync history. Announce new conflicts once.
           const conflict = msg.phase === 'conflict' ? `${msg.conflictDirectory ?? ''}:${msg.conflictCount}` : '';
-          const resolution = msg.recentResolutions?.[0]?.at ?? '';
           if (conflict !== (syncSeen?.conflict ?? '')) void (conflict ? refreshSyncConflicts() : (clearSyncConflicts(), Promise.resolve()));
           if (conflict && conflict.split(':')[0] !== syncSeen?.conflict.split(':')[0])
             useStore.getState().notify(`同步冲突 ${msg.conflictCount} 个，已在文件列表标出`, 8000);
-          else if (syncSeen && msg.phase === 'idle' && resolution && resolution !== syncSeen.resolution)
-            useStore.getState().notify(msg.message, 6000);
           // Background failures must be visible: announce each new problem once; the status bar keeps showing it.
           // Transient typing/streaming overlaps (first deferredPaths pass or editor waiting to save) stay in the status bar without error toast spam.
           const waitingForEditor = msg.phase === 'recovery' && typeof msg.message === 'string' && msg.message.includes('正在等待有关联的文档保存后继续');
           const problem = msg.transientDeferred || waitingForEditor ? '' : syncProblem(msg);
           if (problem && problem !== syncSeen?.problem) useStore.getState().notify(`同步未完成：${problem}`, 10000);
-          syncSeen = { conflict, resolution, problem: msg.phase === 'syncing' ? syncSeen?.problem ?? '' : problem };
+          syncSeen = { conflict, problem: msg.phase === 'syncing' ? syncSeen?.problem ?? '' : problem };
         } else if (msg.type === 'uistate') {
           // another tab/device changed the workspace → sync live
           void useStore.getState().applyRemoteState(msg.state, msg.originId).catch(() => {});

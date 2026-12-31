@@ -883,14 +883,32 @@ describe('native file synchronization', { timeout: 30000 }, () => {
     expect(await fs.readFile(path.join(first.root, 'note.md'), 'utf8')).toBe('acknowledged');
   });
 
-  it('excludes machine configuration and Git metadata; refuses Syncthing and symlink roots', async () => {
+  it('syncs notes through Syncthing markers without transferring the markers or version history', async () => {
+    const first = await client('first');
+    await fs.writeFile(path.join(directory, '.stignore'), 'ignored');
+    await first.write('.stfolder/marker', '');
+    await first.write('sub/.stfolder', '');
+    await first.write('sub/.stversions/old.md', 'private');
+    await first.write('sub/note.md', 'local');
+    expect(await first.engine.run()).toMatchObject({ phase: 'idle', failedPaths: [] });
+    const second = await client('second');
+    expect((await second.engine.run()).phase).toBe('idle');
+    expect(await fs.readdir(path.join(second.root, 'sub'))).toEqual(['note.md']);
+    expect(await fs.readFile(path.join(second.root, 'sub/note.md'), 'utf8')).toBe('local');
+    await second.write('sub/note.md', 'remote');
+    expect((await second.engine.run()).phase).toBe('idle');
+    expect((await first.engine.run()).phase).toBe('idle');
+    expect(await fs.readFile(path.join(first.root, 'sub/note.md'), 'utf8')).toBe('remote');
+    expect(await fs.readFile(path.join(first.root, 'sub/.stversions/old.md'), 'utf8')).toBe('private');
+  });
+
+  it('excludes machine configuration, Git metadata and symlinks', async () => {
     const first = await client('first');
     for (const name of ['.git/config', '.shale/workspace.json', '.shale/plugins/secret.json', '.trash/old.md']) await first.write(name, 'private');
     await first.write('.shale/snippets/theme.css', 'native'); await first.write('note.md', 'allowed');
     expect((await first.engine.run()).phase).toBe('idle');
     const manifest = await new OrderedSyncTransport([endpoint], token).select();
     expect(Object.keys(manifest.files).sort()).toEqual(['.shale', '.shale/snippets', '.shale/snippets/theme.css', 'note.md']);
-    await fs.writeFile(path.join(first.root, '.stfolder'), ''); expect((await first.engine.run()).message).toContain('Syncthing');
     const disabled = new FileSyncEngine(first.root, first.state, { ...first.preferences, enabled: false }, { publish: async work => work(), changed: async () => {} });
     await expect(disabled.recover()).resolves.toBeUndefined();
     const linked = await client('linked'); await fs.symlink(first.root, path.join(linked.root, 'junction'), process.platform === 'win32' ? 'junction' : 'dir');

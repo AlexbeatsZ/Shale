@@ -79,7 +79,7 @@ export class FileSyncEngine {
   private dirty = new Set<string>();
   /** Local files that changed while being hashed or applied; retried next pass without stopping others. */
   private deferred = new Set<string>();
-  /** Items the scan could not synchronize (symlinks, Syncthing folders, names); held until rescanned. */
+  /** Items the scan could not synchronize (symlinks, unsupported names); held until rescanned. */
   private scanFailures = new Map<string, string>();
   /** Every item skipped in the latest pass with its reason, shown like Syncthing's failed items. */
   private failures = new Map<string, string>();
@@ -476,14 +476,6 @@ export class FileSyncEngine {
 
   async validateRoot(): Promise<void> {
     if ((await fs.lstat(this.root)).isSymbolicLink()) throw new Error('不能同步符号链接或联接目录');
-    for (let current = this.root;; current = path.dirname(current)) {
-      for (const marker of ['.stfolder', '.stignore']) {
-        try { await fs.access(path.join(current, marker)); }
-        catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue; throw error; }
-        throw new Error('此目录由 Syncthing 管理，请选择独立副本后启用内置同步');
-      }
-      if (path.dirname(current) === current) break;
-    }
   }
 
   private async scan(): Promise<void> {
@@ -557,7 +549,6 @@ export class FileSyncEngine {
         delete this.state.cache[relative];
         if (relative) this.deferred.delete(relative);
         const names = await fs.readdir(absolute);
-        if (relative && names.includes('.stfolder')) { hold(relative, '此文件夹由 Syncthing 管理，已跳过'); return; }
         if (relative) {
           for (const name of [...this.files.keys()]) if (name.startsWith(`${relative}/`) && !names.includes(name.slice(relative.length + 1).split('/')[0])) forget(name);
           this.files.set(relative, DIRECTORY);
