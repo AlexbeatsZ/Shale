@@ -162,7 +162,7 @@ if (relay) {
     // Peer connections are not governed by the connect-src directive.
     if (agent) for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection'])
       Object.defineProperty(window, name, { value: undefined, configurable: false, writable: false });
-    installFramePresentation(token);
+    installFramePresentation(token, agent === true);
     // Runs only in this opaque frame, like the existing chart compiler.
     (0, eval)(scripts.join('\n;\n'));
     for (const { index, type, source } of handlers) elements[index]?.addEventListener(type, new Function('event', source) as EventListener);

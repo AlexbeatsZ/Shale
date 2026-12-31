@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-31（学习对话历史整理）
+Cập nhật lần cuối: 2026-12-31（空对话与回答预览）
+
+- [x] PRD 1.216 复用已关闭的初始对话，流式 HTML 围栏闭合即显示，修复屏幕外公式和冒号文本误着色。
 
 - [x] PRD 1.215 本地历史索引、只读回查、学习任务、摘要增量与工具回收。1,384 项单测和六组隔离实包回归通过，Mac 0.2.98 已部署。
 
@@ -1462,6 +1464,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-31 PRD 1.216 验证对话复用、流式 HTML 交互、屏幕外公式、正文颜色与桌面网页浏览。
 
 - 2026-12-31 PRD 1.215 完成历史整理与跨页回查。长讲义模拟无摘要请求，验证中断、重开、HTTP 413 及后台网页浏览。
 

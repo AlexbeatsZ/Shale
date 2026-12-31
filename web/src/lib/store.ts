@@ -1,4 +1,5 @@
-import { agentPage, newAgentPage } from '@shale/markdown-core';
+import { needsAgentTitle } from './agentTitle';
+import { agentPage, newAgentPage, unusedAgentPage, type DocumentSession } from '@shale/markdown-core';
 import { markdownOrder, moveAgent } from './agentTabs';
 import { pinLimit, type Pin } from './agentPins';
 import { flushPendingSettings } from './settingsAutosave';
@@ -45,7 +46,79 @@ export type { FloatingAnchor, FloatingBounds, FloatingWindow } from './floatingW
 const rightGenerations = new Map<string, number>();
 let rightGeneration = 0;
 const linkGenerations = new Map<string, number>();
-const pendingFloatingAgentPaths = new Set<string>();
+const pendingAgentPaths = new Set<string>();
+
+// Reserve the path through publication of the tab/window. A second New action
+// may run while the first is reading a candidate or waiting for the vault.
+async function openNewAgent<T>(base: string, pin: Pin | undefined, show: (path: string) => Promise<T>,
+  current: () => boolean = () => true): Promise<T> {
+  const get = useStore.getState;
+  const check = () => {
+    if (get().vaultSessionStale) throw Error('仓库已切换，请重新加载应用后再试。');
+    if (!current()) throw Error('来源页面已改变，请重新选择。');
+  };
+  const host = window.shaleDesktop?.agent;
+  let effort = '';
+  try {
+    if (host) effort = (await host.access(await vaultRequestIdentity())).defaultEffort;
+  } catch { /* Use the model default while settings load. */ }
+  const { conversation } = await import('./agentConversation');
+  const { sharedApp } = await import('./plugins');
+  check();
+  const publish = (doc: DocumentSession) => {
+    const chat = conversation(doc);
+    chat.focusNewDraft = true;
+    if (pin) chat.update({ pins: [pin] });
+    return show(doc.id);
+  };
+  const folder = () => base ? findNode(get().tree, base) : get().tree;
+  for (const file of folder()?.children ?? []) {
+    const { path } = file;
+    // A generated header is ASCII and under 200 bytes even with CRLF and the longest effort.
+    if (file.type !== 'file' || !needsAgentTitle(file.name) || (file.size ?? 0) > 200
+      || pendingAgentPaths.has(path) || documents.isOpen(path)) continue;
+    pendingAgentPaths.add(path);
+    const lease = await documents.acquire(path).catch(() => null);
+    try {
+      if (!lease) continue;
+      check();
+      const doc = lease.session, state = doc.snapshot;
+      if (state.dirty || state.saving || state.conflict || state.locked) continue;
+      const page = unusedAgentPage(doc.analysis, effort);
+      if (!page) continue;
+      // A task association lives outside the Markdown file. Never carry it into a new chat.
+      if (host?.studyTask) {
+        try { if (await host.studyTask(await vaultRequestIdentity() + '.' + page.id, path)) continue; }
+        catch { continue; }
+      }
+      check();
+      if (documents.get(path) !== doc || doc.id !== path || doc.snapshot !== state || documents.isOpen(path)) continue;
+      const value = conversation(doc).snapshot();
+      if (value.draft || value.pins.length || value.pending || value.partial || value.uploading ||
+        value.retry || value.error || value.compactNext || value.backupId) continue;
+      return await publish(doc);
+    } finally {
+      lease?.release();
+      pendingAgentPaths.delete(path);
+    }
+  }
+  check();
+  const taken = new Set((folder()?.children ?? []).map(file => file.name.toLowerCase()));
+  const fullPath = (name: string) => base ? base + '/' + name : name;
+  let name = '学习对话.md';
+  for (let i = 1; taken.has(name.toLowerCase()) || pendingAgentPaths.has(fullPath(name)) || documents.isOpen(fullPath(name)); i++)
+    name = '学习对话 ' + i + '.md';
+  const path = fullPath(name);
+  pendingAgentPaths.add(path);
+  try {
+    const body = newAgentPage(effort);
+    await sharedApp.vault.create(path, body, false);
+    const doc = await documents.open(path);
+    check();
+    if (doc.snapshot.text !== body) throw Error('页面已改变，已新建对话但未切换。');
+    return await publish(doc);
+  } finally { pendingAgentPaths.delete(path); }
+}
 
 function leavingDocumentPaths(tree: TreeNode | null, path: string | null | undefined): string[] {
   if (!path) return [];
@@ -1047,39 +1120,7 @@ export const useStore = create<AppState>()(
         const kind = workspaceContent(get().tree, active);
         const source = kind === 'folder' || kind === 'virtual' ? `${active}/_` : active;
         const base = (options.dir ?? await newFileFolder(source, true)).replace(/\/+$/, '');
-        const folder = base ? findNode(get().tree, base) : get().tree;
-        const localName = (p: string) => {
-          if (base) return p.startsWith(base + '/') && !p.slice(base.length + 1).includes('/') ? p.slice(base.length + 1).toLowerCase() : null;
-          return !p.includes('/') ? p.toLowerCase() : null;
-        };
-        const taken = new Set<string>((folder?.children ?? []).map(c => c.name.toLowerCase()));
-        for (const p of [...get().filePaths, ...get().floatingWindows.map(w => w.path), ...get().tabs.map(t => t.path), ...pendingFloatingAgentPaths]) {
-          const item = localName(p);
-          if (item) taken.add(item);
-        }
-        const stem = '学习对话';
-        let name = stem + '.md';
-        for (let i = 1; taken.has(name.toLowerCase()); i++) name = `${stem} ${i}.md`;
-        const path = base ? `${base}/${name}` : name;
-        pendingFloatingAgentPaths.add(path);
-        try {
-          let effort = '';
-          try {
-            const host = window.shaleDesktop?.agent;
-            if (host) effort = (await host.access(await vaultRequestIdentity())).defaultEffort;
-          } catch { /* A new page can still use the model default while settings load. */ }
-          const body = newAgentPage(effort);
-          const { sharedApp } = await import('./plugins');
-          const { conversation } = await import('./agentConversation');
-          await sharedApp.vault.create(path, body, false);
-          const doc = await documents.open(path);
-          const chat = conversation(doc);
-          chat.focusNewDraft = true;
-          if (pin) chat.update({ pins: [pin] });
-          return await get().openFloatingWindow(path, { anchor: options.anchor });
-        } finally {
-          pendingFloatingAgentPaths.delete(path);
-        }
+        return openNewAgent(base, pin, path => get().openFloatingWindow(path, { anchor: options.anchor }));
       },
       floatTab: async (key, options = {}) => {
         flushTabPositions();
@@ -1981,7 +2022,6 @@ export const useStore = create<AppState>()(
           });
           return;
         }
-        // Pick the first free "Untitled" name in the target folder, like Shale.
         const active = get().currentPath(viewId) ?? '';
         const pin = typeof pageKind === 'object' ? pageKind.ask : undefined;
         const sourceKey = viewKey(get(), viewId);
@@ -1990,21 +2030,6 @@ export const useStore = create<AppState>()(
         const kind = workspaceContent(get().tree, active);
         const source = kind === 'folder' || kind === 'virtual' ? `${active}/_` : active;
         const base = (dir ?? await newFileFolder(source, !!pageKind)).replace(/\/+$/, '');
-        const folder = base ? findNode(get().tree, base) : get().tree;
-        const taken = new Set((folder?.children ?? []).map((c) => c.name.toLowerCase()));
-        const stem = pageKind ? '学习对话' : 'Untitled';
-        let name = stem + '.md';
-        for (let i = 1; taken.has(name.toLowerCase()); i++) name = `${stem} ${i}.md`;
-        const path = base ? `${base}/${name}` : name;
-        let body = '';
-        if (pageKind) {
-          let effort = '';
-          try {
-            const host = window.shaleDesktop?.agent;
-            if (host) effort = (await host.access(await vaultRequestIdentity())).defaultEffort;
-          } catch { /* A new page can still use the model default while settings load. */ }
-          body = newAgentPage(effort);
-        }
         if (pin) {
           if (!pin.selection) {
             const sourceDoc = documents.get(active);
@@ -2013,34 +2038,39 @@ export const useStore = create<AppState>()(
           }
           const current = () => !get().vaultSessionStale && get().currentPath(viewId) === pin.path
             && viewKey(get(), viewId) === sourceKey && documents.get(pin.path)?.snapshot.version === pin.version;
-          const { sharedApp } = await import('./plugins');
-          const { conversation } = await import('./agentConversation');
           await saveLeavingDocument(get().tree, active);
           if (!sourceKey || active !== pin.path || !current()) throw Error('来源页面已改变，请重新选择。');
-          await sharedApp.vault.create(path, body, false);
-          const doc = await documents.open(path);
-          if (!current() || doc.snapshot.text !== body) throw Error('页面已改变，已新建对话但未切换。');
-          const chat = conversation(doc);
-          chat.focusNewDraft = true;
-          chat.update({ pins: [pin] });
-          // Publish the added tab and the swap together so the other split stays visible.
-          const state = get(), strip = tabStripFor(state, sourceKey);
-          cancelNavigation(viewId);
-          if (strip === 'center') {
-            const tabs = [...state.tabs, { path, title: tabTitle(path) }];
-            set(swapAgentSlots({ ...state, tabs }, sourceKey, active, path, path));
-          } else {
-            const tab = { ...sidebarTab('markdown', { file: path }), side: strip };
-            const rightTabs = [...state.rightTabs, tab];
-            set(swapAgentSlots({ ...state, rightTabs }, sourceKey, active, sidebarTabKey(tab), path));
-          }
-          activateNavigation(viewId);
-          return;
+          return openNewAgent(base, pin, async path => {
+            // Publish the added tab and the swap together so the other split stays visible.
+            const state = get(), strip = tabStripFor(state, sourceKey);
+            cancelNavigation(viewId);
+            if (strip === 'center') {
+              const tabs = [...state.tabs, { path, title: tabTitle(path) }];
+              set(swapAgentSlots({ ...state, tabs }, sourceKey, active, path, path));
+            } else {
+              const tab = { ...sidebarTab('markdown', { file: path }), side: strip };
+              const rightTabs = [...state.rightTabs, tab];
+              set(swapAgentSlots({ ...state, rightTabs }, sourceKey, active, sidebarTabKey(tab), path));
+            }
+            activateNavigation(viewId);
+          }, current);
         }
-        await get().createNote(path, body, !pageKind, viewId);
-        const state = get();
-        if (base && !viewId.startsWith('sidebar:') && state.leftOpen && !state.leftActiveId && state.leftPanel === 'files')
-          state.revealInTree(path);
+        const reveal = (path: string) => {
+          const state = get();
+          if (base && !viewId.startsWith('sidebar:') && state.leftOpen && !state.leftActiveId && state.leftPanel === 'files')
+            state.revealInTree(path);
+        };
+        if (pageKind) return openNewAgent(base, undefined, async path => {
+          await get().openFile(path, true, viewId);
+          reveal(path);
+        });
+        const folder = base ? findNode(get().tree, base) : get().tree;
+        const taken = new Set((folder?.children ?? []).map(c => c.name.toLowerCase()));
+        let name = 'Untitled.md';
+        for (let i = 1; taken.has(name.toLowerCase()); i++) name = `Untitled ${i}.md`;
+        const path = base ? `${base}/${name}` : name;
+        await get().createNote(path, '', true, viewId);
+        reveal(path);
       },
 
       renamingPath: null,

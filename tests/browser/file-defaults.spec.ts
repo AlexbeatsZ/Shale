@@ -276,3 +276,90 @@ test('a delayed image upload stays at its original caret while typing and split 
     await expect.poll(() => fs.readFile(path.join(vault, 'Notes/original.md'), 'utf8')).toBe('typed ' + source);
   } finally { release(); }
 });
+
+test('new chats share closed pristine pages across tabs and floats without touching drafts', async ({ page }) => {
+  const first = 'Notes/学习对话.md';
+  const second = 'Notes/学习对话 1.md';
+  const create = () => page.evaluate(async () => {
+    const { useStore } = await import('/src/lib/store.ts');
+    await useStore.getState().newNote('Notes', 'main', 'agent');
+    return useStore.getState().panes.main.path;
+  });
+  expect(await create()).toBe(first);
+  const original = await fs.readFile(path.join(vault, first), 'utf8');
+  expect(await create()).toBe(second);
+  await page.evaluate(async ([first, second]) => {
+    const { useStore } = await import('/src/lib/store.ts');
+    const { documents } = await import('/src/lib/documents.ts');
+    const { conversation } = await import('/src/lib/agentConversation.ts');
+    conversation(documents.get(second)).update({ draft: '保留草稿' });
+    await useStore.getState().closeTab(first);
+    await useStore.getState().closeTab(second);
+  }, [first, second]);
+  const floating = await page.evaluate(async () => {
+    const { useStore } = await import('/src/lib/store.ts');
+    await useStore.getState().openFloatingAgent({ dir: 'Notes' });
+    return useStore.getState().floatingWindows[0];
+  });
+  expect(floating.path).toBe(first);
+  expect(await create()).toBe('Notes/学习对话 2.md');
+  await page.evaluate(async id => {
+    const { useStore } = await import('/src/lib/store.ts');
+    await useStore.getState().closeFloatingWindow(id);
+  }, floating.id);
+  expect(await create()).toBe(first);
+  expect(await fs.readFile(path.join(vault, first), 'utf8')).toBe(original);
+  expect(await page.evaluate(async path => {
+    const { documents } = await import('/src/lib/documents.ts');
+    const { conversation } = await import('/src/lib/agentConversation.ts');
+    return conversation(documents.get(path)).snapshot().draft;
+  }, second)).toBe('保留草稿');
+});
+
+test('streaming answers render closed HTML in place and keep colon text unstyled', async ({ page }) => {
+  await page.evaluate(async () => {
+    const { useStore } = await import('/src/lib/store.ts');
+    await useStore.getState().newNote('Notes', 'main', 'agent');
+  });
+  const update = (partial: string, pending = 'request') => page.evaluate(async ({ partial, pending }) => {
+    const { documents } = await import('/src/lib/documents.ts');
+    const { conversation } = await import('/src/lib/agentConversation.ts');
+    conversation(documents.get('Notes/学习对话.md')).update({ liveId: 'test', pending, partial });
+  }, { partial, pending });
+  const prefix = '正文 :xx: 结束\n\n```html\n<input value="ready">';
+  await update(prefix);
+  const live = page.locator('.agent-turn-live .agent-md');
+  const line = live.locator('.cm-line').filter({ hasText: ':xx:' });
+  await expect(line).toBeVisible();
+  await expect(live.locator('iframe')).toHaveCount(0);
+  await update(prefix + '\n```');
+  const outer = live.locator('iframe.html-attachment-frame');
+  await expect(outer).toHaveAttribute('sandbox', 'allow-scripts');
+  const input = live.frameLocator('iframe.html-attachment-frame').frameLocator('iframe.agent-html-content').locator('input');
+  await input.fill('42');
+  await expect(input).toHaveValue('42');
+  await update(prefix + '\n```\n\n后文');
+  await expect(live).toContainText('后文');
+  await expect(input).toHaveValue('42');
+  await update(prefix + '\n```\n\n后文', '');
+  await expect(page.locator('.agent-turn-live.is-partial iframe.html-attachment-frame')).toHaveCount(1);
+  expect(await line.evaluate(el => Array.from(el.querySelectorAll('span')).filter(span => span.textContent?.includes(':xx:'))
+    .every(span => getComputedStyle(span).color === getComputedStyle(el).color))).toBe(true);
+});
+
+test('cold creation skips user text and reserves a closed blank chat only once', async ({ page }) => {
+  const body = ['---', 'shale-page: agent', 'agent-format: 3', 'agent-id: ' + crypto.randomUUID(),
+    'agent-default-effort: ""', '---', ''].join('\n');
+  const custom = path.join(vault, 'Notes/学习对话.md');
+  await fs.writeFile(custom, body + '手写备注');
+  await fs.writeFile(path.join(vault, 'Notes/学习对话 1.md'), body.replace(/agent-id: .*/, 'agent-id: ' + crypto.randomUUID()));
+  const paths = await page.evaluate(async () => {
+    const { useStore } = await import('/src/lib/store.ts');
+    await useStore.getState().loadTree();
+    const create = () => useStore.getState().openFloatingAgent({ dir: 'Notes' });
+    await Promise.all([create(), create()]);
+    return useStore.getState().floatingWindows.map((win: { path: string }) => win.path).sort();
+  });
+  expect(paths).toEqual(['Notes/学习对话 1.md', 'Notes/学习对话 2.md']);
+  expect(await fs.readFile(custom, 'utf8')).toBe(body + '手写备注');
+});

@@ -1,5 +1,5 @@
 /** Runs inside the existing opaque frame. Keep self-contained: HTML responses serialize this function. */
-export function installFramePresentation(token: string, drawing = false) {
+export function installFramePresentation(token: string, measureImmediately = false) {
   const doc = document, win = window;
   const style = doc.createElement('style'); doc.head.append(style);
   const sizing = doc.createElement('style'); doc.head.append(sizing);
@@ -209,8 +209,8 @@ export function installFramePresentation(token: string, drawing = false) {
       // Existing SVG currentColor follows the same foreground as native text.
       doc.documentElement.style.color = foreground;
       // An offscreen sandbox can have rAF suspended until it intersects the viewport.
-      // Size standalone drawings now so scrolling up never exposes a 1px frame.
-      if (drawing) scan();
+      // Measure drawings and answer HTML before scrolling, including their formula labels.
+      if (measureImmediately) scan();
       else schedule();
     } else if (value.type === 'shale-frame-font-result' && value.bytes instanceof ArrayBuffer) {
       const face = new FontFace(value.family, value.bytes, { weight: value.weight, style: value.style });

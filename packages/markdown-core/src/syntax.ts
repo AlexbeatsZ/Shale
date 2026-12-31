@@ -1,4 +1,4 @@
-import { parser, GFM, Table, Subscript, Superscript, Emoji } from '@lezer/markdown';
+import { parser, GFM, Table, Subscript, Superscript } from '@lezer/markdown';
 import { mathTableSyntax } from './tableSyntax.js';
 import type { Tree } from '@lezer/common';
 import { bodyHeadingSyntax } from './bodyHeadings.js';
@@ -23,7 +23,7 @@ export function nativeMarkdownExtensions(options: MarkdownSyntaxOptions = syntax
   return [{ remove: ['SetextHeading', ...(options.indentedCode ? [] : ['IndentedCode'])] }, GFM.filter(extension => extension !== Table), mathTableSyntax,
     bodyHeadingSyntax, blockEffectSyntax, tableCaptionSyntax, footnoteSyntax];
 }
-export const nativeEditorMarkdownExtras = [Subscript, Superscript, Emoji];
+export const nativeEditorMarkdownExtras = [Subscript, Superscript];
 let markdownParser = parser.configure(nativeMarkdownExtensions());
 /** Returns whether the parse rules changed. Existing models keep their tree; reparse them to adopt the change. */
 export function configureMarkdownSyntax(options: MarkdownSyntaxOptions): boolean {

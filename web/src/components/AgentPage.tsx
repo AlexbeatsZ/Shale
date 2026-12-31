@@ -389,7 +389,8 @@ const MessageBody = memo(function MessageBody({ id, source, context, prefix, mes
       return item && { ...item, sourcePath: resolved.path };
     }
     return {
-      ...nonExecutingContext(context), answerMode: 'preview' as const, sourceFragment: true, allowBlockEffects: false,
+      ...nonExecutingContext(context), answerMode: 'preview' as const, sourceFragment: true,
+      agentHtmlPreview: true, allowBlockEffects: false,
       navigationId: undefined, mathSource: undefined, equations: undefined,
       // Validated citations use the same non-executing, read-only fragments as saved answers.
       previewTarget: (target: string) => {

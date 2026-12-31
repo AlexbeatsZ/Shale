@@ -81,6 +81,19 @@ try {
   await sync('课程开始','课程引入');
   send('初始结论。\n\n');
   await expect.poll(read).toContain('state=streaming');
+  const live = log.locator('.agent-turn-live.is-streaming');
+  send('```html\n<button>waiting</button><script>const b=document.querySelector("button");b.textContent="ready";b.onclick=()=>b.textContent="clicked"</script>');
+  await expect(live).toContainText('waiting');
+  await expect(live.locator('iframe.html-attachment-frame')).toHaveCount(0);
+  send('\n```\n\n');
+  const frame = live.frameLocator('iframe.html-attachment-frame').frameLocator('iframe.agent-html-content');
+  await expect(frame.locator('button')).toHaveText('ready');
+  await frame.locator('button').click();
+  await expect(frame.locator('button')).toHaveText('clicked');
+  send('继续推导。\n\n');
+  await expect(live).toContainText('继续推导。');
+  await expect(frame.locator('button')).toHaveText('clicked');
+  console.log('PASS interactive HTML before the stream ends');
   const gap = () => log.evaluate(el=>el.scrollHeight-el.scrollTop-el.clientHeight);
   await expect.poll(gap).toBeLessThan(2);
   const box=await log.boundingBox();
@@ -105,6 +118,15 @@ try {
   await expect(marker).toBeInViewport();
   const y = () => marker.evaluate(el=>el.getBoundingClientRect().top);
   const start = await y();
+  // Chromium suspends requestAnimationFrame in offscreen opaque frames. The
+  // initial layout and math must still be available before scrolling there.
+  send('```html\n<div style="height:160px">公式 $x$</div>\n```\n\n');
+  const offscreen = live.locator('iframe.html-attachment-frame').nth(1);
+  await expect(offscreen).toBeAttached();
+  await expect(offscreen).not.toBeInViewport();
+  await expect(offscreen.contentFrame().frameLocator('iframe.agent-html-content').locator('mjx-container')).toHaveCount(1);
+  await expect.poll(() => offscreen.evaluate(el => el.clientHeight)).toBeGreaterThanOrEqual(160);
+  console.log('PASS offscreen HTML formulas and height during streaming');
   await sync('课程引入','课程概述');
   const offsets = [];
   // The provider is still streaming in the desktop host when the local
