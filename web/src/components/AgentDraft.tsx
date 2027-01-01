@@ -146,8 +146,7 @@ export default forwardRef<AgentDraftHandle, DraftProps>(function AgentDraft(prop
         }
       }}
       onChange={(changes, version, origin, model, state) => {
-        session.edit(version, changes, origin, state);
-        session.acceptAnalysis(model);
+        session.edit(version, changes, origin, state, { analysis: model });
         return publish();
       }}
       onUndo={() => { history(false); return session.snapshot; }}

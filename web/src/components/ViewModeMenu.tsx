@@ -1,5 +1,5 @@
-import { agentPage } from '@shale/markdown-core';
-import { useExistingDocumentSnapshot } from '../lib/useDocumentSession';
+import { agentSession } from '../lib/agentTabs';
+import { useExistingDocumentValue } from '../lib/useDocumentSession';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { useStore, viewKey, viewModeFor, type ViewMode } from '../lib/store';
 import Icon from './Icon';
@@ -31,15 +31,12 @@ export default function ViewModeMenu() {
   const reading = useSyncExternalStore(reader?.subscribe ?? noSubscribe, () => reader?.getSnapshot());
   const normalMode = useSyncExternalStore(subscribeMode, currentMode);
   const fileMode = useStore(state => viewModeFor(state, viewId));
-  const snapshot = useExistingDocumentSnapshot(activePath);
-  const session = snapshot.id ? documents.get(snapshot.id) : undefined;
-  const chat = !reader && session && agentPage(session.analysis);
+  const chat = useExistingDocumentValue(reader ? null : activePath, agentSession);
   const sourcePreview = !!activePath && /\.(html?|svg)$/i.test(activePath);
   const explicit = useStore(state => state.viewOptions[viewKey(state, viewId) ?? '']?.mode);
   const viewMode = chat ? explicit ?? 'live' : reading?.mode ?? (sourcePreview ? fileMode === 'reading' ? 'reading' : 'source' : normalMode);
   const [open, setOpen] = useState(false);
-  const presence = usePresence(open);
-  const exiting = !open && presence.mounted;
+  const { mounted, exiting } = usePresence(open);
   const host = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -84,7 +81,7 @@ export default function ViewModeMenu() {
         }}>
         <Icon name={current.icon} size={15} />
       </button>
-      {(open || presence.mounted) && (
+      {mounted && (
         <div id={menuId} className="view-mode-menu" role="menu" aria-label="切换视图" onKeyDown={onKeyDown}
           data-motion={exiting ? 'exit' : undefined} aria-hidden={exiting || undefined} {...(exiting ? { inert: '' } : {})}>
           <MenuList items={choices.filter(item => !sourcePreview || item.mode !== 'live').map(item => ({ label: item.label, icon: item.icon, checked: item.mode === viewMode,

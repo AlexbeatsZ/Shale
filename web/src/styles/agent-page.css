@@ -328,8 +328,7 @@
   place-items: center;
   cursor: pointer;
   z-index: 4;
-  animation: md-fade-in var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard-decelerate);
-  transition: background-color var(--transition), transform var(--transition);
+  transition: background-color var(--transition);
 }
 .agent-scroll-bottom:hover {
   background: var(--md-sys-color-surface-container-highest);

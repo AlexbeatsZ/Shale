@@ -15,10 +15,13 @@
 /* Line-sized placeholder for text runs, popovers and toolbars. */
 .material-loading.is-inline { --shale-loading-size: 16px; --m3e-comp-loading-indicator-active-size: 12.6667px; }
 .status-bar .material-loading { --shale-loading-size: 16px; --m3e-comp-loading-indicator-active-size: 12.6667px; }
+/* Saving is already delayed before mounting the animated element. */
+.status-bar .save-activity .material-loading { animation: none; }
 .loading-state { display: flex; align-items: center; gap: 12px; padding-block: 12px; color: var(--text-muted); }
 
 /* Body that replaced its loader: fade in once (lib/contentReveal.ts removes the class). */
-.content-reveal { animation: md-fade-in var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard-decelerate); }
+@keyframes content-settle { from { opacity: .85; } to { opacity: 1; } }
+.content-reveal { animation: content-settle var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard-decelerate); }
 
 /* Toast that waits on a running command: loader followed by the action name. */
 .toast.is-busy { display: flex; align-items: center; gap: 8px; }

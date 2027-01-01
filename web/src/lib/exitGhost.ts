@@ -1,8 +1,7 @@
 import { useCallback, useRef, type MutableRefObject } from 'react';
-import { MOTION_EXIT_MS } from './motion';
+import { MOTION_EXIT_MS, reducedMotion } from './motion';
 
 const LIVE_CONTENT = 'iframe, webview, object, embed, video, audio';
-const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const ghosts = new Map<string, Set<HTMLElement>>();
 
 export function dropExitGhosts(kind: string) {

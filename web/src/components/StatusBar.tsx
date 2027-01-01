@@ -1,7 +1,8 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useMemo, useEffect, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../lib/store';
 import { useActivePage } from '../lib/useActivePage';
-import { useExistingDocumentSnapshot } from '../lib/useDocumentSession';
+import { countWords } from '../lib/wordCount';
+import { useExistingDocumentValue } from '../lib/useDocumentSession';
 import { useVirtualReading } from '../lib/virtualReading';
 import { api } from '../lib/api';
 import { isAndroid } from '../lib/platform';
@@ -15,24 +16,44 @@ import VirtualGroupMenu from './VirtualGroupMenu';
 import { pluginStatusItems } from '../lib/plugins';
 import NativeSyncButton from './NativeSyncButton';
 
-// CJK characters count individually, as Shale does; other scripts count by whitespace runs.
-const CJK = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/gu;
 const noSubscribe = () => () => {};
-function countWords(text: string): number {
-  const cjk = text.match(CJK)?.length ?? 0;
-  return cjk + text.replace(CJK, ' ').split(/\s+/).filter(word => /[\p{L}\p{N}]/u.test(word)).length;
+
+function TextStats({ path }: { path: string }) {
+  const content = useExistingDocumentValue(path, doc => doc?.snapshot.raw ?? '', 200);
+  const words = useMemo(() => countWords(content), [content]);
+  return <><span>{words} 词</span><span>{content.length} 字符</span></>;
+}
+
+function SaveActivity({ path }: { path: string }) {
+  const saving = useExistingDocumentValue(path, doc => !!doc?.snapshot.saving);
+  return <span className="save-activity">{saving && <DelayedSaveIndicator />}</span>;
+}
+
+function DelayedSaveIndicator() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), 350);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return visible ? <span role="status"><LoadingIndicator size="inline" label="正在保存" /></span> : null;
+}
+
+function DocumentStatus() {
+  const { path, viewId } = useActivePage();
+  const reader = useVirtualReading(path, viewId);
+  const current = useSyncExternalStore(reader?.subscribe ?? noSubscribe, () => {
+    const reading = reader?.getSnapshot();
+    if (!reading) return path;
+    return reading.configuration ? path + '/.virtual-document.json' : reading.activeSource;
+  });
+  if (!current) return null;
+  return <>
+    <SaveActivity key={current} path={current} />
+    {/\.(md|markdown|txt)$/i.test(current) && <TextStats path={current} />}
+  </>;
 }
 
 export default function StatusBar() {
-  const { path: activePath, viewId } = useActivePage();
-  const reader = useVirtualReading(activePath, viewId);
-  const reading = useSyncExternalStore(reader?.subscribe ?? noSubscribe, () => reader?.getSnapshot());
-  const sourcePath = reading?.configuration ? activePath + '/.virtual-document.json' : reading?.activeSource;
-  const ordinary = useExistingDocumentSnapshot(activePath);
-  const virtual = useExistingDocumentSnapshot(sourcePath ?? null);
-  const snapshot = reader ? virtual : ordinary;
-  const content = snapshot.raw;
-  const dirty = snapshot.dirty;
   const loadTree = useStore((s) => s.loadTree);
   const notify = useStore((s) => s.notify);
   const [git, setGit] = useState<GitStatusView | null>(null);
@@ -64,10 +85,6 @@ export default function StatusBar() {
     }
   };
 
-  const currentPath = reader ? sourcePath : activePath;
-  const isText = currentPath && /\.(md|markdown|txt)$/i.test(currentPath);
-  const words = isText ? countWords(content) : 0;
-
   const gitLabel = gitStatusLabel(git, { android, error: gitError });
   const openGitSettings = () => {
     useStore.getState().setSettings(true);
@@ -82,9 +99,7 @@ export default function StatusBar() {
       <PluginElements items={pluginStatusItems} />
       <VirtualGroupMenu />
       <ViewModeMenu />
-      {dirty && <span role="status"><LoadingIndicator size="inline" label="正在保存" /></span>}
-      {isText && <span>{words} 词</span>}
-      {isText && <span>{content.length} 字符</span>}
+      <DocumentStatus />
       <NativeSyncButton />
       <button type="button" className="clickable" title={gitTitle} disabled={syncing} onClick={gitAction}>
         <SyncActivity busy={syncing} icon="git-branch" />

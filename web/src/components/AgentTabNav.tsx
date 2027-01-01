@@ -1,25 +1,28 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { agentPage } from '@shale/markdown-core';
+import { memo, useCallback, useEffect, useMemo, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { documents } from '../lib/documents';
-import { agentTitle } from '../lib/agentTabs';
+import { agentSession, agentTitle } from '../lib/agentTabs';
 import { useStore } from '../lib/store';
 import { formatUserError } from '../lib/userError';
 import Icon from './Icon';
 import '../styles/agent-tab-nav.css';
 
-const subscribe = (refresh: () => void) => documents.subscribe(refresh);
-function openChats(paths: string[]) {
-  return paths.filter(path => {
-    const session = documents.get(path);
-    return session?.snapshot.text.startsWith('---') && agentPage(session.analysis);
-  });
-}
+const isChat = (path: string) => !!agentSession(documents.get(path));
 
-export default function AgentTabNav({ path, viewId }: { path: string; viewId: string }) {
+export default memo(function AgentTabNav({ path, viewId }: { path: string; viewId: string }) {
   const order = useStore(s => s.markdownTabOrder);
   // Only changes to membership should re-render the navigation during editing.
-  const signature = useSyncExternalStore(subscribe, () => openChats(order).join('\0'));
-  const paths = signature ? signature.split('\0') : [];
+  const subscribe = useCallback((refresh: () => void) => {
+    const stops = order.map(path => {
+      let member = isChat(path);
+      return documents.subscribePath(path, () => {
+        const next = isChat(path);
+        if (next !== member) { member = next; refresh(); }
+      });
+    });
+    return () => stops.forEach(stop => stop());
+  }, [order]);
+  const signature = useSyncExternalStore(subscribe, () => order.filter(isChat).join('\0'));
+  const paths = useMemo(() => signature ? signature.split('\0') : [], [signature]);
   const rail = useRef<HTMLDivElement>(null);
   const start = useRef<{ pointer: number; y: number; path: string; moved: boolean }>();
   const [drag, setDrag] = useState<{ from: string; to: string }>();
@@ -62,14 +65,19 @@ export default function AgentTabNav({ path, viewId }: { path: string; viewId: st
     if (y > box.bottom - 8) list.scrollTop += 8;
     return paths[Math.max(0, Math.min(paths.length - 1, Math.floor((y - box.top + list.scrollTop) / height)))];
   };
-  const titles = paths.map(agentTitle);
+  const labels = useMemo(() => {
+    const titles = paths.map(agentTitle);
+    const counts = new Map<string, number>();
+    for (const title of titles) counts.set(title, (counts.get(title) ?? 0) + 1);
+    return titles.map((title, i) => counts.get(title) === 1 ? title : paths[i].replace(/\.(md|markdown)$/i, ''));
+  }, [paths]);
+  const dragIndex = drag ? paths.indexOf(drag.from) : -1;
   return <div className="agent-tab-nav" aria-label="已打开的学习对话" role="navigation" ref={rail} data-dragging={!!drag}>
     {paths.map((file, index) => {
-      const title = titles[index];
-      const label = titles.indexOf(title) === titles.lastIndexOf(title) ? title : file.replace(/\.(md|markdown)$/i, '');
+      const label = labels[index];
       return <button type="button" key={file} aria-current={file === path} aria-label={label}
         data-moving={drag?.from === file} data-insert={drag?.to === file && drag.from !== file
-          ? paths.indexOf(drag.from) < index ? 'after' : 'before' : undefined}
+          ? dragIndex < index ? 'after' : 'before' : undefined}
         onPointerDown={e => {
           if (e.button || start.current) return;
           e.preventDefault();
@@ -80,7 +88,8 @@ export default function AgentTabNav({ path, viewId }: { path: string; viewId: st
           const item = start.current;
           if (!item || e.pointerId !== item.pointer || (!item.moved && Math.abs(e.clientY - item.y) < 5)) return;
           item.moved = true;
-          setDrag({ from: item.path, to: targetAt(e.clientY) });
+          const to = targetAt(e.clientY);
+          setDrag(previous => previous?.from === item.path && previous.to === to ? previous : { from: item.path, to });
         }}
         onPointerUp={e => {
           const item = start.current;
@@ -99,4 +108,4 @@ export default function AgentTabNav({ path, viewId }: { path: string; viewId: st
       <span>新建对话</span><Icon name="plus" size={18} />
     </button>
   </div>;
-}
+});

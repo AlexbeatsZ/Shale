@@ -10,6 +10,8 @@ SVG投影必须保留portable原图声明的宽高/行布局，不能将行内�
 
 CodeMirror6.43.0的边界WidgetBuffer按LIFO复用，会在LineTile.sync中先removeChild仍需保留的HTML节点，再插回同一节点，iframe因断连重新加载。仅WidgetType.eq/updateDOM保留同一节点不足。scripts/patch-codemirror-view.mjs在npm postinstall精确校验版本/源码后让边界缓冲节点新建，保留原有光标边界语义和实际框架连接；不修改用户笔记或全局DOM原型。升级CodeMirror须重新审查补丁，不能静默跳过。HTML附件实例按映射后的源码身份复用，不能仅凭同附件路径交换两个框架。
 
+复制隐式引用后，隐藏的块 ID 可能将同一行切成多个可见区间。实时预览的整行处理按行号去重，避免重复添加行装饰触发整行重建。回归时检查同行另一个附件的 iframe 身份与按钮交互状态。
+
 复用其他项目代码前重新审查本项目docs/design，不直接复制外部引用、能力或字体约定。
 
 ## Source protection (2026-12-02, PRD 1.100)

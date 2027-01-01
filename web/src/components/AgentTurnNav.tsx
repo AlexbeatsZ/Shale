@@ -1,3 +1,4 @@
+import { rowAtY } from '../lib/scrollIndex';
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { AgentPage } from '@shale/markdown-core';
 import { agentExcerpt } from '../lib/agentTabs';
@@ -42,13 +43,7 @@ function TurnRail({ page, log, onNavigate, bookmarks, toggleBookmark, active: vi
         return;
       }
       const line = root.getBoundingClientRect().top + Math.min(80, root.clientHeight / 5);
-      let low = 0, high = questions.length;
-      while (low + 1 < high) {
-        const mid = (low + high) >> 1;
-        if (questions[mid].getBoundingClientRect().top <= line) low = mid;
-        else high = mid;
-      }
-      setActive(low);
+      setActive(rowAtY(questions, line));
     }
     const observer = new ResizeObserver(update);
     observer.observe(root);

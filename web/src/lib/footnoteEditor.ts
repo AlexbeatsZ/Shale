@@ -135,8 +135,7 @@ class FootnoteEditor {
         const model = updateMarkdown(session.analysis, source + insert);
         const created = footnotes(model).notes.find(note => note.id === id);
         if (!created || !footnoteBody(model, created)) throw new Error('无法在文末创建脚注定义，请先检查未闭合的源码块。');
-        session.edit(session.snapshot.version, [{ from: source.length, to: source.length, insert }], 'input.footnote');
-        session.acceptAnalysis(model);
+        session.edit(session.snapshot.version, [{ from: source.length, to: source.length, insert }], 'input.footnote', undefined, { analysis: model });
       }
       this.stop = session.subscribe(() => this.refresh()); this.refresh();
       if (!input.disabled) input.focus({ preventScroll: true });
@@ -179,7 +178,7 @@ class FootnoteEditor {
       const prepared = changeFootnoteBody(session.analysis, note, input.value);
       if (prepared.change.from !== prepared.change.to || prepared.change.insert) {
         this.ownWrite = true;
-        try { session.edit(this.version, [prepared.change], 'input.type:footnote:' + this.id); session.acceptAnalysis(prepared.model); }
+        try { session.edit(this.version, [prepared.change], 'input.type:footnote:' + this.id, undefined, { analysis: prepared.model }); }
         finally { this.ownWrite = false; }
       }
       this.version = session.snapshot.version; this.invalid = false; this.showRecovery(); this.status!.textContent = '';

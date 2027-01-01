@@ -38,7 +38,7 @@ import { SettingRow as Row, SettingGroup, SettingsMobileContext, SettingError, S
 import { NAV_GROUPS, PLUGIN_TABS_GROUP, DEFAULT_SECTION, SECTION_ICONS, SECTION_LABELS as labels, SECTION_SUMMARIES, SETTINGS_INDEX,
   searchSettings, type SettingsIndexEntry, type SettingsSection as Section } from './settingsCatalog';
 import { useAutosave } from '../lib/settingsAutosave';
-import { usePresence, MOTION_EXIT_MS } from '../lib/motion';
+import { usePresence, reducedMotion } from '../lib/motion';
 import { formatRules } from '../lib/writing/format';
 import { formatterHelp } from './formatterHelp';
 import { mathPackages } from '@shale/markdown-core';
@@ -57,11 +57,10 @@ import type { MarkdownSyntaxOptions } from '@shale/markdown-core';
 let rememberedPage: { section: Section; pluginTab: string | null } = { section: DEFAULT_SECTION, pluginTab: null };
 type Axis = 'forward' | 'backward' | null;
 const detachedSaveError = (message: string) => useStore.getState().notify(`设置${message}`, 0);
-const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 export default function Settings() {
   const open = useStore((s) => s.settingsOpen);
-  const presence = usePresence(open, MOTION_EXIT_MS.short);
+  const presence = usePresence(open);
   const mobile = useIsMobile();
   const [mobileDetail, setMobileDetailState] = useState(false);
   // Phone list/detail uses the shared axis X transition; null until the user moves.

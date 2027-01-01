@@ -1,7 +1,7 @@
 import { agentPage } from '@shale/markdown-core';
 import AgentPage from './AgentPage';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { revealContent } from '../lib/contentReveal';
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useLoaderReveal } from '../lib/contentReveal';
 import { useStore, viewKey, viewModeFor, type ViewMode } from '../lib/store';
 import type { Extension } from '@codemirror/state';
 import { useDocumentSession } from '../lib/useDocumentSession';
@@ -89,7 +89,7 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
       }) : undefined,
   }), [path, openLink, openMenu, files, propertyTypes, notify, navigationId, configuration, embedded, fragment, session, snapshot.locked, renameTitle]);
   // Fade the editor in once when it replaces the loader (opacity only).
-  const loaderShown = useRef(false);
+  const loader = useLoaderReveal();
   const numberedContext = useMemo(() => {
     const model = session?.analysis;
     if (!model) return context;
@@ -97,9 +97,8 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
     return { ...context, sourceFragment: !!fragment, equations: equationContext(model, from), mathSource: { model, from } };
   }, [context, session, snapshot.version, fragment]);
   if (error) return <div className="editor-error" role="alert">{error.message}</div>;
-  if (!session) loaderShown.current = true;
   if (!session) return <div className="editor-loading" role="status" data-virtual-loading={aggregate || undefined}>
-    <LoadingIndicator label="正在打开笔记" />
+    <LoadingIndicator label="正在打开笔记" onShown={loader.onShown} />
   </div>;
   const analysis = session.analysis;
   const range = fragment ? fragmentRange(analysis, fragment) : null;
@@ -113,14 +112,14 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
       ? <div className="note-footer-body"><BacklinksPanel path={session.id} /><OutgoingPanel path={session.id} /></div> : undefined}
     extensions={editorExtensions}
     autoFocus={!aggregate && active === undefined && !reading} showTitle={!embedded && !configuration} layout={embedded || transient ? 'embedded' : 'page'}
-    onChange={(changes, version, origin, model, history) => { session.edit(version, changes, origin, history); session.acceptAnalysis(model); return session.snapshot; }}
+    onChange={(changes, version, origin, model, history) => { session.edit(version, changes, origin, history, { analysis: model }); return session.snapshot; }}
     onUndo={() => { session.undo(); return session.snapshot; }}
     onRedo={() => { session.redo(); return session.snapshot; }}
     onSave={() => { if (!reading) void (configuration ? session.save() : manualSave(session.id)).catch((cause) => notify(cause.message)); }}
     onModeChange={reading || configuration ? undefined : setMode}
     onSearch={() => setLeftPanel('search')}
     onReady={(view) => {
-      if (view && loaderShown.current) { loaderShown.current = false; revealContent(view.dom); }
+      if (view) loader.reveal(view.dom);
       setEditorView(view);
       onReady?.(view);
     }} />;

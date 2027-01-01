@@ -43,7 +43,7 @@ it('joins an ID repair with the type input for one Undo and preserves source ide
  const session=new DocumentSession('source.md',source,undefined,async()=>({}));const before=session.analysis;
  session.edit(0,[{from:4,to:9,insert:'tip'}],'input.type:callout');
  const renames=retypedCalloutIds(before,session.analysis,'source.md');
- session.edit(1,renameDefinition(session.analysis,renames),'references.retype',undefined,true);
+ session.edit(1,renameDefinition(session.analysis,renames),'references.retype',undefined,{ joinPrevious: true });
  expect(contentTargets(session.analysis).targets[0].id).toBe('tip-energy');
  session.undo();expect(session.snapshot.raw).toBe(source);session.redo();expect(session.snapshot.raw).toContain('^tip-energy');
 });

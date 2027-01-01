@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { agentPage } from '@shale/markdown-core';
+import { agentSession } from '../lib/agentTabs';
 import {
   useStore,
   GRAPH_PATH,
@@ -22,7 +22,7 @@ import {
   subscribeFloatingDrag,
   type ResizeEdge,
 } from '../lib/floatingWindows';
-import { documents } from '../lib/documents';
+import { useExistingDocumentValue } from '../lib/useDocumentSession';
 import { conversation } from '../lib/agentConversation';
 import { useActivePage } from '../lib/useActivePage';
 import { useIsMobile } from '../lib/useIsMobile';
@@ -36,22 +36,13 @@ import '../styles/agent-floating.css';
 
 const RESIZE_EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 
-function subscribeDocs(listener: () => void) {
-  return documents.subscribe(listener);
-}
+const noSubscription = () => () => {};
 
 function useFloatingDocumentMeta(path: string) {
-  const isAgent = useSyncExternalStore(subscribeDocs, () => {
-    const doc = documents.get(path);
-    return !!(doc?.snapshot.text.startsWith('---') && agentPage(doc.analysis));
-  });
-  const doc = documents.get(path);
-  const chat = isAgent && doc ? conversation(doc) : null;
-  const pending = useSyncExternalStore(
-    listener => chat ? chat.subscribe(listener) : () => {},
-    () => chat ? Boolean(chat.snapshot().pending) : false,
-  );
-  return { isAgent, pending };
+  const doc = useExistingDocumentValue(path, agentSession);
+  const chat = doc && conversation(doc);
+  const pending = useSyncExternalStore(chat?.subscribe ?? noSubscription, () => !!chat?.snapshot().pending);
+  return { isAgent: !!doc, pending };
 }
 
 function tabBarDropTarget(clientX: number, clientY: number): { over: boolean; beforeKey: string | null } {

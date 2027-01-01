@@ -8,11 +8,10 @@ export default function Snackbar({ open, busy = false, onDismiss, children }: {
   onDismiss?: () => void;
   children: ReactNode;
 }) {
-  const presence = usePresence(open);
+  const { mounted, exiting } = usePresence(open);
   const last = useRef({ busy, onDismiss, children });
   if (open) last.current = { busy, onDismiss, children };
-  if (!open && !presence.mounted) return null;
-  const exiting = !open;
+  if (!mounted) return null;
   const shown = last.current;
   return <div className={shown.busy ? 'toast is-busy' : 'toast'} role={!exiting ? (shown.onDismiss ? 'alert' : 'status') : undefined}
     data-motion={exiting ? 'exit' : undefined} aria-hidden={exiting || undefined}>

@@ -51,7 +51,7 @@ export default function SearchPanel() {
   const [sort, setSort] = useState<SortMode>('relevance');
   const [sortOpen, setSortOpen] = useState(false);
   const sortPresence = usePresence(sortOpen);
-  const sortExiting = !sortOpen && sortPresence.mounted;
+  const sortExiting = sortPresence.exiting;
   const [visible, setVisible] = useState(50); // render incrementally to stay smooth
   const [noteOverride, setNoteOverride] = useState<Map<string, boolean>>(new Map());
   const openFile = useStore((s) => s.openFile);
@@ -255,7 +255,7 @@ export default function SearchPanel() {
                 {SORT_LABELS[sort]}
                 <Icon name="chevron-down" size={13} />
               </button>
-              {(sortOpen || sortPresence.mounted) && (
+              {sortPresence.mounted && (
                 <>
                   {sortOpen && <div className="search-sort-backdrop" onClick={() => setSortOpen(false)} />}
                   <div className="search-sort-menu" role="menu" aria-label="搜索排序" data-motion={sortExiting ? 'exit' : undefined}

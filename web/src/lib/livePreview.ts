@@ -2388,9 +2388,15 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
       ranges.push(doc.lineAt(from));
     }
   }
+  // Hidden spans can split a single line across visible ranges. Visit each
+  // line once, in source order, including any offscreen diagram lines.
+  if (ranges.length > view.visibleRanges.length) ranges.sort((a, b) => a.from - b.from);
+  let lastLine = 0;
   for (const { from, to } of ranges) {
-    const startLine = doc.lineAt(from).number;
+    const startLine = Math.max(lastLine + 1, doc.lineAt(from).number);
     const endLine = doc.lineAt(to).number;
+    if (endLine < startLine) continue;
+    lastLine = endLine;
     for (let ln = startLine; ln <= endLine; ln++) {
       const line = doc.line(ln);
       const text = line.text;

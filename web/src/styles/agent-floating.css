@@ -127,12 +127,6 @@ body.is-floating-dragging iframe {
   height: 7px;
   border-radius: 50%;
   background: var(--md-sys-color-primary);
-  animation: floating-live-pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes floating-live-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.82); }
 }
 
 .floating-window-actions {

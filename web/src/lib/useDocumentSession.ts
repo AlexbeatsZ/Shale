@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { DocumentSession, DocumentSnapshot } from '@shale/markdown-core';
 import { documents } from './documents';
 
@@ -30,7 +30,21 @@ export function useDocumentSession(path: string | null, transient = false) {
 }
 
 /** Status indicators observe an existing session without loading or pinning it. */
+export function useExistingDocumentValue<T>(path: string | null, select: (session?: DocumentSession) => T, intervalMs = 0) {
+  const subscribe = useCallback((listener: () => void) => {
+    if (!path) return noSubscription();
+    if (!intervalMs) return documents.subscribePath(path, listener);
+    // Coalesce only the display of expensive derived values. Keep a trailing
+    // update even during continuous typing and discard it on a path switch.
+    let timer: number | undefined;
+    const stop = documents.subscribePath(path, () => {
+      timer ??= window.setTimeout(() => { timer = undefined; listener(); }, intervalMs);
+    });
+    return () => { stop(); window.clearTimeout(timer); };
+  }, [path, intervalMs]);
+  return useSyncExternalStore(subscribe, () => select(path ? documents.get(path) : undefined));
+}
+
 export function useExistingDocumentSnapshot(path: string | null) {
-  return useSyncExternalStore(listener => documents.subscribe(snapshot => { if (snapshot.id === path) listener(); }),
-    () => path ? documents.get(path)?.snapshot ?? empty : empty);
+  return useExistingDocumentValue(path, session => session?.snapshot ?? empty);
 }

@@ -68,7 +68,7 @@ export class DocumentSession {
     }
     for (const edit of edits) edit.session.deferredEmits = [];
     try {
-      for (const edit of edits) edit.session.edit(edit.version, edit.changes, edit.origin, undefined, edit.joinPrevious);
+      for (const edit of edits) edit.session.edit(edit.version, edit.changes, edit.origin, undefined, { joinPrevious: edit.joinPrevious });
     } finally {
       const notifications = edits.map(edit => ({ session: edit.session, batches: edit.session.deferredEmits! }));
       for (const item of notifications) item.session.deferredEmits = undefined;
@@ -111,7 +111,8 @@ export class DocumentSession {
     return () => { this.changeListeners.delete(listener); };
   };
 
-  edit(baseVersion: number, changes: readonly SourceChange[], origin = 'edit', state?: EditHistoryState, joinPrevious = false): void {
+  edit(baseVersion: number, changes: readonly SourceChange[], origin = 'edit', state?: EditHistoryState,
+    { joinPrevious, analysis }: { joinPrevious?: boolean; analysis?: MarkdownModel } = {}): void {
     if (this.editLocks) throw new Error('Document path is changing; editing is temporarily paused');
     if (baseVersion !== this.version) throw new Error('Document changed before edit could be applied');
     if (!changes.length) return;
@@ -129,6 +130,9 @@ export class DocumentSession {
     } else this.undoStack.push({ edits: [inverse], origin, at: now, state });
     this.redoStack = [];
     this.version++;
+    // Synchronous observers (embeds, chat navigation) must see the editor's model
+    // on their first read, before they trigger a second parse of the same revision.
+    if (analysis) this.acceptAnalysis(analysis);
     this.emit([changes]);
   }
 

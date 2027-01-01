@@ -4,6 +4,28 @@ import { makePdfFixture } from './fixtures/pdf';
 
 test.setTimeout(120_000);
 
+// Mirror the server's directory hierarchy, including intermediate folders.
+// Workspace lookup indexes direct children under their full vault paths.
+function collectionTree(collection: { path: string; streams: { files: { path: string }[] }[] }) {
+  type Node = { path: string; name: string; type: 'folder' | 'file'; children?: Node[]; virtualDocument?: typeof collection };
+  const root: Node = { path: '', name: 'Fixture', type: 'folder', children: [] };
+  for (const file of collection.streams.flatMap(stream => stream.files)) {
+    let parent = root;
+    for (const name of file.path.split('/')) {
+      const path = parent.path ? parent.path + '/' + name : name;
+      const children: Node[] = parent.children ??= [];
+      let child: Node | undefined = children.find(item => item.path === path);
+      if (!child) {
+        child = { name, path, type: path === file.path ? 'file' : 'folder' };
+        if (path === collection.path) child.virtualDocument = collection;
+        children.push(child);
+      }
+      parent = child;
+    }
+  }
+  return root;
+}
+
 test('virtual Markdown chapters stay bounded, jump through one outline and edit only the real source', async ({ page }, testInfo) => {
   const folder = '化学/物理化学/物理化学 第三版';
   const files = Array.from({ length: 30 }, (_, index) => ({ path: `${folder}/正文/物理化学 第三版 第${String(index + 1).padStart(2,'0')}章.md`,
@@ -14,6 +36,7 @@ test('virtual Markdown chapters stay bounded, jump through one outline and edit 
   const predecessor = new Promise<void>(resolve => { releasePredecessor = resolve; });
   await page.route('**/api/**', async route => {
     const request=route.request(),url=new URL(request.url());
+    if (url.pathname==='/api/drafts') return route.fulfill({ json: { ok: true } });
     if (url.pathname==='/api/vault-identity'||url.pathname==='/api/writing') return route.fallback();
     if (url.pathname==='/api/files/content') {
       if(request.method()==='PUT') { writes.push(request.postDataJSON()); return route.fulfill({json:{ok:true,revision:'saved'}}); }
@@ -27,22 +50,20 @@ test('virtual Markdown chapters stay bounded, jump through one outline and edit 
     return route.fulfill({json:{hits:[],matches:[],backlinks:[],outgoing:[],enabled:false}});
   });
   await page.goto('/__render-test'); await page.waitForFunction(()=>!!window.renderHarness);
-  await page.evaluate(async ({folder,files,collection})=>{
+  await page.evaluate(async ({folder,files,tree})=>{
     const load=(path:string)=>import(path);
     const [React,ReactDOM,{default:Workspace},{default:RightSidebar},store,{documents},{publishVirtualDocuments}]=await Promise.all([
       load('/node_modules/.vite/deps/react.js'),load('/node_modules/.vite/deps/react-dom_client.js'),load('/src/components/Workspace.tsx'),
       load('/src/components/RightSidebar.tsx'),load('/src/lib/store.ts'),load('/src/lib/documents.ts'),load('/src/lib/virtualDocuments.ts')]);
     document.getElementById('root')!.hidden=true;
     const host=document.createElement('div');host.id='virtual-fixture';host.style.cssText='position:fixed;inset:0';document.body.append(host);
-    const tree={name:'Fixture',path:'',type:'folder',children:[{name:collection.title,path:folder,type:'folder',virtualDocument:collection,
-      children:files.map(file=>({name:file.path.split('/').pop(),path:file.path,type:'file',ext:'.md'}))}]};
     await store.useStore.getState().loadUiState();publishVirtualDocuments(tree);
     store.useStore.setState({tree,rightOpen:true,rightPanel:'outline',rightTabs:[],rightActiveId:null,defaultViewMode:'live',filePaths:files.map(file=>file.path)});
     await store.useStore.getState().openFile(folder);
     const h=(React.default??React).createElement;
     (ReactDOM.createRoot??ReactDOM.default.createRoot)(host).render(h('div',{className:'app theme-dark'},h(Workspace),h(RightSidebar,{open:true})));
     (window as any).virtualFixture={...store,documents,files};
-  },{folder,files,collection});
+  },{folder,files,tree:collectionTree(collection)});
   const host=page.locator('#virtual-fixture');
   await expect(host.getByRole('navigation',{name:'文档索引'})).toBeVisible();
   await expect(host.locator('[data-mounted="true"] .cm-content').first()).toContainText('定义 1', { timeout: 30_000 });
@@ -107,7 +128,9 @@ test('virtual Markdown chapters stay bounded, jump through one outline and edit 
   expect(writes.every(write=>[files[28].path,files[29].path].includes(write.path))).toBe(true);
   expect(await page.evaluate(()=>(window as any).virtualFixture.useStore.getState().panes.main.path)).toBe(folder);
   await page.evaluate(async()=>{await (window as any).virtualFixture.useStore.getState().openFile('outside.md');});
-  await expect.poll(()=>page.evaluate(()=>(window as any).virtualFixture.documents.snapshots().length)).toBe(3);
+  await expect(host.locator('[data-document-id="outside.md"]')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).virtualFixture.documents.snapshots()
+    .map((doc: { id: string }) => doc.id).sort())).toEqual(['outside.md', files[28].path, files[29].path].sort());
   await page.evaluate(async folder=>{await (window as any).virtualFixture.useStore.getState().openFile(folder);},folder);
   await expect(host.getByRole('navigation',{name:'文档索引'})).toBeAttached();
 });
@@ -213,16 +236,16 @@ test('multiple PDFs share a continuous scroll, generated index, bookmarks and a 
     return route.fulfill({json:{hits:[],matches:[],backlinks:[],types:{},enabled:false}});
   });
   await page.goto('/__render-test');await page.waitForFunction(()=>!!window.renderHarness);
-  await page.evaluate(async({folder,collection})=>{
+  await page.evaluate(async({folder,tree})=>{
     const load=(path:string)=>import(path);
     const [React,ReactDOM,{default:Workspace},{default:RightSidebar},store]=await Promise.all([
       load('/node_modules/.vite/deps/react.js'),load('/node_modules/.vite/deps/react-dom_client.js'),load('/src/components/Workspace.tsx'),load('/src/components/RightSidebar.tsx'),load('/src/lib/store.ts')]);
     document.getElementById('root')!.hidden=true;const host=document.createElement('div');host.id='virtual-pdf-fixture';host.style.cssText='position:fixed;inset:0';document.body.append(host);
     await store.useStore.getState().loadUiState();
-    store.useStore.setState({tree:{name:'Fixture',path:'',type:'folder',children:[{name:collection.title,path:folder,type:'folder',virtualDocument:collection}]},rightOpen:true,rightPanel:'outline',rightTabs:[],rightActiveId:null});
+    store.useStore.setState({tree,rightOpen:true,rightPanel:'outline',rightTabs:[],rightActiveId:null});
     await store.useStore.getState().openFile(folder);
     const h=(React.default??React).createElement;(ReactDOM.createRoot??ReactDOM.default.createRoot)(host).render(h('div',{className:'app theme-dark'},h(Workspace),h(RightSidebar,{open:true})));
-  },{folder,collection});
+  },{folder,tree:collectionTree(collection)});
   const host=page.locator('#virtual-pdf-fixture');
   await expect(host.getByRole('navigation',{name:'文档索引'})).toBeVisible();
   await host.getByRole('navigation',{name:'文档索引'}).getByRole('link',{name:'课件 7',exact:true}).click();
@@ -263,17 +286,17 @@ test('PowerPoint members read inline between PDFs with slide titles, outline and
     return route.fulfill({json:{hits:[],matches:[],backlinks:[],types:{},enabled:false}});
   });
   await page.goto('/__render-test');await page.waitForFunction(()=>!!window.renderHarness);
-  await page.evaluate(async({folder,collection})=>{
+  await page.evaluate(async({folder,tree})=>{
     const load=(path:string)=>import(path);
     const [React,ReactDOM,{default:Workspace},{default:RightSidebar},store]=await Promise.all([
       load('/node_modules/.vite/deps/react.js'),load('/node_modules/.vite/deps/react-dom_client.js'),load('/src/components/Workspace.tsx'),load('/src/components/RightSidebar.tsx'),load('/src/lib/store.ts')]);
     document.getElementById('root')!.hidden=true;const host=document.createElement('div');host.id='virtual-ppt-fixture';host.style.cssText='position:fixed;inset:0';document.body.append(host);
     await store.useStore.getState().loadUiState();
-    store.useStore.setState({tree:{name:'Fixture',path:'',type:'folder',children:[{name:collection.title,path:folder,type:'folder',virtualDocument:collection}]},rightOpen:true,rightPanel:'outline',rightTabs:[],rightActiveId:null});
+    store.useStore.setState({tree,rightOpen:true,rightPanel:'outline',rightTabs:[],rightActiveId:null});
     await store.useStore.getState().openFile(folder);
     const h=(React.default??React).createElement;(ReactDOM.createRoot??ReactDOM.default.createRoot)(host).render(h('div',{className:'app theme-dark'},h(Workspace),h(RightSidebar,{open:true})));
     (window as any).virtualPptStore=store.useStore;
-  },{folder,collection});
+  },{folder,tree:collectionTree(collection)});
   const host=page.locator('#virtual-ppt-fixture'),index=host.getByRole('navigation',{name:'文档索引'});
   await expect(index.getByRole('link')).toHaveCount(3);
   await index.getByRole('link',{name:'课件 02 形状',exact:true}).click();

@@ -63,8 +63,7 @@ export class EmbedProjection {
 
   edit(version: number, changes: readonly SourceChange[], origin: string) {
     const { mapped, candidate } = this.prepare(version, changes);
-    this.binding.session.edit(version, mapped, origin);
-    this.binding.session.acceptAnalysis(candidate);
+    this.binding.session.edit(version, mapped, origin, undefined, { analysis: candidate });
     return this.snapshot;
   }
   history(redo: boolean) {

@@ -1,5 +1,6 @@
 import { agentModes, type AgentActivity, type AgentMode } from '../../../desktop/src/agentTypes';
 import { api, vaultRequestIdentity } from '../lib/api';
+import { reducedMotion } from '../lib/motion';
 import { agentTitle } from '../lib/agentTabs';
 import { ContextUsage, AccountQuotas, AccountManagerButton } from './AgentUsage';
 import AgentModelTest from './AgentModelTest';
@@ -501,6 +502,8 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   const [skillsOpen, openSkills] = useState(false);
   const [preview, show] = useState<Pin>();
   const [scrolledUp, setScrolledUp] = useState(false);
+  // Separate show/hide thresholds keep tiny reflows from toggling the button.
+  const updateScrollButton = (gap: number) => setScrolledUp(shown => gap > (shown ? 120 : 160));
   const [copiedPartial, setCopiedPartial] = useState(false);
   const focused = useCandidate(doc, active);
   const candidate = useMemo(() => {
@@ -560,7 +563,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
           '.cm-math-rendered,.cm-mermaid,.cm-svg-diagram,.cm-html-preview,.cm-table-wrap,.md-code,.md-callout')) || node;
         if (!fragment && request.range) scrollToTurn(log.current!, node);
         else target.scrollIntoView({ block: 'center' });
-        target.animate([{ backgroundColor: 'var(--agent-tint)' }, { backgroundColor: 'transparent' }], { duration: 1250 });
+        if (!reducedMotion()) target.animate([{ backgroundColor: 'var(--agent-tint)' }, { backgroundColor: 'transparent' }], { duration: 1250 });
       }
     }
     return { status: 'opened', location: { viewId: context.navigationId ?? 'main', path: doc.id, fragment, anchor: from } };
@@ -645,7 +648,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
         } else if (saved.scrollTop !== undefined) {
           root.scrollTop = saved.scrollTop;
         }
-        setScrolledUp(root.scrollHeight - root.scrollTop - root.clientHeight > 160);
+        updateScrollButton(root.scrollHeight - root.scrollTop - root.clientHeight);
       };
       const scheduleApply = () => {
         cancelAnimationFrame(frame);
@@ -679,7 +682,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
     } else if (inMemoryTop !== undefined) {
       bottom.current = false;
       root.scrollTop = inMemoryTop;
-      setScrolledUp(root.scrollHeight - root.clientHeight - inMemoryTop > 160);
+      updateScrollButton(root.scrollHeight - root.clientHeight - root.scrollTop);
     }
 
     let touchY = 0;
@@ -715,23 +718,31 @@ export default function AgentPage({ doc, page, context, source, active = true, t
     if (!active) return;
     const root = log.current!;
     const follow = () => {
-      if (!bottom.current) return;
-      root.scrollTop = root.scrollHeight;
-      followedTop.current = root.scrollTop;
-      followedHeight.current = root.scrollHeight;
+      if (!bottom.current) {
+        if (!restoring.current && root.clientHeight) updateScrollButton(root.scrollHeight - root.clientHeight - root.scrollTop);
+        return;
+      }
+      followBottom(root);
     };
     follow();
     const observer = new ResizeObserver(follow);
     observer.observe(root);
     observer.observe(root.firstElementChild!);
     return () => observer.disconnect();
-  }, [active, partial, pending, state.activity, page.messages.length]);
+  }, [active, doc]);
 
   const pin = (p: Pin) => {
     if (!p.text.trim() || p.text.length > pinLimit) { update({ error: '请选择非空且不超过 60000 字符的内容。' }); return; }
     if (!pins.some(other => same(other, p))) update({ pins: [...pins, p], error: '' });
     show(undefined);
   };
+
+  function followBottom(root: HTMLElement) {
+    const height = root.scrollHeight;
+    if (height - root.scrollTop - root.clientHeight > 0) root.scrollTop = height;
+    followedTop.current = root.scrollTop;
+    followedHeight.current = height;
+  }
 
   const scrollToBottom = () => {
     const root = log.current;
@@ -741,9 +752,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
     setScrolledUp(false);
     if (positionKey) useStore.getState().setTabPosition(positionKey, { kind: 'agent', atBottom: true });
     reader.focus();
-    root.scrollTop = root.scrollHeight;
-    followedTop.current = root.scrollTop;
-    followedHeight.current = root.scrollHeight;
+    followBottom(root);
   };
 
   const available = groups.some(g => g.models.length);
@@ -927,7 +936,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
       // A short upward wheel gesture is enough to leave follow mode.
       // Only reaching the actual end opts back in.
       bottom.current = gap <= 1;
-      setScrolledUp(gap > 160);
+      updateScrollButton(gap);
       if (positionKey) {
         pendingPosition.current = captureAgentPosition(el, bottom.current);
         window.clearTimeout(positionSaveTimer.current);

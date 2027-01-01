@@ -1,3 +1,4 @@
+import { rowAtY } from './scrollIndex';
 import { EditorView } from '@codemirror/view';
 import { clampPdfZoom } from './pdf/zoom';
 import {
@@ -31,18 +32,11 @@ export function captureEditorPosition(view: EditorView): TextTabPosition {
 
 export function capturePagedPosition(viewport: HTMLElement, pagesRoot: HTMLElement, zoom: number): PagedTabPosition | undefined {
   if (!viewport.clientHeight) return undefined;
-  const slots = pagesRoot.querySelectorAll<HTMLElement>('[data-page-number]');
-  if (!slots.length) return undefined;
+  const slots = pagesRoot.children;
   const viewTop = viewport.getBoundingClientRect().top;
-  const probe = viewTop + 16;
-  let low = 0, high = slots.length - 1;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (slots[middle].getBoundingClientRect().top <= probe) low = middle;
-    else high = middle - 1;
-  }
-  const slot = slots[low];
-  const page = Number(slot.dataset.pageNumber);
+  const slot = slots[rowAtY(slots, viewTop + 16)];
+  if (!slot) return undefined;
+  const page = Number(slot.getAttribute('data-page-number'));
   if (!Number.isInteger(page) || page < 1) return undefined;
   const rect = slot.getBoundingClientRect();
   const rawRatio = rect.height > 0 ? Math.max(0, Math.min(1, (viewTop - rect.top) / rect.height)) : 0;
@@ -63,19 +57,13 @@ export function captureAgentPosition(log: HTMLElement, atBottom: boolean): Agent
   if (atBottom || log.scrollHeight - log.scrollTop - log.clientHeight <= 1) {
     return { kind: 'agent', atBottom: true };
   }
-  const messages = log.querySelectorAll<HTMLElement>('[data-message-id]');
-  if (!messages.length) return { kind: 'agent', scrollTop: Math.max(0, Math.round(log.scrollTop)) };
   const viewTop = log.getBoundingClientRect().top;
-  const probe = viewTop + 24;
-  let low = 0, high = messages.length - 1;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (messages[middle].getBoundingClientRect().top <= probe) low = middle;
-    else high = middle - 1;
-  }
-  const node = messages[low];
-  const messageId = node.dataset.messageId;
-  if (!messageId) return { kind: 'agent', scrollTop: Math.max(0, Math.round(log.scrollTop)) };
+  const rows = log.firstElementChild?.children;
+  let node = rows?.[rowAtY(rows, viewTop + 24)];
+  // A trailing live answer or retry action may not have a saved message ID yet.
+  while (node && !node.hasAttribute('data-message-id')) node = node.previousElementSibling ?? undefined;
+  const messageId = node?.getAttribute('data-message-id');
+  if (!node || !messageId) return { kind: 'agent', scrollTop: Math.max(0, Math.round(log.scrollTop)) };
   const cmEl = node.querySelector<HTMLElement>('.agent-md .cm-editor');
   const cmView = cmEl && EditorView.findFromDOM(cmEl);
   if (cmView) {

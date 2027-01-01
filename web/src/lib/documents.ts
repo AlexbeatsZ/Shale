@@ -17,6 +17,7 @@ export class DocumentRegistry {
   private refreshAgain = new Set<string>();
   private deferredRefreshes = new Set<string>();
   private listeners = new Set<(snapshot: DocumentSnapshot) => void>();
+  private pathListeners = new Map<string, Set<() => void>>();
   private timers = new Map<DocumentSession, ReturnType<typeof setTimeout>>();
   private stops = new Map<DocumentSession, () => void>();
   private pathQueue: Promise<unknown> = Promise.resolve();
@@ -52,6 +53,25 @@ export class DocumentRegistry {
   subscribe(listener: (snapshot: DocumentSnapshot) => void): () => void {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
+  }
+
+  /** Observe a path even while its session is still loading, without pinning it. */
+  subscribePath(path: string, listener: () => void): () => void {
+    let listeners = this.pathListeners.get(path);
+    if (!listeners) this.pathListeners.set(path, listeners = new Set());
+    listeners.add(listener);
+    return () => {
+      if (listeners.delete(listener) && !listeners.size) this.pathListeners.delete(path);
+    };
+  }
+
+  private notifyPath(path: string) {
+    this.pathListeners.get(path)?.forEach(listener => listener());
+  }
+
+  private publish(snapshot: DocumentSnapshot) {
+    this.notifyPath(snapshot.id);
+    for (const listener of this.listeners) listener(snapshot);
   }
 
   pin(session: DocumentSession) { this.pinned.add(session); }
@@ -369,7 +389,7 @@ export class DocumentRegistry {
         if (this.leases.has(session) || this.pinned.has(session) || session.userEditVersion || this.isOpen(session.id)
           || state.dirty || state.saving || state.conflict || state.locked || this.sessions.get(session.id) !== session) return;
         this.cancelSave(session); this.stops.get(session)?.(); this.stops.delete(session); this.sessions.delete(session.id);
-        for (const listener of this.listeners) listener(state);
+        this.publish(state);
       }, 0);
     } };
   }
@@ -407,9 +427,9 @@ export class DocumentRegistry {
           if (!snapshot.dirty && (previous.dirty || previous.conflict)) this.clearSavedDraft(session);
         }
         previous = snapshot;
-        for (const listener of this.listeners) listener(snapshot);
+        this.publish(snapshot);
       }));
-      for (const listener of this.listeners) listener(session.snapshot);
+      this.publish(session.snapshot);
       return session;
     }).finally(() => this.pending.delete(path));
     this.pending.set(path, loading);
@@ -509,9 +529,11 @@ export class DocumentRegistry {
         const result = await work();
         for (const [id, session] of targets) {
           this.cancelSave(session); this.stops.get(session)?.(); this.stops.delete(session); this.sessions.delete(id);
+          this.notifyPath(id);
         }
         for (const [id, session] of affected) {
           this.sessions.delete(id);
+          this.notifyPath(id);
           this.cancelSave(session);
           if (to) {
             const next = to + id.slice(from.length);
@@ -576,6 +598,7 @@ export class DocumentRegistry {
             applied.some(move => this.under(id, move.to) && !this.under(id, move.from)));
           for (const [id, session] of obsolete) {
             this.cancelSave(session); this.stops.get(session)?.(); this.stops.delete(session); this.sessions.delete(id);
+            this.notifyPath(id);
           }
           const relocated: { old: string; next: string; session: DocumentSession }[] = [];
           for (const [id, session] of this.sessions) {
@@ -585,6 +608,7 @@ export class DocumentRegistry {
           }
           for (const { old, session } of relocated) {
             this.sessions.delete(old);
+            this.notifyPath(old);
             this.cancelSave(session);
           }
           for (const { next, session } of relocated) {

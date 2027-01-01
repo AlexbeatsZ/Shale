@@ -112,6 +112,11 @@ test('HTML attachments resize by reflow, stay alongside each other, and retain t
   await second.hover(); await second.getByRole('button', { name: '复制隐式引用' }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/^\[\[\^html-/);
   await expect.poll(() => page.evaluate(() => window.renderHarness.source(0))).toContain('^html-');
+  expect(await first.evaluate(element => ({
+    same: element === (window as any).originalHtml,
+    sameFrame: element.querySelector('iframe') === (window as any).originalHtmlFrame,
+    rowClasses: element.closest('.cm-line')?.className.match(/\bcm-image-row\b/g)?.length,
+  }))).toEqual({ same: true, sameFrame: true, rowClasses: 1 });
   await expect(frame.getByRole('button', { name: 'changed', exact: true })).toBeVisible();
 });
 

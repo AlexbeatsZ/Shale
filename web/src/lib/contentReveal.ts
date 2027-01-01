@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { useLayoutEffect, useMemo, type RefObject } from 'react';
+import { reducedMotion } from './motion';
 
 const REVEAL_CLASS = 'content-reveal';
 
@@ -9,9 +10,9 @@ const REVEAL_CLASS = 'content-reveal';
  */
 export function revealContent(element: HTMLElement | null | undefined) {
   if (!element || element.classList.contains(REVEAL_CLASS)
-    || element.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    || element.closest('[hidden]') || reducedMotion(element.ownerDocument.defaultView)) return;
   const end = (event: AnimationEvent) => {
-    if (event.target !== element || event.animationName !== 'md-fade-in') return;
+    if (event.target !== element || event.animationName !== 'content-settle') return;
     element.classList.remove(REVEAL_CLASS);
     element.removeEventListener('animationend', end);
     element.removeEventListener('animationcancel', end);
@@ -21,13 +22,26 @@ export function revealContent(element: HTMLElement | null | undefined) {
   element.classList.add(REVEAL_CLASS);
 }
 
-/** Reveals `ref` once after a loader, including a wait inherited from an outer owner. */
-export function useContentReveal(ready: boolean, ref: RefObject<HTMLElement>, initiallyWaiting = false) {
-  const waited = useRef(initiallyWaiting || !ready);
+// A pending request may finish before the spinner ever becomes visible.
+// Consume its actual fade completion once, without a second timer or layout read.
+export function useLoaderReveal() {
+  return useMemo(() => {
+    let shown = false;
+    return {
+      onShown() { shown = true; },
+      reveal(element: HTMLElement | null) {
+        if (!shown) return;
+        shown = false;
+        revealContent(element);
+      },
+    };
+  }, []);
+}
+
+export function useContentReveal(ready: boolean, ref: RefObject<HTMLElement>) {
+  const loader = useLoaderReveal();
   useLayoutEffect(() => {
-    if (!ready) { waited.current = true; return; }
-    if (!waited.current) return;
-    waited.current = false;
-    revealContent(ref.current);
-  }, [ready, ref]);
+    if (ready) loader.reveal(ref.current);
+  }, [ready, ref, loader]);
+  return loader.onShown;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { useActivePage } from '../lib/useActivePage';
 import { useVirtualReading } from '../lib/virtualReading';
-import { usePresence, MOTION_EXIT_MS } from '../lib/motion';
+import { usePresence } from '../lib/motion';
 import { MenuList } from './ContextMenu';
 import Icon from './Icon';
 import { isPagedSource } from '../lib/virtualDocuments';
@@ -11,7 +11,7 @@ export default function VirtualGroupMenu() {
   const { path, viewId } = useActivePage(), reader = useVirtualReading(path, viewId);
   const state = useSyncExternalStore(reader?.subscribe ?? noSubscribe, () => reader?.getSnapshot());
   const [open, setOpen] = useState(false);
-  const presence = usePresence(open, MOTION_EXIT_MS.short);
+  const presence = usePresence(open);
   const host = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), id = useId();
   useEffect(() => setOpen(false), [reader]);
   useEffect(() => {
@@ -31,7 +31,7 @@ export default function VirtualGroupMenu() {
       onKeyDown={event => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true); } }}>
       <Icon name={state.configuration ? 'code' : 'book-open'} size={14} /><span>{title}</span><Icon name="chevron-up" size={12} />
     </button>
-    {(open || presence.mounted) && <div id={id} className="view-mode-menu virtual-group-menu" role="menu" aria-label="文档分组"
+    {presence.mounted && <div id={id} className="view-mode-menu virtual-group-menu" role="menu" aria-label="文档分组"
       data-motion={presence.exiting ? 'exit' : undefined} aria-hidden={presence.exiting || undefined} {...(presence.exiting ? { inert: '' } : {})}
       onKeyDown={event => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus(); }

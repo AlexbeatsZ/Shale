@@ -35,7 +35,7 @@ export default function TextDocument({ path, navigationId, tabId, onReady, activ
   const requestedMode = useStore(state => viewModeFor(state, navigationId, tabId));
   const preview = requestedMode === 'reading' && /\.(html?|svg)$/i.test(path);
   const host = useRef<HTMLDivElement>(null), frame = useRef<HTMLDivElement>(null);
-  useContentReveal(!!session, host);
+  const onShown = useContentReveal(!!session, host);
   const view = useRef<EditorView>();
   const language = useRef(new Compartment()).current, writable = useRef(new Compartment()).current;
   const latest = useRef({ snapshot, onReady, preview }); latest.current = { snapshot, onReady, preview };
@@ -127,7 +127,7 @@ export default function TextDocument({ path, navigationId, tabId, onReady, activ
     ? mountHtmlAttachment(frame.current, api.rawUrl(path), path, () => {}) : undefined, [path, preview, snapshot.revision]);
   if (error) return <div className="editor-error" role="alert">{error.message}</div>;
   return <div className="text-file-view" data-document-id={path} data-mode={preview ? 'reading' : 'source'}>
-    {!session && <LoadingIndicator label="正在打开文件" />}
+    {!session && <LoadingIndicator label="正在打开文件" onShown={onShown} />}
     <div className="cm-host text-source-view cm-s-shale mod-cm6" ref={host} hidden={preview} />
     {preview && (/\.svg$/i.test(path) ? <img className="text-file-image-preview" src={api.rawUrl(path)} alt={path} /> : <div className="html-file-view" ref={frame} />)}
   </div>;

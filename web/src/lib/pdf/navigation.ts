@@ -1,3 +1,4 @@
+import { rowAtY } from '../scrollIndex';
 import { useEffect, useRef, type RefObject } from 'react';
 import { usePdfSnapshot } from './react';
 import type { PdfSession } from './session';
@@ -31,8 +32,9 @@ export function usePagedNavigation(session: PdfSession, root: RefObject<HTMLElem
     if (!viewport) return;
     let frame = 0;
     const scroll = () => {
-      cancelAnimationFrame(frame);
+      if (frame) return;
       frame = requestAnimationFrame(() => {
+        frame = 0;
         const host = pages.current;
         if (!host) return;
         if (scrollTarget.current !== undefined) {
@@ -41,14 +43,9 @@ export function usePagedNavigation(session: PdfSession, root: RefObject<HTMLElem
         }
         const bounds = host.getBoundingClientRect(), visible = viewport.getBoundingClientRect();
         if (bounds.bottom < visible.top || bounds.top > visible.bottom) return;
-        const slots = host.querySelectorAll<HTMLElement>('[data-page-number]');
-        let low = 0, high = slots.length - 1;
-        while (low < high) {
-          const middle = Math.ceil((low + high) / 2);
-          if (slots[middle].getBoundingClientRect().top <= visible.top + 32) low = middle;
-          else high = middle - 1;
-        }
-        if (slots[low]) session.observePage(Number(slots[low].dataset.pageNumber));
+        const slot = host.children[rowAtY(host.children, visible.top + 32)];
+        const page = slot?.getAttribute('data-page-number');
+        if (page) session.observePage(Number(page));
       });
     };
     viewport.addEventListener('scroll', scroll, { passive: true });

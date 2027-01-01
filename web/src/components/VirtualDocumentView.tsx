@@ -157,7 +157,7 @@ function PdfChapter(props: PdfChapterProps) {
 function PdfChapterPages({ source, reader, root, width, target, layoutVersion, onLayoutScroll, session }: PdfChapterProps & { session: PdfSession }) {
   const state = usePdfSnapshot(session);
   const host = useRef<HTMLDivElement>(null);
-  useContentReveal(state.status === 'ready', host);
+  const onShown = useContentReveal(state.status === 'ready', host);
   usePagedNavigation(session, root, host, page => reader.go({ path: source.path, page }));
   useEffect(() => { if (state.status === 'ready') reader.outline(source.path, state.outline); }, [reader, source.path, state.status, state.outline]);
   useEffect(() => {
@@ -172,9 +172,26 @@ function PdfChapterPages({ source, reader, root, width, target, layoutVersion, o
   return <div ref={host} className="virtual-pdf-pages" onPointerDown={() => {
     reader.activateSource(source.path); activatePdfSession(session);
   }} onContextMenu={event => openPagedMenu(session, event)}>
-    {state.status !== 'ready' ? <p role="status" data-virtual-loading><LoadingIndicator size="inline" label={`正在打开 ${pagedDocumentLabel(source.path)}`} /></p> : Array.from({ length: state.pageCount }, (_, index) =>
+    {state.status !== 'ready' ? <p role="status" data-virtual-loading><LoadingIndicator onShown={onShown} size="inline" label={`正在打开 ${pagedDocumentLabel(source.path)}`} /></p> : Array.from({ length: state.pageCount }, (_, index) =>
       <PageSlot key={index} page={index + 1} session={session} width={width} root={root} anchorWithin={host} onLayoutScroll={onLayoutScroll} />)}
   </div>;
+}
+
+// The cover occupies child zero. The remaining children include placeholders
+// for unmounted sources, in stream order, regardless of the active window.
+function sourceSlot(root: HTMLElement | null, index: number) {
+  return index >= 0 ? root?.children[index + 1] as HTMLElement | undefined : undefined;
+}
+
+function sourceAtY(root: HTMLElement, y: number) {
+  let low = 0, high = root.children.length - 2;
+  if (high < 0) return -1;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (sourceSlot(root, middle)!.getBoundingClientRect().bottom <= y) low = middle + 1;
+    else high = middle;
+  }
+  return low;
 }
 
 function SourceSlot({ source, mounted, estimate, onMeasure, reader, root, width, target, layoutVersion, mode, onLayoutScroll, editorLayoutScroll }: {
@@ -245,6 +262,8 @@ function ContinuousReader({ reader }: { reader: VirtualReadingSession }) {
   const heightRef = useRef(heights); heightRef.current = heights;
   const layoutVersion = useRef(0);
   const [window, setWindow] = useState({ first: 0, last: 1 });
+  const mountedWindow = useRef(window);
+  useLayoutEffect(() => { mountedWindow.current = window; }, [window]);
   const [width, setWidth] = useState(760);
   const stale = useStore(state => state.vaultSessionStale);
   const navigating = useRef(false);
@@ -276,27 +295,26 @@ function ContinuousReader({ reader }: { reader: VirtualReadingSession }) {
       return;
     }
     const top = element.getBoundingClientRect().top;
-    const slots = element.querySelectorAll<HTMLElement>('[data-virtual-source]');
     // ResizeObserver runs after layout. Until its measurements have committed,
     // the DOM can already show a different chapter at the top while scrollTop
     // has not moved at all. Keep the previous identity through that interval.
-    for (let index = 0; index < slots.length; index++) {
-      const body = slots[index].firstElementChild as HTMLElement | null;
+    const { first, last } = mountedWindow.current;
+    for (let index = first; index <= last; index++) {
+      const slot = sourceSlot(element, index);
+      const body = slot?.firstElementChild;
+      if (!slot) continue;
       if (!body || body.querySelector('[data-virtual-loading]')) continue;
-      const border = parseFloat(getComputedStyle(slots[index]).borderTopWidth) || 0;
+      const border = parseFloat(getComputedStyle(slot).borderTopWidth) || 0;
       if (Math.abs(body.getBoundingClientRect().height + border - heightRef.current[index]) > 2) return;
     }
-    let low = 0, high = slots.length - 1;
-    while (low < high) { const middle = Math.floor((low + high) / 2); if (slots[middle].getBoundingClientRect().bottom <= top) low = middle + 1; else high = middle; }
-    // A preceding chapter may grow before its ResizeObserver runs. A scroll
-    // event from that layout must not replace the requested chapter with its
-    // neighbour. Real user scrolling releases this navigation constraint.
-    if (navigationIndex.current !== null && low !== navigationIndex.current) return;
-    const visible = low;
-    // At a file boundary keep its next title as the anchor. In particular, an
-    // unresolved predecessor has no text position to anchor inside yet.
-    if (slots[low + 1] && (slots[low].querySelector('[data-virtual-loading]') || slots[low + 1].getBoundingClientRect().top < top + element.clientHeight)) low++;
-    if (slots[low]) anchor.current = { index: low, offset: top - slots[low].getBoundingClientRect().top };
+    const visible = sourceAtY(element, top);
+    const slot = sourceSlot(element, visible);
+    if (!slot) return;
+    // At a file boundary keep its next title as the anchor. An unresolved
+    // predecessor has no text position to anchor inside yet.
+    const next = sourceSlot(element, visible + 1);
+    const useNext = next && (slot.querySelector('[data-virtual-loading]') || next.getBoundingClientRect().top < top + element.clientHeight);
+    anchor.current = { index: useNext ? visible + 1 : visible, offset: top - (useNext ? next : slot).getBoundingClientRect().top };
     if (stream.files[visible]) reader.activateSource(stream.files[visible].path);
   };
   const updateWindow = () => {
@@ -305,7 +323,8 @@ function ContinuousReader({ reader }: { reader: VirtualReadingSession }) {
     // from an expanded DOM and an as-yet unmeasured height table can evict the
     // predecessor and clamp scrollTop before its correction has committed.
     if (!element || correcting.current || pendingPredecessorCorrection.current || navigationIndex.current !== null) return;
-    setWindow(readingWindow(heightRef.current, Math.max(0, element.scrollTop - (cover.current?.offsetHeight ?? 0)), element.clientHeight));
+    const next = readingWindow(heightRef.current, Math.max(0, element.scrollTop - (cover.current?.offsetHeight ?? 0)), element.clientHeight);
+    setWindow(previous => previous.first === next.first && previous.last === next.last ? previous : next);
   };
   const restoreAnchor = () => {
     correcting.current = true;
@@ -314,7 +333,7 @@ function ContinuousReader({ reader }: { reader: VirtualReadingSession }) {
       if (pendingPredecessorCorrection.current) return;
       noteScrollDelta();
       const element = root.current, current = anchor.current;
-      const slot = element?.querySelectorAll<HTMLElement>('[data-virtual-source]')[current?.index ?? -1];
+      const slot = sourceSlot(element, current?.index ?? -1);
       if (element && current && slot) {
         const target = reader.getSnapshot().target;
         const page = navigationIndex.current === current.index && target?.path === stream.files[current.index]?.path && target.page;
@@ -340,22 +359,16 @@ function ContinuousReader({ reader }: { reader: VirtualReadingSession }) {
     if (element.scrollTop < coverHeight) {
       return { kind: 'virtual', stream: stream.title, ...(pdfZoom !== undefined ? { pdfZoom } : {}), top: Math.max(0, Math.round(element.scrollTop)) };
     }
-    const slots = element.querySelectorAll<HTMLElement>('[data-virtual-source]');
-    if (!slots.length) return { kind: 'virtual', stream: stream.title, ...(pdfZoom !== undefined ? { pdfZoom } : {}), top: Math.max(0, Math.round(element.scrollTop)) };
     const viewTop = element.getBoundingClientRect().top;
-    const probe = viewTop + 16;
-    let low = 0, high = slots.length - 1;
-    while (low < high) {
-      const middle = Math.floor((low + high) / 2);
-      if (slots[middle].getBoundingClientRect().bottom <= probe) low = middle + 1;
-      else high = middle;
-    }
-    const slot = slots[low];
+    const low = sourceAtY(element, viewTop + 16);
+    if (low < 0) return { kind: 'virtual', stream: stream.title, ...(pdfZoom !== undefined ? { pdfZoom } : {}), top: Math.max(0, Math.round(element.scrollTop)) };
+    const slot = sourceSlot(element, low);
     const source = stream.files[low];
     if (!slot || !source) return undefined;
     const slotOffset = Math.max(0, Math.round(viewTop - slot.getBoundingClientRect().top));
     if (isPagedSource(source)) {
-      const paged = capturePagedPosition(element, slot, currentZoom);
+      const pages = slot.querySelector<HTMLElement>('.virtual-pdf-pages');
+      const paged = pages && capturePagedPosition(element, pages, currentZoom);
       if (paged) {
         return {
           kind: 'virtual',
@@ -499,7 +512,7 @@ function ContinuousReader({ reader }: { reader: VirtualReadingSession }) {
     observedTop.current = root.current.scrollTop;
     setWindow({ first: Math.max(0, index - 1), last: Math.min(stream.files.length - 1, index + 1) });
     navigationFrame.current = requestAnimationFrame(() => {
-      const slot = root.current?.querySelectorAll<HTMLElement>('[data-virtual-source]')[index];
+      const slot = sourceSlot(root.current, index);
       if (slot && root.current) {
         root.current.scrollTop += slot.getBoundingClientRect().top - root.current.getBoundingClientRect().top + fallbackOffset;
         observedTop.current = root.current.scrollTop;
@@ -554,7 +567,7 @@ function ContinuousReader({ reader }: { reader: VirtualReadingSession }) {
     const target = reader.getSnapshot().target;
     if (current.index === index && navigationIndex.current === null) current.offset += delta;
     else if (current.index === index && target && (target.fragment || target.line !== undefined)) {
-      const slot = element.querySelectorAll<HTMLElement>('[data-virtual-source]')[index];
+      const slot = sourceSlot(element, index);
       if (slot) current.offset = element.getBoundingClientRect().top - slot.getBoundingClientRect().top;
     } else restoreAnchor();
   };

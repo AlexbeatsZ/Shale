@@ -1,6 +1,6 @@
 import { needsAgentTitle } from './agentTitle';
 import { agentPage, newAgentPage, unusedAgentPage, type DocumentSession } from '@shale/markdown-core';
-import { markdownOrder, moveAgent } from './agentTabs';
+import { agentSession, markdownOrder, moveAgent } from './agentTabs';
 import { pinLimit, type Pin } from './agentPins';
 import { flushPendingSettings } from './settingsAutosave';
 import { restorePdfDarkPreferences } from './pdf/preferences';
@@ -158,6 +158,7 @@ export type TreeSort =
   | 'ctime-desc' | 'ctime-asc';
 const TREE_SORTS: TreeSort[] = ['name-asc', 'name-desc', 'mtime-desc', 'mtime-asc', 'ctime-desc', 'ctime-asc'];
 
+const isChat = (path: string) => !!agentSession(documents.get(path));
 const tabTitle = (path: string) => isHomepagePath(path) ? '主页' : path === GRAPH_PATH ? '关系图谱'
   : isWebViewerPath(path) ? '浏览器' : path.split('/').pop() ?? path;
 
@@ -475,11 +476,7 @@ function remapWorkspacePaths(state: AppState, changes: readonly { from: string; 
     const reserved = new Set([...parkedSplits.flatMap(splitMembers), survivorKey]);
     const available = tabs.filter(tab => !reserved.has(tabKey(tab)));
     const deletedPath = state.panes[deletedSplitPane].path!;
-    const isLoadedChat = (p: string) => {
-      if (knownChats?.has(p)) return true;
-      const doc = documents.get(p);
-      return !!(doc?.snapshot.text.startsWith('---') && agentPage(doc.analysis));
-    };
+    const isLoadedChat = (p: string) => knownChats?.has(p) || isChat(p);
     const chat = knownChats?.has(deletedPath) ? available.find(tab => isLoadedChat(tab.path)) : undefined;
     const target = chat || groupNeighbor(closingTab ? [...available, closingTab] : available, closingTab, 1);
     if (target) {
@@ -955,10 +952,6 @@ export const useStore = create<AppState>()(
             const state = get();
             const reserved = new Set([...state.parkedSplits.flatMap(splitMembers), paneTabKey(state, otherPane(viewId))]);
             return state.tabs.filter(tab => !reserved.has(tabKey(tab)));
-          };
-          const isChat = (path: string) => {
-            const doc = documents.get(path);
-            return doc?.snapshot.text.startsWith('---') && agentPage(doc.analysis);
           };
           const otherChat = (tab: Tab) => tab.path !== pane.path && isChat(tab.path);
           // Restored and background Markdown tabs can still be waiting for
@@ -1504,9 +1497,7 @@ export const useStore = create<AppState>()(
           } else if (win.path === path) {
             get().focusFloatingWindow(win.id);
           } else {
-            const doc = documents.get(win.path);
-            const isChat = !!(doc && agentPage(doc.analysis));
-            if (isChat) {
+            if (isChat(win.path)) {
               // Citations clicked inside a floating Agent chat open in the workspace behind it.
               viewId = 'main';
               if (!await openPane('main', path, false)) return;
@@ -1946,10 +1937,6 @@ export const useStore = create<AppState>()(
       removePath: async (path) => {
         claimPanes(paneIds);
         const under = (p: string | null) => !!p && (p === path || p.startsWith(path + '/'));
-        const isChat = (p: string) => {
-          const doc = documents.get(p);
-          return !!(doc?.snapshot.text.startsWith('---') && agentPage(doc.analysis));
-        };
         const initial = get();
         const deletedPane: PaneId | null =
           under(initial.panes.main.path) && !under(initial.panes.split.path) && initial.panes.split.path ? 'main'

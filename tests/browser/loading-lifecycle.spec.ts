@@ -52,3 +52,53 @@ test('script-free startup loader morphs and becomes a fixed shape with reduced m
   expect(await shape.evaluate(element => getComputedStyle(element).clipPath)).toBe(fixed);
   expect(await page.locator('.loader').evaluate(element => element.getAnimations({ subtree: true }).length)).toBe(0);
 });
+
+test('only a fully shown loader allows one content reveal, including rapid switches', async ({ page }) => {
+  await page.goto('/__render-test');
+  await page.waitForFunction(() => !!window.renderHarness);
+  await page.evaluate(async () => {
+    const load = (path: string) => import(path);
+    const [ReactModule, DOM, { default: LoadingIndicator }, { useContentReveal }] = await Promise.all([
+      load('/node_modules/.vite/deps/react.js'), load('/node_modules/.vite/deps/react-dom_client.js'),
+      load('/src/components/LoadingIndicator.tsx'), load('/src/lib/contentReveal.ts'),
+    ]);
+    const host = document.createElement('div');
+    document.body.append(host);
+    const React = ReactModule.default ?? ReactModule;
+    const h = React.createElement;
+    function Fixture() {
+      const [ready, setReady] = React.useState(false);
+      const ref = React.useRef(null);
+      const onShown = useContentReveal(ready, ref);
+      (window as any).showBody = setReady;
+      return ready ? h('div', { ref, id: 'ready-body' }, 'Body') : h(LoadingIndicator, { onShown });
+    }
+    host.id = 'reveal-test';
+    // Pause before the loader delay so the fast case doesn't depend on CPU speed.
+    const style = document.createElement('style');
+    style.textContent = '#reveal-test .material-loading, #ready-body { animation-play-state: paused !important; }';
+    document.head.append(style);
+    (DOM.createRoot ?? DOM.default.createRoot)(host).render(h(Fixture));
+  });
+  const loader = page.locator('#reveal-test .material-loading');
+  const body = page.locator('#ready-body');
+  await expect(loader).toHaveCount(1);
+  const show = (ready: boolean) => page.evaluate(value => (window as any).showBody(value), ready);
+  await show(true);
+  await expect(body).toHaveCSS('animation-name', 'none');
+  await show(false);
+  await loader.evaluate(async el => {
+    const end = new Promise(resolve => el.addEventListener('animationend', resolve, { once: true }));
+    el.getAnimations()[0].finish();
+    await end;
+  });
+  await show(true);
+  await expect(body).toHaveCSS('animation-name', 'content-settle');
+  await expect(body).toHaveCSS('opacity', '0.85');
+  await body.evaluate(el => el.getAnimations()[0].finish());
+  await expect(body).not.toHaveClass(/content-reveal/);
+  await show(false);
+  await expect(loader).toHaveCount(1);
+  await show(true);
+  await expect(body).toHaveCSS('animation-name', 'none');
+});

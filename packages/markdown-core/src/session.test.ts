@@ -1,6 +1,23 @@
 import { expect, it, vi } from 'vitest';
+import { analyzeMarkdown } from './syntax.js';
 import { DocumentSession } from './session.js';
 import { SourceDocument, type SourceChange } from './source.js';
+
+it('shares the prepared model with change and snapshot observers before either can reparse', () => {
+  const doc = new DocumentSession('note.md', 'a\r\nb', 'r1', async () => ({}));
+  const prepared = analyzeMarkdown('A\nb', doc.id, 1);
+  const seen: typeof prepared[] = [];
+  doc.subscribeChanges(() => seen.push(doc.analysis));
+  doc.subscribe(() => seen.push(doc.analysis));
+  doc.edit(0, [{ from: 0, to: 1, insert: 'A' }], 'input', undefined, { analysis: prepared });
+  expect(seen).toHaveLength(2);
+  for (const model of seen) expect(model).toBe(prepared);
+  expect(doc.snapshot.raw).toBe('A\r\nb');
+  doc.edit(1, [{ from: 0, to: 1, insert: 'X' }], 'input', undefined, { analysis: prepared });
+  expect(doc.analysis.text).toBe('X\nb');
+  expect(doc.analysis.version).toBe(2);
+  expect(doc.analysis).toBe(seen[2]);
+});
 
 it('preserves exact raw line endings across distant changes from a source adapter', () => {
   const raw = '\ufefffirst\r\nsecond\nthird\rfourth';

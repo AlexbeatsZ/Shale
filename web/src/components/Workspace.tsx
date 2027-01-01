@@ -14,6 +14,7 @@ import { WorkspaceDocumentTab } from './WorkspaceFile';
 import { EditorView } from '@codemirror/view';
 import { insertImageFiles } from '../lib/attachmentImages';
 import { applySplitRatio, clampSplitRatio, loadSplitRatio, notifySplitLayout, saveSplitRatio } from '../lib/splitLayout';
+import { reducedMotion } from '../lib/motion';
 import { useResizeDrag } from '../lib/useResizeDrag';
 
 /** The 1px boundary between split pages: drag resizes them, a double click or
@@ -80,7 +81,7 @@ function usePaneSwitchFade(host: RefObject<HTMLElement>, view: PaneId, key: stri
     if (had === null || key === null || performance.now() - lastDrop.current < DROP_SETTLE_MS) return;
     const page = host.current?.querySelector<HTMLElement>(`:scope > .editor-area > [data-view-id="${view}"]`);
     if (!page || page.classList.contains('webviewer-pane') || page.querySelector('.cm-editor, .agent-page')) return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (reducedMotion()) return;
     for (const running of page.getAnimations()) if (running.id === PANE_SWITCH_ANIMATION) running.cancel();
     const tokens = getComputedStyle(document.documentElement);
     const duration = tokens.getPropertyValue('--md-sys-motion-duration-short4').trim();

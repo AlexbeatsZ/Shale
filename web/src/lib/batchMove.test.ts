@@ -44,6 +44,10 @@ it('DocumentRegistry.changePaths saves affected sessions, blocks occupied target
   const openTarget = await registry.open('Target/blocked.md');
   registry.isOpen = (path) => path === openTarget.id;
 
+  const seen = new Set<string>();
+  for (const path of ['a.md', 'Target/a.md', 'unrelated.md']) {
+    registry.subscribePath(path, () => seen.add(path + ':' + (registry.get(path)?.id ?? 'gone')));
+  }
   const appliedCalls: (readonly { from: string; to: string }[])[] = [];
   const workReady: { from: string; to: string }[][] = [];
 
@@ -75,6 +79,9 @@ it('DocumentRegistry.changePaths saves affected sessions, blocks occupied target
   expect(outcome.blocked[0]).toMatchObject({ from: 'blocked.md', to: 'Target/blocked.md' });
   expect(appliedCalls).toEqual([[{ from: 'a.md', to: 'Target/a.md' }]]);
   expect(registry.get('a.md')).toBeUndefined();
+  expect(seen).toContain('a.md:gone');
+  expect(seen).toContain('Target/a.md:Target/a.md');
+  expect([...seen].some(item => item.startsWith('unrelated.md:'))).toBe(false);
   expect(registry.get('Target/a.md')).toBe(sessionA);
   expect(sessionA.id).toBe('Target/a.md');
 });

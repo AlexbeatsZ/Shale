@@ -26,3 +26,17 @@ it('keeps a session also owned by a normal tab or embed', async () => {
   expect(await registry.open('chapter.md')).toBe(lease.session);
   lease.release(); await vi.advanceTimersByTimeAsync(0); expect(registry.get('chapter.md')).toBe(lease.session);
 });
+
+it('routes loading, release and remount only to observers of that path', async () => {
+  const registry = new DocumentRegistry();
+  const seen: (string | undefined)[] = [];
+  const stop = registry.subscribePath('chapter.md', () => seen.push(registry.get('chapter.md')?.id));
+  const lease = await registry.acquire('chapter.md');
+  await registry.open('unrelated.md');
+  lease.release();
+  await vi.advanceTimersByTimeAsync(0);
+  const next = await registry.open('chapter.md');
+  stop();
+  next.setText('changed');
+  expect(seen).toEqual(['chapter.md', undefined, 'chapter.md']);
+});

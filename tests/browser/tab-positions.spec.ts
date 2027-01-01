@@ -302,7 +302,19 @@ test('auto-remembers last reading position for Markdown, Agent Page, PDF and Vir
     if (!msg) return 9999;
     return Math.abs(el.getBoundingClientRect().top - msg.getBoundingClientRect().top - 180);
   }, turn3Id)).toBeLessThan(80);
-  await expect(page.locator('#tab-pos-fixture .main-pane .agent-scroll-bottom')).toBeVisible();
+  const jump = page.locator('#tab-pos-fixture .main-pane .agent-scroll-bottom');
+  await expect(jump).toBeVisible();
+
+  // User input releases the saved-position lock before manual scrolling.
+  await agentLogAfter.dispatchEvent('wheel', { deltaY: 1 });
+  // A small layout change near the threshold must not toggle the button.
+  for (const [gap, visible] of [[140, true], [100, false], [140, false], [180, true]] as const) {
+    await agentLogAfter.evaluate(async (el, distance) => {
+      el.scrollTop = el.scrollHeight - el.clientHeight - distance;
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    }, gap);
+    await expect(jump).toBeVisible({ visible });
+  }
 
   // Switch to background tab 'paper.pdf' after reload: verify page 5 mid-page is restored!
   await page.evaluate(async () => { await (window as any).tabPosFixture.useStore.getState().showTab('paper.pdf'); });
@@ -324,4 +336,53 @@ test('auto-remembers last reading position for Markdown, Agent Page, PDF and Vir
   const mdReopened = page.locator('#tab-pos-fixture .main-pane [data-document-id="long.md"] .cm-scroller');
   await expect(mdReopened).toBeVisible();
   expect(await mdReopened.evaluate(el => el.scrollTop)).toBeLessThan(5);
+});
+
+test('editing keeps statistics current and reserves stable space only animating sustained disk writes', async ({ page }) => {
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  let writes = 0;
+  await page.route('**/api/**', async route => {
+    const request = route.request(), url = new URL(request.url());
+    if (['/api/vault-identity', '/api/writing'].includes(url.pathname)) return route.fallback();
+    if (url.pathname === '/api/files/content') {
+      if (request.method() === 'PUT') {
+        if (++writes === 2) await gate;
+        return route.fulfill({ json: { ok: true, revision: String(writes) } });
+      }
+      return route.fulfill({ json: { path: url.searchParams.get('path'), content: 'abc', revision: '0', vault: 'browser-fixture' } });
+    }
+    return route.fulfill({ json: { types: {}, hits: [], enabled: false, matches: [], backlinks: [] } });
+  });
+  await mountWorkspace(page);
+  await page.evaluate(async () => { await (window as any).tabPosFixture.useStore.getState().openFile('short.md'); });
+  const bar = page.locator('#tab-pos-fixture .status-bar');
+  const indicator = bar.locator('.save-activity m3e-loading-indicator');
+  await expect(bar).toContainText('3 字符');
+  const position = () => bar.locator('.view-mode-trigger').evaluate(button => button.getBoundingClientRect().left);
+  const initial = await position();
+  await bar.evaluate(el => {
+    const f = (window as any).tabPosFixture;
+    f.saveIndicators = 0;
+    new MutationObserver(records => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node instanceof Element && node.querySelector('m3e-loading-indicator')) f.saveIndicators++;
+      }
+    }).observe(el.querySelector('.save-activity')!, { childList: true, subtree: true });
+    const doc = f.documents.get('short.md');
+    for (const text of ['abc西', 'abc中', 'abc中文']) doc.setText(text);
+  });
+  await expect(bar).toContainText('3 词');
+  await expect(bar).toContainText('5 字符');
+  await expect.poll(() => writes).toBe(1);
+  await page.evaluate(async () => { await (window as any).tabPosFixture.documents.get('short.md').whenSaved(); });
+  expect(await page.evaluate(() => (window as any).tabPosFixture.saveIndicators)).toBe(0);
+  await page.evaluate(() => { (window as any).tabPosFixture.documents.get('short.md').setText('def中文'); });
+  try {
+    await expect(indicator).toHaveCount(1);
+    expect(await position()).toBe(initial);
+    expect(writes).toBe(2);
+  } finally { finish(); }
+  await expect(indicator).toHaveCount(0);
+  expect(await position()).toBe(initial);
 });

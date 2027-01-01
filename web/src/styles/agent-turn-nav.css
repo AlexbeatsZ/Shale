@@ -41,7 +41,6 @@
   border-radius: 2px;
   background: currentColor;
   opacity: .22;
-  transition: width 100ms ease-out, opacity 100ms ease-out;
 }
 .agent-turn-mark[data-distance="3"]::before { width: 28%; }
 .agent-turn-mark[data-distance="2"]::before { width: 40%; }
