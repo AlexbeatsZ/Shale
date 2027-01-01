@@ -461,7 +461,9 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     let priorSources: ReturnType<typeof collectSources> = [];
     let earlierItems: readonly InputItem[] = [];
     active.set(turn.id, { controller, owner: win.id, vault });
+    const contents = win.webContents;
     win.once('closed', stop);
+    contents.once('render-process-gone', stop);
     // Completion via invoke can overtake the last webContents.send. Return the full committed text.
     let answer = '';
     const activity: AgentActivity[] = [];
@@ -1050,6 +1052,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       deadline.close();
       active.delete(turn.id);
       win.off('closed', stop);
+      contents.off('render-process-gone', stop);
       await runtime?.close();
     }
   }

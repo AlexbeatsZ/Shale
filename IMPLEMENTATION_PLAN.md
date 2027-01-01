@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-31（插件和内置功能独立配置）
+Cập nhật lần cuối: 2027-01-01（桌面空窗恢复）
+
+- [x] PRD 1.219 桌面渲染进程恢复、加载失败重试与流式撤销内存控制。
 
 - [x] PRD 1.218 插件与原生模板独立运行，文件同步开启时保留 Git 操作，附件清理按批核对一次。
 
@@ -1470,6 +1472,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2027-01-01 PRD 1.219 验证桌面进程恢复及撤销内存优化，完整主分支原位部署至 Mac 0.2.100。
 
 - 2026-12-31 PRD 1.218 删除根据插件名称或其他功能开关推断冲突的限制。
 

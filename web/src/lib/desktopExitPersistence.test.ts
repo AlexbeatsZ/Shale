@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { transpileModule, ModuleKind, ScriptTarget } from 'typescript';
 import { writeJson } from '../../../desktop/src/files';
+import * as rendererRecovery from '../../../desktop/src/rendererRecovery';
 import * as startupLoader from '../../../desktop/src/startupLoader';
 
 const sourceFile = fileURLToPath(new URL('../../../desktop/src/main.ts', import.meta.url));
@@ -41,7 +42,7 @@ function fixture(platform = 'win32', switches: string[] = []) {
   const launcher = { stop: vi.fn(), inspect: vi.fn(() => ({ enabled: false, running: false, port: 18749, origin: '', localUrl: '', remoteUrl: '', localConfig: '', connections: [], vaultMismatch: false, error: '' })), setEnabled: vi.fn(), configure: vi.fn(), createInvite: vi.fn(), revoke: vi.fn(), resetLocalToken: vi.fn() };
   const inputBackend = { list: vi.fn().mockResolvedValue([{ id: 'english', label: 'English', english: true }]),
     select: vi.fn().mockResolvedValue(undefined) };
-  const server = { start: vi.fn().mockResolvedValue(8787), stop: vi.fn().mockResolvedValue(undefined) };
+  const server = { record: vi.fn(), start: vi.fn().mockResolvedValue(8787), stop: vi.fn().mockResolvedValue(undefined) };
   const showErrorBox = vi.fn();
   const showMessageBox = vi.fn().mockResolvedValue({ response: 0 });
   const openExternal = vi.fn().mockResolvedValue(undefined);
@@ -98,9 +99,9 @@ function fixture(platform = 'win32', switches: string[] = []) {
   runInNewContext(transpileModule(readFileSync(actionSource, 'utf8'), { compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 } }).outputText, {
     exports: actionExports, require: (id: string) => id === 'electron' ? electron : { desktopActions }, process: { platform },
   });
-  runInNewContext(compiled + '\nexports.fixture = { startServer, createWindow, requestWindowClose, initialize: (launcher, server) => { serverPort = 8787; serverProcess = server; registerDesktopRequests(); remoteMcp = launcher; } };', {
+  runInNewContext(compiled + '\nexports.fixture = { startServer, createWindow, requestWindowClose, initialize: (launcher, server) => { serverPort = 8787; serverReady = workspaceEnabled = true; serverProcess = server; registerDesktopRequests(); remoteMcp = launcher; } };', {
     exports: moduleExports,
-    require: (id: string) => id === './pdfExport' ? { exportHtmlToPdf: vi.fn() } : id === './agentSecureStorage' ? agentStorage : id === './agentRemote' ? { RemoteMcpService: class { constructor() { return launcher; } } } : id === './agentVisual' ? { pdfClient: vi.fn() } : id === './vimShortcuts' ? { karabinerVim } : id === './agentHost' ? agentExports : id === './imeMonitor' ? { ImeHistory } : id === './startupLoader' ? startupLoader : id === './editShortcuts' ? { performNativeEdit } : id === 'electron' ? electron : id === './inputMethod' ? { InputMethodService, inputMethodBackend: () => inputBackend } : id === './nativeActions' ? actionExports : id === './paths' ? {} : id === './files' ? { writeJson } : id === './serverProcess' ? { ServerProcess: class { start = server.start; stop = server.stop; } } : id === './userscripts/service' ? {} : id === './webViewer' ? { configureWebViewer: () => {} } : nativeRequire(id),
+    require: (id: string) => id === './pdfExport' ? { exportHtmlToPdf: vi.fn() } : id === './agentSecureStorage' ? agentStorage : id === './agentRemote' ? { RemoteMcpService: class { constructor() { return launcher; } } } : id === './agentVisual' ? { pdfClient: vi.fn() } : id === './vimShortcuts' ? { karabinerVim } : id === './agentHost' ? agentExports : id === './imeMonitor' ? { ImeHistory } : id === './rendererRecovery' ? rendererRecovery : id === './startupLoader' ? startupLoader : id === './editShortcuts' ? { performNativeEdit } : id === 'electron' ? electron : id === './inputMethod' ? { InputMethodService, inputMethodBackend: () => inputBackend } : id === './nativeActions' ? actionExports : id === './paths' ? {} : id === './files' ? { writeJson } : id === './serverProcess' ? { ServerProcess: class { start = server.start; stop = server.stop; } } : id === './userscripts/service' ? {} : id === './webViewer' ? { configureWebViewer: () => {} } : nativeRequire(id),
     process: { platform, arch: 'x64', execPath: 'Shale', env: {} },
     __dirname: fileURLToPath(new URL('../../../desktop/src', import.meta.url)),
     URL, Buffer, setTimeout, clearTimeout, console,
@@ -379,4 +380,100 @@ it('drains a failed service before a single startup retry and surfaces persisten
   broken.server.start.mockRejectedValue(new Error('persistent'));
   await expect(broken.boot()).rejects.toThrow('persistent');
   expect(broken.server.start).toHaveBeenCalledTimes(2);
+});
+
+describe('desktop renderer recovery', () => {
+  it.each(['crashed', 'oom', 'killed', 'launch-failed', 'integrity-failure'])('recovers a %s renderer without replacing the server', async reason => {
+    const host = fixture();
+    const load = vi.spyOn(host.window, 'loadURL');
+    host.window.webContents.emit('render-process-gone', {}, { reason, exitCode: 5 });
+    host.window.webContents.emit('did-fail-load', {}, -2, '', '', true);
+    await vi.advanceTimersByTimeAsync(750);
+    expect(load).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1:8787');
+    host.markReady(true);
+    expect(host.window.webContents.send).toHaveBeenCalledWith('desktop:renderer-recovered');
+    const closing = host.close(true);
+    host.reply({ ok: true });
+    await closing;
+    expect(host.server.start).not.toHaveBeenCalled();
+    expect(host.server.stop).toHaveBeenCalledOnce();
+  });
+
+  it('ignores subframes, aborted navigations and errors on a mounted editor', async () => {
+    const host = fixture();
+    const load = vi.spyOn(host.window, 'loadURL');
+    host.window.webContents.emit('did-fail-load', {}, -2, '', '', true);
+    host.window.webContents.emit('did-fail-load', {}, -2, '', '', false);
+    host.window.webContents.emit('did-fail-load', {}, -3, '', '', true);
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(load).not.toHaveBeenCalled();
+    expect(host.showMessageBox).not.toHaveBeenCalled();
+  });
+
+  it('cancels stale retries on successful mount or close and asks before replacing a slow page', async () => {
+    const host = fixture();
+    const load = vi.spyOn(host.window, 'loadURL');
+    host.window.webContents.emit('did-start-navigation', {}, host.window.url, false, true);
+    host.showMessageBox.mockResolvedValueOnce({ response: 1 });
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(host.showMessageBox).toHaveBeenCalledOnce();
+    expect(load).not.toHaveBeenCalled();
+    host.window.webContents.emit('did-fail-load', {}, -102, '', '', true);
+    host.markReady(true);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(load).not.toHaveBeenCalled();
+    host.window.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+    await host.close(true);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('limits failed main loads even if no navigation event arrives', async () => {
+    const host = fixture();
+    const load = vi.spyOn(host.window, 'loadURL').mockRejectedValue(new Error('offline'));
+    host.markReady(false);
+    host.window.webContents.emit('did-fail-load', {}, -102, '', '', true);
+    host.showMessageBox.mockResolvedValueOnce({ response: 1 });
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(host.showMessageBox).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(300000);
+    load.mockRestore();
+    const retry = vi.spyOn(host.window, 'loadURL');
+    host.window.webContents.emit('did-start-navigation', {}, host.window.url, false, true);
+    host.window.webContents.emit('did-fail-load', {}, -102, '', '', true);
+    await vi.advanceTimersByTimeAsync(750);
+    expect(retry).toHaveBeenCalledOnce();
+  });
+});
+
+it('offers recovery if the app unmounts but never replaces the editor on a transient remount', async () => {
+  const host = fixture();
+  const load = vi.spyOn(host.window, 'loadURL');
+  host.markReady(false);
+  host.markReady(true);
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(host.showMessageBox).not.toHaveBeenCalled();
+  host.markReady(false);
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(host.showMessageBox).toHaveBeenCalledOnce();
+  expect(load).toHaveBeenCalledOnce();
+});
+
+it('does not reopen behind a pending close confirmation', async () => {
+  const host = fixture();
+  const load = vi.spyOn(host.window, 'loadURL');
+  host.window.webContents.isCrashed.mockReturnValue(true);
+  host.window.webContents.emit('render-process-gone', {}, { reason: 'killed', exitCode: 9 });
+  let confirm!: () => void;
+  host.showMessageBox.mockImplementationOnce(() => new Promise(resolve => {
+    confirm = () => resolve({ response: 1 });
+  }));
+  const closing = host.close(true);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(load).not.toHaveBeenCalled();
+  confirm();
+  await closing;
+  expect(host.window.destroyed).toBe(true);
+  expect(load).not.toHaveBeenCalled();
 });

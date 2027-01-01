@@ -150,6 +150,7 @@ if (process.isMainFrame) {
   ipcRenderer.on('desktop:command', (_event, command: string) => {
     window.dispatchEvent(new CustomEvent('desktop-command', { detail: command }));
   });
+  ipcRenderer.on('desktop:renderer-recovered', () => window.dispatchEvent(new Event('shale-renderer-recovered')));
   ipcRenderer.on('desktop:server-stopped', () => window.dispatchEvent(new Event('shale-server-stopped')));
   ipcRenderer.on('desktop:close-cancelled', () => window.dispatchEvent(new Event('desktop-close-cancelled')));
   window.addEventListener('DOMContentLoaded', () => void installTitleBar(), { once: true });

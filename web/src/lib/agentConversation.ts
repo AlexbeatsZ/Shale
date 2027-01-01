@@ -415,7 +415,7 @@ class Conversation {
         checkTurn();
         const change = writeAgentAnswer(doc.analysis, liveId, resolved, rest, name,
           { modelId: model, effort, verbosity, account: source(), topP: currentTopP?.toString(), ...(details ?? usageDetails(true)) }, pending);
-        doc.edit(version, [change], 'agent-answer');
+        doc.edit(version, [change], 'checkpoint:' + id);
         version = doc.snapshot.version;
         expected = doc.analysis;
         appended = !pending;
@@ -487,7 +487,7 @@ class Conversation {
         if (savedRaw !== prefix) {
           checkpoint = checkpoint.then(async () => {
             checkTurn();
-            doc.edit(version, [{ from: baseLength, to: doc.snapshot.text.length, insert: baseAnswer }], 'agent-activity');
+            doc.edit(version, [{ from: baseLength, to: doc.snapshot.text.length, insert: baseAnswer }], 'checkpoint:' + id);
             version = doc.snapshot.version;
             expected = doc.analysis;
             await doc.save();

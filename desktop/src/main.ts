@@ -16,6 +16,7 @@ import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { effectiveVaultPath, openExistingPath, revealVaultItem } from './paths';
 import { writeJson } from './files';
+import { watchRenderer } from './rendererRecovery';
 import { ServerProcess } from './serverProcess';
 import { type DesktopCommand } from './bridge';
 import { startupLoaderCss, startupLoaderMarkup } from './startupLoader';
@@ -58,7 +59,11 @@ let serverProcess: ServerProcess | undefined;
 let serverReady = false;
 let shuttingDown = false;
 const restartAttempts: number[] = [];
-const loadingWindows = new WeakSet<BrowserWindow>();
+const renderers = new WeakMap<BrowserWindow, ReturnType<typeof watchRenderer>>();
+let workspaceEnabled = false;
+function resumeWorkspace() {
+  if (workspaceEnabled && serverReady && mainWindow) renderers.get(mainWindow)?.serviceReady();
+}
 const rendererReady = new WeakSet<BrowserWindow>();
 let serverPort = 0;
 let mainWindow: BrowserWindow | null = null;
@@ -86,8 +91,9 @@ const approvedClosures = new WeakSet<BrowserWindow>();
 let pendingClose: { window: BrowserWindow; token: string; resolve: () => void; reject: (error: Error) => void } | undefined;
 
 function prepareWindowClose(window: BrowserWindow): Promise<void> {
-  if (window.isDestroyed() || !rendererReady.has(window)) return Promise.resolve();
+  if (window.isDestroyed()) return Promise.resolve();
   if (window.webContents.isCrashed()) return confirmUnresponsiveClose(window);
+  if (!rendererReady.has(window)) return Promise.resolve();
   try {
     if (new URL(window.webContents.getURL()).origin !== baseUrl(serverPort)) return Promise.resolve();
   } catch { return Promise.resolve(); }
@@ -256,8 +262,7 @@ async function recoverServer(cfg: DesktopConfig, failed: ServerProcess, error: E
     if (shuttingDown) return;
     serverReady = true;
     replacement.record('server recovered on original port');
-    if (mainWindow && loadingWindows.delete(mainWindow))
-      void mainWindow.loadURL(baseUrl(serverPort)).catch(console.error);
+    resumeWorkspace();
     void remoteMcp?.start().catch(console.error);
     return;
   }
@@ -418,7 +423,30 @@ function createWindow(starting = false): void {
   window.webContents.on('did-start-navigation', (_event, _url, inPlace, isMainFrame) => {
     if (isMainFrame && !inPlace) rendererReady.delete(window);
   });
-  window.webContents.on('render-process-gone', () => rendererReady.add(window));
+  const renderer = watchRenderer(window, {
+    available: () => workspaceEnabled && serverReady,
+    closing: () => shuttingDown || finishingQuit || approvedClosures.has(window),
+    pendingClose: () => quitRequest,
+    ready: () => rendererReady.has(window),
+    url: () => baseUrl(serverPort),
+    record: event => serverProcess?.record(event),
+    lost() {
+      rendererReady.delete(window);
+      void inputMethodService?.releaseAll().catch(() => {});
+      if (pendingClose?.window === window) pendingClose.reject(new Error('页面已退出，无法确认保存结果。'));
+    },
+    async retry(signal, stalled) {
+      const result = await dialog.showMessageBox(window, {
+        type: 'warning', title: 'Shale', signal,
+        message: stalled ? '工作区尚未响应。' : '无法自动恢复工作区。',
+        detail: '重新打开会恢复上次保存的标签和内容。尚未保存的编辑可能丢失。',
+        buttons: ['重新打开工作区', stalled ? '继续等待' : '稍后再试'],
+        defaultId: stalled ? 1 : 0, cancelId: 1,
+      });
+      return result.response === 0;
+    },
+  });
+  renderers.set(window, renderer);
   window.webContents.on('will-prevent-unload', event => {
     if (forcedClosures.has(window)) { event.preventDefault(); return; }
     approvedClosures.delete(window);
@@ -429,11 +457,13 @@ function createWindow(starting = false): void {
 
   // Show a real window before cold Vault indexing. A second click must focus
   // this window rather than looking as though the first launch did nothing.
-  if (starting) loadingWindows.add(mainWindow);
-  void mainWindow.loadURL(starting ? `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html>
+  renderer.open();
+  if (starting) void window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Shale</title>
 <style>html{color-scheme:dark}body{margin:0;background:#1e1e1e;color:#91d5ad;display:grid;place-content:center;height:100vh}.drag{-webkit-app-region:drag;position:fixed;inset:0 140px auto 0;height:32px}[role=status]{animation:appear 200ms cubic-bezier(.2,0,0,1) 150ms both}@keyframes appear{from{opacity:0}}@media(prefers-reduced-motion:reduce){[role=status]{animation:none}}${startupLoaderCss}</style></head>
-<body><div class="drag"></div><div role="status" aria-label="正在打开笔记库">${startupLoaderMarkup}</div></body></html>`)}` : baseUrl(serverPort));
+<body><div class="drag"></div><div role="status" aria-label="正在打开笔记库">${startupLoaderMarkup}</div></body></html>`)}`).catch(() => {
+    // Workspace navigation can supersede the splash before it finishes.
+  });
 }
 
 function remoteMenu() {
@@ -465,7 +495,16 @@ function remoteMenu() {
 function buildMenu(): void {
   const isMac = process.platform === 'darwin';
   // Native menus dispatch the same registered commands as the palette/hotkeys.
-  const command = (id: DesktopCommand) => () => mainWindow?.webContents.send('desktop:command', id);
+  const command = (id: DesktopCommand) => () => {
+    const window = mainWindow;
+    if (!window) return;
+    if ((id === 'app:reload' || id === 'app:force-reload') && renderers.get(window)?.retryFailed()) return;
+    if (!rendererReady.has(window)) {
+      if (id === 'app:quit') { app.quit(); return; }
+      if (id === 'workspace:close-window') { window.close(); return; }
+    }
+    window.webContents.send('desktop:command', id);
+  };
   const template: MenuItemConstructorOptions[] = [
     ...(isMac ? [{ label: 'Shale', submenu: [
       { role: 'about' as const, label: '关于 Shale' },
@@ -734,7 +773,10 @@ function registerDesktopRequests(): RemoteMcpService {
   ipcMain.on('desktop:renderer-ready', (event, ready: unknown) => {
     const window = desktopWindow(event);
     if (!window) return;
-    if (ready === true) rendererReady.add(window); else rendererReady.delete(window);
+    if (ready === true) {
+      rendererReady.add(window);
+      renderers.get(window)?.mounted();
+    } else if (rendererReady.delete(window)) renderers.get(window)?.unmounted();
   });
   ipcMain.on('desktop:close-result', (event, token: unknown, result: unknown) => {
     const window = desktopWindow(event);
@@ -779,7 +821,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0 && desktopConfig) createWindow(!serverReady);
+    if (BrowserWindow.getAllWindows().length === 0 && desktopConfig) createWindow(!serverReady || !workspaceEnabled);
   });
 
   app.whenReady().then(async () => {
@@ -811,7 +853,8 @@ if (!app.requestSingleInstanceLock()) {
       userscripts = new UserscriptService({ dataDir: DATA_DIR(), fallbackVault: cfg.vaultPath,
         window: () => mainWindow, hostAllowed: event => !!desktopWindow(event) });
       await userscripts.start();
-      if (serverReady && mainWindow && loadingWindows.delete(mainWindow)) await mainWindow.loadURL(baseUrl(serverPort));
+      workspaceEnabled = true;
+      resumeWorkspace();
       if (serverReady) await remote.start();
     } catch (err) {
       shuttingDown = true;

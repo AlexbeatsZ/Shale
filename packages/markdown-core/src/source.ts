@@ -31,6 +31,15 @@ export function changesBetween(before: string, after: string): SourceChange[] {
   return output;
 }
 
+// V8 can keep a whole prior document alive through a tiny substring in
+// undo or redo. Materialize the removed part when it is small relative to
+// its parent. Joining two nonempty pieces copies UTF-16 code units verbatim.
+function historySlice(source: string, from: number, to: number): string {
+  const part = source.slice(from, to);
+  if (part.length < 2 || source.length < 4096 || part.length * 2 >= source.length) return part;
+  return [part[0], part.slice(1)].join('');
+}
+
 export class SourceDocument {
   private value: string;
   private normalized = '';
@@ -75,11 +84,12 @@ export class SourceDocument {
         throw new Error('Inverse source does not match editor text');
       }
       replacements.push({ from, to, insert: change.rawInsert ?? insert.replace(/\n/g, this.lineEnding) });
+      const removed = historySlice(this.value, from, to);
       inverse.push({
         from: change.from + delta,
         to: change.from + delta + insert.length,
-        insert: this.normalized.slice(change.from, change.to),
-        rawInsert: this.value.slice(from, to),
+        insert: removed.replace(/\r\n?/g, '\n'),
+        rawInsert: removed,
       });
       delta += insert.length - (change.to - change.from);
       end = change.to;

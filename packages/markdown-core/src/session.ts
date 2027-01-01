@@ -123,7 +123,16 @@ export class DocumentSession {
     if (origin !== 'format') this.userEdits++;
     const now = Date.now();
     const previous = this.undoStack.at(-1);
-    if (previous && (joinPrevious || previous.origin === origin && (origin.startsWith('input.type:') && now - previous.at < 500 || origin.startsWith('snippet:') || origin.startsWith('vim:')))) {
+    // A checkpoint replaces the complete output of the preceding checkpoint.
+    // Keep the first inverse and adjust only its span. An intervening edit,
+    // undo/redo, different request or rebased range starts a new group.
+    const last = previous?.edits[0]?.[0];
+    if (last && origin.startsWith('checkpoint:') && previous?.origin === origin && previous.at > 0 &&
+        !state && !previous.state && previous.edits.length === 1 && previous.edits[0].length === 1 &&
+        changes.length === 1 && last.from === changes[0].from && last.to === changes[0].to) {
+      last.to = inverse[0].to;
+      previous.at = now;
+    } else if (previous && (joinPrevious || previous.origin === origin && (origin.startsWith('input.type:') && now - previous.at < 500 || origin.startsWith('snippet:') || origin.startsWith('vim:')))) {
       previous.edits.push(inverse);
       previous.at = now;
       if (previous.state && state?.owner === previous.state.owner) previous.state.after = state.after;

@@ -358,9 +358,11 @@ export default function App() {
       else return;
       event.preventDefault();
     };
+    const recovered = () => useStore.getState().notify('工作区已重新打开。请检查最近的编辑，未保存的内容可能丢失。', 0);
     const serverStopped = () => useStore.getState().notify('本地服务已停止，请重新启动应用。当前未保存的编辑仍保留在页面中。', 0);
     window.addEventListener('shale-back', back);
     window.addEventListener('shale-server-stopped', serverStopped);
+    window.addEventListener('shale-renderer-recovered', recovered);
     const hidden = () => { if (document.visibilityState === 'hidden') save(); };
     window.addEventListener('desktop-command', command);
     window.addEventListener('shale-background', save);
@@ -371,6 +373,7 @@ export default function App() {
     return () => {
       window.removeEventListener('shale-back', back);
       window.removeEventListener('shale-server-stopped', serverStopped);
+      window.removeEventListener('shale-renderer-recovered', recovered);
       window.removeEventListener('desktop-command', command);
       window.removeEventListener('shale-background', save);
       window.removeEventListener('pagehide', save);
