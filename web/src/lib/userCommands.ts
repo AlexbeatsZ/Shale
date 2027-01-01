@@ -98,8 +98,6 @@ export class Automation {
           normalizePath(rule.template) !== rule.template || !/\.(?:md|markdown)$/i.test(rule.template))
         throw new Error('文件夹模板规则必须使用 Vault 相对路径和 Markdown 模板');
     }
-    if (settings.templates.folderRules.length && this.app.plugins.enabledPlugins.has('templater-obsidian'))
-      throw new Error('请先停用原 Templater，再启用原生新建文件模板规则，避免重复执行');
   }
   private prepare(settings: AutomationSettings): Map<string, { source: string; command: Command; abort: AbortController }> {
     this.validate(settings);
@@ -178,7 +176,7 @@ export class Automation {
   async prepareNewNote(path: string, body: string): Promise<string> {
     if (body || !/\.(md|markdown)$/i.test(path)) return body;
     await this.load();
-    if (this.stopped || this.app.plugins.enabledPlugins.has('templater-obsidian')) return body;
+    if (this.stopped) return body;
     const folder = path.split('/').slice(0, -1).join('/');
     const rule = this.settings?.templates.folderRules.filter(r => !r.folder || folder === r.folder || folder.startsWith(r.folder + '/'))
       .sort((a, b) => b.folder.length - a.folder.length)[0];

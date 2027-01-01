@@ -72,8 +72,8 @@ checks are unchanged.
 
 Native Search settings own supported preferences. 2026-11-26 (PRD 1.71) removed the
 startup import of Fuzzy Chinese Pinyin/template/shortcut JSON and the `templateFolder`,
-`shortcuts` and `migration` settings fields. The plugin loader still refuses duplicate
-`fuzzy-chinese-pinyin` execution.
+`shortcuts` and `migration` settings fields.
+The Vault can enable `fuzzy-chinese-pinyin` independently.
 
 Templates insert raw source at the captured editor selection; a changed editor
 state during fetch cancels insertion. No Templater script evaluation is added.

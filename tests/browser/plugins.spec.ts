@@ -29,7 +29,8 @@ async function setup(
   raw = '# Fixture\n\nplain\n\n```fixture\nhello\n```\n\nend',
   data: Record<string, any> = {},
   extras: Record<string, string> = {},
-  baseURL?: string
+  baseURL?: string,
+  folderRules: { folder: string; template: string }[] = []
 ) {
   const contents: Record<string, string> = {
     'fixture.md': raw,
@@ -101,6 +102,8 @@ async function setup(
         return json({ files: Object.keys(contents), folders: [] });
       return json({ ok: true });
     }
+    if (url.pathname === '/api/settings/css-snippets')
+      return json({ snippets: [], vault: 'browser-fixture' });
     if (url.pathname === '/api/settings/')
       return json({ vault: { path: 'fixture' }, ui: {}, plugins: {} });
     if (url.pathname === '/api/backlinks') return json({ backlinks: [] });
@@ -108,6 +111,8 @@ async function setup(
     if (url.pathname === '/api/property-types') return json({ types: {} });
     if (url.pathname === '/api/tags') return json({ tags: [] });
     if (url.pathname === '/api/properties') return json({ properties: [] });
+    if (url.pathname === '/api/native-features/automation')
+      return json({ settings: { commands: [], templates: { folder: '', bindings: [], folderRules } } });
     return json({});
   });
   await page.goto(baseURL ? new URL('/__plugin-test', baseURL).href : '/__plugin-test');
@@ -115,6 +120,36 @@ async function setup(
   await page.waitForSelector('.cm-content');
   return { data, contents };
 }
+test('explicit plugin choices coexist with native templates without rewriting plugin methods', async ({ page }) => {
+  const code = `
+    const { Plugin } = require('obsidian');
+    module.exports = class extends Plugin {
+      initializeMathJaxPreamble() { return 'unchanged'; }
+    };
+  `;
+  const ids = ['obsidian-linter', 'obsidian-plus', 'local-latex-renderer', 'templater-obsidian'];
+  const { contents } = await setup(
+    page, ids.map(id => ({ id, name: id, version: '2.0', enabled: true, code })),
+    undefined, {}, {}, undefined, [{ folder: 'notes', template: 'other.md' }]
+  );
+  const result = await page.evaluate(async () => {
+    const { sharedApp, setPluginEnabled } = (window as any).pluginHarness;
+    const { plugins, enabledPlugins } = sharedApp.plugins;
+    const initial = [...enabledPlugins];
+    await setPluginEnabled('obsidian-linter', false);
+    const disabled = !enabledPlugins.has('obsidian-linter');
+    await setPluginEnabled('obsidian-linter', true);
+    return {
+      initial, disabled, enabled: enabledPlugins.has('obsidian-linter'),
+      method: plugins['local-latex-renderer'].initializeMathJaxPreamble(),
+      template: await sharedApp.automation.prepareNewNote('notes/new.md', ''),
+      original: await sharedApp.automation.prepareNewNote('notes/existing.md', 'existing text'),
+    };
+  });
+  expect(result).toEqual({ initial: ids, disabled: true, enabled: true, method: 'unchanged',
+    template: contents['other.md'], original: 'existing text' });
+});
+
 test('real command, settings, metadata, CM extension, fenced renderer and unload', async ({
   page,
 }) => {

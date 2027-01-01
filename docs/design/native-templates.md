@@ -124,11 +124,8 @@ Creation rules deliberately cover app-originated blank notes. Externally created
 files and notes with existing starter bodies (including the current daily-note
 heading) are preserved; there is no unattended post-creation mutation.
 
-Existing Templater files/settings remain intact. This first native merge does not
-claim arbitrary Templater JS compatibility and does not automatically suppress its
-plugin: users can migrate their scripts gradually. Native folder rules must reject
-activation while an enabled original Templater new-file trigger is present, to
-avoid duplicate creation handlers. Native manual template calls share one path.
+Native folder rules run independently of Templater. Enabling both can trigger both
+handlers on creation. Shale preserves existing plugin files and settings.
 
 Runtime behavior, old-script migration, IME, undo/cursor navigation, and measured
 performance remain pending user acceptance after static verification.

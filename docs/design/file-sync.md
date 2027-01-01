@@ -19,7 +19,7 @@ docs/design/ before adapting another project's sync or publication code.
 Native HTTPS file transport owns live Markdown, Canvas and binary attachments, not Git.
 DocumentSession retains local saving/history, textFile owns physical publication, and
 the existing watcher/fileupdates owns indexing and notifications. No second watcher,
-editor, parser or index is introduced. Git is only periodic backup and conflict history.
+editor, parser or index is introduced. Git provides backups, conflict history and explicit repository operations.
 
 Each Vault stores its enabled flag, ordered addresses, token and interval in
 `.shale/sync.jsonc`. The existing Vault configuration reader/JSONC parser
@@ -134,15 +134,13 @@ Conflicts never choose newest timestamp or insert markers into working notes. Re
 both exact binary/text versions plus deletion metadata in local recovery storage. When
 Git backup is enabled, additionally record local/remote snapshots on separate branches
 without switching the working branch or changing its index. Binary conflicts need an
-explicit version choice. Native sync disables per-save Git commits and background Git
-pull; the existing Git timer instead commits periodically and optionally pushes backups
-to per-device shale-backups branches, together with retained conflict branches.
+explicit version choice. With native file sync enabled, scheduled backups and the optional
+commit-on-save action use the same backup path. It commits locally and can push
+to per-device shale-backups branches together with retained conflict branches.
 It also attempts a normal non-forced push to the configured repository branch.
-A fresh clone requires connection settings to be entered separately because Git backup
-excludes both connection files. If the branch has diverged or rejects the update,
-the successful device backup remains available; never pull, merge,
-force-push or overwrite the other device's repository history to make this succeed.
-Manual pull/clone is blocked while native synchronization owns file transport.
+A rejected push leaves the device backup intact. Automatic backups never pull or
+merge. Manual pull and clone remain available. A fresh clone requires separate
+connection settings because Git backup excludes both connection files.
 
 When Git owns transport, Shale serializes its operations and reads status with
 Git's optional locks disabled. Git owns the repository's locks. A write blocked

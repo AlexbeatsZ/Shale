@@ -16,14 +16,12 @@ function maintenanceBlockers(syncPaths: boolean): { blockers: string[]; pathBloc
   if (syncPaths) return { blockers, pathBlockers: [...new Set(documentPaths)] };
   if (documentPaths.length) blockers.push('有未保存或冲突的文档，请先保存');
   if (pendingMutations()) blockers.push('仍有写入请求未完成');
-  if ((window as any).shaleDesktop?.nativePlugins)
-    blockers.push('可信原生插件可直接写入文件，请关闭该模式并重启应用后重试');
   return { blockers };
 }
 
 /** Workspace/UI autosaves may overlap a read-only inspection. Let real writes
  * settle, then take a fresh snapshot; timeout and dirty/conflict state still block. */
-async function settledMaintenanceBlockers() {
+export async function settledMaintenanceBlockers() {
   if (pendingMutations()) await new Promise<void>(resolve => {
     const finish = () => { clearTimeout(timer); unsubscribe(); resolve(); };
     const timer = setTimeout(finish, 750);

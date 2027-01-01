@@ -13,8 +13,8 @@
 LaTeX Suite 1.14.0 and Linter 1.31.2 supply the behavior baseline. Snippets,
 formula input/presentation and document formatting are native features, sharing
 the existing document session, source changes, syntax model and MathJax service.
-Do not load the original plugins as well. Preserve their files and Shale
-enablement. Preserve upstream MIT attribution for adapted source.
+The Vault enablement list controls the original plugins independently. Preserve
+upstream MIT attribution for adapted source.
 
 Keep the native snippet directory or an explicitly configured source authoritative.
 Do not import app/plugin settings on startup. Conceal defaults off;
@@ -279,8 +279,9 @@ The adapted upstream rule/TeX algorithms keep their MIT attribution and are
 isolated from plugin lifecycle/UI implementations. The 65 Linter rules are
 available, including the snapshot's 29 enabled rules and 46 custom regexes.
 Large spelling data loads only when correction is enabled. Native settings own
-formula/snippet options and formatting rule categories. Original LaTeX Suite and
-Linter instances are skipped by the plugin loader, avoiding duplicate handlers.
+formula/snippet options and formatting rule categories.
+Post-format commands can call plugins. Direct save commands and their aliases
+remain excluded to prevent recursive saves.
 
 ## Acceptance boundary
 

@@ -9,7 +9,6 @@ import {
   subscribePlugins,
   pluginTabs,
   pluginStatuses,
-  nativePluginReplacements,
   setPluginEnabled,
   sharedApp,
 } from '../lib/plugins';
@@ -583,9 +582,9 @@ function GitSettings({ s, reload }: { s: any; reload: () => unknown }) {
       <Row name={nativeSync ? '定时备份' : '自动同步'} desc={nativeSync ? '定期提交并推送到此设备的备份分支' : '按下方间隔自动拉取、提交并推送'} error={errors.autoSync}>
         <input type="checkbox" checked={g.autoSync} onChange={(e) => set('autoSync', e.target.checked)} />
       </Row>
-      {!nativeSync && <Row name="保存时自动提交" desc="保存后约 5 秒自动提交并推送" error={errors.autoCommitOnSave}>
+      <Row name="保存时自动提交" desc={nativeSync ? '保存后约 5 秒自动备份' : '保存后约 5 秒自动提交并推送'} error={errors.autoCommitOnSave}>
         <input type="checkbox" checked={g.autoCommitOnSave} onChange={(e) => set('autoCommitOnSave', e.target.checked)} />
-      </Row>}
+      </Row>
       <Row name="间隔（秒）" error={errors.intervalSec}>
         <input className="text-input" type="number" min={60} max={86400} value={intervalText}
           onChange={(e) => { setIntervalText(e.target.value); set('intervalSec', e.target.value.trim() ? Number(e.target.value) : Number.NaN, true); }} />
@@ -598,10 +597,8 @@ function GitSettings({ s, reload }: { s: any; reload: () => unknown }) {
       <div className="setting-actions">
         <button type="button" className="btn" disabled={actionBusy} onClick={() => run(() => api.gitSync(), primary)}>{primary}</button>
         <button type="button" className="btn secondary" disabled={actionBusy} onClick={() => run(api.gitInit, '初始化仓库')}>初始化仓库</button>
-        {!nativeSync && <>
-          <button type="button" className="btn secondary" disabled={actionBusy} onClick={() => run(api.gitClone, '克隆')}>克隆</button>
-          <button type="button" className="btn secondary" disabled={actionBusy} onClick={() => run(api.gitPull, '拉取')}>拉取</button>
-        </>}
+        <button type="button" className="btn secondary" disabled={actionBusy} onClick={() => run(api.gitClone, '克隆')}>克隆</button>
+        <button type="button" className="btn secondary" disabled={actionBusy} onClick={() => run(api.gitPull, '拉取')}>拉取</button>
         <button type="button" className="btn secondary" disabled={actionBusy} onClick={() => run(() => api.gitCommit(), '提交')}>提交</button>
         <button type="button" className="btn secondary" disabled={actionBusy} onClick={() => run(api.gitPush, '推送')}>推送</button>
         {actionBusy && <LoadingIndicator label="正在执行 Git 操作" compact />}
@@ -666,8 +663,7 @@ function Plugins() {
           >
             <input
               type="checkbox"
-              disabled={Boolean(nativePluginReplacements[p.id])}
-              checked={nativePluginReplacements[p.id] ? false : p.enabled}
+              checked={p.enabled}
               onChange={async (e) => {
                 setErrors(({ [p.id]: _, ...rest }) => rest);
                 try {
@@ -688,7 +684,7 @@ function Plugins() {
 
 type PluginState = NonNullable<ReturnType<typeof pluginStatuses.get>>['state'];
 const pluginStateLabels: Record<PluginState, string> = {
-  loading: '', loaded: '已加载', disabled: '未启用', error: '加载失败', unsupported: '不支持', builtin: '已由原生功能替代',
+  loading: '', loaded: '已加载', disabled: '未启用', error: '加载失败', unsupported: '不支持',
 };
 
 const THEME_PRESETS = ['#456b55', '#4758b8', '#7855a4', '#a23e55', '#916322', '#267a83'];

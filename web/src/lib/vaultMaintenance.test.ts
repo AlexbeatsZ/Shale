@@ -52,3 +52,10 @@ it('answers sync immediately with only affected paths even with native plugins a
   prepare();
   expect(JSON.parse(socket.send.mock.lastCall![0]).blockers).toHaveLength(1);
 });
+
+it('allows switching and cleanup in native plugin mode when there is no unsaved work', () => {
+  Object.assign(window, { shaleDesktop: { nativePlugins: true } });
+  expect(workspaceMaintenanceBlockers()).toEqual([]);
+  host.snapshots = [{ id: 'note.md', dirty: true }];
+  expect(workspaceMaintenanceBlockers()).toEqual(['有未保存或冲突的文档，请先保存']);
+});

@@ -1,4 +1,5 @@
 import './linter/register';
+import { hotkeyCommandId } from '@shale/search-core';
 import moment from 'moment';
 import log from 'loglevel';
 import { rules } from './linter/rules';
@@ -298,7 +299,7 @@ export async function runAfterCommands() {
   for (const command of commands)
     if (command.enabled && command.id && !ids.has(command.id)) {
       ids.add(command.id);
-      if (command.id.startsWith('obsidian-linter:') || command.id === 'editor:save-file')
+      if (hotkeyCommandId(command.id) === 'save')
         throw new Error('已阻止递归格式化指令：' + command.id);
       const { sharedApp } = await import('../plugins');
       if (!sharedApp.commands.executeCommandById(command.id))

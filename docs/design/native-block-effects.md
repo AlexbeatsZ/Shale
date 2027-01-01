@@ -166,10 +166,8 @@ not a claim that every line is an executable effect. The disposable Vault alone
 has three registrations/four names. These remain personal Vault files, excluded
 from the application Git commit and packages. No original note was rewritten.
 
-The Plus 1.3.x adapter also suppresses its AnyBlock child; independent `any-block`
-and `any-block-local` IDs report native replacement. Original plugin files/data
-and enabled flags remain intact. Vaults without selected registrations therefore
-show unregistered source rather than silently installing the legacy defaults.
+Plus and standalone AnyBlock plugins follow the Vault enablement list. The
+native renderer uses only the selected registrations.
 
 Runtime, lifecycle, input, visual parity, printing and measured performance remain
 for user acceptance. No actual speedup is claimed from the caching design alone.

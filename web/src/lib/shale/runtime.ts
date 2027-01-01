@@ -7,7 +7,6 @@ import { CommandManager, type Command } from '../commands';
 import { Automation } from '../userCommands';
 import { initializeCssSnippets } from '../cssSnippets';
 import { initializeEmbedProperties } from '../embedProperties';
-import { adaptNativePlusModules, migratedPluginIds } from '../nativePluginPolicy';
 import * as cmState from '@codemirror/state';
 import * as cmView from '@codemirror/view';
 import * as cmLanguage from '@codemirror/language';
@@ -47,7 +46,7 @@ import { createLoadingElement } from '../loadingElement';
 
 export type PluginStatus = {
   id: string;
-  state: 'loading' | 'loaded' | 'disabled' | 'error' | 'unsupported' | 'builtin';
+  state: 'loading' | 'loaded' | 'disabled' | 'error' | 'unsupported';
   error?: string;
 };
 const listeners = new Set<() => void>();
@@ -604,16 +603,7 @@ Object.assign(window, {
     },
   },
 });
-export const nativePluginReplacements:Record<string,string>={
-  'obsidian-latex':'已由内置 MathJax 宏包与导言区接管',
-  ...migratedPluginIds,
-  'fuzzy-chinese-pinyin':'已由内置中文搜索接管',
-  'obsidian-latex-suite':'已由内置公式与片段接管',
-  'obsidian-linter':'已由内置文档格式化接管',
-  'interactive-js':'已由内置 JavaScript 执行与交互控件接管',
-};
-export async function loadPlugin(id:string,manifest:any){
-  if(nativePluginReplacements[id]){pluginStatuses.set(id,{id,state:'builtin',error:nativePluginReplacements[id]});changed();return;}
+export async function loadPlugin(id: string, manifest: any) {
   if (loaded.has(id)) return;
   if (pending.has(id)) return pending.get(id);
   const operation = (async () => {
@@ -664,16 +654,6 @@ export async function loadPlugin(id:string,manifest:any){
       const Type = module.exports.default ?? module.exports;
       instance = new Type(sharedApp, manifest);
       if (!(instance instanceof Plugin)) throw new Error('Plugin must extend shale.Plugin');
-      if (id === 'local-latex-renderer') {
-        // Preserve its data and complete local TeX compiler. Only its duplicated
-        // MathJax registration is replaced; do not write an emptied preamble.
-        const { ensureWriting } = await import('../writing/config');
-        await ensureWriting();
-        if (typeof (instance as any).initializeMathJaxPreamble !== 'function')
-          throw new Error('Local LaTeX Renderer MathJax adapter is incompatible with this version');
-        (instance as any).initializeMathJaxPreamble = async () => {};
-      }
-      if (id === 'obsidian-plus') adaptNativePlusModules(instance);
       sharedApp.plugins.plugins[id] = instance;
       sharedApp.plugins.manifests[id] = manifest;
       await instance.load();
@@ -716,8 +696,7 @@ export function unloadPlugin(id: string) {
     changed();
   }
 }
-export async function setPluginEnabled(id:string,enabled:boolean){
-  if(nativePluginReplacements[id])throw new Error(nativePluginReplacements[id]+'，请使用原生设置');
+export async function setPluginEnabled(id: string, enabled: boolean) {
   await api.setPluginEnabled(id, enabled);
   if (enabled) {
     const { plugins } = await api.listPlugins();

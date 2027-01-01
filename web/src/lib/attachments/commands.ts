@@ -1,12 +1,9 @@
 import { ApiError, request } from '../api';
 import { useStore } from '../store';
-import { workspaceMaintenanceBlockers } from '../vaultMaintenance';
+import { settledMaintenanceBlockers } from '../vaultMaintenance';
 import type { CleanupPreview, CleanupResult } from './types';
 
 let running = false;
-const WRITES_PENDING = '仍有写入请求未完成';
-const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
-
 /** Blocking scan issues grouped by message, so one repeated cause is shown once with its count and a sample path. */
 function describeBlocking(issues: CleanupPreview['issues']): string {
   const groups = new Map<string, { count: number; path: string }>();
@@ -26,24 +23,10 @@ export async function cleanUnusedImages(): Promise<void> {
   let executing = false;
   let result: CleanupResult | undefined;
   try {
-    // An autosave or workspace write that is merely in flight settles within moments; only wait for that cause.
-    let blockers = workspaceMaintenanceBlockers();
-    for (let attempt = 0; attempt < 8 && blockers.length && blockers.every(item => item === WRITES_PENDING); attempt++) {
-      await wait(500); blockers = workspaceMaintenanceBlockers();
-    }
+    const blockers = await settledMaintenanceBlockers();
     if (blockers.length) { notify('未清理：' + blockers.join('；'), 7000); return; }
     notify('正在检查未引用的图片和 HTML…', 0);
-    // Complete source scan first; the server rechecks under an exclusive Vault
-    // lease before moving any image, using its existing recoverable trash.
-    let preview: CleanupPreview;
-    for (let attempt = 0; ; attempt++) {
-      preview = await request<CleanupPreview>('/api/attachments/scan', { method: 'POST', body: JSON.stringify({}) });
-      // The server asks this window for in-flight writes at scan time; a write that started meanwhile is transient.
-      const blocking = preview.issues.filter(item => item.blocking);
-      const transient = blocking.length > 0 && blocking.every(item => item.code === 'workspace' && item.message === WRITES_PENDING);
-      if (preview.canExecute || !transient || attempt >= 6) break;
-      await wait(1000);
-    }
+    const preview = await request<CleanupPreview>('/api/attachments/scan', { method: 'POST', body: '{}' });
     if (!preview.canExecute) { notify('未清理：引用扫描不完整：' + describeBlocking(preview.issues), 10000); return; }
     if (!preview.candidates.length) { notify('没有发现未引用的图片或 HTML'); return; }
     executing = true;

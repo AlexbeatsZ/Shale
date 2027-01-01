@@ -41,10 +41,6 @@ export interface CleanupHost {
   /** Must drain writers/updates then exclude other mutations/root changes for the callback.
    * Must coordinate editor sessions; a stub Promise callback is unsafe. */
   withExclusiveMutation<T>(work: () => Promise<T>): Promise<T>;
-  /** Rechecked immediately before every move while holding the lease. */
+  /** Check the workspace once after validation, before the batch moves. */
   assertWorkspaceSafe(): Promise<void>;
-  /** Optional schema-specific supplement. null falls back to conservative literal
-   * discovery; explicit unresolved dynamic dependencies still block execution. */
-  readPluginReferences?(pluginId: string, path: string, content: string):
-    Promise<{ references: { target: string; relative: boolean }[]; issues: CleanupIssue[]; protectedExtensions?: string[] } | null>;
 }

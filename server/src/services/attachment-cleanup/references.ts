@@ -1,3 +1,5 @@
+import { relative as relativePath, isAbsolute, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { analyzeMarkdown, blockContainers, extractMetadata, parseYamlSource, stripQuotePrefix } from '@shale/markdown-core';
 import type { CleanupIssue } from './types.js';
 import { collectMarkupReferences, collectCssReferences } from './markup.js';
@@ -7,14 +9,22 @@ export interface Reference { target: string; relative: boolean }
 export interface ReferenceCollection { references: Reference[]; issues: CleanupIssue[]; protectedExtensions?: string[] }
 
 /** Use the shared target resolver later; this layer only decodes source syntax. */
-export function collectReferences(path: string, raw: string, options: { literalData?: boolean } = {}): ReferenceCollection {
+export function collectReferences(path: string, raw: string, options: { literalData?: boolean; vaultRoot?: string } = {}): ReferenceCollection {
   const references: Reference[] = [], issues: CleanupIssue[] = [], protectedExtensions = new Set<string>();
   const fail = (code: string, message: string) => issues.push({ path, code, message,
     blocking: !(options.literalData && ['css-syntax', 'css-escape', 'srcset-syntax', 'srcset'].includes(code)) });
   const add = (value: string, relative = false, wiki = false) => {
     let target = value.trim().replace(/^<([\s\S]*)>$/, '$1');
     if (wiki) target = target.split(/(?<!\\)\|/, 1)[0];
-    if (!target || /^(?:https?:|data:|mailto:|blob:|tel:|ftp:|\/\/)/i.test(target)) return;
+    // The editor also opens file URLs. Keep explicit links into this Vault.
+    if (options.vaultRoot && /^file:/i.test(target)) {
+      let local: string;
+      try { local = relativePath(options.vaultRoot, fileURLToPath(target)); } catch { return; }
+      if (isAbsolute(local) || local.startsWith('..' + sep) || local === '..' || !local) return;
+      references.push({ target: local.split(sep).map(encodeURIComponent).join('/'), relative: false });
+      return;
+    }
+    if (!target || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(target)) return;
     if (/\$\{|<%|\{\{/.test(target)) {
       const ext = target.match(/\.([a-z\d]{1,12})(?:[?#][^}]*)?$/i)?.[1].toLowerCase();
       if (ext) {
@@ -27,9 +37,6 @@ export function collectReferences(path: string, raw: string, options: { literalD
     target = target.replace(/\\([!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~ ])/g,
       (_, char: string) => encodeURIComponent(char));
     if (!target || target.startsWith('#')) return;
-    if (/^[a-z][a-z\d+.-]*:/i.test(target)) {
-      fail('indirect-url', '无法确定本地协议或脚本 URL 的附件依赖：' + target.slice(0, 120)); return;
-    }
     target = target.split(/[?#]/, 1)[0];
     try { target = decodeURIComponent(target); }
     catch { fail('encoding', '链接包含无法判定的 URL 编码：' + target.slice(0, 120)); return; }
@@ -55,7 +62,7 @@ export function collectReferences(path: string, raw: string, options: { literalD
       else for (const ext of ['png', 'jpg', 'jpeg', 'pdf', 'svg', 'eps']) add(m[2] + '.' + ext, true);
     }
     // SVG/HTML are markup, not Markdown: Lezer would read prefixed element names such as <ns0:defs> or <rdf:RDF> as
-    // autolinks with a custom protocol and block the whole cleanup. Their real references are the attributes and url()
+    // autolinks. Their real references are the attributes and url()
     // forms scanned below.
     const markupFile = /\.(?:svg|html?)$/i.test(path);
     let markup = text;
@@ -83,8 +90,6 @@ export function collectReferences(path: string, raw: string, options: { literalD
           }
         } else if (language === 'css') collectCssReferences(body, add, fail);
         else if (language === 'html' || language === 'svg') collectMarkupReferences(body, false, add, fail);
-        else if (['dataview', 'dataviewjs', 'templater'].includes(language) && !options.literalData)
-          fail('dynamic-reference', '存在动态查询，无法证明附件未被间接引用');
         else collectMarkupReferences(body, false, add, (code, message) => {
           if (code !== 'dynamic-reference') fail(code, message);
         });
@@ -140,7 +145,6 @@ export function collectReferences(path: string, raw: string, options: { literalD
       const document = parseYamlSource(text);
       if (document.errors.length || document.warnings.length) throw new Error('YAML 无效或包含未知标签');
       strings(document.toJS({ maxAliasCount: 100 }));
-      if (ext === 'base') fail('base-query', 'Base 查询可能动态引用附件；本轮仅保护，不清理');
     } else {
       textTargets(text);
       if (/^---\s*\n/.test(text)) {

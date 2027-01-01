@@ -70,12 +70,12 @@ function withGitLock<T>(fn: () => Promise<T>, holdVaultWrite = true): Promise<T>
 // callers that already hold the lock (e.g. syncImpl) call the *Impl directly to
 // avoid re-entering the queue and dead-locking.
 export const status = (): Promise<GitStatus> => queueGit(statusImpl);
-export const pull = (): Promise<string> => withGitLock(async () => { await requireGitTransport(); return pullImpl(); });
+export const pull = (): Promise<string> => withGitLock(() => pullImpl());
 export const push = (): Promise<string> => withGitLock(pushImpl, false);
 export const commitAll = (message?: string): Promise<string> => withGitLock(() => commitAllImpl(message));
 export const init = (): Promise<void> => withGitLock(initImpl);
 export const sync = (message?: string): Promise<{ ok: boolean; log: string[] }> =>
-  queueGit(async () => await nativeSyncEnabled() ? backupImpl(message) : syncImpl(message));
+  queueGit(async () => (await fileSyncPreferences()).enabled ? backupImpl(message) : syncImpl(message));
 
 /** Connection files hold access tokens. Git backup never records them; file sync still carries them between devices. */
 const CREDENTIAL_CONFIGURATION_PATHS = [FILE_SYNC_CONFIGURATION_PATH, GIT_CONFIGURATION_PATH];
@@ -95,14 +95,6 @@ async function excludeCredentialConfigurations(client: SimpleGit): Promise<void>
     await fs.appendFile(exclude, (existing && !existing.endsWith('\n') ? '\n' : '') + missing.join('\n') + '\n');
   }
   await client.raw(['rm', '--cached', '--ignore-unmatch', '-q', '--', ...CREDENTIAL_CONFIGURATION_PATHS]);
-}
-
-async function nativeSyncEnabled(): Promise<boolean> {
-  return (await fileSyncPreferences()).enabled;
-}
-
-async function requireGitTransport(): Promise<void> {
-  if (await nativeSyncEnabled()) throw Object.assign(new Error('文件同步已启用，Git 仅用于备份；请先停用文件同步再拉取或克隆'), { status: 409 });
 }
 
 async function backupImpl(message?: string): Promise<{ ok: boolean; log: string[] }> {
@@ -279,7 +271,6 @@ async function initImpl(): Promise<void> {
 
 export async function clone(): Promise<void> {
   const root = await getVaultRoot();
-  await requireGitTransport();
   const original = await inspectCloneTarget(root);
   const settings = await gitPreferences();
   const remote = authedRemote(settings);
@@ -304,7 +295,6 @@ export async function clone(): Promise<void> {
       if (vaultPathKey(await getVaultRoot()) !== vaultPathKey(root)) throw cloneConflict('克隆期间 Vault 已切换');
       const target = await inspectCloneTarget(root);
       if (!sameCloneTarget(original, target)) throw cloneConflict('克隆期间 Vault 配置已修改，请重试');
-      await requireGitTransport();
       await publishClone(root, checkout, target, entries);
     }, { unattended: true });
   } catch (error) {
@@ -562,10 +552,8 @@ export function scheduleAutoCommitOnSave(): void {
       const origin = await scheduledRoot;
       if (origin && vaultPathKey(await getVaultRoot()) !== origin) return;
       const s = await gitPreferences();
-      if (!s.enabled || !s.autoCommitOnSave || await nativeSyncEnabled()) return;
-      // Full sync (pull→merge→push), not a bare push: pushing without first
-      // integrating the remote is exactly what left the repo permanently rejected
-      // ("fetch first") once another device had pushed in the meantime.
+      if (!s.enabled || !s.autoCommitOnSave) return;
+      // sync() already chooses device backup or Git transport from the Vault settings.
       if (s.remote) {
         const result = await sync();
         if (!result.ok) console.warn('[git] auto-sync failed:', result.log.join(' | '));

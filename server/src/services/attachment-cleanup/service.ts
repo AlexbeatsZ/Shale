@@ -5,7 +5,6 @@ import { getSettings } from '../settings.js';
 import { trash } from '../vault.js';
 import { getVaultRoot, readFileSnapshot, resolveInVault } from '../vaultFile.js';
 import { collectReferences } from './references.js';
-import { readKnownPluginReferences } from './pluginReaders.js';
 import type { Candidate, CleanupHost, CleanupIssue, CleanupPreview, CleanupResult, CleanupState } from './types.js';
 
 const SOURCE_EXTENSIONS = new Set(['md', 'markdown', 'canvas', 'json', 'yaml', 'yml', 'base', 'css', 'html', 'htm', 'txt', 'svg', 'tex', 'sty', 'cls', 'bib']);
@@ -76,50 +75,20 @@ export class AttachmentCleanupService {
       const originals = new Map(prior.preview.candidates.map((item) => [item.path, item]));
       if (selected.some((p) => !originals.has(p))) reject('所选路径不属于本次扫描', 400);
       return this.host.withExclusiveMutation(async () => {
-        await this.host.assertWorkspaceSafe();
+        // Validate the scan once under the writer lease. Moving an attachment changes
+        // directory membership, so subsequent checks concern only the file being moved.
         this.assertState(prior, await this.host.captureState());
-        // Scan all current sources again. No graph-only or cached-body deletion decisions.
-        const current = await this.scan();
-        if (!current.preview.canExecute) reject('执行前引用检查失败，未移动任何文件：' + current.preview.issues.filter((i) => i.blocking).map((i) => i.message).join('；'));
-        const fresh = new Map(current.preview.candidates.map((item) => [item.path, item]));
-        for (const p of selected) if (!fresh.has(p) || fresh.get(p)!.revision !== originals.get(p)!.revision)
-          reject('附件已被引用或内容已变化，请重新扫描：' + p);
-        // Stable full-source/directory snapshot is required before the first mutation.
-        await this.verifyStamps(current);
+        if ((await getSettings()).vault.trash !== prior.trashDirectory) reject('回收站配置已变化');
+        await this.verifyStamps(prior);
+        await this.host.assertWorkspaceSafe();
         const result: CleanupResult = { moved: [], failed: [], stopped: null };
         for (const p of selected) {
           try {
-            await this.host.assertWorkspaceSafe();
-            if ((await getVaultRoot()) !== current.state.root || this.host.getCatalog() !== current.catalog)
-              reject('Vault 或索引已切换');
-            if ((await getSettings()).vault.trash !== current.trashDirectory) reject('回收站配置已变化');
-            // vault.trash owns the move; validate its destination through the same
-            // realpath/traversal guard before handing control to it.
-            await resolveInVault(path.posix.join(current.trashDirectory, p));
-            // Detect external edits even if watcher delivery is delayed. Moves alter parent
-            // directory stamps, so rebase just those after our own successful trash operation.
-            await this.verifyStamps(current);
+            await resolveInVault(path.posix.join(prior.trashDirectory, p));
             if ((await this.candidate(p)).revision !== originals.get(p)!.revision) reject('附件内容已变化');
             moveAttempted = true;
             const trashPath = await trash(p); // Always trash, regardless of deleteMode.
             result.moved.push({ path: p, trashPath });
-            current.stamps.delete(p);
-            const parent = path.posix.dirname(p), key = parent === '.' ? '' : parent;
-            current.directories.get(key)?.delete(path.posix.basename(p));
-            const touched = new Set(['', key]);
-            // A configured nested trash path may create previously absent ancestors.
-            // Expect only that known chain, never adopt arbitrary new disk members.
-            const parts = current.trashDirectory.split('/');
-            for (let i = 0; i < parts.length; i++) {
-              const ancestor = parts.slice(0, i).join('/'), child = parts.slice(0, i + 1).join('/');
-              if (!current.directories.has(ancestor)) current.directories.set(ancestor, new Set());
-              if (!under(child, current.trashDirectory)) current.directories.get(ancestor)!.add(parts[i]);
-              touched.add(ancestor);
-            }
-            // Check membership BEFORE rebasing our directory mtime. A concurrently
-            // created source must not disappear behind our own expected rename event.
-            await this.verifyDirectories(current);
-            for (const dir of touched) current.stamps.set(dir, stampOf(await fs.lstat(await resolveInVault(dir))));
           } catch (error) {
             result.failed.push({ path: p, message: errorMessage(error) });
             result.stopped = '任务已停止；其余附件未移动。已移动的附件可从回收站恢复。';
@@ -183,7 +152,6 @@ export class AttachmentCleanupService {
     const stamps = new Map<string, string>(), directories = new Map<string, Set<string>>(), referenced = new Set<string>();
     const protectedExtensions = new Set<string>(), htmlCandidates = new Set<string>();
     const links = new Map<string, Set<string>>();
-    const pluginData = new Map<string, string>();
     const sources = new Set<string>(), possible: string[] = [];
     const issue = (p: string, code: string, message: string, blocking = true) => issues.push({ path: p, code, message, blocking });
     for (const blocker of state.blockers) issue('', 'workspace', blocker);
@@ -244,13 +212,8 @@ export class AttachmentCleanupService {
           if (entry.isDirectory()) { await scanConfig(p); continue; }
           if (!entry.isFile()) { issue(p, 'config-type', '未知配置文件类型'); continue; }
           if (under(p, '.shale/plugins')) {
-            const parts = p.split('/'), pluginId = parts[2], local = parts.slice(3).join('/');
             protectedItems.push({ path: p, reason: '插件资源或数据，永不作为候选' });
-            // Presence/implementation assets are not evidence of data dependencies.
-            if (local === 'main.js' || local === 'manifest.json') continue;
-            if (local === 'styles.css') { sources.add(p); continue; }
-            if (SOURCE_EXTENSIONS.has(extOf(p))) { pluginData.set(p, pluginId); sources.add(p); }
-            else issue(p, 'plugin-opaque', '私有插件文件已保护；未声明为受支持引用源', false);
+            if (!p.endsWith('/manifest.json') && SOURCE_EXTENSIONS.has(extOf(p))) sources.add(p);
           } else if (SOURCE_EXTENSIONS.has(extOf(p))) sources.add(p);
           else { protectedItems.push({ path: p, reason: '未知配置格式' }); issue(p, 'unknown-config', '未知配置已保护；未解析其私有内部依赖', false); }
         }
@@ -269,13 +232,7 @@ export class AttachmentCleanupService {
         const snapshot = await readFileSnapshot(p), after = await this.fileStat(p);
         if (stampOf(before) !== stampOf(after)) throw new Error('读取期间引用源发生变化');
         stamps.set(p, stampOf(after));
-        let collection;
-        if (pluginData.has(p)) {
-          collection = await this.host.readPluginReferences?.(pluginData.get(p)!, p, snapshot.content)
-            ?? readKnownPluginReferences(pluginData.get(p)!, p, snapshot.content);
-          if (!collection) issue(p, 'plugin-data', '插件数据已保护并收集显式引用；不推断未声明的私有依赖', false);
-        }
-        collection ??= collectReferences(p, snapshot.content);
+        const collection = collectReferences(p, snapshot.content, { vaultRoot: state.root, literalData: under(p, '.shale/plugins') });
         issues.push(...collection.issues); scannedSources++;
         for (const ext of collection.protectedExtensions ?? []) protectedExtensions.add(ext.toLowerCase());
         for (const ref of collection.references) {

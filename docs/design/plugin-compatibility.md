@@ -1,19 +1,8 @@
 # 现用 Shale 插件兼容宿主
 
-2026-10-22：Interactive JS 0.1.0 已迁入原生代码块宿主、可信 JS 运行与便捷 widgets。
-普通 JS 使用现有 CodeMirror；`js-widget` / `javascript-widget` 和旧 `// @obsidian-js`
-显式块由内置实现接管，原插件不再重复加载。原文件和启用配置保留。只有类型与隔离
-构建检查；实际控件、图表及原笔记验收尚未进行。详见 [原生 JS](native-javascript.md)。
+PRD 1.218 起，加载器按仓库的启用列表运行插件，设置页显示实际开关。保留平台、宿主能力和插件接口检查。删除同名功能拦截、Plus 版本限制和对 Plus、Local LaTeX Renderer 内部方法的改写。已有插件文件和启用列表保持原样。
 
-2026-10-22：`fuzzy-chinese-pinyin` 已由原生中文搜索取代；加载器阻止重复执行，
-保留原插件文件与 Shale 启用配置。下方原包加载记录仅为历史证据。
-详见 [内置中文搜索](chinese-search.md)。
-
-2026-10-22：LaTeX Suite 与 Linter 已迁入原生公式/片段和文档格式化模块；加载器同样
-跳过原包，设置页显示“内置接管”。片段与格式化统一使用 LaTeX Suite 替换语义，
-旧 Linter 正则替换在首次导入配置时转换，原插件文件及启用配置保留。
-详见 [原生写作能力](native-writing.md)。下方原包加载结果及 `mk` 失败记录是历史证据；
-原生输入、IME 和完整工作流仍待用户统一验收。
+内置[中文搜索](chinese-search.md)、[写作](native-writing.md)、[模板](native-templates.md)和 [JS](native-javascript.md) 各按自己的配置运行。用户同时开启相似功能时，双方都能响应同一事件。下方原插件版本与加载结果为历史记录。
 
 ## 范围与依据
 

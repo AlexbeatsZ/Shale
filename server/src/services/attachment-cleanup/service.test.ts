@@ -2,6 +2,7 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { pathToFileURL } from 'node:url';
 
 const state = vi.hoisted(() => ({ root: '' }));
 vi.mock('../settings.js', () => ({
@@ -73,6 +74,7 @@ async function previewOf(files: Record<string, string>) {
   for (const [name, content] of Object.entries(files)) {
     await fs.mkdir(path.dirname(path.join(state.root, name)), { recursive: true });
     await fs.writeFile(path.join(state.root, name), content);
+    if (name.startsWith('.shale/')) continue;
     // The real catalog indexes folders but never dotfiles.
     for (let dir = path.dirname(name); dir !== '.'; dir = path.dirname(dir)) catalog.putPath(dir, true);
     if (!path.basename(name).startsWith('.')) catalog.putPath(name);
@@ -102,16 +104,65 @@ it('real-vault shapes do not block a cleanup: hidden manifests, namespaced SVG m
   expect(preview.candidates.map(item => item.path).sort()).toEqual(['art/drawing.svg', 'unused.png']);
 });
 
-it('a hidden manifest that names an image protects it, and Dataview fences still block execution', async () => {
+it('a hidden manifest that names an image protects it', async () => {
   const protectedImage = await previewOf({
     'Deck/.virtual-document.json': JSON.stringify({ title: 'Deck', streams: [{ title: '图', files: ['cover.png'] }] }),
     'Deck/cover.png': 'image',
     'Deck/loose.png': 'image',
   });
   expect(protectedImage.candidates.map(item => item.path)).toEqual(['Deck/loose.png']);
-  const dynamic = await previewOf({ 'a.md': '```dataviewjs\ndv.pages()\n```\n', 'x.png': 'image' });
-  expect(dynamic.canExecute).toBe(false);
-  expect(dynamic.issues.some(issue => issue.code === 'dynamic-reference' && issue.blocking)).toBe(true);
+});
+
+it('uses explicit links in queries and plugin settings regardless of plugin name or schema', async () => {
+  const preview = await previewOf({
+    'a.md': '```dataviewjs\ndv.pages()\n```\n```templater\n![[template.png]]\n```\n[open](customapp://action)',
+    'notes.base': 'cover: query.png',
+    '.shale/plugins/obsidian-linter/data.json': JSON.stringify({ custom: 'plugin.png' }),
+    '.shale/plugins/another/data.json': JSON.stringify(['![[other.png]]']),
+    '.shale/plugins/another/icon.png': 'plugin asset',
+    'query.png': 'image', 'template.png': 'image', 'plugin.png': 'image', 'other.png': 'image', 'unused.png': 'image',
+  });
+  expect(preview.issues.filter(item => item.blocking)).toEqual([]);
+  expect(preview.candidates.map(item => item.path)).toEqual(['unused.png']);
+});
+
+it('counts file URLs into the Vault and ignores external destinations', async () => {
+  const inside = pathToFileURL(path.join(state.root, 'art', 'local image.png'));
+  const outside = pathToFileURL(path.join(fixture, 'other.png'));
+  const preview = await previewOf({
+    'note.md': `![](${inside})\n![](${outside})`,
+    'art/local image.png': 'image', 'other.png': 'image',
+  });
+  expect(preview.canExecute).toBe(true);
+  expect(preview.candidates.map(item => item.path)).toEqual(['other.png']);
+});
+
+it('validates a batch once and aborts before the first move when a new reference appeared', async () => {
+  const catalog = new VaultCatalog();
+  const paths = Array.from({ length: 12 }, (_, i) => i + '.png');
+  for (const name of ['note.md', ...paths]) {
+    await fs.writeFile(path.join(state.root, name), 'initial');
+    catalog.putPath(name);
+  }
+  const assertWorkspaceSafe = vi.fn(async () => {});
+  const service = new AttachmentCleanupService({ getCatalog: () => catalog, assertWorkspaceSafe,
+    captureState: async () => ({ root: state.root, generation: 'stable', blockers: [] }),
+    withExclusiveMutation: async work => work() });
+  try {
+    const stale = await service.preview('test');
+    await fs.writeFile(path.join(state.root, 'note.md'), '![[0.png]]');
+    await expect(service.execute(stale.token, paths, 'test')).rejects.toMatchObject({ code: 'CLEANUP_NOT_STARTED' });
+    expect(await fs.readdir(state.root)).not.toContain('.trash');
+    const fresh = await service.preview('test');
+    const readdir = vi.spyOn(fs, 'readdir');
+    try {
+      const result = await service.execute(fresh.token, paths.slice(1), 'test');
+      expect(result.moved).toHaveLength(paths.length - 1);
+      expect(readdir.mock.calls.filter(([dir]) => dir === state.root)).toHaveLength(1);
+      expect(assertWorkspaceSafe).toHaveBeenCalledTimes(1);
+    } finally { readdir.mockRestore(); }
+    expect(await fs.readFile(path.join(state.root, '0.png'), 'utf8')).toBe('initial');
+  } finally { service.dispose(); }
 });
 
 it('includes orphan HTML and orphan HTML cycles but protects referenced HTML and their dependencies', async () => {

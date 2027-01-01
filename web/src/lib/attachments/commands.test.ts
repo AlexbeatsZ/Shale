@@ -6,7 +6,7 @@ const mock = vi.hoisted(() => ({
 }));
 vi.mock('../api', async importOriginal => ({ ...await importOriginal<typeof import('../api')>(), request: mock.request }));
 vi.mock('../store', () => ({ useStore: { getState: () => ({ notify: mock.notify, loadTree: mock.loadTree }) } }));
-vi.mock('../vaultMaintenance', () => ({ workspaceMaintenanceBlockers: () => mock.blockers }));
+vi.mock('../vaultMaintenance', () => ({ settledMaintenanceBlockers: async () => mock.blockers }));
 
 import { attachmentCleanupCommands, cleanUnusedImages } from './commands';
 import { ApiError } from '../api';
@@ -31,21 +31,12 @@ it('the existing shortcut invokes scan and execute without any modal or exclusio
   expect(mock.notify.mock.lastCall?.[0]).toContain('1 个');
 });
 
-it('a write that is merely in flight is waited out, then the scan retried, instead of failing the cleanup', async () => {
-  vi.useFakeTimers();
-  try {
-    mock.blockers = ['仍有写入请求未完成'];
-    mock.request.mockResolvedValueOnce({ token: '', candidates: [], canExecute: false,
-      issues: [{ blocking: true, code: 'workspace', path: '', message: '仍有写入请求未完成' }] })
-      .mockResolvedValueOnce({ token: 't', candidates: [], canExecute: true, issues: [] });
-    const done = cleanUnusedImages();
-    await vi.advanceTimersByTimeAsync(500);
-    mock.blockers = [];
-    await vi.advanceTimersByTimeAsync(1500);
-    await done;
-    expect(mock.request).toHaveBeenCalledTimes(2);
-    expect(mock.notify.mock.lastCall?.[0]).toContain('没有发现');
-  } finally { vi.useRealTimers(); }
+it('reports a busy workspace without restarting a full scan based on message text', async () => {
+  mock.request.mockResolvedValueOnce({ token: '', candidates: [], canExecute: false,
+    issues: [{ blocking: true, code: 'workspace', path: '', message: '仍有写入请求未完成' }] });
+  await cleanUnusedImages();
+  expect(mock.request).toHaveBeenCalledOnce();
+  expect(mock.notify.mock.lastCall?.[0]).toContain('仍有写入请求未完成');
 });
 
 it('repeated blocking causes are reported once with their count and a sample path', async () => {
@@ -103,15 +94,8 @@ it('preserves the known result if refreshing the file tree fails', async () => {
 });
 
 it('claims the running guard before waiting for an autosave', async () => {
-  vi.useFakeTimers();
-  try {
-    mock.blockers = ['仍有写入请求未完成'];
-    const pending = cleanUnusedImages();
-    await cleanUnusedImages();
-    expect(mock.notify.mock.lastCall?.[0]).toBe('附件清理已在进行中');
-    mock.blockers = [];
-    mock.request.mockResolvedValueOnce({ token: 't', candidates: [], canExecute: true, issues: [] });
-    await vi.advanceTimersByTimeAsync(500); await pending;
-    expect(mock.request).toHaveBeenCalledOnce();
-  } finally { vi.useRealTimers(); }
+  mock.request.mockResolvedValueOnce({ token: 't', candidates: [], canExecute: true, issues: [] });
+  await Promise.all([cleanUnusedImages(), cleanUnusedImages()]);
+  expect(mock.notify).toHaveBeenCalledWith('附件清理已在进行中');
+  expect(mock.request).toHaveBeenCalledOnce();
 });

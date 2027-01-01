@@ -31,7 +31,7 @@ it('keeps executable directives, invalid JS, literal paths and ordinary dynamic 
   expect(collectReferences('note.md', '```js-widget\nconst target = "assets/kept.png"\n```').references)
     .toContainEqual({ target: 'assets/kept.png', relative: true });
   for (const source of ['<script>load(name)</script>', '<script type="text/javascript; charset=utf-8">load(name)</script>',
-    '<script type="application/x-javascript">load(name)</script>', '<base href="assets/">', '<img onerror="load(name)">', '```dataviewjs\ndv.pages()\n```'])
+    '<script type="application/x-javascript">load(name)</script>', '<base href="assets/">', '<img onerror="load(name)">'])
     expect(blockers('note.md', source)).not.toEqual([]);
 });
 

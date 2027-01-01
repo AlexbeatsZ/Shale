@@ -96,13 +96,13 @@ describe('Git as backup, not file transport', { timeout: 30000 }, () => {
     await expect(client.revparse(['--verify', 'HEAD'])).rejects.toThrow();
   });
 
-  it('never commits on save when native file sync is enabled', async () => {
-    vi.useFakeTimers();
-    await fs.writeFile(path.join(fixture.root, 'note.md'), 'do not commit each save');
-    const { scheduleAutoCommitOnSave } = await import('./git.js'); scheduleAutoCommitOnSave();
-    await vi.advanceTimersByTimeAsync(6000);
-    vi.useRealTimers();
-    await expect(simpleGit(fixture.root).revparse(['--verify', 'HEAD'])).rejects.toThrow();
+  it('honors commit on save with file sync enabled', async () => {
+    await fs.writeFile(path.join(fixture.root, 'note.md'), 'save this version');
+    const { scheduleAutoCommitOnSave } = await import('./git.js');
+    scheduleAutoCommitOnSave();
+    await expect.poll(() => simpleGit(fixture.root).show(['HEAD:note.md']).catch(() => ''), {
+      interval: 300, timeout: 15000,
+    }).toBe('save this version');
   });
 
   it('backs up periodically to a per-device branch without pulling remote work into the Vault', async () => {
@@ -125,7 +125,7 @@ describe('Git as backup, not file transport', { timeout: 30000 }, () => {
     await simpleGit(remote).raw(['symbolic-ref', 'HEAD', 'refs/heads/main']);
     const clone = path.join(directory, 'from-remote'); await simpleGit().clone(remote, clone);
     await expect(fs.access(path.join(clone, '.shale/sync.jsonc'))).rejects.toThrow();
-    await expect(git.pull()).rejects.toThrow('仅用于备份'); await expect(git.clone()).rejects.toThrow('仅用于备份');
+    await expect(git.clone()).rejects.toThrow('Vault 已有文件');
     await fs.writeFile(path.join(fixture.root, 'note.md'), 'later backup'); expect((await git.sync()).ok).toBe(true);
     expect(await simpleGit(remote).show([`${backup}:note.md`])).toBe('later backup');
     const other = simpleGit(clone); await other.addConfig('user.name', 'Other'); await other.addConfig('user.email', 'other@localhost');
@@ -137,6 +137,8 @@ describe('Git as backup, not file transport', { timeout: 30000 }, () => {
     expect(await simpleGit(remote).revparse('main')).toBe(remoteHead);
     expect(await simpleGit(remote).show([`${backup}:note.md`])).toBe('divergent backup');
     await expect(fs.access(path.join(fixture.root, 'other.md'))).rejects.toThrow();
+    await expect(git.pull()).resolves.toContain('Pulled:');
+    expect(await fs.readFile(path.join(fixture.root, 'other.md'), 'utf8')).toBe('remote-only note');
   });
 });
 
@@ -201,6 +203,7 @@ describe('Git clone into a new Vault', { timeout: 30000 }, () => {
     const gitPath = path.join(fixture.root, '.shale/git.jsonc');
     const syncPath = path.join(fixture.root, '.shale/sync.jsonc');
     const gitConfig = '// save in Settings\n' + await fs.readFile(gitPath, 'utf8');
+    await fs.writeFile(syncPath, JSON.stringify({ enabled: true, endpoints: ['http://127.0.0.1:18744'], token: 'fixture-only-git-token-0123456789-abcdef' }));
     const syncConfig = await fs.readFile(syncPath);
     await fs.writeFile(gitPath, gitConfig);
     const { bindMaintenanceClients, maintenanceClientMessage } = await import('./vaultMaintenance.js');

@@ -18,11 +18,8 @@ plugin runtime, DOM patching and frontmatter serializer were not copied.
 Native preferences live in the existing settings service under the current Vault key;
 absent settings start with both features enabled. 2026-11-26 (PRD 1.71) removed the
 one-time Plus `data.json` import (`readLegacyTagPreferences`) and the `migration` field.
-The coordinator's pinned Plus adapter suppresses only these two child modules
-(other separately migrated children have their own adapters), preserving STEM
-references, translation, live references and all original configuration. AnyBlock
-now has its own native [Vault-defined block effect](native-block-effects.md)
-Adapter; its personal registrations are independent of this tag Module.
+The plugin host leaves Plus modules intact. The native [block effects](native-block-effects.md)
+and tag features use their own settings.
 
 ## Feature matrix
 

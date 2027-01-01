@@ -4,6 +4,7 @@
 
 ## Goal
 个人使用的 Shale 原生桌面/Android 应用（fork 自 `xnohat/webobsidian`，远程 `AlexbeatsZ/Shale`）。
+- **产品边界**：按用户配置执行 Shale 自己的功能。只根据操作所需的实际条件判断能否完成，不因猜测外部软件、插件或异常用法会发生冲突而提前禁用功能。保留对本次读写目标、权限、未保存内容和实际冲突的检查。
 - 中央与两侧主页提供同样的打开和新建动作，打开内容时在各自标签栏原位替换当前 Homepage。中央使用顶部标签，两侧使用各自竖排标签，侧栏专有固定面板继续归侧栏。桌面端须保留网页浏览、用户脚本文件/URL 导入及自动检查更新。修改宿主或工作区时运行桌面网页浏览回归。删除或停用任一能力需要用户明确同意。设计见 `docs/design/workspace-sidebars.md` 和 `docs/design/web-viewer.md`。
 
 ## Repository Records

@@ -2,7 +2,7 @@
 
 ## PRD1.114 confirmed extension (2026-12-04)
 
-The owner explicitly extends the existing shortcut/action to HTML and HTM, with the same full-Vault recheck and recoverable Trash. No format/save/startup trigger is added. IMAGE_EXTENSIONS remains the image classification; CLEANUP_EXTENSIONS is images plus html/htm and is checked in discovery, selection validation and immediately before moving. All other file types retain their existing protection.
+The owner explicitly extends the existing shortcut/action to HTML and HTM, with the same batch validation and recoverable Trash. No format/save/startup trigger is added. IMAGE_EXTENSIONS remains the image classification; CLEANUP_EXTENSIONS is images plus html/htm and is checked in discovery, selection validation and immediately before moving. All other file types retain their existing protection.
 
 HTML remains a dependency source. HTML reachable from retained source documents protects linked HTML recursively. Orphan cycles and self-links do not make orphan HTML permanent. Literal resource dependencies are conservatively protected even by orphan HTML; an orphan HTML script alone does not block its own removal, while unreadable/invalid sources still block the operation. The historical image-only boundary below is superseded only for these two explicit extensions. Re-review docs/design before reusing another project's implementation.
 
@@ -12,7 +12,7 @@ The original user request and referenced Shale Plus 1.3.1 module `src/unused-ima
 
 The existing native command ID `attachments:cleanup` (including existing shortcut bindings and migrated plugin command aliases) triggers the operation immediately. There is no selection dialog, separate confirmation or folder/extension filter. The application reports progress and final count in its existing toast system, and the built-in Trash can restore moved images. It does not run on startup or automatically in the background.
 
-Implementation: `server/src/services/attachment-cleanup/{types,references,pluginReaders,service}.ts`, `server/src/routes/attachments.ts`, `web/src/lib/attachments/{types,commands}.ts`. The former `AttachmentCleanupDialog` is removed.
+Implementation: `server/src/services/attachment-cleanup/{types,references,service}.ts`, `server/src/routes/attachments.ts`, `web/src/lib/attachments/{types,commands}.ts`. The former `AttachmentCleanupDialog` is removed.
 
 ## Syntax and execution-state correction (2026-12-07)
 
@@ -57,9 +57,10 @@ the native-JavaScript sandbox design before reusing another project's code.
 
 ## Safety and reference detection
 
-Scanning the Vault is read-only. Every Markdown, Canvas, reference-supporting configuration and relevant plugin source is analyzed conservatively; ambiguous links protect all possible image targets. Unknown or dynamic references can block deletion rather than treating unresolved images as unused. The server enforces the image extension allowlist when assembling candidates, before accepting execution paths, and again before moving each image. A successful preview is not enough: execution acquires the existing Vault maintenance lease and repeats reference and file-state checks. Any source edit, open dirty document, failed parser or unexpected filesystem change aborts.
-
-The command submits the current scanner's complete image candidate set for execution. Even when the Vault is configured for permanent deletion, the operation uses the existing Vault Trash only. The user is not asked for per-run approval because the explicit shortcut action is the authorization.
+The shortcut starts one read-only scan. Ambiguous links protect all matching candidates.
+The server checks the image and HTML allowlist during discovery, selection and moves.
+The command sends the complete candidate list without a second prompt. Every move
+uses recoverable Vault Trash even when permanent deletion is the default.
 
 **External-reference limitation:** files moved outside the Vault stop contributing links. In particular, OCR Markdown files temporarily moved to the desktop during review no longer protect their referenced images. Avoid running unused-image cleanup until those Markdown files have been reviewed/restored if their images must remain accessible.
 
@@ -92,9 +93,10 @@ There are no user-defined directory or extension exclusions. All reference sourc
 | Canvas | Strict JSON root with nodes/edges arrays; standard text/file/link/group nodes. File nodes, text-node Markdown and nested strings participate. Unknown/malformed nodes block execution. |
 | Core `.shale` config | Explicit on-demand read because the catalog omits hidden config. JSON/YAML/CSS/text strings contribute positive evidence. Unknown opaque config formats are protected/reported; parse/read failures in supported formats block execution. |
 | Plugin resources | All plugin files are protected. Standard `main.js` and `manifest.json` are implementation assets, not candidates; `styles.css` contributes CSS references. Plugin presence alone does not forbid cleanup. |
-| Plugin data | Protect every plugin file; collect explicit text/JSON evidence. Built-in schema readers cover ten current configurations. Unknown/opaque data is protected/reported without inventing dependencies on all candidates. Actual unbounded dynamic expressions still block execution. Optional host readers supplement supported formats. |
+| Plugin data | All plugins use the same literal reference collector for supported data formats. Private data files remain outside the candidate set. |
 | Dynamic resource targets | A target with a fixed suffix protects all candidates of that extension. An unbounded target blocks execution. TeX image macros/search directories protect image/PDF extensions. |
-| Scripts/dynamic queries | Local custom URL protocols, HTML scripts/base/events without a proven offline policy, unbounded host-Markdown generation, known Dataview/Dataviewjs/Templater fences, Base query files and unsupported expressions block execution. The native `query` fence does not: it only lists other notes' text, and any image it shows is referenced by those notes already. SVG/HTML use parsed attributes/CSS, so prefixed element names such as `<ns0:defs>` are not custom-protocol links. Hidden readable configuration sources (`.virtual-document.json`) are scanned as sources and are never candidates. |
+| Queries and protocols | Dataview, Templater and Base queries contribute literal references. Shale does not execute queries or predict their output. File URLs into the Vault count as references. External protocols are ignored. |
+| Embedded content | Unbounded host Markdown generation and HTML scripts, base or events without a proven offline policy still block cleanup. Hidden readable configuration such as `.virtual-document.json` contributes links and stays outside the candidate set. |
 
 False positives are intentional: a link appearing in examples, comments, code or
 an unreferenced reference definition can protect an attachment. Broken ordinary
@@ -102,21 +104,8 @@ targets are reported; they do not turn an ambiguous target into an unused file.
 Percent-decoding failures and denied local targets block execution. A reference
 reader must not catch a parse/read error and return an empty set.
 
-This coverage does not promise arbitrary opaque-format/plugin-code dependency
-analysis. Unknown files remain protected; an internal scan records that their private dependencies were not parsed. Unknown-file presence alone does not create
-a whole-Vault ban. An observed dynamic resource expression with no bounded target
-scope does block cleanup until that expression is supported. There is no option to
-ignore such a discovered error or bypass it.
-
-Built-in readers cover the actual configuration shapes for `any-block`,
-`fuzzy-chinese-pinyin`, `local-latex-renderer`, `obsidian-latex`,
-`obsidian-latex-suite`, `obsidian-linter`, `obsidian-menu-manager`, `obsidian-plus`,
-`templater-obsidian` and `webviewer-userscripts`. They validate the known top-level
-shape, parse JSON strictly and collect literal configuration/generated-text
-references. They do not evaluate replacement scripts. Webviewer script source is
-isolated-guest code, not Vault Markdown; metadata and storage still contribute
-literal evidence. The copied LaTeX Suite data is from 1.9.8, while the native
-implementation migration targets 1.14.0; the supported data shape is explicit.
+An attachment used only through generated plugin output or opaque private data
+can be moved to Trash. The scan neither executes plugins nor interprets private schemas.
 
 ## Scan consistency and memory
 
@@ -136,46 +125,24 @@ reuse `readFileSnapshot` and its existing lossless UTF-8/revision handling. Stat
 stamps before and after reads and a final directory/source check detect mutation
 during discovery. Any state/root/catalog change makes the preview non-executable.
 
-All work is explicit and sequential rather than an unbounded `Promise.all` over
-the Vault. Large scans and repeated conservative pre-move stat checks can take
-time; no performance measurement or background maintenance claim is made.
-
 ## Unsaved state, execution and failure semantics
 
-Client safety must include all existing DocumentRegistry sessions, unsaved Canvas
-buffers, conflicts and pending requests/writes, not just the active file. The shortcut checks local blockers before scanning, and the service revalidates workspace state and catalog revisions before execution. A server-side maintenance lease then drains in-flight
-mutations, freezes connected clients and checks authoritative clean acknowledgments.
-Unknown/unsafe clients block execution; an execute-body boolean cannot replace
-this check. Root/index/config changes and external watcher events must feed the
-host's epoch/lease guard.
+The client waits for pending mutations through the existing workspace event
+subscription. It checks all document sessions for unsaved changes and conflicts.
+The scan runs once, without retrying based on notification text.
 
-1. An internal read-only scan returns a random session-bound token, expiring after ten minutes. The shortcut does not display a preview or ask for another confirmation.
-2. Execution consumes the token once, validates the entire image candidate set against the server-retained set, acquires the host lease and rechecks root,
-   catalog identity, epoch and all workspace blockers.
-3. A fresh complete source scan repeats reference discovery. Every selected
-   image must still be a candidate with the original stat/content revision.
-   Failure before this point moves nothing.
-4. Before each move, recheck workspace lease safety, root/catalog/trash config,
-   directory membership and source stamps, then stream the candidate revision.
-   Validate the destination through the existing realpath guard, then use only
-   `vault.trash`, which already feeds the canonical update queue. A trash path
-   cannot enter Git metadata or escape the Vault through a symlink.
-5. Own trash events can advance the shared epoch. Do not compare the initial
-   preview epoch after own moves. Remove only the known moved name from the
-   expected parent member set, verify membership, and rebase the affected parent
-   and root stat. A newly created nested trash ancestor chain is the only allowed
-   new directory structure; any extra member still stops execution. External lease
-   violations/root replacement still stop the job.
-6. A move or later safety-check failure stops remaining work. Return moved
-   source/trash paths, failure details and a stopped message. This is a partial
-   operation with recoverable trash contents, not an all-or-nothing filesystem
-   transaction. Retry requires a new preview.
+1. The server retains a single-use, session-bound scan token for ten minutes.
+2. Execution validates the requested paths against that scan and acquires the
+   maintenance lease. Shale drains writes, pauses editing and verifies the Vault,
+   catalog, generation, Trash configuration, directory membership, file stamps
+   and workspace state before moving the batch. A stale scan moves nothing.
+3. For each attachment, check the destination and the file revision, then use
+   `vault.trash`. Stop on failure and report moved paths and the failed item.
+   A retry needs a fresh scan.
 
-Cooperative writers are excluded by the maintenance lease. External tools cannot
-be atomically locked across all operating-system files; watcher guards plus
-directory/stat/content checks reduce that race and stop observed changes. A write
-at the final OS rename boundary cannot be universally excluded by this service.
-Keep sync/external editors quiescent during user acceptance of cleanup.
+Each batch pays for one reference scan and one pre-move validation. The service
+does not recheck every source after every move. External programs can add a
+reference after validation. Restore the attachment from Trash in that case.
 
 The shortcut command prevents concurrent invocations, checks local unsaved-workspace blockers, and reports progress/results via a transient notification. It neither opens nor mounts a modal. A scan failure moves nothing. An execute transport failure does not imply no movement: without a service certification the notification directs users to inspect the Vault Trash before retrying.
 
@@ -184,7 +151,7 @@ The shortcut command prevents concurrent invocations, checks local unsaved-works
 The local-only router uses the server-wide local access check, `asyncHandler`, error
 middleware and strict zod validation:
 
-- `POST /api/attachments/scan`: `{}` (internal scan, images only, no exclusions).
+- `POST /api/attachments/scan`: `{}` (internal scan of images and HTML).
 - `POST /api/attachments/execute`: `{token, paths, confirm: true}`.
 
 Restore through the existing Trash modal (`setTrash(true)`),

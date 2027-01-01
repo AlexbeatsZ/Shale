@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-31（后台同步不中断编辑）
+Cập nhật lần cuối: 2026-12-31（插件和内置功能独立配置）
+
+- [x] PRD 1.218 插件与原生模板独立运行，文件同步开启时保留 Git 操作，附件清理按批核对一次。
 
 - [x] PRD 1.217 删除目录归属推断、休眠暂停和同步时的窗口锁定，已验证并发保存及可信插件模式下的双向自动同步。
 
@@ -1466,6 +1468,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2026-12-31 PRD 1.218 删除根据插件名称或其他功能开关推断冲突的限制。
 
 - 2026-12-31 PRD 1.217 简化文件同步和编辑协调。
 

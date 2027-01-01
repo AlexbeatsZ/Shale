@@ -679,6 +679,17 @@ test.describe('empty Vault', () => {
   });
 });
 
+test('Git actions stay available with native file sync enabled', async ({ page }) => {
+  await page.route('**/api/file-sync', route => route.fulfill({ json: { status: { enabled: true } } }));
+  await state(page, 'setSettings', true);
+  const settings = page.locator('.settings-modal');
+  await settings.getByRole('button', { name: 'Git 备份与版本', exact: true }).click();
+  await expect(settings.getByRole('button', { name: '立即备份', exact: true })).toBeVisible();
+  await expect(settings.getByRole('button', { name: '克隆', exact: true })).toBeEnabled();
+  await expect(settings.getByRole('button', { name: '拉取', exact: true })).toBeEnabled();
+  await expect(settings.getByText('保存时自动提交', { exact: true })).toBeVisible();
+});
+
 test('Git actions stop on failed autosave and a failed draft survives page navigation for retry', async ({ page }) => {
   await page.evaluate(async () => {
     const modulePath = '/src/lib/api.ts'; const { api } = await import(modulePath);
