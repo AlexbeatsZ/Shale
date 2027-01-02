@@ -19,7 +19,7 @@ import { parentFolder, agentPage, answerReadingText, forkAgentPage, answerNumber
 import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
 import { type AnswerAction, conversation } from '../lib/agentConversation';
 import { isBoard } from '../lib/board';
-import { boardPagePin } from '../lib/boardPin';
+import { boardPagePin, subscribeBoardSelectionPin } from '../lib/boardPin';
 import { capturePin, isBoardPin, pinError, samePin as same, type Pin } from '../lib/agentPins';
 import { EditorView } from '@codemirror/view';
 import { bindPageNavigation, hasPendingNavigation, revealMessageRange } from '../lib/fragmentNavigation';
@@ -341,12 +341,13 @@ function useCandidate(doc: DocumentSession, active: boolean) {
     };
     const clear = () => { recentExcerpt = undefined; candidates.delete(doc); set(undefined); };
     const unsub = subscribeActiveNavigation(update);
+    const unsubBoard = subscribeBoardSelectionPin(update);
     const events = ['selectionchange', 'pointerup', 'keyup', 'focusin'];
     events.forEach(event => document.addEventListener(event, update));
     window.addEventListener('vault-changed', clear);
     update();
     return () => {
-      cancelAnimationFrame(frame); unsub(); window.removeEventListener('vault-changed', clear);
+      cancelAnimationFrame(frame); unsub(); unsubBoard(); window.removeEventListener('vault-changed', clear);
       events.forEach(event => document.removeEventListener(event, update));
     };
   }, [doc, active]);
@@ -518,8 +519,8 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   }, [focused, pins]);
   const selected = groups.find(g => g.account.id === account);
   // Direct API profile labels include the endpoint. Do not copy it to a synced page.
-  const answerAccount = selected?.account.kind === 'compatible' ? '兼容 API · ' + account.slice(0, 6)
-    : selected?.account.kind === 'plan' ? '订阅账户 · ' + account.slice(0, 6) : selected?.account.label;
+  const answerAccount = selected?.account.kind === 'compatible' ? '兼容 API（' + account.slice(0, 6) + '）'
+    : selected?.account.kind === 'plan' ? '订阅账户（' + account.slice(0, 6) + '）' : selected?.account.label;
   const currentModel = selected?.models.find(m => m.id === model);
   const effort = currentModel && storedEffort && !currentModel.efforts.includes(storedEffort) ? '' : storedEffort;
   const name = currentModel ? modelName(currentModel) : model;
@@ -1078,10 +1079,10 @@ export default function AgentPage({ doc, page, context, source, active = true, t
               ? <span className="agent-meta-pill" role="status"><LoadingIndicator size="inline" label="正在压缩早期对话" /><span>正在压缩早期对话…</span></span>
               : compactNext ? <span className="agent-meta-pill" role="status">下一轮发送前压缩历史</span>
               : compressed > 0 ? <span className="agent-meta-pill" title={stats
-                ? '完整对话仍保存在本页 · 仅整理历史部分 · ' + stats.durationMs + ' ms · ' + stats.requests + ' 次请求' +
-                  (stats.requests ? ' · 输入 ' + (stats.input ?? '未报告') + ' · 缓存 ' + (stats.cached ?? '未报告') + ' · 输出 ' + (stats.output ?? '未报告') : '')
+                ? '完整对话仍保存在本页，仅整理历史部分，耗时 ' + stats.durationMs + ' ms，共 ' + stats.requests + ' 次请求' +
+                  (stats.requests ? '（输入 ' + (stats.input ?? '未报告') + '，缓存 ' + (stats.cached ?? '未报告') + '，输出 ' + (stats.output ?? '未报告') + '）' : '')
                 : '完整对话仍保存在本页'}>{stats ? ({ index: '本地索引', cache: '复用摘要', summary: '模型摘要', excerpt: '临时摘录' }[stats.method]) +
-                  ' · ' + stats.inputTokens.toLocaleString() + ' → ' + stats.summaryTokens.toLocaleString() : '上次已压缩前 ' + compressed + ' 条消息'}</span> : null}
+                  '（' + stats.inputTokens.toLocaleString() + ' → ' + stats.summaryTokens.toLocaleString() + '）' : '上次已压缩前 ' + compressed + ' 条消息'}</span> : null}
             {state.usedSkills.length > 0 && <span className="agent-meta-pill is-accent">上轮使用 {state.usedSkills.map(s => '@' + s).join(' ')}</span>}
             {state.skillWarning && <span className="agent-meta-pill is-warn">{state.skillWarning}</span>}
             {pins.length > 0 && <span className="agent-meta-pill">已固定 {pins.length} 项</span>}

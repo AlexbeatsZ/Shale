@@ -7,10 +7,10 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 
 /** Mojian SharedStrokeCodec.encode: retain the completed AndroidX filled contours.
- * Store vertex counts and zigzag deltas at 1/64 board unit relative to DOWN,
- * instead of decimal SVG strings. Translation never needs to rewrite this payload.
+ * Stroke geometry is already in document units relative to the quantized DOWN origin.
+ * Store vertex counts and zigzag deltas at 1/64 board unit instead of decimal SVG strings.
  */
-internal fun encodeOutline(stroke: Stroke, originX: Double, originY: Double, scale: Double): String {
+internal fun encodeOutline(stroke: Stroke): String {
     val bytes = ByteArrayOutputStream()
     fun write(value: Int) {
         var n = value
@@ -31,8 +31,8 @@ internal fun encodeOutline(stroke: Stroke, originX: Double, originY: Double, sca
         write(count)
         for (vertex in 0 until count) {
             geometry.populateOutlinePosition(group, contour, vertex, position)
-            val x = ((position.x - originX) * 64 / scale).roundToInt()
-            val y = ((position.y - originY) * 64 / scale).roundToInt()
+            val x = (position.x * 64.0).roundToInt()
+            val y = (position.y * 64.0).roundToInt()
             delta(x - lastX)
             delta(y - lastY)
             lastX = x

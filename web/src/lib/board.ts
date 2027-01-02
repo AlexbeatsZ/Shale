@@ -1,4 +1,4 @@
-import { visitOutline } from './boardOutline';
+import { scaleOutline, visitOutline } from './boardOutline';
 import type { DocumentSession, DocumentSnapshot, SourceChange } from '@shale/markdown-core';
 import { isBoard, inkRecord, type Brush, type InkColor } from '../../../server/src/contracts/board';
 import { smoothPoint, type Point } from './boardInk';
@@ -53,8 +53,10 @@ function decode(data: string) {
   }
   return points;
 }
+
 export function blockLine(id: string, x: number, y: number, width: number, source: string) {
-  return '<!-- block ' + id + ' ' + [snap(x), snap(y), snap(width)].join(' ') + ' -->\n' + source + '\n<!-- end ' + id + ' -->\n';
+  const safeWidth = Math.max(cell, Math.round(width));
+  return '<!-- block ' + id + ' ' + [Math.round(x), Math.round(y), safeWidth].join(' ') + ' -->\n' + source + '\n<!-- end ' + id + ' -->\n';
 }
 
 // Like Mojian's SceneOrderCache, retain the ordered text entries across ink
@@ -89,7 +91,7 @@ export function boardReader() {
       if (kind === 'block') {
         const [x, y, width] = data.split(' ').map(Number);
         const close = '\n<!-- end ' + id + ' -->\n', end = text.indexOf(close, start);
-        if (end < 0 || ![x,y,width].every(n => Number.isSafeInteger(n) && n % cell === 0) || width < cell)
+        if (end < 0 || ![x, y, width].every(n => Number.isSafeInteger(n)) || width < cell)
           throw Error('文本块数据不完整');
         marker.lastIndex = end + close.length;
         items.push({ kind: 'text', id, x, y, width, right: x + width, bottom: y + cell * 2, from, start,
@@ -103,12 +105,12 @@ export function boardReader() {
           const points = decode(encoded);
           let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity;
           for (const p of points) {
-            x = Math.min(x,p.x); y = Math.min(y,p.y); right = Math.max(right,p.x); bottom = Math.max(bottom,p.y);
+            x = Math.min(x, p.x); y = Math.min(y, p.y); right = Math.max(right, p.x); bottom = Math.max(bottom, p.y);
           }
-          if (outline) visitOutline(outline, points[0], (u,v) => {
-            x = Math.min(x,u); y = Math.min(y,v); right = Math.max(right,u); bottom = Math.max(bottom,v);
+          if (outline) visitOutline(outline, points[0], (u, v) => {
+            x = Math.min(x, u); y = Math.min(y, v); right = Math.max(right, u); bottom = Math.max(bottom, v);
           });
-          stroke = { kind:'ink', id, points, color, straight, brush, outline, from, to: start, x, y, right, bottom };
+          stroke = { kind: 'ink', id, points, color, straight, brush, outline, from, to: start, x, y, right, bottom };
         }
         if (stroke.from !== from) stroke = { ...stroke, from, to: start };
         next.set(line, stroke); items.push(stroke);
@@ -117,7 +119,7 @@ export function boardReader() {
     const blocks = textBlocks(items);
     if (append) {
       const page = pages.get(records)!;
-      for (const [line,stroke] of next) previous.set(line,stroke);
+      for (const [line, stroke] of next) previous.set(line, stroke);
       for (const id of seen) ids.add(id);
       records = records.concat(items);
       pages.set(records, { series: page.series, blocks: blocks.length ? page.blocks.concat(blocks) : page.blocks });
@@ -131,18 +133,43 @@ export function boardReader() {
     return records;
   };
 }
+
 export function moved(item: BoardItem, dx: number, dy: number, dw = 0) {
   return item.kind === 'text'
     ? blockLine(item.id, item.x + dx, item.y + dy, Math.max(5 * cell, item.width + dw), item.source)
-    : inkLine(item.id, item.points.map(p => ({ ...p, x:p.x + dx, y:p.y + dy })), item.straight, item.color, item.brush, item.outline);
+    : inkLine(item.id, item.points.map(p => ({ ...p, x: p.x + dx, y: p.y + dy })), item.straight, item.color, item.brush, item.outline);
+}
+
+/** Scale strokes geometrically, while resizing text blocks' layout box only
+ * (preserving font size and embedded image sizes inside Markdown blocks). */
+export function scaled(item: BoardItem, anchorX: number, anchorY: number, sx: number, sy: number) {
+  if (item.kind === 'text') {
+    const newX = anchorX + (item.x - anchorX) * sx;
+    const newY = anchorY + (item.y - anchorY) * sy;
+    const newWidth = Math.max(5 * cell, item.width * Math.abs(sx));
+    return blockLine(item.id, newX, newY, newWidth, item.source);
+  }
+  const nextPoints = item.points.map(p => ({
+    ...p,
+    x: Math.round((anchorX + (p.x - anchorX) * sx) * 16) / 16,
+    y: Math.round((anchorY + (p.y - anchorY) * sy) * 16) / 16,
+  }));
+  const scaleAvg = Math.sqrt(Math.abs(sx * sy));
+  const nextBrush = item.brush
+    ? { ...item.brush, width: Math.max(1, Math.min(20, Math.round(item.brush.width * scaleAvg))) }
+    : undefined;
+  const nextOutline = item.outline && item.points.length
+    ? scaleOutline(item.outline, item.points[0], nextPoints[0], anchorX, anchorY, sx, sy)
+    : undefined;
+  return inkLine(item.id, nextPoints, item.straight, item.color, nextBrush, nextOutline);
 }
 
 export function inside(x: number, y: number, polygon: Point[]) {
   let result = false;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
     const a = polygon[i], b = polygon[j];
-    if (x >= Math.min(a.x,b.x) && x <= Math.max(a.x,b.x) && y >= Math.min(a.y,b.y) && y <= Math.max(a.y,b.y)
-        && Math.abs((x-a.x)*(b.y-a.y)-(y-a.y)*(b.x-a.x)) < 1e-7) return true;
+    if (x >= Math.min(a.x, b.x) && x <= Math.max(a.x, b.x) && y >= Math.min(a.y, b.y) && y <= Math.max(a.y, b.y)
+        && Math.abs((x - a.x) * (b.y - a.y) - (y - a.y) * (b.x - a.x)) < 1e-7) return true;
     if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) result = !result;
   }
   return result;
@@ -159,9 +186,9 @@ export function editBlock(doc: DocumentSession, block: Block, changes: SourceCha
     if (!current || current.source !== block.source) throw Error('这个文本块已被修改，请检查内容后重新编辑');
     block = current;
   }
-  const mapped = changes.map(({from,to,insert}) => {
+  const mapped = changes.map(({ from, to, insert }) => {
     if (from < 0 || to > block.source.length || from > to) throw Error('编辑超出文本块范围');
-    return {from: block.start + from, to: block.start + to, insert: insert.replace(/\r\n?/g,'\n')};
+    return { from: block.start + from, to: block.start + to, insert: insert.replace(/\r\n?/g, '\n') };
   });
   doc.edit(latest.version, mapped, origin + ':' + block.id);
   const end = doc.snapshot.text.indexOf('\n<!-- end ' + block.id + ' -->', block.start);
@@ -173,38 +200,39 @@ export function editBlock(doc: DocumentSession, block: Block, changes: SourceCha
 export function enclosesInk(points: Point[], polygon: Point[], brush?: Brush) {
   if (!points.length || polygon.length < 3) return false;
   let prev = points[0];
-  if (!inside(prev.x,prev.y,polygon)) return false;
-  for (let k=1; k<points.length; k++) {
+  if (!inside(prev.x, prev.y, polygon)) return false;
+  for (let k = 1; k < points.length; k++) {
     const current = smoothPoint(points, k, brush);
-    if (!inside(current.x,current.y,polygon)) return false;
-    const dx=current.x-prev.x, dy=current.y-prev.y;
-    const cuts=[0,1];
-    for (let i=0, j=polygon.length-1; i<polygon.length; j=i++) {
-      const u=polygon[j], v=polygon[i], ex=v.x-u.x, ey=v.y-u.y;
-      const cross=dx*ey-dy*ex;
+    if (!inside(current.x, current.y, polygon)) return false;
+    const dx = current.x - prev.x, dy = current.y - prev.y;
+    const cuts = [0, 1];
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const u = polygon[j], v = polygon[i], ex = v.x - u.x, ey = v.y - u.y;
+      const cross = dx * ey - dy * ex;
       if (!cross) continue;
-      const x=u.x-prev.x, y=u.y-prev.y;
-      const t=(x*ey-y*ex)/cross, s=(x*dy-y*dx)/cross;
-      if (t>0 && t<1 && s>=0 && s<=1) cuts.push(t);
+      const x = u.x - prev.x, y = u.y - prev.y;
+      const t = (x * ey - y * ex) / cross, s = (x * dy - y * dx) / cross;
+      if (t > 0 && t < 1 && s >= 0 && s <= 1) cuts.push(t);
     }
-    cuts.sort((a,b)=>a-b);
-    for (let j=1;j<cuts.length;j++) {
-      const t=(cuts[j-1]+cuts[j])/2;
-      if (!inside(prev.x+t*dx,prev.y+t*dy,polygon)) return false;
+    cuts.sort((a, b) => a - b);
+    for (let j = 1; j < cuts.length; j++) {
+      const t = (cuts[j - 1] + cuts[j]) / 2;
+      if (!inside(prev.x + t * dx, prev.y + t * dy, polygon)) return false;
     }
-    prev=current;
+    prev = current;
   }
   return true;
 }
 
-export type PenTool = 'pencil'|'hand'|'type'|'eraser'|'lasso'|'space';
-export function pointerAction(pointer:string, button:number, buttons:number, pen:PenTool, readOnly:boolean, pan:boolean) {
-  if (readOnly || button===1 || pan && pointer==='mouse') return 'hand';
-  if (button===2) return 'lasso';
-  if (pointer==='pen') return button===5 || buttons & 32 ? 'eraser' : pen;
-  return pen==='space' ? 'space' : 'direct';
+export type PenTool = 'pencil' | 'hand' | 'type' | 'eraser' | 'lasso' | 'space';
+export function pointerAction(pointer: string, button: number, buttons: number, pen: PenTool, readOnly: boolean, pan: boolean) {
+  if (readOnly) return button === 2 ? 'none' : 'hand';
+  if (button === 1 || pan && pointer === 'mouse') return 'hand';
+  if (button === 2) return 'lasso';
+  if (pointer === 'pen') return button === 5 || buttons & 32 ? 'eraser' : pen;
+  return pen === 'space' ? 'space' : 'direct';
 }
 
-export function rectangle(a:Point,b:Point) {
-  return [a,{...a,x:b.x},b,{...b,x:a.x}];
+export function rectangle(a: Point, b: Point) {
+  return [a, { ...a, x: b.x }, b, { ...b, x: a.x }];
 }

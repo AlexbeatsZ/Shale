@@ -31,7 +31,7 @@ describe('agent outline', () => {
       { from: 213, to: 218, level: 2, text: '同名' },
       { from: 400, to: 406, level: 3, text: '同名' },
     ]);
-    expect(nodes.map(n => n.title)).toEqual(['第 1 轮 · 问题', '第 2 轮 · 再问', '第 3 轮 · 待回答']);
+    expect(nodes.map(n => n.title)).toEqual(['第 1 轮：问题', '第 2 轮：再问', '第 3 轮：待回答']);
     expect(nodes[0].children.map(n => n.target?.from)).toEqual([100, 200, 213]);
     expect(nodes[0].children[1].children[0].title).toBe('子项');
     expect(nodes[1].children[0].target).toEqual({ from: 400, to: 406 });

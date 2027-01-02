@@ -137,6 +137,7 @@ export class DocumentSession {
       previous.at = now;
       if (previous.state && state?.owner === previous.state.owner) previous.state.after = state.after;
     } else this.undoStack.push({ edits: [inverse], origin, at: now, state });
+    if (origin === 'board' && this.undoStack.length > 120) this.undoStack.splice(0, this.undoStack.length - 120);
     this.redoStack = [];
     this.version++;
     // Synchronous observers (embeds, chat navigation) must see the editor's model

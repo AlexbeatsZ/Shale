@@ -489,7 +489,7 @@ export class DocumentRegistry {
           if (isBoard(snapshot.text)) {
             const now = performance.now(), since = this.boardSince.get(session) ?? now;
             this.boardSince.set(session,since);
-            this.scheduleSave(session, Math.max(0, Math.min(350, 1500 - (now - since))));
+            this.scheduleSave(session, Math.max(0, Math.min(600, 9000 - (now - since))));
           } else this.scheduleSave(session, 900);
         }
         this.setDisk(session.id, undefined);
@@ -711,8 +711,8 @@ export class DocumentRegistry {
       this.timers.delete(session);
       const since=this.boardSince.get(session);
       if (since!==undefined && hasBoardContact(session)) {
-        const remaining=1500-(performance.now()-since);
-        if (remaining>0) { this.scheduleSave(session,Math.min(100,remaining)); return; }
+        const remaining=9000-(performance.now()-since);
+        if (remaining>0) { this.scheduleSave(session,Math.min(250,remaining)); return; }
       }
       this.boardSince.delete(session);
       if (isCalloutTypeEditing(session)) { this.scheduleSave(session, 900); return; }

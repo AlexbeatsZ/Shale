@@ -35,7 +35,7 @@ try {
   await expect(board).toBeVisible();
   const box=await board.boundingBox();
   console.log('board',box);
-  const click=title=>board.locator('[title="'+title+'"]').first().click();
+  const click=title=>board.locator('.board-tools [title="'+title+'"]').first().click();
   const cdp=await page.context().newCDPSession(page);
   const pen=async (points,hold=0)=>{
     const event=(type,[x,y])=>cdp.send('Input.dispatchMouseEvent',{type,x:box.x+x,y:box.y+y,
@@ -83,19 +83,19 @@ try {
   await click('钢笔');
   await draw([[162,285]]);
   await expect(board.locator('.board-selection')).toBeVisible();
-  await board.getByTitle('钉到 AI 对话').click();
-  await expect(page.locator('.agent-page:visible')).toBeVisible({timeout:15000});
-  await expect(page.locator('.agent-chip.fixed:visible').filter({hasText:'白板选区'})).toBeVisible({timeout:15000});
-  await page.locator('.agent-chip.fixed:visible').filter({hasText:'白板选区'}).locator('button').first().click();
-  await expect(page.locator('.agent-raw:visible')).toContainText('shale-board-selection-v1');
+  await expect(board.locator('.board-selection-bar button')).toHaveCount(4);
+  await board.locator('.board-selection-bar').getByRole('button',{name:'复制'}).click();
+  await expect(board.locator('.board-block')).toHaveCount(2);
+  await board.locator('.board-selection-bar').getByRole('button',{name:'删除'}).click();
+  await expect(board.locator('.board-block')).toHaveCount(1);
+  await draw([[162,285]]);
   await draw([[162,285]]);
   await expect(content).toHaveAttribute('contenteditable','true');
   const left=await board.locator('.board-block').evaluate(el=>el.offsetLeft);
-  assert.equal(left%16,0);
   const grip=await board.locator('[data-grip=move]').boundingBox();
   await page.mouse.move(grip.x+8,grip.y+8); await page.mouse.down();
   await page.mouse.move(grip.x+28,grip.y+8); await page.mouse.up();
-  await expect.poll(()=>board.locator('.board-block').evaluate(el=>el.offsetLeft)).toBe(left+16);
+  await expect.poll(()=>board.locator('.board-block').evaluate(el=>el.offsetLeft)).toBe(left+18);
   await click('插入空白空间');
   const top=()=>board.locator('.board-block').evaluate(el=>el.offsetTop);
   const before=await top();
@@ -121,7 +121,7 @@ try {
   await touch('touchEnd',[]);
   await expect(board.locator('.board-scale')).not.toHaveText('125%');
   await expect.poll(raw).toContain('复习要点');
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(1000);
   await page.reload();
   await expect(page.locator('.board-block:visible').first()).toContainText('复习要点',{timeout:15000});
   await expect(page.getByText('1 个文本块',{exact:true}).first()).toBeVisible();

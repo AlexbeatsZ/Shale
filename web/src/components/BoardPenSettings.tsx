@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { actions, defaults, readPenSettings, type PenSettings } from '../lib/boardPenKeys';
+import { actions, defaults, readPenSettings, type PenAction, type PenSettings } from '../lib/boardPenKeys';
 import { host } from '../lib/host';
 import '../styles/boardPenSettings.css';
 
@@ -14,7 +14,7 @@ export default function BoardPenSettings() {
   async function save() {
     if (!draft || saving) return;
     setSaving(true);
-    try { await host.penSettings({ ...draft, profileVersion: 2 }); setSaved(draft); setError(''); }
+    try { await host.penSettings({ ...draft, profileVersion: 3 }); setSaved(draft); setError(''); }
     catch { setError('保存失败，请重试'); }
     finally { setSaving(false); }
   }
@@ -23,16 +23,16 @@ export default function BoardPenSettings() {
     <div className="pen-bindings">
       {draft && <>
         {(['upper', 'lower'] as const).map(key => <fieldset key={key} disabled={saving}>
-          <legend>{key === 'upper' ? '上键（远离笔尖）· PageUp' : '下键（靠近笔尖）· PageDown'}</legend>
-          {(['single', 'double', 'hold'] as const).filter(kind => kind === 'single' || draft[key].single !== 'contextLasso').map(kind => <label key={kind}>
-            {draft[key].single === 'contextLasso' ? '按键' : {single: '单击', double: '双击', hold: '按住'}[kind]}
+          <legend>{key === 'upper' ? '上键（远离笔尖，PageUp）' : '下键（靠近笔尖，PageDown）'}</legend>
+          {(['single', 'double', 'hold'] as const).map(kind => <label key={kind}>
+            {{ single: '单击', double: '双击', hold: '按住' }[kind]}
             <select value={draft[key][kind]} onChange={e =>
-              setDraft({ ...draft, [key]: { ...draft[key], [kind]: e.target.value } })}>
-              {Object.entries(actions).filter(([value]) => kind === 'single' || value !== 'contextLasso').map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+              setDraft({ ...draft, [key]: { ...draft[key], [kind]: e.target.value as PenAction } })}>
+              {Object.entries(actions).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
             </select>
           </label>)}
         </fieldset>)}
-        <p>短按右键，长按套索时，笔尖接触即预览，松键按时长判定。单独绑定「套索」可切换工具，再按一次恢复。</p>
+        <p>当单击为「右键菜单」、双击为「无操作」、按住为「套索」时，笔尖接触即预览套索，短按松开弹右键菜单，长按或抬笔直接提交套索。单独绑定工具按住时松开恢复原工具。</p>
         {(['doubleMs', 'holdMs'] as const).map(name => <label className="pen-delay" key={name}>
           {name === 'doubleMs' ? '双击间隔' : '按住阈值'}<output>{draft[name]} 毫秒</output>
           <input type="range" min={name === 'doubleMs' ? 150 : 200} max={name === 'doubleMs' ? 600 : 1200}

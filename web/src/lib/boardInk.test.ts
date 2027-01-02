@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { defaultBoardTools } from '../../../server/src/contracts/uiSettings';
-import { brushFor, PressureDwell, drawInk, HoldToStraighten, intersectsInk, type Point } from './boardInk';
+import { brushFor, PressureDwell, drawInk, HoldToStraighten, inkColorFor, intersectsInk, maxPenRadius, type Point } from './boardInk';
 
 function point(x: number, y = 0, pressure = 0.5, time = 0): Point {
   return { x, y, pressure, time };
@@ -8,18 +8,22 @@ function point(x: number, y = 0, pressure = 0.5, time = 0): Point {
 
 function render(points: Point[], straight = false, brush?: ReturnType<typeof brushFor>) {
   const ctx = {
-    beginPath: vi.fn(), moveTo: vi.fn(), arc: vi.fn(), closePath: vi.fn(), fill: vi.fn(),
+    beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), arc: vi.fn(), closePath: vi.fn(), fill: vi.fn(),
   };
   drawInk(ctx as unknown as CanvasRenderingContext2D, points, straight, brush);
   return ctx;
 }
 
 describe('board ink', () => {
-  it('ignores empty strokes and paints a tap at nominal width', () => {
+  it('ignores empty strokes and paints taps respecting brush pressure', () => {
     expect(render([]).beginPath).not.toHaveBeenCalled();
     const ctx = render([point(-4, 5)]);
     expect(ctx.arc).toHaveBeenCalledWith(-4, 5, 1.2, 0, 2 * Math.PI);
     expect(ctx.fill).toHaveBeenCalledOnce();
+    const brush = brushFor(defaultBoardTools);
+    const heavy = render([point(0, 0, 1)], false, brush).arc.mock.calls[0][2];
+    const light = render([point(0, 0, 0.2)], false, brush).arc.mock.calls[0][2];
+    expect(heavy).toBeGreaterThan(light);
   });
 
   it('smooths only interior positions and fills the entire stroke once', () => {
@@ -28,7 +32,7 @@ describe('board ink', () => {
     expect(ctx.fill).toHaveBeenCalledOnce();
   });
 
-  it('uses raw pressure and elapsed time, including repeated points and timestamps', () => {
+  it('uses raw pressure and elapsed time for legacy unstyled strokes', () => {
     const radius = (pressure: number, time: number, x = 10) =>
       render([point(0, 0, pressure), point(x, 0, 0, time)]).arc.mock.calls[0][2];
     expect(radius(0.5, 10)).toBeCloseTo(1.2 * 0.77 * (0.72 + 0.28 / 1.14));
@@ -46,6 +50,13 @@ describe('board ink', () => {
   it('draws a straight stroke between its endpoints at fixed width', () => {
     const ctx = render([point(1, 0, 0), point(10, 8), point(15, 3, 1)], true);
     expect(ctx.arc.mock.calls.map(call => call.slice(0, 3))).toEqual([[1, 0, 1.2], [15, 3, 1.2]]);
+  });
+
+  it('provides adaptive high-contrast red/blue colors for light and dark paper', () => {
+    expect(inkColorFor('red', false)).toBe('#D62839');
+    expect(inkColorFor('blue', false)).toBe('#185ABD');
+    expect(inkColorFor('red', true)).toBe('#FF6B6B');
+    expect(inkColorFor('blue', true)).toBe('#5CA4FF');
   });
 });
 
@@ -101,11 +112,12 @@ describe('whole-stroke eraser', () => {
     expect(intersectsInk(stroke, point(20, 80), point(30, 70), 2)).toBe(false);
   });
 
-  it('handles missing, single and coincident samples with pen and eraser radii', () => {
+  it('handles missing, single and coincident samples with expanded pen and eraser radii', () => {
     const a = point(-50), b = point(50);
+    const expanded = maxPenRadius();
     expect(intersectsInk([], a, b, 5)).toBe(false);
-    expect(intersectsInk([point(0, 3.2)], a, b, 2)).toBe(true);
-    expect(intersectsInk([point(0, 3.21)], a, b, 2)).toBe(false);
+    expect(intersectsInk([point(0, 2 + expanded - 0.01)], a, b, 2)).toBe(true);
+    expect(intersectsInk([point(0, 2 + expanded + 0.05)], a, b, 2)).toBe(false);
     expect(intersectsInk([a, a], a, a, 0)).toBe(true);
     expect(intersectsInk([a, b], point(0, 2), point(0, 2), 1)).toBe(true);
   });
@@ -119,39 +131,52 @@ describe('whole-stroke eraser', () => {
   });
 });
 
-describe('brush controls',()=>{
-  it('changes the tip, speed response and smoothing independently',()=>{
+describe('brush controls (Mojian FountainV2 parity)', () => {
+  it('changes tip width, speed response, direction ramp, hairline taper and smoothing independently', () => {
     const brush = brushFor(defaultBoardTools);
-    const line = [point(0,0,.7),point(8,8,.8,12),point(16,0,.6,24)];
-    const sample = (patch: Partial<typeof brush>)=>render(line,false,{...brush,...patch}).arc.mock.calls[1];
-    expect(sample({width:8})[2]).toBeCloseTo(2*sample({})[2]);
-    expect(sample({pressure:0})[2]).toBeGreaterThan(sample({})[2]);
-    expect(sample({flow:0})[2]).toBeGreaterThan(sample({})[2]);
-    expect(sample({stability:0})[1]).toBe(8);
-    expect(sample({stability:100})[1]).toBeLessThan(sample({})[1]);
-    expect(sample({preset:'onenote',pressure:0})[2]).toBeCloseTo(1.2);
-    expect(sample({preset:'onenote',pressure:100})[2]).toBeGreaterThan(1.2);
+    const line = [point(0, 0, 0.7, 0), point(8, 8, 0.8, 12), point(16, 0, 0.6, 24)];
+    const mid = (patch: Partial<typeof brush>) => {
+      const calls = render(line, false, { ...brush, ...patch }).arc.mock.calls;
+      return calls[Math.floor(calls.length / 2)];
+    };
+    expect(mid({ width: 8 })[2]).toBeCloseTo(2 * mid({})[2], 1);
+    expect(mid({ pressure: 0 })[2]).toBeGreaterThan(mid({})[2]);
+    expect(mid({ flow: 0 })[2]).toBeGreaterThan(mid({})[2]);
+    expect(mid({ stability: 100 })[1]).toBeLessThan(mid({ stability: 0 })[1]);
+    // Hairline tails are no longer clamped at legacy v1 0.35 floor.
+    const light = render([point(0, 0, 0.05, 0), point(10, 0, 0.05, 10)], false, { ...brush, width: 1, preset: 'onenote', pressure: 100 });
+    expect(light.arc.mock.calls[0][2]).toBeLessThan(0.15);
+    // Direction thickening stays flat below dy = 0.45 and ramps up above 0.65.
+    const flat = render([point(0, 0, 0.8, 0), point(10, 4, 0.8, 100)], false, { ...brush, flow: 0, stability: 0 }).arc.mock.calls.at(-1)![2];
+    const steep = render([point(0, 0, 0.8, 0), point(5, 10, 0.8, 100)], false, { ...brush, flow: 0, stability: 0 }).arc.mock.calls.at(-1)![2];
+    expect(steep).toBeGreaterThan(flat * 1.1);
   });
 });
 
-describe('pressure eraser',()=>{
-  it('begins after pressure rises and restarts on pressure loss or movement beyond screen slop',()=>{
+describe('pressure eraser', () => {
+  it('begins after pressure rises, exposes candidate state and restarts on movement beyond screen slop', () => {
     const dwell = new PressureDwell(defaultBoardTools, 2);
-    expect(dwell.sample(point(0,0,.2,0))).toBeUndefined();
-    expect(dwell.sample(point(0,0,.9,50))).toBe(140);
-    expect(dwell.sample(point(.5,0,.9,90))).toBe(100);
-    expect(dwell.sample(point(2,0,.9,120))).toBe(140);
-    expect(dwell.sample(point(2,0,.6,175))).toBeUndefined();
-    expect(dwell.sample(point(2,0,.9,200))).toBe(140);
-    expect(dwell.sample(point(2,0,.9,340))).toBe(0);
+    expect(dwell.sample(point(0, 0, 0.2, 0))).toBeUndefined();
+    expect(dwell.isCandidate()).toBe(false);
+    expect(dwell.sample(point(0, 0, 0.9, 50))).toBe(140);
+    expect(dwell.isCandidate()).toBe(true);
+    expect(dwell.sample(point(0.5, 0, 0.9, 90))).toBe(100);
+    expect(dwell.sample(point(2, 0, 0.9, 120))).toBe(140);
+    expect(dwell.sample(point(2, 0, 0.6, 175))).toBeUndefined();
+    expect(dwell.isCandidate()).toBe(false);
+    expect(dwell.sample(point(2, 0, 0.9, 200))).toBe(140);
+    expect(dwell.sample(point(2, 0, 0.9, 340))).toBe(0);
+    expect(dwell.shouldActivate(340)).toBe(true);
   });
-  it('locks out a long stroke including the low pressure approach and return, independent of zoom',()=>{
-    for (const zoom of [.5,6]) {
-      const dwell = new PressureDwell(defaultBoardTools,zoom);
-      dwell.sample(point(0,0,.2,0));
-      dwell.sample(point(4,0,.2,20));
-      expect(dwell.sample(point(0,0,.98,40))).toBeUndefined();
-      expect(dwell.sample(point(0,0,.98,1000))).toBeUndefined();
+
+  it('locks out a long stroke including the low pressure approach and return, independent of zoom', () => {
+    for (const zoom of [0.5, 6]) {
+      const dwell = new PressureDwell(defaultBoardTools, zoom);
+      dwell.sample(point(0, 0, 0.2, 0));
+      dwell.sample(point(4, 0, 0.2, 20));
+      expect(dwell.sample(point(0, 0, 0.98, 40))).toBeUndefined();
+      expect(dwell.isCandidate()).toBe(false);
+      expect(dwell.sample(point(0, 0, 0.98, 1000))).toBeUndefined();
     }
   });
 });

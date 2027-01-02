@@ -17,10 +17,10 @@
 
 ## Current State
 - **仓库与身份**：远程 `AlexbeatsZ/Shale`；Mac 主检出 `/Users/meta/Developer/Shale`，OMEN 主检出 `C:\Users\Meta\source\repos\Shale`。原生 `identifier/applicationId=io.github.alexbeatsz.shale`，profile=`<appData>/Shale`，Vault 配置=`.shale/`，同步路径=`/shale-sync/v1/`。
-- **0.2.113（PRD 1.236–1.240）** 白板支持浮动工具栏与小米笔短按右键、长按套索。 桌面订阅回答配合运行中的 codex-plus 0.3.70 及以上取消静默超时。 外观、编辑器和白板偏好通过 `.shale/ui.jsonc` 随库同步。 新建白板扩展名为 `.board`，已有 `.md` 白板继续按标记识别。两者共用读写和钉选。详见 [白板](docs/design/whiteboard.md)、[对话](docs/design/agent-page.md)。
+- **0.2.114（PRD 1.236–1.241）** 白板全面对齐墨笺基线：选区接入 Agent Page 图钉候选，选区浮动四按钮条（复制/拷贝/剪切/删除），重写右键与触屏长按粘贴菜单，支持 AABB 八手柄缩放（文本框仅调宽高）、平滑移动、双向整格插空、拖拽复制快捷键、Fountain v2 渲染与浅深色自适应红蓝笔。详见 [白板](docs/design/whiteboard.md)、[对话](docs/design/agent-page.md)。
 - **各端当前版本（截至 2027-01-02）**：
-  - **Mac arm64**：`0.2.112`（至 PRD 1.239，含全屏窗口控件、流式选区、稳定引用和跨端外观）。**Windows（OMEN / ROG）**：`0.2.89`（PRD 1.206，学习对话前缀缓存架构优化：`developer` 静态系统前缀、动态记忆/技能增量分离、跨轮内存工具历史与内联视觉图片顺序、稳定工具排序、逐请求脱敏缓存诊断及 `codex-plus 0.3.68+` `developerInput`/`orderedInput`/`turnState` 接入）。
-  - **Android（小米平板 6 Pro）**：`0.2.113` / `versionCode=163`（至 PRD 1.240，原签名非调试 release，arm64，16KB 对齐，1792MiB 老生代上限），含分片检索、AndroidX 完成轮廓、分块绘制与擦除索引。K70 本次未更新，原签名密钥在 OMEN。
+  - **Mac arm64**：`0.2.114`（原位已部署，含白板对齐墨笺基线、全屏窗口控件、流式选区、稳定引用和跨端外观）。**Windows（OMEN / ROG）**：`0.2.89`（PRD 1.206，学习对话前缀缓存架构优化：`developer` 静态系统前缀、动态记忆/技能增量分离、跨轮内存工具历史与内联视觉图片顺序、稳定工具排序、逐请求脱敏缓存诊断及 `codex-plus 0.3.68+` `developerInput`/`orderedInput`/`turnState` 接入）。
+  - **Android（小米平板 6 Pro）**：`0.2.114` / `versionCode=164`（原位已部署，原签名非调试 release，arm64，16KB 对齐，1792MiB 老生代上限），含文档坐标原生轮廓、分块绘制与擦除索引、白板对齐墨笺基线。K70 本次未更新，原签名密钥在 OMEN。
   - **ROG 独立同步服务**：`sync-server-v0.6.0` / `file-sync-core v0.4.0`，端口 `18744`，`workspaceId=76fcca29-885b-4dd1-832e-cfac4f07cc09`（同一数据根/凭据/回执必须保留）。
 - **核心现状摘要**：
   - **Agent Page（0.2.63–0.2.76）**：统一格式 3（`@名称{参数}`）消息头；回答流式与保存均原样保留，不再自动套 `text` 围栏或因嵌入改写正文，阅读时仅等长恢复旧回答误加围栏；支持分批流式写入、生成中引用完整图表、`/compact`/`/rename`/`/dive`、动态 Topics 长期记忆、原生工具/MCP 与 sandbox 成品定位复制；macOS Agent/MCP 密文统一迁至固定签名 `mcp-keychain` 助手。
@@ -29,7 +29,7 @@
 - **历史发版明细**：2026-11-23 至 2026-12-19 历次版本与验收记录已完整归档至 `docs/log/2026-11.md`、`docs/log/2026-12.md` 与 `tests/reports/`。
 
 ## Active Work
-- **白板操作（PRD 1.240）** 工具栏手柄自由拖动，单击折叠与展开。小米笔默认上键短按右键、长按临时套索，钢笔可拖选框。避免对整板做跨手势的版本比较，按 ID 校验被修改的对象。见 [白板](docs/design/whiteboard.md) 与 tests/browser/whiteboard.spec.ts。
+- **白板操作（PRD 1.240–1.241）** 默认行为以墨笺为基线；选区接入 Agent Page 图钉候选，选区浮条提供复制/拷贝/剪切/删除，右键与触屏长按支持就近左上角粘贴，小米笔上下键全手势可配。见 [白板](docs/design/whiteboard.md) 与 tests/browser/whiteboard.spec.ts。
 - **临时对话（PRD 1.223）** 新建只建立内存会话，首次提问或主动保存、命名、加入任务才写盘。初始化推理强度和其他默认值不能触发空文件保存。见 `docs/design/agent-page.md` 和 `tests/browser/file-defaults.spec.ts`。
 - **页面导航（PRD 1.227）** 同一标签可加入多个颜色组，左侧一次只显示当前组和一个「新建」。Agent Page 只按普通分组切换，组内加号在实际同目录新建对话，其他页面新开主页。按住 Command（Windows/Linux 用 Ctrl）点击侧边或顶部加号，内容和目录不变，改在浮窗显示。顶部始终新建主页。改动新建流程时保留 `store.addGroupMember` 的组和栏位，回归 `tests/desktop-agent-switch.mjs`、`tests/browser/tab-groups.spec.ts` 与 `tests/browser/agent-floating.spec.ts`。见 [工作区](docs/design/workspace-sidebars.md) 和 [标题导航](docs/design/document-navigation.md)。
 - **Agent 目录与任务（PRD 1.225）** 各层继承上级提示词、技能开关和记忆，只写当前层。/task 从当前目录向上选择 _Task/Task 名称.md。直属置顶只在新建时加入一次。唯一关联依据是对话的 agent-tasks 双链，任务正文在发送时读取，任务页维护反向引用。保留临时空页不写盘。见 docs/design/agent-page.md，回归 tests/desktop-agent-switch.mjs 与 tests/desktop-agent-stream-end.mjs。
@@ -38,7 +38,7 @@
 - **白板手写（PRD 1.226、1.229、1.233）** Android 自由笔用墨笺笔刷和 AndroidX 完成轮廓，预测不得进入文档。抬笔按落笔顺序提交，等 WebView 绘制就绪再撤原生笔迹。擦除与分块绘制共用空间索引。再点已选工具调参数，小米笔绑定在「设置 → 快捷键」。新笔迹行可带蓝色、笔触参数与 outline。旧端无法解析这些标记，跨端使用新笔迹前需更新读写端。详见 [白板](docs/design/whiteboard.md)，回归见 tests/browser/whiteboard.spec.ts。
 - **白板浏览（PRD 1.235）** 右下角切换阅读模式，单指平移，双指只缩放。编辑时三色钢笔平铺，设置 → 编辑器可选四边位置。状态栏按内容靠右下，回归 tests/browser/tab-positions.spec.ts。
 - **白板纸面（PRD 1.234）** 复用墨笺按内容向右下扩页的规则，纸面历史宽高记在本机工作区，保持单页 PDF 独立定界。见 [白板](docs/design/whiteboard.md)。
-- **无限白板与 Agent 选区引用（2027-01-02）** 白板选区框新增“钉到 AI 对话”，只固定用户选中的文本块和笔迹，保留原 Markdown、坐标、压力、直线和颜色，不把整板自动上传。桌面实包 `tests/desktop-whiteboard.mjs` 已覆盖点击钉住、固定项展开和引用内容核对。
+- **无限白板与 Agent 选区引用（2027-01-02）** 白板选区接入 Agent Page 图钉候选，只固定用户选中的文本块和笔迹，保留原 Markdown、坐标、压力、直线和颜色，不把整板自动上传。
 - **Android 大库（PRD 1.232）** 超过 16 MiB Markdown 时按页保存搜索词频，热启动只检查分片头。变更分词或字段时同步更新分片格式版本。详见 [中文搜索](docs/design/chinese-search.md)。
 - **大库验收（2026-12-22）**：首次 healthz 成功后仍可能因延迟序列化耗尽内存。索引改动应在实包大库中等到 search index loaded，再跨过 30 秒缓存写入窗口，复核同一进程、实际笔记读取和全文搜索。
 - **学习请求自动恢复（2026-12-22）**：每次模型推理单独管理请求失败和断流重连，禁止外层重跑工具，替换片段须等新流成功结束。实包回归 `node tests/desktop-agent-stream-end.mjs <exe>`。主页替换、图表显式引用和剪贴板图片重放已通过隔离回归。联调时等待文档落盘及工作区允许重载，不能跳过未保存保护。

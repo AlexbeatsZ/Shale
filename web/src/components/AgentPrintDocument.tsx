@@ -141,7 +141,7 @@ function AgentPrintView({ snapshot, model, page, context, onReady }: {
                           <Icon name={pin.selection ? 'align-left' : 'file-text'} size={13} />
                           <span className="agent-print-ref-link">{pin.label}</span>
                           <span className="agent-print-ref-meta">
-                            {pin.selection ? '选段' : '全文'} · {pin.text.length.toLocaleString()} 字
+                            {pin.selection ? '选段' : '全文'}（{pin.text.length.toLocaleString()} 字）
                           </span>
                         </div>
                       ))}

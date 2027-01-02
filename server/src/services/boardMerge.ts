@@ -21,6 +21,8 @@ function records(text: string) {
   const entries = new Map<string, string>([['header', text.slice(0, pos)]]);
   const marker = /<!-- (ink|block) ([a-f0-9-]+) ([^\r\n]+) -->\r?\n/y;
   while (pos < text.length) {
+    while (text.startsWith('\n', pos) || text.startsWith('\r\n', pos)) pos += text[pos] === '\r' ? 2 : 1;
+    if (pos >= text.length) break;
     marker.lastIndex = pos;
     const match = marker.exec(text);
     if (!match || entries.has(match[2])) return null;
@@ -28,7 +30,7 @@ function records(text: string) {
     let end = marker.lastIndex;
     if (kind === 'block') {
       const xy = data.split(' ').map(Number);
-      if (xy.length !== 3 || xy.some(n => !Number.isSafeInteger(n) || n % 16) || xy[2] < 16) return null;
+      if (xy.length !== 3 || xy.some(n => !Number.isSafeInteger(n)) || xy[2] < 16) return null;
       const close = '\n<!-- end ' + id + ' -->';
       const index = text.indexOf(close, end);
       if (index < 0) return null;

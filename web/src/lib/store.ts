@@ -260,6 +260,10 @@ interface AppState {
   togglePdfToolbar: (viewId?: string) => void;
   boardPapers: Record<string, BoardPaper>;
   rememberBoardPaper: (path: string, paper: BoardPaper) => void;
+  boardCameras: Record<string, { x: number; y: number; z: number }>;
+  rememberBoardCamera: (path: string, camera: { x: number; y: number; z: number }) => void;
+  boardZoomLocked: boolean;
+  setBoardZoomLocked: (locked: boolean) => void;
   pdfDarkOverrides: Record<string, boolean>;
   setPdfDark: (path: string, dark: boolean) => void;
 
@@ -519,6 +523,10 @@ function remapWorkspacePaths(state: AppState, changes: readonly { from: string; 
       const next = map(path);
       return next === null ? [] : [[next, paper]];
     })),
+    boardCameras: Object.fromEntries(Object.entries(state.boardCameras).flatMap(([path, cam]) => {
+      const next = map(path);
+      return next === null ? [] : [[next, cam]];
+    })),
     pdfDarkOverrides: Object.fromEntries(Object.entries(state.pdfDarkOverrides).flatMap(([path, dark]) => { const next = map(path); return next === null ? [] : [[next, dark]]; })),
     sidebarHistories: Object.fromEntries(Object.entries(state.sidebarHistories).map(([id, stack]) => [id, remapHistory(stack)])),
     renamingPath: map(state.renamingPath), selectAnchor: map(state.selectAnchor), versionHistoryPath: map(state.versionHistoryPath),
@@ -596,7 +604,7 @@ function visibleSplit(s: AppState): [string, string] | null {
 const PERSIST_KEYS = [
   'tabs', 'floatingWindows', 'defaultViewMode', 'viewOptions', 'tabPositions', 'expanded', 'splitDirection', 'parkedSplits',
   'recent', 'bookmarks', 'leftPanel', 'rightPanel', 'leftOpen', 'rightOpen', 'graphSettings',
-  'treeSort', 'pdfDarkOverrides', 'boardPapers',
+  'treeSort', 'pdfDarkOverrides', 'boardPapers', 'boardCameras', 'boardZoomLocked',
   'rightTabs', 'rightActiveId', 'leftActiveId',
 ] as const;
 
@@ -685,6 +693,12 @@ function applyPersisted(s: any, set: (p: any) => void): void {
     tabs, floatingWindows, panes, viewOptions, tabPositions, selectedTabs: [],
     defaultViewMode: ['live', 'source', 'reading'].includes(s.viewMode) ? s.viewMode : 'live',
     boardPapers: restoreBoardPapers(s.boardPapers),
+    boardCameras: s.boardCameras && typeof s.boardCameras === 'object'
+      ? Object.fromEntries(Object.entries(s.boardCameras).filter(([, v]: [string, any]) =>
+          v && typeof v.x === 'number' && Number.isFinite(v.x) && typeof v.y === 'number' && Number.isFinite(v.y) &&
+          typeof v.z === 'number' && Number.isFinite(v.z) && v.z >= 0.5 && v.z <= 64))
+      : {},
+    boardZoomLocked: s.boardZoomLocked === true,
     pdfDarkOverrides: restorePdfDarkPreferences(s),
     expanded: Array.isArray(s.expanded) ? s.expanded : [],
     treeSort: TREE_SORTS.includes(s.treeSort) ? s.treeSort : 'name-asc',
@@ -1532,6 +1546,14 @@ export const useStore = create<AppState>()(
         const width = Math.max(old.width, paper.width), height = Math.max(old.height, paper.height);
         return { boardPapers: { ...state.boardPapers, [path]: { width, height } } };
       }),
+      boardCameras: {},
+      rememberBoardCamera: (path, camera) => set(state => {
+        const old = state.boardCameras[path];
+        if (old && old.x === camera.x && old.y === camera.y && old.z === camera.z) return state;
+        return { boardCameras: { ...state.boardCameras, [path]: camera } };
+      }),
+      boardZoomLocked: false,
+      setBoardZoomLocked: (boardZoomLocked) => set(state => state.boardZoomLocked === boardZoomLocked ? state : { boardZoomLocked }),
       pdfDarkOverrides: {},
       setPdfDark: (path, dark) => set(state => Object.hasOwn(state.pdfDarkOverrides, path) && state.pdfDarkOverrides[path] === dark ? state
         : { pdfDarkOverrides: { ...state.pdfDarkOverrides, [path]: dark } }),

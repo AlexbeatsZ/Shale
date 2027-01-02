@@ -64,7 +64,7 @@ export function agentOutline(page: AgentPage, headings: readonly Heading[]): Out
     if (message.role === 'user' || !turns.length) {
       const summary = Array.from(agentExcerpt(message.text));
       const label = summary.length > 36 ? summary.slice(0, 36).join('') + '…' : summary.join('');
-      turns.push({ id, title: '第 ' + (turns.length + 1) + ' 轮' + (label ? ' · ' + label : ''),
+      turns.push({ id, title: '第 ' + (turns.length + 1) + ' 轮' + (label ? '：' + label : ''),
         target: { from, to: from }, children: [] });
     }
     while (cursor < headings.length && headings[cursor].from < from) cursor++;

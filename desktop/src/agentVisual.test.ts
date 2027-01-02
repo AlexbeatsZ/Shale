@@ -166,7 +166,7 @@ it('routes authorized Mojian notes through native PDF conversion without adding 
 });
 
 const canvas = {
-  fillRect: vi.fn(), setTransform: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), arc: vi.fn(),
+  fillRect: vi.fn(), setTransform: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), arc: vi.fn(),
   closePath: vi.fn(), fill: vi.fn(), fillText: vi.fn(), fillStyle: '',
 };
 const closeView = vi.fn();
@@ -219,7 +219,7 @@ it('paints literal Markdown and red/black strokes in place, with a normalized zo
   expect(full.text).not.toContain('base64');
   expect(JSON.parse(full.text).pages[0]).toMatchObject({ width: 704, height: 224 });
   expect(canvas.fillText).toHaveBeenCalledWith(script, -16, 0, 320);
-  expect(colors).toEqual(['#202124', '#df3846']);
+  expect(colors).toEqual(['#202124', '#D62839']);
   expect(canvas.arc).toHaveBeenCalledTimes(6);
   expect(canvas.setTransform).toHaveBeenLastCalledWith(2, 0, 0, 2, 64, 64);
   const rect = [0, 0.5, 0.5, 0.5];

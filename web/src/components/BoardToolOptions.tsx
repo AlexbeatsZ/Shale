@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { BoardTools } from '../../../server/src/contracts/uiSettings';
-import { brushFor, drawInk, inkColors } from '../lib/boardInk';
+import { brushFor, drawInk, inkColorFor, isDarkCssColor } from '../lib/boardInk';
 import { watchCanvasColor } from '../lib/mediaFilter';
 import Icon from './Icon';
 
@@ -18,11 +18,13 @@ function PenSample({ tools }: { tools: BoardTools }) {
     const paint = () => {
       ctx.setTransform(2,0,0,2,0,0);
       ctx.clearRect(0,0,240,46);
-      ctx.fillStyle = tools.color === 'auto' ? getComputedStyle(canvas).color : inkColors[tools.color];
+      const style = getComputedStyle(canvas);
+      const dark = isDarkCssColor(style.backgroundColor);
+      ctx.fillStyle = tools.color === 'auto' ? style.color : inkColorFor(tools.color, dark);
       drawInk(ctx, points, false, brushFor(tools));
     };
     paint();
-    if (tools.color === 'auto') return watchCanvasColor(canvas, paint);
+    return watchCanvasColor(canvas, paint);
   }, [tools]);
   return <canvas ref={ref} width={480} height={92} aria-label="笔触预览" />;
 }

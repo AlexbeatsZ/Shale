@@ -93,7 +93,7 @@ function change(doc: SourceDocument, items: BoardItem[], input: Input, patch: So
   }
   if (action === 'insert' || action === 'draw') {
     const id = randomUUID(), end = doc.text.length;
-    const line = action === 'draw' ? draw(id, input) : blockLine(id, x! * cell, y! * cell, (width ?? 24) * cell, markdown!);
+    const line = action === 'draw' ? draw(id, input) : blockLine(id, snap(x! * cell), snap(y! * cell), snap((width ?? 24) * cell), markdown!);
     patch.push({ from: end, to: end, insert: (doc.text.endsWith('\n') ? '' : '\n') + line });
     return id;
   }
@@ -104,8 +104,8 @@ function change(doc: SourceDocument, items: BoardItem[], input: Input, patch: So
     if (action !== 'move') throw Error('update 只支持文本块。');
     patch.push({ from, to, insert: moved(target, snap(x! * cell - target.x), snap(y! * cell - target.y)) });
   } else {
-    const left = action === 'move' ? x! * cell : target.x, top = action === 'move' ? y! * cell : target.y;
-    const header = blockLine(id, left, top, width === undefined ? target.width : width * cell, '').split('\n')[0];
+    const left = action === 'move' ? snap(x! * cell) : target.x, top = action === 'move' ? snap(y! * cell) : target.y;
+    const header = blockLine(id, left, top, width === undefined ? target.width : snap(width * cell), '').split('\n')[0];
     const changes = [{ from, to: target.start - 1, insert: header }];
     if (markdown !== undefined) changes.push({ from: target.start, to: target.start + target.source.length, insert: markdown });
     patch.push(...changes);

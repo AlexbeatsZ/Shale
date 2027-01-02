@@ -110,7 +110,7 @@ export default function FileSyncSettings() {
       }} />
       <SettingError>{actionError}</SettingError>
       <SettingGroup title="状态">
-        <SettingRow name="同步状态"><span role="status">{status && phases[status.phase]}{status?.message && ` · ${status.message}`}</span></SettingRow>
+        <SettingRow name="同步状态"><span role="status">{status && phases[status.phase]}{status?.message && `（${status.message}）`}</span></SettingRow>
         {status?.activeEndpoint && <SettingRow name="当前地址"><span>{status.activeEndpoint}</span></SettingRow>}
         {status?.lastSuccess && <SettingRow name="上次完成"><time>{new Date(status.lastSuccess).toLocaleString()}</time></SettingRow>}
         {status?.conflictDirectory && <SettingRow name="保留的冲突文件"><span>{status.conflictDirectory}</span></SettingRow>}

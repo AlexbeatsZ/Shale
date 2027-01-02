@@ -5,8 +5,10 @@ import { defaultBoardTools, type BoardTools, UiSettingsSchema, type UiSettings }
 
 export type LineNumberStyle = UiSettings['lineNumbers'];
 export type HeadingNavigation = UiSettings['headingNavigation'];
+export type BoardDragCopyModifier = UiSettings['boardDragCopyModifier'];
 let boardTools = defaultBoardTools;
 let boardToolbarPosition: UiSettings['boardToolbarPosition'] = 'bottom';
+let boardDragCopyModifier: BoardDragCopyModifier = 'mod';
 let headings: HeadingNavigation = 'h1';
 let current: LineNumberStyle = 'off', revision = 0;
 let loading: Promise<void> | undefined;
@@ -21,9 +23,10 @@ function accept(value: unknown) {
   if (!parsed.success) return;
   const next = parsed.data.boardTools ?? defaultBoardTools;
   const changed = JSON.stringify(next) !== JSON.stringify(boardTools);
-  if (!changed && parsed.data.boardToolbarPosition === boardToolbarPosition && parsed.data.lineNumbers === current && headings === parsed.data.headingNavigation) return;
+  if (!changed && parsed.data.boardToolbarPosition === boardToolbarPosition && parsed.data.boardDragCopyModifier === boardDragCopyModifier && parsed.data.lineNumbers === current && headings === parsed.data.headingNavigation) return;
   if (changed) boardTools = next;
   boardToolbarPosition = parsed.data.boardToolbarPosition;
+  boardDragCopyModifier = parsed.data.boardDragCopyModifier;
   headings = parsed.data.headingNavigation;
   current = parsed.data.lineNumbers;
   listeners.forEach(listener => listener());
@@ -51,6 +54,11 @@ export function useHeadingNavigation() {
 export function useBoardToolbarPosition() {
   useEffect(() => { void ensureDocumentViewSettings(); }, []);
   return useSyncExternalStore(subscribeDocumentViewSettings, () => boardToolbarPosition);
+}
+
+export function useBoardDragCopyModifier() {
+  useEffect(() => { void ensureDocumentViewSettings(); }, []);
+  return useSyncExternalStore(subscribeDocumentViewSettings, () => boardDragCopyModifier);
 }
 
 export function useBoardTools() {

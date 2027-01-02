@@ -148,9 +148,9 @@ for (const path of ['Mojian/练习.md','练习.board']) {
     await expect(board).toBeVisible();
     await board.click({position:{x:180,y:160}});
     const win = page.locator('.floating-window .agent-page');
-    const chip = win.locator('.agent-chip:not(.fixed)').filter({hasText:'白板 · 练习'});
+    const chip = win.locator('.agent-chip:not(.fixed)').filter({hasText:'白板：练习'});
     await chip.getByTitle('固定到上下文').click({timeout:5000});
-    const fixed = win.locator('.agent-chip.fixed').filter({hasText:'白板 · 练习'});
+    const fixed = win.locator('.agent-chip.fixed').filter({hasText:'白板：练习'});
     await fixed.getByTitle(path).click();
     await expect(win.locator('.agent-raw')).toContainText('view_document');
     expect((await win.locator('.agent-raw').innerText()).length).toBeLessThan(300);

@@ -99,7 +99,7 @@ function MemorySettings({ access, busy, change }: {
       : '空闲时自动归类并更新摘要和档案。每批额外请求同一模型 1–3 次，占用额度。独立 Codex CLI 不支持自动整理。'
         + (access.mode === 'ask' ? '每批写入前确认一次。' : '完全访问下自动写入。'),
   };
-  const summary = status && [status.running ? '正在整理' : '', `待整理 ${status.pending} 项`, status.message].filter(Boolean).join(' · ');
+  const summary = status && [status.running ? '正在整理' : '', `待整理 ${status.pending} 项`, status.message].filter(Boolean).join('，');
   return <SettingGroup title="长期记忆" desc="记忆以 Markdown 文件随仓库同步。更改模式会停止正在进行的回答和整理。">
     <Row name="记忆模式" desc={modeHint[access.memory]}>
       <select aria-label="记忆模式" disabled={busy} value={access.memory}

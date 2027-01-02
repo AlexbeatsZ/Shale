@@ -44,7 +44,7 @@ function paint(cell: number, batch: { ops: number[]; blocks?: BoardText[]; start
   const { ops } = batch;
   for (let i = 0; i < ops.length;) {
     switch (ops[i++]) {
-      case 0: ctx.fillStyle = ['#202124', '#df3846', '#185abd'][ops[i++]]; ctx.beginPath(); break;
+      case 0: ctx.fillStyle = ['#202124', '#D62839', '#185ABD'][ops[i++]]; ctx.beginPath(); break;
       case 1: ctx.moveTo(ops[i++], ops[i++]); break;
       case 2: ctx.arc(ops[i++], ops[i++], ops[i++], ops[i++], ops[i++]); break;
       case 3: ctx.closePath(); break;

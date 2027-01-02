@@ -6,7 +6,7 @@ import type { BoardItem } from './board';
 export function boardPagePin(path: string, version: number): Pin {
   const title = path.split('/').at(-1)!.replace(/\.(?:board|md|markdown)$/i, '');
   return {
-    path, version, kind: 'board', selection: false, label: '白板 · ' + title,
+    path, version, kind: 'board', selection: false, label: '白板：' + title,
     text: '白板引用：' + JSON.stringify(path) +
       '\n请用 view_document 查看这份白板的已保存内容。手写笔迹请用 render，pages=[1]，需要时用 rect 放大局部。文本块可用 read 或 search。'
   };
@@ -52,10 +52,34 @@ export function boardPin(path: string, version: number, items: BoardItem[]): Pin
   ].join('\n');
   return {
     path,
-    label: '白板选区 · ' + items.length + ' 个对象',
+    label: '白板选区（' + items.length + ' 个对象）',
     text,
     selection: true,
     version,
     kind: 'board',
   };
+}
+
+// Active whiteboard selection pin registry so AgentPage's pin candidate reflects
+// the selected whiteboard objects live without a separate pin button on the canvas.
+const activeSelections = new Map<string, Pin>();
+const selectionListeners = new Set<() => void>();
+
+export function setBoardSelectionPin(path: string, pin: Pin | undefined) {
+  const previous = activeSelections.get(path);
+  if (pin) activeSelections.set(path, pin);
+  else activeSelections.delete(path);
+  if (previous !== pin) selectionListeners.forEach(listener => listener());
+}
+
+export function getBoardSelectionPin(path: string, version?: number): Pin | undefined {
+  const pin = activeSelections.get(path);
+  if (!pin) return undefined;
+  if (version !== undefined && pin.version !== version) return undefined;
+  return pin;
+}
+
+export function subscribeBoardSelectionPin(listener: () => void): () => void {
+  selectionListeners.add(listener);
+  return () => { selectionListeners.delete(listener); };
 }

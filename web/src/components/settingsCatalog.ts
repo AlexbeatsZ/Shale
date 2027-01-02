@@ -114,6 +114,9 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
     { name: '默认编辑视图', desc: '新打开文档时使用的模式，可在文档右下角单独切换。', keywords: '实时预览 源码模式 阅读视图' },
     { name: '缩进代码块', desc: '开启时，行首缩进 4 空格或 1 个 Tab 解析为代码块；关闭后仅识别 ``` 围栏代码块。', keywords: 'markdown 语法' },
   ]),
+  ...rows('hotkeys', [
+    { name: '白板拖拽复制修饰键', desc: '在白板中按住该键拖动选区时，直接拖出一份副本并选中。', keywords: '白板 拖拽 复制 副本 Command Ctrl Option Alt' },
+  ]),
   ...rows('vault', [
     { name: '新建文件的默认位置', desc: '仓库根目录、当前文件夹或指定文件夹', keywords: '新建笔记 位置' },
     { name: '学习对话文件夹', desc: '留空沿用普通文件位置。桌面端从此目录的 _Prompts 文件夹读取 System.md 和 Tasks/Compaction.md，保存后下次发送生效。', keywords: 'Agent Page 提示词 压缩' },

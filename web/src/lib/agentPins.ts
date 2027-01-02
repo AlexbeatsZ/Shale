@@ -1,4 +1,4 @@
-import { boardPagePin } from './boardPin';
+import { boardPagePin, getBoardSelectionPin } from './boardPin';
 import { isBoard } from './board';
 import { agentPage, agentPinLimit, type AgentPin } from '@shale/markdown-core';
 import type { EditorView } from '@codemirror/view';
@@ -52,7 +52,7 @@ function messagePin(selection: Selection, body: Element): Pin | undefined {
   }
   const text = selectedMessageText(selection, body);
   if (!text.trim()) return;
-  const label = agentTitle(path) + ' · 第 ' + turn + ' 轮' + (question ? '提问' : '回答');
+  const label = agentTitle(path) + '（第 ' + turn + ' 轮' + (question ? '提问' : '回答') + '）';
   return { path, label, text, selection: true, version: doc.snapshot.version, agentId: page.id };
 }
 
@@ -77,7 +77,11 @@ function captureNotePin(target: CapturedMcpTarget): Pin | undefined {
   const doc = documents.get(target.path);
   if (!doc || !/\.(md|markdown|board)$/i.test(target.path)) return;
   const { text, version } = doc.snapshot;
-  if (isBoard(text) && !target.selections.length) return boardPagePin(target.path, version);
+  if (isBoard(text)) {
+    const picked = getBoardSelectionPin(target.path, version);
+    if (picked) return picked;
+    if (!target.selections.length) return boardPagePin(target.path, version);
+  }
   if (!isBoard(text) && agentPage(doc.analysis)) return;
   const selection = target.selections.length > 0;
   let label = target.path.split('/').at(-1)!;
@@ -88,9 +92,9 @@ function captureNotePin(target: CapturedMcpTarget): Pin | undefined {
       const offset = lines.slice(0, first.from.line - 1).reduce((n, line) => n + line.length + 1, first.from.ch);
       const paragraphs = doc.analysis.nodes.filter(n => n.name === 'Paragraph');
       const index = paragraphs.findIndex(n => n.from <= offset && offset < n.to);
-      label += index >= 0 && first.from.line === first.to.line ? ' · 第 ' + (index + 1) + ' 段'
-        : ' · 行 ' + first.from.line + '–' + first.to.line;
-    } else label += target.selections.length > 1 ? ' · ' + target.selections.length + ' 处选区' : ' · 选区';
+      label += index >= 0 && first.from.line === first.to.line ? '（第 ' + (index + 1) + ' 段）'
+        : '（行 ' + first.from.line + '–' + first.to.line + '）';
+    } else label += target.selections.length > 1 ? '（' + target.selections.length + ' 处选区）' : '（选区）';
   }
   const ranges = target.selections.flatMap(({ from, to, text }) => from && to ? [{ from, to, length: text.length }] : []);
   return { path: target.path, label, version, selection, ranges: ranges.length ? ranges : undefined, text: selection ? target.selections.map(s => s.text).join('\n\n') : text };

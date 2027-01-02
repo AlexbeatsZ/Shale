@@ -45,18 +45,18 @@ try {
     await expect.poll(()=>offset(body)).toBeLessThan(150);
     console.log('Heading',index, await log.evaluate(el => el.scrollTop));
   }
-  await action('第 2 轮 · 换一种解释').click();
+  await action('第 2 轮：换一种解释').click();
   await expect.poll(()=>offset(log.locator('.agent-message.user').nth(1))).toBeCloseTo(14,0);
-  await action('收起 第 1 轮 · 为什么会有两个峰？').click();
+  await action('收起 第 1 轮：为什么会有两个峰？').click();
   await expect(action('归属')).toHaveCount(1);
-  await expect(action('第 3 轮 · 还有问题')).toBeVisible();
-  await action('展开 第 1 轮 · 为什么会有两个峰？').click();
+  await expect(action('第 3 轮：还有问题')).toBeVisible();
+  await action('展开 第 1 轮：为什么会有两个峰？').click();
   await action('小结').click();
   const summary = log.locator('.cm-line').filter({hasText:'小结'});
   await expect(summary).toBeInViewport();
   await expect.poll(()=>offset(summary)).toBeLessThan(50);
   if (process.env.OUTLINE_IMAGE) await page.screenshot({path:process.env.OUTLINE_IMAGE,scale:'css'});
-  await action('第 3 轮 · 还有问题').click();
+  await action('第 3 轮：还有问题').click();
   await expect(log.locator('.agent-message.user').last()).toBeInViewport();
   await page.locator('[data-tab-path="' + note + '"]').first().click();
   await expect(action('普通笔记')).toBeVisible();
@@ -64,7 +64,7 @@ try {
   await expect.poll(nativeTitle).toContain('笔记 - Shale');
   await expect(outline.locator('[data-outline-action]')).toHaveCount(1);
   await page.locator('[data-tab-path="' + chat + '"]').first().click();
-  await expect(action('第 3 轮 · 还有问题')).toBeVisible();
+  await expect(action('第 3 轮：还有问题')).toBeVisible();
   await expect.poll(nativeTitle).toContain('学习 - Shale');
   for (const branch of ['学习 分支', '学习 分支 1']) {
     const button = page.locator('.agent-page:visible').getByRole('button',{name:'分支',exact:true}).first();
@@ -75,11 +75,11 @@ try {
     assert.ok(data.includes('为什么会有两个峰？') && data.includes('小结') && !data.includes('换一种解释'));
     assert.ok(!original.includes(data.match(/agent-id: .+/)[0]));
     await page.locator('[data-tab-path="' + chat + '"]').first().click();
-    await expect(action('第 3 轮 · 还有问题')).toBeVisible();
+    await expect(action('第 3 轮：还有问题')).toBeVisible();
   }
   await page.locator('.agent-page:visible').getByRole('button',{name:'源码模式'}).click();
   await expect(page.locator('.cm-line').filter({hasText:'@我{}'}).first()).toBeVisible();
-  await expect(action('第 3 轮 · 还有问题')).toHaveCount(0);
+  await expect(action('第 3 轮：还有问题')).toHaveCount(0);
   await expect(action('归属')).toHaveCount(3);
   assert.equal(await fs.readFile(path.join(vault,chat),'utf8'),original);
   assert.deepEqual(errors,[]);

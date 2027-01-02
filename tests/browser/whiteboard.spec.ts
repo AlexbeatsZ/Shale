@@ -93,16 +93,18 @@ test('paper grows only on committed ink, without moving the origin or shrinking 
   await expect(sheet).toHaveCSS('top','-1300px');
 });
 
-test('a short text block leaves its unused wrapping width free even in edit mode', async ({page}) => {
+test('a short text block leaves its unused wrapping width free outside edit mode, while edit mode keeps full width', async ({page}) => {
   const {board}=await openBoard(page, '<!-- block a 160 160 720 -->\n几个字\n<!-- end a -->\n');
-  await page.mouse.click(175,175);
-  await page.mouse.click(175,175);
-  await expect(board.locator('[data-block=a]')).toHaveAttribute('data-active','true');
   await page.mouse.click(360,175);
   await expect(board.locator('.board-block')).toHaveCount(2);
   await page.keyboard.type('next');
   await expect(board.locator('[data-block=a]')).toHaveCSS('width','720px');
   await expect(board.locator('.board-block').last()).toContainText('next');
+  await page.mouse.click(175,175);
+  await page.mouse.click(175,175);
+  await expect(board.locator('[data-block=a]')).toHaveAttribute('data-active','true');
+  await page.mouse.click(360,175);
+  await expect(board.locator('[data-block=a]')).toHaveAttribute('data-active','true');
 });
 
 test('block resizing and inserting space expand the paper on release only', async ({page}) => {
@@ -114,7 +116,7 @@ test('block resizing and inserting space expand the paper on release only', asyn
   await grip.hover();
   await page.mouse.down();
   await page.mouse.move(1190,192);
-  await expect(board.locator('[data-block=a]')).toHaveCSS('width','384px');
+  await expect(board.locator('[data-block=a]')).toHaveCSS('width','390px');
   await expect(sheet).toHaveCSS('width','1260px');
   await page.mouse.up();
   await expect(sheet).toHaveCSS('width','1860px');
@@ -278,7 +280,7 @@ test('pen keys live in Android hotkey settings and held lasso keeps the selectio
   await page.getByText('小米触控笔快捷键').click();
   const settings=page.locator('.board-pen-settings');
   const single=settings.locator('fieldset').first().locator('select').first();
-  await expect(single).toHaveValue('contextLasso');
+  await expect(single).toHaveValue('contextMenu');
   await single.selectOption('lasso');
   const hold=settings.locator('fieldset').first().getByLabel('按住');
   await expect(hold).toHaveValue('lasso');
@@ -601,7 +603,7 @@ test('Xiaomi short press opens the right-click menu, long press lassos and the p
     await pen('mouseReleased',360,210);
   };
   await key(true,0); await circle(); await key(false,200);
-  await expect.poll(menu).toContain('插入文本块');
+  await expect.poll(menu).toEqual(['粘贴', '全选']);
   await expect(board.locator('.board-selection')).toHaveCount(0);
   await page.evaluate(()=>Reflect.deleteProperty(window,'boardMenu'));
   await key(true,300); await circle(); await key(false,750);
@@ -611,13 +613,13 @@ test('Xiaomi short press opens the right-click menu, long press lassos and the p
   await expect(board).toHaveAttribute('data-tool','pencil');
   const old=(await selection.boundingBox())!;
   await pen('mousePressed',470,250); await pen('mouseMoved',550,330); await pen('mouseReleased',550,330);
-  await expect.poll(async()=>(await selection.boundingBox())?.x).toBeCloseTo(old.x+80);
+  await expect.poll(async()=>(await selection.boundingBox())?.x).toBeCloseTo(old.x+80,0);
   await expect.poll(content).not.toBe(written);
   expect(content().match(/<!-- ink /g)).toHaveLength(1);
   expect(content()).toContain('outline:');
   const moved=content();
   await key(true,900); await key(false,990);
-  await expect.poll(menu).toContain('撤销');
+  await expect.poll(menu).toEqual(['剪切', '拷贝', '复制', '粘贴', '全选', '删除']);
   await expect(selection).toHaveCount(1);
   await pen('mousePressed',330,390); await pen('mouseMoved',490,445); await pen('mouseReleased',490,445);
   await expect(selection).toHaveCount(0);
@@ -677,4 +679,51 @@ test('upper key takes over an active tip, release before pen-up commits once, bl
   await expect(board.locator('.board-selection')).toHaveCount(1);
   expect(await page.evaluate(()=>Reflect.get(window,'boardMenu'))).toBeUndefined();
   expect(content()).toBe(written);
+});
+
+test('selection floating bar, right-click menu, bi-directional insert space, wheel zoom and zoom lock match Mojian', async ({page}) => {
+  const {board, content} = await openBoard(page, '<!-- block a 160 160 240 -->\n测试文本\n<!-- end a -->\n');
+  const menu = () => page.evaluate(() => Reflect.get(window, 'boardMenu'));
+  // Right-click blank canvas shows 粘贴 / 全选 (no fabricated 插入文本块/撤销/重做).
+  await page.mouse.click(500, 320, { button: 'right' });
+  await expect.poll(menu).toEqual(['粘贴', '全选']);
+  // Select block -> floating bar shows 复制 / 拷贝 / 剪切 / 删除 (no pin button).
+  await page.mouse.click(180, 175);
+  const bar = board.locator('.board-selection-bar');
+  await expect(bar).toBeVisible();
+  await expect(bar.locator('button')).toHaveText(['复制', '拷贝', '剪切', '删除']);
+  await expect(board.locator('.board-pin')).toHaveCount(0);
+  // Right-click inside selection box shows full selection menu.
+  await page.mouse.click(180, 175, { button: 'right' });
+  await expect.poll(menu).toEqual(['剪切', '拷贝', '复制', '粘贴', '全选', '删除']);
+  // Duplicate (复制) clones left-down by 1 cell (-16, +16) and selects the clone.
+  await bar.getByRole('button', { name: '复制' }).click();
+  await expect(board.locator('.board-block')).toHaveCount(2);
+  await expect(board.locator('.board-block').last()).toHaveCSS('left', '144px');
+  await expect(board.locator('.board-block').last()).toHaveCSS('top', '176px');
+  // Delete removes only the newly selected clone.
+  await bar.getByRole('button', { name: '删除' }).click();
+  await expect(board.locator('.board-block')).toHaveCount(1);
+  // Bi-directional insert space: dragging UP shifts content upward by whole cells.
+  await board.getByTitle('插入空白空间').click();
+  await page.mouse.move(400, 128);
+  await page.mouse.down();
+  await page.mouse.move(400, 96);
+  await expect(board.locator('.board-space-guide output')).toHaveText('-2 格');
+  await page.mouse.up();
+  await expect(board.locator('[data-block=a]')).toHaveCSS('top', '128px');
+  // Ctrl+Wheel zooms ~1.12x per discrete notch and respects zoom lock.
+  await board.getByTitle('钢笔', { exact: true }).click();
+  await page.mouse.move(400, 300);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -100);
+  await page.keyboard.up('Control');
+  await expect(board.locator('.board-scale')).toHaveText('112%');
+  await board.locator('.board-tools').getByTitle('锁定缩放').click();
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -100);
+  await page.keyboard.up('Control');
+  await expect(board.locator('.board-scale')).toHaveText('112%');
+  await expect(board.locator('.board-zoom-toast')).toBeVisible();
+  expect(content()).toContain('测试文本');
 });

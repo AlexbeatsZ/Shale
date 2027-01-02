@@ -24,7 +24,58 @@ export function visitOutline(encoded: string, origin: Point, vertex: (x: number,
     for (let i = 0; i < count; i++) {
       x += delta();
       y += delta();
-      vertex(x,y,i === 0,i === count - 1);
+      vertex(x, y, i === 0, i === count - 1);
     }
   }
+}
+
+export function encodeOutline(contours: { x: number; y: number }[][], origin: { x: number; y: number }): string {
+  const bytes: string[] = [];
+  function write(value: number) {
+    let n = value >>> 0;
+    while (n >= 128) {
+      bytes.push(String.fromCharCode(128 | (n & 127)));
+      n >>>= 7;
+    }
+    bytes.push(String.fromCharCode(n));
+  }
+  function delta(value: number) {
+    write(((value << 1) ^ (value >> 31)) >>> 0);
+  }
+  let lastX = 0, lastY = 0;
+  for (const contour of contours) {
+    if (contour.length < 3) continue;
+    write(contour.length);
+    for (const pt of contour) {
+      const x = Math.round((pt.x - origin.x) * 64);
+      const y = Math.round((pt.y - origin.y) * 64);
+      delta(x - lastX);
+      delta(y - lastY);
+      lastX = x;
+      lastY = y;
+    }
+  }
+  return btoa(bytes.join(''));
+}
+
+export function scaleOutline(
+  encoded: string,
+  oldOrigin: Point,
+  newOrigin: Point,
+  anchorX: number,
+  anchorY: number,
+  sx: number,
+  sy: number,
+): string {
+  const contours: { x: number; y: number }[][] = [];
+  let current: { x: number; y: number }[] = [];
+  visitOutline(encoded, oldOrigin, (x, y, first, last) => {
+    if (first) current = [];
+    current.push({
+      x: anchorX + (x - anchorX) * sx,
+      y: anchorY + (y - anchorY) * sy,
+    });
+    if (last) contours.push(current);
+  });
+  return encodeOutline(contours, newOrigin);
 }

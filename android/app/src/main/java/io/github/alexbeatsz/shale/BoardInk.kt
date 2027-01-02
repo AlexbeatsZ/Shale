@@ -110,16 +110,22 @@ internal class BoardInk(private val web: WebView, parent: FrameLayout) {
         val contact = down.getPointerId(0)
         val scale = spec.getDouble("scale")
         require(scale > 0 && scale.isFinite())
+        val originX = spec.optDouble("originX", x)
+        val originY = spec.optDouble("originY", y)
+        val toWorld = Matrix().apply {
+            postTranslate(-originX.toFloat(), -originY.toFloat())
+            postScale((1.0 / scale).toFloat(), (1.0 / scale).toFloat())
+        }
         val key = BoardBrush(spec)
         val brush = cachedBrush?.takeIf { it.first == key }?.second ?: key.create().also { cachedBrush = key to it }
         if (batch !== pending) recent.remove(batch)
         predictor.record(down)
-        val id = wet.startStroke(down, contact, brush, Matrix(), Matrix())
+        val id = wet.startStroke(down, contact, brush, toWorld, Matrix())
         tokens[token] = id
         completions[id] = { stroke ->
             if (stroke == null) reply.accept(false)
             else encoder.execute {
-                val result = runCatching { encodeOutline(stroke, x, y, scale) }.getOrNull()
+                val result = runCatching { encodeOutline(stroke) }.getOrNull()
                 web.post { reply.accept(result ?: "") }
             }
         }

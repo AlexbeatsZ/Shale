@@ -104,7 +104,7 @@ export default function SidebarTabRail({ side }: { side: 'left' | 'right' }) {
       {tabs.map((tab, index) => {
         const key = sidebarTabKey(tab);
         return <button key={key} data-tab-id={key} {...groupBorder(tab)} role="tab" aria-selected={activeId === tab.id}
-          title={[tab.title, groupDescription(tabs, tab)].filter(Boolean).join(' · ')}
+          title={[tab.title, groupDescription(tabs, tab)].filter(Boolean).join(' - ')}
           aria-label={tab.title} className={`${activeId === tab.id ? 'active' : ''}${selected.includes(key) ? ' is-multiselected' : ''}${hint?.key === key ? ' is-drop-' + hint.mode : ''}`}
           onPointerDown={event => {
             if (event.pointerType !== 'mouse') return touchStart(event, key);

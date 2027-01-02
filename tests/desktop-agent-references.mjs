@@ -200,7 +200,7 @@ try {
   const fixed = active.locator('.agent-chip.fixed');
   await expect(saved.locator('mjx-container')).toBeVisible();
   await selectExcerpt('这里的', '是自由能');
-  await expect(candidate).toContainText(/平衡常数 · 第 \d+ 轮回答/);
+  await expect(candidate).toContainText(/平衡常数（第 \d+ 轮回答）/);
   await candidate.locator('button').first().click();
   const excerpt = '这里的 $G=H-TS$ 是自由能';
   await expect(page.locator('.agent-raw')).toHaveText(excerpt);

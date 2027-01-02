@@ -15,7 +15,7 @@ export function openPagedMenu(session: PdfSession, event: React.MouseEvent) {
     label: '在浮窗中问 Agent',
     icon: 'sparkles',
     onClick: () => {
-      const label = `${session.path.split('/').pop() ?? session.path} · 第 ${page} 页`;
+      const label = `${session.path.split('/').pop() ?? session.path}（第 ${page} 页）`;
       void useStore.getState().openFloatingAgent({
         pin: { path: session.path, label, text: selectedText, selection: true, version: 0 },
         anchor: { x: event.clientX, y: event.clientY },

@@ -1,6 +1,8 @@
 import { contextCommand, scopes, mouseBinding, mouseKeys, excerptId } from '../lib/contextActions';
 import { openMenuScene } from './MenuSceneSettings';
 import BoardPenSettings from './BoardPenSettings';
+import { api } from '../lib/api';
+import { useBoardDragCopyModifier, type BoardDragCopyModifier } from '../lib/documentViewSettings';
 import { isAndroid, isMacOS } from '../lib/platform';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { bindingFromString, eventHotkey, hotkeyLabel, hotkeySignature, hasHotkeyOverride, isReservedMacHotkey,
@@ -24,6 +26,8 @@ const collisionKey = (id: string, binding: Hotkey, platform: HotkeyPlatform) =>
 /** Both platform columns edit the same synchronized authority and command catalog. */
 export default function HotkeySettings() {
   const { hotkeys, hotkeyError } = useSearch();
+  const dragCopyModifier = useBoardDragCopyModifier();
+  const [savingDragCopy, setSavingDragCopy] = useState(false);
   const revision = useSyncExternalStore(subscribePlugins, pluginRevision);
   const [query, setQuery] = useState(peekHotkeySettingsRequest);
   const [scope, setScope] = useState('all');
@@ -104,6 +108,23 @@ export default function HotkeySettings() {
   return <div className="hotkey-settings">
     <h2>快捷键</h2>
     {isAndroid() && <BoardPenSettings />}
+    <SettingGroup>
+      <SettingRow name="白板拖拽复制修饰键" desc="在白板中按住该键拖动选区时，直接拖出一份副本并选中。">
+        <select className="text-input" aria-label="白板拖拽复制修饰键" disabled={savingDragCopy} value={dragCopyModifier} onChange={async event => {
+          const next = event.target.value as BoardDragCopyModifier;
+          setSavingDragCopy(true);
+          try {
+            const res = await api.putSettings({ ui: { boardDragCopyModifier: next } });
+            window.dispatchEvent(new CustomEvent('settings-changed', { detail: res }));
+          } catch (failure) { setError(formatUserError(failure)); }
+          finally { setSavingDragCopy(false); }
+        }}>
+          <option value="mod">{isMacOS() ? 'Command（Windows 为 Ctrl）' : 'Ctrl（Mac 为 Command）'}</option>
+          <option value="alt">{isMacOS() ? 'Option（Windows 为 Alt）' : 'Alt（Mac 为 Option）'}</option>
+          <option value="off">关闭</option>
+        </select>
+      </SettingRow>
+    </SettingGroup>
     <p className="setting-description">快捷键随仓库同步；Mac 默认将 Ctrl/Alt 映射为 Command/Option，也可单独设置。</p>
     <div className="hotkey-toolbar">
       <div className="hotkey-search"><Icon name="search" size={16} /><input ref={search} type="search" value={query} placeholder="搜索命令或快捷键…" aria-label="搜索快捷键" onChange={event => setQuery(event.target.value)} /></div>
@@ -119,7 +140,7 @@ export default function HotkeySettings() {
       </select>
     </div>
     {(scope.startsWith('split') || selection !== 'any') && <p className="setting-description">此场景的绑定优先，其他按键沿用通用设置。</p>}
-    <p className="hotkey-summary" role="status">共 {filtered.length} / {catalog.length} 项{conflictCount > 0 ? ` · ${conflictCount} 项冲突` : ''}</p>
+    <p className="hotkey-summary" role="status">共 {filtered.length} / {catalog.length} 项{conflictCount > 0 ? `（${conflictCount} 项冲突）` : ''}</p>
     <SettingError>{error}</SettingError>
     <SettingError>{hotkeyError}</SettingError>
     <SettingGroup className="hotkey-list">
