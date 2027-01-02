@@ -1,3 +1,4 @@
+import { visitOutline } from './boardOutline';
 import type { DocumentSession, DocumentSnapshot, SourceChange } from '@shale/markdown-core';
 import { inkRecord, type Brush, type InkColor } from '../../../server/src/contracts/board';
 import { smoothPoint, type Point } from './boardInk';
@@ -8,12 +9,12 @@ export const snap = (v: number) => Math.round(v / cell) * cell;
 export { isBoard } from '../../../server/src/contracts/board';
 interface Item { id: string; from: number; to: number; x: number; y: number; right: number; bottom: number }
 export interface Block extends Item { kind: 'text'; width: number; start: number; source: string }
-export interface Stroke extends Item { kind: 'ink'; points: Point[]; straight: boolean; color?: InkColor; brush?: Brush }
+export interface Stroke extends Item { kind: 'ink'; points: Point[]; straight: boolean; color?: InkColor; brush?: Brush; outline?: string }
 export type BoardItem = Block | Stroke;
 
 // Delta-encoded coordinates in 1/16 px, quantized pressure, elapsed milliseconds.
 // One line per stroke keeps unrelated objects independent in the Markdown diff.
-export function inkLine(id: string, points: Point[], straight: boolean, color?: InkColor, brush?: Brush) {
+export function inkLine(id: string, points: Point[], straight: boolean, color?: InkColor, brush?: Brush, outline?: string) {
   const bytes: string[] = [];
   let x = 0, y = 0, time = 0;
   function write(value: number) {
@@ -29,7 +30,7 @@ export function inkLine(id: string, points: Point[], straight: boolean, color?: 
     x = a; y = b; time = t;
   }
   const style = brush && [brush.preset, brush.width, brush.pressure, brush.flow, brush.stability].join(':');
-  return ['<!-- ink', id, Number(straight), color, style, btoa(bytes.join('')), '-->\n'].filter(v => v !== undefined).join(' ');
+  return ['<!-- ink', id, Number(straight), color, style, btoa(bytes.join('')), outline ? 'outline:' + outline : undefined, '-->\n'].filter(v => v !== undefined).join(' ');
 }
 
 function decode(data: string) {
@@ -58,13 +59,18 @@ export function blockLine(id: string, x: number, y: number, width: number, sourc
 
 export function boardReader() {
   let previous = new Map<string, Stroke>();
+  let source = '', records: BoardItem[] = [], ids = new Set<string>();
   return (text: string) => {
+    if (source === text) return records;
+    // A completed append has a known record boundary. Parse just its suffix.
+    // Never mutate the previous snapshot, even on a corrupt/duplicate record.
+    const append = !!source && source.endsWith('\n') && text.startsWith(source);
     const next = new Map<string, Stroke>(), items: BoardItem[] = [], seen = new Set<string>();
     const marker = /^<!-- (ink|block) ([\da-f-]+) (.+) -->\n/gm;
-    marker.lastIndex = text.indexOf('\n---\n', 4) + 5;
+    marker.lastIndex = append ? source.length : text.indexOf('\n---\n', 4) + 5;
     for (let match; (match = marker.exec(text));) {
       const [line, kind, id, data] = match, from = match.index, start = marker.lastIndex;
-      if (seen.has(id)) throw Error('白板对象编号重复');
+      if (seen.has(id) || append && ids.has(id)) throw Error('白板对象编号重复');
       seen.add(id);
       if (kind === 'block') {
         const [x, y, width] = data.split(' ').map(Number);
@@ -79,26 +85,38 @@ export function boardReader() {
         if (!stroke) {
           const record = inkRecord(data);
           if (!record) throw Error('笔迹数据不完整');
-          const { color, straight, brush, encoded } = record;
+          const { color, straight, brush, encoded, outline } = record;
           const points = decode(encoded);
           let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity;
           for (const p of points) {
             x = Math.min(x,p.x); y = Math.min(y,p.y); right = Math.max(right,p.x); bottom = Math.max(bottom,p.y);
           }
-          stroke = { kind:'ink', id, points, color, straight, brush, from, to: start, x, y, right, bottom };
+          if (outline) visitOutline(outline, points[0], (u,v) => {
+            x = Math.min(x,u); y = Math.min(y,v); right = Math.max(right,u); bottom = Math.max(bottom,v);
+          });
+          stroke = { kind:'ink', id, points, color, straight, brush, outline, from, to: start, x, y, right, bottom };
         }
         if (stroke.from !== from) stroke = { ...stroke, from, to: start };
         next.set(line, stroke); items.push(stroke);
       }
     }
-    previous = next;
-    return items;
+    if (append) {
+      for (const [line,stroke] of next) previous.set(line,stroke);
+      for (const id of seen) ids.add(id);
+      records = records.concat(items);
+    } else {
+      previous = next;
+      ids = seen;
+      records = items;
+    }
+    source = text;
+    return records;
   };
 }
 export function moved(item: BoardItem, dx: number, dy: number, dw = 0) {
   return item.kind === 'text'
     ? blockLine(item.id, item.x + dx, item.y + dy, Math.max(5 * cell, item.width + dw), item.source)
-    : inkLine(item.id, item.points.map(p => ({ ...p, x:p.x + dx, y:p.y + dy })), item.straight, item.color, item.brush);
+    : inkLine(item.id, item.points.map(p => ({ ...p, x:p.x + dx, y:p.y + dy })), item.straight, item.color, item.brush, item.outline);
 }
 
 export function inside(x: number, y: number, polygon: Point[]) {

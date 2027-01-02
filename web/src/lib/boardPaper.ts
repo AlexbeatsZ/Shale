@@ -53,7 +53,7 @@ export function paperForItems(paper: BoardPaper, items: readonly BoardItem[]) {
       // Most strokes cannot reach the margin even at maximum pressure.
       const pad = penWidth(item.brush);
       if (item.right + pad < paper.width - margin && item.bottom + pad < paper.height - margin) continue;
-      const edge = strokeEdge(item);
+      const edge = item.outline ? item : strokeEdge(item);
       paper = growPaper(paper, edge.right, edge.bottom);
     }
   }

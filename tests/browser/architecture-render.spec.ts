@@ -362,6 +362,8 @@ test('print measures a long whiteboard block and keeps vector ink and the grid i
     colors.textContent = pageColorsCss(undefined, '#182028');
     document.head.append(colors);
     const ink = inkLine('a', [{ x: -928, y: -12000, pressure: 0.6, time: 0 }], false, 'blue');
+    const native = inkLine('c',[{x:0,y:0,pressure:0.5,time:0}],false,'blue',
+      {preset:'notein',pressure:200,flow:100,stability:50,width:4},'BAD/BYCMAQAAgAz/iwEA');
     const block = blockLine('b', 128, 10400, 320, 'line\n'.repeat(120) + 'BoardEnd');
     const inspect = async (text: string) => {
       const prepared = await preparePrintDocument({ id: 'board.md', text } as any, context, { timeoutMs: 7500 });
@@ -370,14 +372,16 @@ test('print measures a long whiteboard block and keeps vector ink and the grid i
         return {
           paper: getComputedStyle(root).backgroundColor, exportColor: prepared.backgroundColor,
           size: [root.offsetWidth, root.offsetHeight], grid: getComputedStyle(root).backgroundSize,
+          path: root.querySelector(':scope > svg path')?.getAttribute('d'),
           ink: root.querySelector(':scope > svg path')?.getAttribute('fill'),
           last: root.textContent!.includes('BoardEnd'), gaps: root.querySelectorAll('.cm-gap').length,
           scaled: root.style.transform !== 'scale(1)',
         };
       } finally { prepared.dispose(); }
     };
-    return { blank: await inspect(boardHeader), dot: await inspect(boardHeader + ink), full: await inspect(boardHeader + ink + block) };
+    return { native: await inspect(boardHeader+native), blank: await inspect(boardHeader), dot: await inspect(boardHeader + ink), full: await inspect(boardHeader + ink + block) };
   });
+  expect(result.native.path).toBe('M0 -6L140 -6L140 6L0 6Z');
   expect(result.blank.size).toEqual([576, 448]);
   expect(result.full).toMatchObject({ paper: 'rgb(24, 32, 40)', exportColor: '#182028' });
   expect(result.dot).toMatchObject({ size: [96, 96], grid: '16px 16px', ink: '#185abd', scaled: false });

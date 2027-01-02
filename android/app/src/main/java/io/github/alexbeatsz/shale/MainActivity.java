@@ -21,11 +21,12 @@ public final class MainActivity extends Activity {
         if (!enabled && ink != null) { ink.close(); ink = null; }
     }
 
-    boolean boardInk(org.json.JSONObject input) throws Exception {
-        if (ink == null) return false;
-        if (!input.has("commit")) return ink.begin(input);
-        ink.end(input.getLong("token"), input.getBoolean("commit"));
-        return true;
+    void boardInk(org.json.JSONObject input, java.util.function.Consumer<Object> reply) throws Exception {
+        if (ink == null) { reply.accept(false); return; }
+        if (input.has("commit")) {
+            ink.end(input.getLong("token"), input.getBoolean("commit"));
+            reply.accept(true);
+        } else if (!ink.begin(input, reply)) reply.accept(false);
     }
     private FrameLayout content;
     private String localOrigin;

@@ -45,7 +45,8 @@ final class NativeBridge {
                         activity.boardActive(penSession != 0);
                         reply(source, id, true, null);
                     } else if (action.equals("board-ink")) {
-                        reply(source, id, activity.boardInk(request.getJSONObject("input")), null);
+                        final int requestId = id;
+                        activity.boardInk(request.getJSONObject("input"), value -> reply(source, requestId, value, null));
                     } else if (action.equals("pen-settings")) {
                         android.content.SharedPreferences prefs = activity.getPreferences(Context.MODE_PRIVATE);
                         JSONObject settings = request.optJSONObject("input");

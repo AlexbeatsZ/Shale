@@ -307,3 +307,18 @@ it('requires a new read after a delete raced with an in-flight refresh', async (
   expect(await documents.openForActivation('a.md')).toBe(session);
   expect(session.snapshot.raw).toBe('recreated');
 });
+
+it('defers board autosave during contact without missing the 1500ms deadline',async()=>{
+  const {boardContact}=await import('./boardContact');
+  const session=await documents.open('a.md'), contact={};
+  const text='---\nshale-board: 1\n---\n\n';
+  session.setText(text);
+  boardContact.set(contact,session);
+  try {
+    await settle(400); expect(server.writes).toHaveLength(0);
+    session.setText(text+'\n');
+    await settle(1099); expect(server.writes).toHaveLength(0);
+    await settle(1); expect(server.writes).toHaveLength(1);
+    expect(server.writes[0].raw).toBe(text+'\n');
+  } finally { boardContact.delete(contact); }
+});

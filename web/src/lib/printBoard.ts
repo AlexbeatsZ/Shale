@@ -1,3 +1,4 @@
+import { visitOutline } from './boardOutline';
 import { mountMarkdownFragment } from '../components/MarkdownFragment';
 import { boardReader, cell, type Block, type BoardItem } from './board';
 import { forEachInkSegment, inkColors } from './boardInk';
@@ -51,7 +52,11 @@ function layoutBoard(host: HTMLElement, items: BoardItem[]) {
     // in a single path, including dots, so zooming the PDF stays sharp.
     const path = doc.createElementNS(svgNS, 'path');
     let d = '';
-    forEachInkSegment(item.points, item.straight, item.brush, (x, y, u, v, radius) => {
+    if (item.outline) visitOutline(item.outline,item.points[0],(x,y,first,last) => {
+      include(x,y,x,y);
+      d += (first ? 'M' : 'L') + round(x) + ' ' + round(y) + (last ? 'Z' : '');
+    });
+    else forEachInkSegment(item.points, item.straight, item.brush, (x, y, u, v, radius) => {
       include(Math.min(x, u) - radius, Math.min(y, v) - radius, Math.max(x, u) + radius, Math.max(y, v) + radius);
       const normal = Math.atan2(v - y, u - x) + Math.PI / 2;
       const dx = Math.cos(normal) * radius, dy = Math.sin(normal) * radius;

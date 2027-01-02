@@ -4,9 +4,11 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2027-01-02（白板按需扩页）
+Cập nhật lần cuối: 2027-01-02（白板按需扩页、笔触和擦除）
 
 - [x] PRD 1.234 复用墨笺的右下扩页规则，检查内容边界、视口变化和重开。
+
+- [x] PRD 1.233 接收原生完成轮廓，复用墨笺的擦除索引和局部更新。
 
 - [x] PRD 1.232 验证 Android 大库分片检索和真实库结果对照。
 
@@ -1502,6 +1504,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 ### Nhật ký tiến độ
 
 - 2027-01-02 PRD 1.234 白板按已提交内容向右和向下扩页，验证阈值、预览、重开及单页 PDF。
+
+- 2027-01-02 PRD 1.233 保存原生轮廓，复用空间索引、分块绘制和增量解析。验证连续快写、重开、擦除及导出。
 
 - 2027-01-02 PRD 1.232 Android 按查询建立临时词项索引，缓存保存在应用私有目录。
 - 2027-01-02 PRD 1.231 白板和导出使用笔记页面色，切换配色时更新自动笔色及带反色标记的图片。

@@ -1,3 +1,4 @@
+import { hasBoardContact } from './boardContact';
 import { isBoard } from './board';
 import { isCalloutTypeEditing } from './calloutReferenceTransactions';
 import { DocumentSession, type DocumentSnapshot } from '@shale/markdown-core';
@@ -708,6 +709,11 @@ export class DocumentRegistry {
     this.cancelSave(session);
     this.timers.set(session, setTimeout(() => {
       this.timers.delete(session);
+      const since=this.boardSince.get(session);
+      if (since!==undefined && hasBoardContact(session)) {
+        const remaining=1500-(performance.now()-since);
+        if (remaining>0) { this.scheduleSave(session,Math.min(100,remaining)); return; }
+      }
       this.boardSince.delete(session);
       if (isCalloutTypeEditing(session)) { this.scheduleSave(session, 900); return; }
       void session.save().then(() => {

@@ -1,3 +1,4 @@
+import { visitOutline } from './boardOutline';
 import type { Brush } from '../../../server/src/contracts/board';
 import type { BoardTools } from '../../../server/src/contracts/uiSettings';
 
@@ -93,28 +94,33 @@ export function forEachInkSegment(points: Point[], straight: boolean, brush: Bru
   }
 }
 
-function traceInk(ctx: CanvasPath, points: Point[], straight: boolean, brush?: Brush) {
-  if (points.length === 1) ctx.arc(points[0].x, points[0].y, penWidth(brush) / 2, 0, Math.PI * 2);
+function traceInk(ctx: CanvasPath, points: Point[], straight: boolean, brush?: Brush, outline?: string) {
+  if (outline) {
+    visitOutline(outline,points[0],(x,y,first,last) => {
+      if (first) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      if (last) ctx.closePath();
+    });
+  } else if (points.length === 1) ctx.arc(points[0].x, points[0].y, penWidth(brush) / 2, 0, Math.PI * 2);
   else forEachInkSegment(points, straight, brush, (x, y, u, v, radius) => addSegment(ctx, x, y, u, v, radius));
 }
 
 // Only immutable board records enter this cache. A live stroke mutates its points in place.
-type StoredStroke = { points: Point[]; straight: boolean; brush?: Brush };
-const paths = new WeakMap<StoredStroke, Path2D>();
+type StoredStroke = { points: Point[]; straight: boolean; brush?: Brush; outline?: string };
+const paths = new WeakMap<Point[], Path2D>();
 export function drawStoredInk(ctx: CanvasRenderingContext2D, stroke: StoredStroke) {
-  let path = paths.get(stroke);
+  let path = paths.get(stroke.points);
   if (!path) {
     path = new Path2D();
-    traceInk(path, stroke.points, stroke.straight, stroke.brush);
-    paths.set(stroke, path);
+    traceInk(path, stroke.points, stroke.straight, stroke.brush, stroke.outline);
+    paths.set(stroke.points, path);
   }
   ctx.fill(path);
 }
 
-export function drawInk(ctx: CanvasRenderingContext2D, points: Point[], straight: boolean, brush?: Brush): void {
+export function drawInk(ctx: CanvasRenderingContext2D, points: Point[], straight: boolean, brush?: Brush, outline?: string): void {
   if (!points.length) return;
   ctx.beginPath();
-  traceInk(ctx, points, straight, brush);
+  traceInk(ctx, points, straight, brush, outline);
   ctx.fill();
 }
 
@@ -173,11 +179,13 @@ export function intersectsInk(points: Point[], a: Point, b: Point, radius: numbe
   if (!points.length) return false;
   const limitSquared = (radius + penWidth(brush) / 2) ** 2;
   if (nearSegment(points[0], a, b, limitSquared)) return true;
+  let p = points[0];
   for (let i = 1; i < points.length; i++) {
-    const p = smoothPoint(points, i-1, brush), q = smoothPoint(points, i, brush);
+    const q = smoothPoint(points, i, brush);
     if (nearSegment(q, a, b, limitSquared) || nearSegment(a, p, q, limitSquared) ||
         nearSegment(b, p, q, limitSquared)) return true;
     if (side(a, b, p) * side(a, b, q) < 0 && side(p, q, a) * side(p, q, b) < 0) return true;
+    p = q;
   }
   return false;
 }

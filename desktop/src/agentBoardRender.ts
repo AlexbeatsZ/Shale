@@ -11,10 +11,11 @@ function recordInk(stroke: Stroke, ops: number[]) {
     beginPath() { ops.push(0, stroke.color === 'red' ? 1 : stroke.color === 'blue' ? 2 : 0); },
     moveTo(x: number, y: number) { ops.push(1, x, y); },
     arc(x: number, y: number, r: number, from: number, to: number) { ops.push(2, x, y, r, from, to); },
+    lineTo(x: number, y: number) { ops.push(5, x, y); },
     closePath() { ops.push(3); },
     fill() { ops.push(4); },
   };
-  drawInk(pen as CanvasRenderingContext2D, stroke.points, stroke.straight, stroke.brush);
+  drawInk(pen as CanvasRenderingContext2D, stroke.points, stroke.straight, stroke.brush, stroke.outline);
 }
 
 // Serialized into a fresh sandboxed, detached view. Only this function runs
@@ -48,6 +49,7 @@ function paint(cell: number, batch: { ops: number[]; blocks?: BoardText[]; start
       case 2: ctx.arc(ops[i++], ops[i++], ops[i++], ops[i++], ops[i++]); break;
       case 3: ctx.closePath(); break;
       case 4: ctx.fill(); break;
+      case 5: ctx.lineTo(ops[i++], ops[i++]); break;
     }
   }
   if (batch.blocks) {

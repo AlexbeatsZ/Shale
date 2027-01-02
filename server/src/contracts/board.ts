@@ -10,15 +10,16 @@ export function boardBodyStart(text: string): number {
 export type Brush = { preset: 'notein' | 'onenote'; width: number; pressure: number; flow: number; stability: number };
 export type InkColor = 'red' | 'blue';
 export function inkRecord(data: string) {
-  const match = /^([01]) (?:(red|blue) )?(?:(notein|onenote):(\d{1,2}):(\d{1,3}):(\d{1,3}):(\d{1,3}) )?([A-Za-z0-9+/]+={0,2})$/.exec(data);
+  const match = /^([01]) (?:(red|blue) )?(?:(notein|onenote):(\d{1,2}):(\d{1,3}):(\d{1,3}):(\d{1,3}) )?([A-Za-z0-9+/]+={0,2})(?: outline:([A-Za-z0-9+/]+={0,2}))?$/.exec(data);
   if (!match) return;
-  const [, straight, color, preset, width, pressure, flow, stability, encoded] = match;
+  const [, straight, color, preset, width, pressure, flow, stability, encoded, outline] = match;
+  if (outline && (straight === '1' || !preset)) return;
   let brush: Brush | undefined;
   if (preset === 'notein' || preset === 'onenote') {
     if (+width < 1 || +width > 20 || +pressure > (preset === 'notein' ? 400 : 100) || +flow > 200 || +stability > 100) return;
     brush = { preset, width: +width, pressure: +pressure, flow: +flow, stability: +stability };
   }
-  return { straight: straight === '1', color: color as InkColor | undefined, brush, encoded };
+  return { straight: straight === '1', color: color as InkColor | undefined, brush, encoded, outline };
 }
 
 export const isBoard = (text: string) => boardBodyStart(text) >= 0;

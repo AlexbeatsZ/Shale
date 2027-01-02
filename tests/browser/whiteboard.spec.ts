@@ -370,3 +370,112 @@ test('board paper, automatic ink and dark images follow live document colors', a
   await expectInk(34);
   expect(content()).toBe(saved);
 });
+
+test('native completion keeps the real outline even if the following stroke finishes first',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'userAgent',{value:'ShaleAndroid/0.2.109 Tablet'});
+    const channel=new MessageChannel(), pending:number[]=[];
+    const reply=(id:number,value:unknown)=>channel.port1.postMessage(JSON.stringify({id,value}));
+    channel.port1.onmessage=event=>{
+      const {id,action,input}=JSON.parse(event.data);
+      if (action==='board-ink' && input.commit===undefined) pending.push(id);
+      else reply(id,action==='pen-settings'?{}:true);
+    };
+    Object.assign(window,{connectInk:()=>window.postMessage('shale-host','*',[channel.port2]),
+      finish:()=>{ for (const id of pending.reverse()) reply(id,'BAD/BYCMAQAAgAz/iwEA'); },pending});
+  });
+  const {board,pen,content}=await openBoard(page);
+  await page.evaluate(()=>Reflect.get(window,'connectInk')());
+  for(const y of [250,350]){
+    await pen('mousePressed',400,y);
+    await pen('mouseMoved',540,y);
+    await pen('mouseReleased',540,y);
+  }
+  await page.waitForFunction(()=>Reflect.get(window,'pending').length===2);
+  await page.evaluate(()=>Reflect.get(window,'finish')());
+  const alpha=(y:number)=>board.locator(':scope > canvas').first()
+    .evaluate((el:HTMLCanvasElement,y)=>el.getContext('2d')!.getImageData(480,y,1,1).data[3],y);
+  await expect.poll(()=>alpha(255)).toBe(255);
+  await expect.poll(()=>alpha(355)).toBe(255);
+  await expect.poll(()=>content().match(/outline:/g)?.length).toBe(2);
+  await board.getByTitle('撤销').click();
+  await expect.poll(()=>alpha(355)).toBe(0);
+  expect(await alpha(255)).toBe(255);
+});
+
+test('eraser skips empty space and repaints only the affected strokes until lift',async({page})=>{
+  const {board,pen,content}=await openBoard(page);
+  for(const y of [200,300,400]){
+    await pen('mousePressed',400,y);
+    await pen('mouseMoved',540,y);
+    await pen('mouseReleased',540,y);
+  }
+  await expect.poll(()=>content().match(/<!-- ink /g)?.length).toBe(3);
+  const saved=content();
+  const canvas=board.locator(':scope > canvas').first();
+  await canvas.evaluate((el:HTMLCanvasElement)=>{
+    const ctx=el.getContext('2d')!, calls:string[]=[];
+    for(const name of ['reset','clearRect','fill'] as const){
+      const fn=ctx[name];
+      Object.assign(ctx,{[name]:(...args:unknown[])=>{ calls.push(name); return Reflect.apply(fn,ctx,args); }});
+    }
+    Object.assign(window,{calls});
+  });
+  const calls=()=>page.evaluate(()=>Reflect.get(window,'calls'));
+  const alpha=(y:number)=>canvas.evaluate((el:HTMLCanvasElement,y)=>el.getContext('2d')!.getImageData(470,y,1,1).data[3],y);
+  await board.getByTitle('橡皮',{exact:true}).click();
+  await pen('mousePressed',480,110);
+  await pen('mouseMoved',480,135);
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  expect(await calls()).toEqual([]);
+  await pen('mouseMoved',480,240);
+  await expect.poll(()=>alpha(200)).toBe(0);
+  expect(await alpha(300)).toBeGreaterThan(0);
+  expect(await calls()).toEqual(['clearRect']);
+  await pen('mouseMoved',480,320);
+  await expect.poll(()=>alpha(300)).toBe(0);
+  expect(await alpha(400)).toBeGreaterThan(0);
+  await pen('mouseReleased',480,320);
+  await expect.poll(()=>content().match(/<!-- ink /g)?.length).toBe(1);
+  await board.getByTitle('撤销').click();
+  await expect.poll(content).toBe(saved);
+  expect(await alpha(200)).toBeGreaterThan(0);
+});
+
+test('dense ink tiles survive pan, append, erase, cancel, undo and repaint at exact zoom',async({page})=>{
+  const {inkLine}=await import('../../web/src/lib/board');
+  const body=Array.from({length:17400},(_,i)=>{
+    const x=i%100*16,y=Math.floor(i/100)*12+900;
+    return inkLine(i.toString(16),[{x,y,time:0,pressure:.5},{x:x+8,y,time:10,pressure:.5}],true);
+  }).join('');
+  const {board,pen,content}=await openBoard(page,body);
+  const canvas=board.locator(':scope > canvas').first();
+  const alpha=(x:number,y:number)=>canvas.evaluate((el:HTMLCanvasElement,[x,y])=>el.getContext('2d')!.getImageData(x,y,1,1).data[3],[x,y]);
+  for(const [x,y] of [[420,210],[1040,340]]){
+    await pen('mousePressed',x,y); await pen('mouseMoved',x+190,y); await pen('mouseReleased',x+190,y);
+  }
+  await expect.poll(()=>alpha(511,210)).toBeGreaterThan(0);
+  expect(await alpha(512,210)).toBeGreaterThan(0);
+  expect(await alpha(1100,340)).toBeGreaterThan(0);
+  await expect.poll(()=>content().match(/<!-- ink /g)?.length).toBe(17402);
+  const saved=content();
+  await board.getByTitle('橡皮',{exact:true}).click();
+  await pen('mousePressed',530,210);
+  await expect.poll(()=>alpha(510,210)).toBe(0);
+  expect(await alpha(1100,340)).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await pen('mouseReleased',530,210);
+  await expect.poll(()=>alpha(510,210)).toBeGreaterThan(0);
+  await pen('mousePressed',530,210); await pen('mouseReleased',530,210);
+  await expect.poll(()=>alpha(510,210)).toBe(0);
+  await board.getByTitle('撤销').click();
+  await expect.poll(()=>alpha(510,210)).toBeGreaterThan(0);
+  await page.mouse.move(540,260);
+  await page.mouse.wheel(0,65);
+  await expect.poll(()=>alpha(510,145)).toBeGreaterThan(0);
+  await page.mouse.wheel(0,-65);
+  await expect.poll(()=>alpha(510,210)).toBeGreaterThan(0);
+  await canvas.dispatchEvent('contextrestored');
+  await expect.poll(()=>alpha(1100,340)).toBeGreaterThan(0);
+  expect(content()).toBe(saved);
+});
