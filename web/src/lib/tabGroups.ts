@@ -36,10 +36,14 @@ export function groupMembers<T extends TabGrouping>(tabs: T[], color: TabGroupCo
     .sort((a, b) => a.groups![color]! - b.groups![color]!);
 }
 
+export function nextGroupOrder(tabs: TabGrouping[], color: TabGroupColor) {
+  return Math.max(-1, ...tabs.map(tab => tab.groups?.[color] ?? -1)) + 1;
+}
+
 /** Selection order is addition order, independently for each colour. */
 export function groupTabs<T extends TabGrouping>(tabs: T[], keys: string[], key: (tab: T) => string, color: TabGroupColor, remove = false): T[] {
-  let order = Math.max(-1, ...tabs.map(tab => tab.groups?.[color] ?? -1));
-  const additions = new Map(keys.map(id => [id, ++order]));
+  const first = nextGroupOrder(tabs, color);
+  const additions = new Map(keys.map((id, index) => [id, first + index]));
   return tabs.map(tab => {
     const position = additions.get(key(tab));
     const joined = tab.groups?.[color] !== undefined;

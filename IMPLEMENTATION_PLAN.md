@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2027-01-02（白板手写）
+Cập nhật lần cuối: 2027-01-02（按住修饰键新建浮窗）
+
+- [x] PRD 1.227 顶部和页面侧边按住修饰键新建浮窗。
 
 - [x] PRD 1.226 白板工具参数、笔键、压感擦除、即时笔迹和插空预览。
 
@@ -1486,6 +1488,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2027-01-02 PRD 1.227 完成加号新建浮窗，Mac 0.2.105 验证同目录任务绑定、分屏、草稿与空对话关闭。
 
 - 2027-01-02 PRD 1.226 修复白板手写交互。验证笔触显示、压力擦除、临时套索、笔键设置和整格插空。
 

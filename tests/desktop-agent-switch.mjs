@@ -137,6 +137,31 @@ try {
   const create = main.locator('.agent-tab-new');
   const vaultKey = createHash('sha256').update(process.platform === 'win32' ? vault.toLowerCase() : vault).digest('base64url');
   await page.evaluate(key => window.shaleDesktop.agent.access(key, { defaultEffort: 'high' }), vaultKey);
+  const modifiers = [process.platform === 'darwin' ? 'Meta' : 'Control'];
+  const floating = page.locator('.floating-window');
+  const closeFloat = floating.getByRole('button', {name:/关闭浮窗/});
+  const beforeFloat = await tabs();
+  await expect(page.locator('.tab-bar .tab-float-agent')).toHaveCount(0);
+  for (const button of [page.locator('.tab-add'), page.locator('.split-pane .agent-tab-new')]) {
+    await button.click({modifiers});
+    await expect(floating.locator('.workspace-launcher')).toBeVisible();
+    await closeFloat.click();
+    await expect(floating).toHaveCount(0);
+  }
+  await create.click({modifiers});
+  const floatingPath = folders[2] + '/新建对话.md';
+  await expect(floating).toHaveAttribute('data-floating-path', floatingPath);
+  const context = floating.locator('.agent-context-button');
+  await context.click();
+  await expect(page.locator('.agent-task-links a')).toHaveText(['_Task 本周.md']);
+  await context.click();
+  await closeFloat.click();
+  await expect(floating).toHaveCount(0);
+  await assert.rejects(fs.stat(path.join(vault, floatingPath)), {code:'ENOENT'});
+  assert.deepEqual(await tabs(), beforeFloat);
+  assert.equal(await draftEditor(chat(2)).value(), '保留原来的草稿');
+  await expect(note).toBeVisible();
+  console.log('PASS modified plus opens floating home or same-folder chat with local pinned task, split and draft intact');
   const checkNew = async (dir, title) => {
     await create.click();
     const next = main.locator('.agent-page:has(.agent-tab-new)');

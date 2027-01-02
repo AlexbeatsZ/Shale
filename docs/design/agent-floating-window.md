@@ -16,7 +16,8 @@
 - **划选内容在浮窗中问 Agent**：
   - 编辑器/阅读模式/Agent 回答选区右键菜单提供「在浮窗中问 Agent」（`editor:ask-agent-floating`），PDF 选区右键菜单提供 `pdf:ask-agent-floating`。
   - 在内存中创建临时对话，首次提问或主动保存时才写入目标学习目录。临时浮窗不加入工作区恢复列表。固定选区并聚焦输入框，浮窗优先贴近选区侧边打开，不打断原笔记阅读或分屏布局。
-- **快捷入口**：顶部标签栏右侧提供「新建 Agent 浮窗」按钮；文件树右键提供「在浮窗中打开」；标签页右键提供「转为浮窗」；命令面板提供 `agent:new-floating`、`agent:ask-floating`、`workspace:float-tab`、`workspace:dock-floating` 与 `workspace:dock-floating-open`。
+- **按住修饰键新建**。按住 Command（Windows 和 Linux 用 Ctrl）点击顶部加号或普通页面侧边加号，直接打开浮动主页。在浮动主页点「新建对话」时原窗显示对话。学习对话侧边的加号沿用当前文件夹，新对话只自动加入本目录的置顶任务，保留临时会话的保存规则。
+- **其他入口**。文件树右键可选「在浮窗中打开」，标签页右键可选「转为浮窗」。命令面板保留 `agent:new-floating`、`agent:ask-floating`、`workspace:float-tab`、`workspace:dock-floating` 与 `workspace:dock-floating-open`。
 - **移动与八向缩放**：标题栏用 Pointer Capture 拖动，四边与四角支持八向缩放，双击标题栏在工作区舒适尺寸与原尺寸间切换，拖动/缩放期间给 `webview`/`iframe` 加 `pointer-events: none` 避免丢事件，`Escape` 取消当前拖动。
 - **浮窗 → 标签栏（收纳与打开）**：
   - 拖动浮窗标题栏到顶部 `.tab-bar` 区域时，标签栏高亮并标出插入位置；松手后按落点位置收起到标签栏（保留当前主页面不切换，并短时高亮新标签），同时记住该页面的浮窗位置与尺寸。

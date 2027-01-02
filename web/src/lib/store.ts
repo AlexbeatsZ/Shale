@@ -29,7 +29,7 @@ import { claimPanes, emptyHistory, emptyPane, isPaneId, otherPane, paneIds, type
 import { canOpenWorkspaceContent, GRAPH_PATH, isHomepagePath, isWebViewerPath, workspaceContent } from './workspaceContent';
 export { GRAPH_PATH, isHomepagePath, isWebViewerPath } from './workspaceContent';
 export type { ViewMode } from './workspacePane';
-import { groupNeighbor, groupTabs, moveGroupMember, restoreTabGrouping, visibleGroup, type TabGroupColor } from './tabGroups';
+import { groupNeighbor, groupTabs, moveGroupMember, nextGroupOrder, restoreTabGrouping, visibleGroup, type TabGroupColor } from './tabGroups';
 import { flushTabPositions, remapTabPosition, restoreTabPositions, sanitizeTabPosition, tabPositionsEqual, type TabReadingPosition } from './tabPositions';
 import {
   clampFloatingBounds,
@@ -224,14 +224,14 @@ interface AppState {
   tabs: Tab[];
   floatingWindows: FloatingWindow[];
   rememberedFloatBounds: Record<string, FloatingBounds>;
-  openFloatingWindow: (path: string, options?: { anchor?: FloatingAnchor; bounds?: FloatingBounds; webUrl?: string; title?: string }) => Promise<string | null>;
+  openFloatingWindow: (path: string, options?: { anchor?: FloatingAnchor; bounds?: FloatingBounds; webUrl?: string; title?: string; group?: TabGroupColor }) => Promise<string | null>;
   openFloatingAgent: (options?: { dir?: string; pin?: Pin; anchor?: FloatingAnchor }) => Promise<string | null>;
   floatTab: (key: string, options?: { anchor?: FloatingAnchor; bounds?: FloatingBounds }) => Promise<string | null>;
   dockFloatingWindow: (id: string, options?: { activate?: boolean; before?: string }) => Promise<string | null>;
   focusFloatingWindow: (id: string) => void;
   updateFloatingWindowBounds: (id: string, bounds: FloatingBounds, options?: { remember?: boolean }) => void;
   closeFloatingWindow: (id: string) => Promise<void>;
-  addGroupMember: (view: string, color?: TabGroupColor) => Promise<void>;
+  addGroupMember: (view: string, color?: TabGroupColor, floating?: boolean) => Promise<void>;
   reorderGroup: (from: string, to: string, color: TabGroupColor) => void;
   panes: Record<PaneId, Pane>;
   viewOptions: Record<string, { mode?: ViewMode; toolbarOpen?: boolean }>;
@@ -371,7 +371,7 @@ interface AppState {
   dismissToast: () => void;
 
   openFile: (path: string, recordHistory?: boolean, viewId?: string, options?: { replaceCurrent?: boolean; tabId?: string; parkSplit?: boolean }) => Promise<void>;
-  openHomepage: (viewId?: string) => Promise<void>;
+  openHomepage: (viewId?: string, floating?: boolean) => Promise<void>;
   openWikilink: (target: string, sourcePath?: string, intent?: LinkIntent) => Promise<void>;
   closeTab: (path: string) => Promise<void>;
   renamePath: (from: string, to: string, expectedRevision?: string, virtualDocument?: { path: string; revision: string }) => Promise<void>;
@@ -1067,6 +1067,7 @@ export const useStore = create<AppState>()(
           id,
           path,
           title: options.title ?? tabTitle(path),
+          ...(options.group ? { groups: { [options.group]: nextGroupOrder([...state.tabs, ...state.floatingWindows], options.group) } } : {}),
           ...bounds,
           ...(isWebViewerPath(path) ? { webUrl: options.webUrl ?? '' } : {}),
         };
@@ -1339,14 +1340,16 @@ export const useStore = create<AppState>()(
           return { tabPositions: { ...s.tabPositions, [key]: clean } };
         });
       },
-      addGroupMember: async (view, color) => {
+      addGroupMember: async (view, color, floating = false) => {
         const source = viewKey(get(), view);
         if (!source) return;
         const strip = tabStripFor(get(), source);
         const origin = get().currentPath(view);
         const current = () => viewKey(get(), view) === source && get().currentPath(view) === origin;
         const publish = async (path: string) => {
-          if (strip === 'center') {
+          if (floating) {
+            await get().openFloatingWindow(path, { group: color });
+          } else if (strip === 'center') {
             if (!isPaneId(view) || !await openPane(view, path, true)) return;
             if (color) get().setTabGroup([path], color);
           } else {
@@ -1784,8 +1787,13 @@ export const useStore = create<AppState>()(
 
       // A central new tab is shown alone and leaves a split group intact, like selecting another tab;
       // only splitWithHomepage asks for a Homepage inside the split.
-      openHomepage: (viewId) => {
-        const path = `home://${crypto.randomUUID()}`, id = viewId ?? get().currentViewId();
+      openHomepage: async (viewId, floating = false) => {
+        const path = `home://${crypto.randomUUID()}`;
+        if (floating) {
+          await get().openFloatingWindow(path);
+          return;
+        }
+        const id = viewId ?? get().currentViewId();
         return id.startsWith('sidebar:') || isFloatingViewId(id) || viewId === 'split' ? get().openFile(path, true, id) : get().showTab(path);
       },
       openFile: async (path, recordHistory = true, viewId = get().currentViewId(), options) => {
@@ -2000,15 +2008,13 @@ export const useStore = create<AppState>()(
 
       newNote: async (dir, viewId = get().currentViewId(), pageKind) => {
         const board = pageKind === 'board';
-        if (isFloatingViewId(viewId) && pageKind && !board) {
-          await get().openFloatingAgent({
-            dir,
-            pin: typeof pageKind === 'object' ? pageKind.ask : undefined,
-          });
-          return;
-        }
         const active = get().currentPath(viewId) ?? '';
         const pin = typeof pageKind === 'object' ? pageKind.ask : undefined;
+        // A launcher's own New Chat action replaces the homepage in this same window.
+        if (isFloatingViewId(viewId) && (pin || (pageKind === 'agent' && !isHomepagePath(active)))) {
+          await get().openFloatingAgent({ dir, pin });
+          return;
+        }
         const sourceKey = viewKey(get(), viewId);
         if (pin && (!pin.text.trim() || (!isBoardPin(pin) && pin.text.length > pinLimit)))
           throw Error('请选择非空内容。');

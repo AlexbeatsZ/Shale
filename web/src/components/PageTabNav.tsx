@@ -2,6 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } 
 import { useStore, viewKey } from '../lib/store';
 import { tabStrip, tabStripFor } from '../lib/workspaceTabs';
 import { groupMembers, tabColors, visibleGroup, type TabGroupColor } from '../lib/tabGroups';
+import { isFloatModifier } from '../lib/floatingWindows';
 import { formatUserError } from '../lib/userError';
 import Icon from './Icon';
 import '../styles/page-tab-nav.css';
@@ -44,10 +45,10 @@ export default memo(function PageTabNav({ viewId, agent = false }: { viewId: str
       list.scrollTop = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2;
   }, [key, group]);
 
-  const create = async (color?: TabGroupColor) => {
+  const create = async (floating: boolean, color?: TabGroupColor) => {
     setCreating(true);
     const store = useStore.getState();
-    try { await store.addGroupMember(viewId, color); }
+    try { await store.addGroupMember(viewId, color, floating); }
     catch (error) { store.notify(formatUserError(error)); }
     finally { setCreating(false); }
   };
@@ -99,7 +100,7 @@ export default memo(function PageTabNav({ viewId, agent = false }: { viewId: str
         <span>{item.label}</span>
       </button>)}
       <button type="button" className="agent-tab-new" aria-label="新建" disabled={creating}
-        onClick={() => void create(color?.id)}>
+        onClick={event => void create(isFloatModifier(event), color?.id)}>
         <span>新建</span><Icon name="plus" size={18} />
       </button>
     </div>

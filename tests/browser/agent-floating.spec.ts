@@ -1,8 +1,22 @@
+import type { Page } from '@playwright/test';
+import type { TreeNode } from '../../web/src/lib/api';
 import { expect, test } from './test';
+
+const floatKey = process.platform === 'darwin' ? 'Meta' : 'Control';
+
+async function newFloatingChat(page: Page) {
+  await page.getByRole('button', { name: '新建中央标签页' }).click({ modifiers: [floatKey] });
+  const home = page.locator('.floating-window .workspace-launcher');
+  await home.getByRole('button', { name: '新建对话', exact: true }).click();
+  await expect(home).toHaveCount(0);
+}
 
 test.beforeEach(async ({ page }) => {
   let persisted: Record<string, unknown> = {};
   const contents: Record<string, string> = {
+    'Agent/化学/_Task/_Task 本周.md': '# 本周',
+    'Agent/化学/_Task/Task 练习.md': '# 练习',
+    'Agent/_Task/_Task 学期.md': '# 学期',
     'note.md': '# 研究笔记\n\n这里有一段需要向 Agent 追问的核心推导内容。',
     'other.md': '# 参考笔记\n\n另一份文档内容。',
   };
@@ -28,33 +42,31 @@ test.beforeEach(async ({ page }) => {
       if (!(path in contents)) return route.fulfill({ status: 404, json: { error: 'not found' } });
       return route.fulfill({ json: { path, content: contents[path], revision: 'base', vault: 'browser-fixture' } });
     }
-    if (url.pathname === '/api/files/create') {
-      const body = route.request().postDataJSON();
-      contents[body.path] = body.content ?? '';
-      return route.fulfill({ json: { path: body.path, revision: 'created' } });
-    }
+    if (url.pathname === '/api/agent-task-links') return route.fulfill({ json: [] });
     if (url.pathname === '/api/files/rename') {
       const body = route.request().postDataJSON();
       contents[body.to] = contents[body.from] ?? '';
       delete contents[body.from];
       return route.fulfill({ json: { ok: true } });
     }
-    if (url.pathname === '/api/files/tree') {
-      const children: any[] = [];
-      const folders = new Map<string, any>();
+    if (url.pathname === '/api/files/') {
+      const children: TreeNode[] = [];
+      const folders = new Map<string, TreeNode[]>();
       for (const path of Object.keys(contents)) {
-        if (!path.includes('/')) {
-          children.push({ name: path, path, type: 'file', extension: 'md', mtime: 1, ctime: 1, size: contents[path].length });
-        } else {
-          const [dir, ...rest] = path.split('/');
-          let folder = folders.get(dir);
-          if (!folder) {
-            folder = { name: dir, path: dir, type: 'folder', children: [] };
-            folders.set(dir, folder);
-            children.push(folder);
+        const parts = path.split('/');
+        const name = parts.pop()!;
+        let nodes = children, dir = '';
+        for (const part of parts) {
+          dir = dir ? dir + '/' + part : part;
+          let nested = folders.get(dir);
+          if (!nested) {
+            nested = [];
+            folders.set(dir, nested);
+            nodes.push({ name: part, path: dir, type: 'folder', children: nested });
           }
-          folder.children.push({ name: rest.join('/'), path, type: 'file', extension: 'md', mtime: 1, ctime: 1, size: contents[path].length });
+          nodes = nested;
         }
+        nodes.push({ name, path, type: 'file', ext: 'md', mtime: 1, ctime: 1, size: contents[path].length });
       }
       return route.fulfill({ json: { name: 'Fixture', type: 'folder', path: '', children } });
     }
@@ -102,8 +114,53 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('.workspace .main-pane .cm-content')).toContainText('研究笔记');
 });
 
+test('modified top and note plus buttons open home over the split without moving tabs', async ({ page }) => {
+  await expect(page.locator('.tab-bar').getByRole('button', { name: '新建对话浮窗' })).toHaveCount(0);
+  await page.evaluate(async () => {
+    const s = (window as any).floatFixture.store.getState();
+    s.setTabGroup(['note.md'], 'blue');
+    s.setTabGroup(['note.md'], 'red');
+    await s.openToSide('other.md');
+  });
+  const win = page.locator('.floating-window');
+  const main = page.locator('.workspace .main-pane');
+  const split = page.locator('.workspace .split-pane');
+  await page.locator('.tab-add').click({ modifiers: [floatKey] });
+  await expect(win.locator('.workspace-launcher')).toBeVisible();
+  await expect(win).toHaveAttribute('data-floating-path', /^home:\/\//);
+  await win.getByRole('button', { name: /关闭浮窗/ }).click();
+  await main.locator('[data-group=blue] .agent-tab-new').click({ modifiers: [floatKey] });
+  await expect(win.locator('.workspace-launcher')).toBeVisible();
+  await expect(main.locator('.cm-content')).toContainText('研究笔记');
+  await expect(split.locator('.cm-content')).toContainText('参考笔记');
+  await expect(page.locator('.tab-bar .tab')).toHaveCount(2);
+  await win.getByRole('button', { name: /收起到标签栏/ }).click();
+  await expect(page.locator('.tab[data-tab-path^="home://"]')).toHaveAttribute('data-tab-group', 'blue');
+});
+
+test('modified Agent plus creates a temporary chat in its folder with only the local pinned task', async ({ page }) => {
+  await page.evaluate(async () => {
+    const s = (window as any).floatFixture.store.getState();
+    await s.newNote('Agent/化学', 'main', 'agent');
+    s.setTabGroup(['Agent/化学/新建对话.md'], 'red');
+  });
+  await page.locator('.main-pane .agent-tab-nav [data-group=red] .agent-tab-new').click({ modifiers: [floatKey] });
+  const win = page.locator('.floating-window');
+  await expect(win.locator('.agent-page')).toBeVisible();
+  await expect(win).toHaveAttribute('data-floating-path', 'Agent/化学/新建对话 1.md');
+  const result = await page.evaluate(() => {
+    const { store, documents } = (window as any).floatFixture;
+    const s = store.getState(), w = s.floatingWindows[0];
+    return { main: s.panes.main.path, groups: w.groups, temporary: documents.isTemporary(w.path),
+      text: documents.get(w.path).snapshot.text };
+  });
+  expect(result).toMatchObject({ main: 'Agent/化学/新建对话.md', groups: { red: 1 }, temporary: true });
+  expect(result.text).toContain('[[Agent/化学/_Task/_Task 本周]]');
+  expect(result.text).not.toMatch(/学期|练习/);
+});
+
 test('creates a temporary floating Agent Page from top bar, moves and resizes it, and leaves the main note intact', async ({ page }) => {
-  await page.getByRole('button', { name: '新建对话浮窗' }).click();
+  await newFloatingChat(page);
   const win = page.locator('.floating-window');
   await expect(win).toHaveCount(1);
   await expect(win.locator('.agent-page')).toBeVisible();
@@ -160,7 +217,7 @@ test('selecting text in a note and choosing "在浮窗中问 Agent" pins the sel
 });
 
 test('drags floating window to tab bar to stash without switching, then Command/Ctrl-drags tab back to float preserving draft and bounds', async ({ page }) => {
-  await page.getByRole('button', { name: '新建对话浮窗' }).click();
+  await newFloatingChat(page);
   const win = page.locator('.floating-window');
   await expect(win).toHaveCount(1);
 
@@ -230,8 +287,8 @@ test('drags floating window to tab bar to stash without switching, then Command/
 });
 
 test('supports header open-as-tab, z-order focus, rename sync, close without deleting, and uistate persistence', async ({ page }) => {
-  await page.getByRole('button', { name: '新建对话浮窗' }).click();
-  await page.getByRole('button', { name: '新建对话浮窗' }).click();
+  await newFloatingChat(page);
+  await newFloatingChat(page);
   const wins = page.locator('.floating-window');
   await expect(wins).toHaveCount(2);
 
@@ -259,13 +316,11 @@ test('supports header open-as-tab, z-order focus, rename sync, close without del
 
   // The unsubmitted float was omitted from the restored layout.
   await expect(wins).toHaveCount(0);
-  await page.getByRole('button', { name: '新建对话浮窗' }).click();
+  await newFloatingChat(page);
   await expect(wins).toHaveCount(1);
   await page.locator('.floating-window').getByRole('button', { name: /关闭浮窗/ }).click();
   await expect(wins).toHaveCount(0);
 });
-
-const floatKey = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 for (const timing of ['before', 'during'] as const) {
   test(`quick tab drag floats with modifier pressed ${timing} movement`, async ({ page }) => {

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useStore, toolbarOpenFor, GRAPH_PATH, isHomepagePath, isWebViewerPath, type ContextMenuItem, type Tab } from '../lib/store';
 import { TAB_INSERT_DWELL_MS, TAB_TOUCH_LIFT_MS } from '../lib/tabDrag';
-import { getFloatingDragSnapshot, subscribeFloatingDrag } from '../lib/floatingWindows';
+import { getFloatingDragSnapshot, isFloatModifier, subscribeFloatingDrag } from '../lib/floatingWindows';
 import { useTabPointerDrag } from '../lib/useTabPointerDrag';
 import { useIsMobile } from '../lib/useIsMobile';
 import { useCurrentPdf } from '../lib/pdf/react';
@@ -38,7 +38,7 @@ export default function WorkspaceTabs() {
   const leftOpen = useStore((s) => s.leftOpen);
   const rightOpen = useStore((s) => s.rightOpen);
   const mobileDrawer = useStore((s) => s.mobileDrawer);
-  const openHomepage = () => useStore.getState().openHomepage('main');
+  const openHomepage = useStore(s => s.openHomepage);
   const { path: focusedPath, viewId } = useActivePage();
   const pdfToolbarOpen = useStore(s => toolbarOpenFor(s, viewId));
   const togglePdfToolbar = useStore((s) => s.togglePdfToolbar);
@@ -395,14 +395,10 @@ export default function WorkspaceTabs() {
         </>}
       </div>
       <button type="button" className="tab-new tab-ctl tab-add" title="主页" aria-label="新建中央标签页"
-        onClick={() => void openHomepage().catch(error => notify(String(error)))}>
+        onClick={event => void openHomepage('main', isFloatModifier(event)).catch(error => notify(String(error)))}>
         <Icon name="plus" size={16} />
       </button>
       <div className="titlebar-drag-space" />
-      <button type="button" className="tab-new tab-ctl tab-float-agent" title="新建对话浮窗" aria-label="新建对话浮窗"
-        onClick={() => void useStore.getState().openFloatingAgent().catch(error => notify(String(error)))}>
-        <Icon name="sparkles" size={15} />
-      </button>
       {pdf && <button type="button" className={`tab-new tab-ctl pdf-toolbar-toggle${pdfToolbarOpen ? ' is-active' : ''}`}
         title={`显示/隐藏 ${pdf.label} 工具栏`} aria-label={`显示/隐藏 ${pdf.label} 工具栏`} aria-expanded={pdfToolbarOpen}
         onClick={() => togglePdfToolbar(viewId)}>
