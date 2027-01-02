@@ -134,7 +134,9 @@ export async function rebuildVaultIndex(restore: boolean | Promise<SearchCache |
     }
   if (!engine) {
     engine = new QmdEngine(next);
-    if (large) {
+    const paged = large && runtimeCapabilities.searchPages;
+    if (paged) engine.usePages();
+    if (large && !paged) {
       // Remove stale cache from when the vault was smaller so future startups don't parse it.
       void fs.unlink(INDEX_FILE).catch(() => {});
       const notePaths: string[] = [];
@@ -172,6 +174,7 @@ export async function rebuildVaultIndex(restore: boolean | Promise<SearchCache |
   replaceSearch(engine);
   rebuildGraphFromCatalog();
   if (engine === saved?.engine) saved.startIndexLoad();
+  if (large && runtimeCapabilities.searchPages) engine.warmPages();
   startLargeIndex?.();
   if (changed && !large) scheduleSave(engine, root);
 }

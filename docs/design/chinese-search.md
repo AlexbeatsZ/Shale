@@ -44,7 +44,21 @@ use one unbatched pass. Yielding during radix-tree iteration previously let
 a concurrent edit invalidate `TreeIterator.dive`. Small vaults can restore
 the parsed cache with `MiniSearch.loadJSAsync`.
 
-Above 16 MiB of visible Markdown, publish the catalog and graph before building
+On Android above 16 MiB of visible Markdown, keep a content digest for each
+indexed document. Store term frequencies and pre-normalization field lengths
+in 128 path buckets in private app storage. After publishing the catalog, check
+bucket headers and prepare any changed entries. A warm start leaves unchanged
+bucket bodies on disk. Edits update the digest immediately. A query scans one
+bucket at a time, validates the cache, recomputes missing or changed entries,
+and hydrates MiniSearch with candidate terms and global field statistics for
+that query. Exact, prefix and phonetic terms are selected directly. The fuzzy
+prefilter accepts words preserving at least one of d+1 disjoint fragments for
+edit distance d. MiniSearch checks actual distances and ranks results. Stop
+scanning and checking candidate notes when the search client disconnects.
+Bump search-pages-v1 when packing, normalization or field order changes.
+The cache is disposable and never part of Vault sync.
+
+On desktop above 16 MiB of visible Markdown, publish the catalog and graph before building
 full-text and phonetic postings. Keep the latest change per path, including
 deletions. Yield between documents after about 20 ms of work. Full-text search
 waits for completion. These vaults skip cache hydration and export. Skip reading

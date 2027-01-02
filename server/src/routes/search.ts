@@ -73,10 +73,17 @@ searchRouter.get(
     const q = String(req.query.q ?? '');
     // limit omitted / 0 → return every match; the client renders them incrementally.
     const limit = Math.max(0, Number(req.query.limit ?? 0) || 0);
-    res.json({
-      query: q,
-      hits: await qmd.search(q, limit, req.query.mode === 'pinyin' ? 'pinyin' : 'literal'),
-    });
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    res.once('close', cancel);
+    try {
+      const hits = await qmd.search(q, limit, req.query.mode === 'pinyin' ? 'pinyin' : 'literal', controller.signal);
+      if (!res.destroyed) res.json({ query: q, hits });
+    } catch (error) {
+      if (!controller.signal.aborted) throw error;
+    } finally {
+      res.off('close', cancel);
+    }
   }),
 );
 

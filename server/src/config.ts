@@ -35,6 +35,7 @@ export const INDEX_FILE = path.join(config.dataDir, 'qmd-index.json');
 
 /** Hosts set these explicitly; Android disables the search cache and enables index progress. */
 export const runtimeCapabilities = {
+  get searchPages() { return process.env.SHALE_SEARCH_PAGES === '1'; },
   get searchCache() { return process.env.SHALE_SEARCH_CACHE !== '0'; },
   get indexProgress() { return process.env.SHALE_INDEX_PROGRESS === '1'; },
 };

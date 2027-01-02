@@ -159,3 +159,22 @@ it('rejects oversized caches before reading their contents', async () => {
     read.mockRestore();
   }
 });
+
+it('uses disk pages for large Android vaults and keeps the full index out of memory', async () => {
+  vi.stubEnv('SHALE_SEARCH_PAGES', '1');
+  vi.stubEnv('SHALE_SEARCH_CACHE', '0');
+  const { config } = await import('../config.js');
+  const old = config.dataDir;
+  config.dataDir = path.join(state.root, '.cache');
+  try {
+    await write('a.md', 'searchable');
+    await write('drawing.md', '---\nshale-board: 1\n---\n<!-- ink ab 0 ' + 'A'.repeat(16 * 1024 * 1024) + ' -->\n');
+    await rebuildVaultIndex(true);
+    await qmd.loaded();
+    expect(qmd['mini'].termCount).toBe(0);
+    expect(catalog.notes.get('drawing.md')?.snippet).toBe('');
+    expect((await fs.readdir(path.join(config.dataDir, 'search-pages-v1'))).length).toBeGreaterThan(0);
+  } finally {
+    config.dataDir = old;
+  }
+});

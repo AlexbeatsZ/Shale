@@ -61,7 +61,7 @@ final class RuntimeHost {
                     "ALLOWED_ROOTS_JSON=" + roots, "SHALE_REQUIRE_VAULT=1", "SHALE_EMBEDDED=1",
                     "SHALE_INITIAL_VAULT=" + (initialVault == null ? "" : initialVault),
                     "HOME=" + files, "TMPDIR=" + app.getCacheDir(),
-                    "NODE_OPTIONS=--max-old-space-size=1792", "SHALE_SEARCH_CACHE=0", "SHALE_INDEX_PROGRESS=1"
+                    "NODE_OPTIONS=--max-old-space-size=1792", "SHALE_SEARCH_CACHE=0", "SHALE_SEARCH_PAGES=1", "SHALE_INDEX_PROGRESS=1"
                 };
                 nodeEntered = true;
                 int codeResult = startNode(new String[] { "node", new File(code, "server/dist/index.mjs").getAbsolutePath() },

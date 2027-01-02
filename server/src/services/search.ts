@@ -1,4 +1,6 @@
 import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { SearchPages } from './searchPages.js';
 import MiniSearch from 'minisearch';
 import { getSettings } from './settings.js';
 import { INDEX_FILE, config, runtimeCapabilities } from '../config.js';
@@ -52,6 +54,7 @@ function shiftRanges(untrimmed: string, ranges: [number, number][]): [number, nu
 }
 
 export class QmdEngine {
+  private pages?: SearchPages;
   private mini: MiniSearch<QmdDoc>;
   private ready = false;
   private loading: Promise<void> | undefined;
@@ -68,6 +71,21 @@ export class QmdEngine {
   constructor(readonly catalog: VaultCatalog = activeCatalog) {
     this.mini = this.newIndex();
   }
+  usePages() {
+    this.largeVault = true;
+    this.pages = new SearchPages(path.join(config.dataDir, 'search-pages-v1'), this.indexOptions(), async rel => {
+      const note = this.catalog.notes.get(rel);
+      if (!note) throw new Error('Note removed during search');
+      return this.fromNote(rel, { ...note, body: noteText(await readFileText(rel)).body });
+    });
+  }
+
+  warmPages() {
+    this.loading = this.pages!.scan().then(() => {}, error => {
+      console.warn('[search] page preparation interrupted', error);
+    }).finally(() => { this.loading = undefined; });
+  }
+
   private indexOptions() {
     return {
       fields: [...FIELDS, ...FIELDS.map((f) => 'py_' + f)],
@@ -81,7 +99,7 @@ export class QmdEngine {
     return new MiniSearch<QmdDoc>(this.indexOptions());
   }
 
-  private fromNote(rel: string, note: ParsedNote): QmdDoc {
+  private fromNote(rel: string, note: Pick<ParsedNote, 'title' | 'headings' | 'tags' | 'body'>): QmdDoc {
     const doc: QmdDoc = {
       id: rel,
       title: note.title,
@@ -121,6 +139,7 @@ export class QmdEngine {
 
   /** `null` discards. While a saved index loads, only the latest edit per path is kept. */
   private applyDoc(rel: string, doc: QmdDoc | null): void {
+    if (this.pages) return this.pages.update(rel, doc);
     if (this.loading) {
       this.pending.set(rel, doc);
       return;
@@ -180,15 +199,16 @@ export class QmdEngine {
   }
 
   /** `limit <= 0` returns every match (caller renders incrementally). */
-  async search(query: string, limit = 0, mode: 'literal' | 'pinyin' = 'literal'): Promise<SearchHit[]> {
+  async search(query: string, limit = 0, mode: 'literal' | 'pinyin' = 'literal', signal?: AbortSignal): Promise<SearchHit[]> {
     await this.loaded();
+    signal?.throwIfAborted();
     if (!this.ready) {
       const [{ rebuildVaultIndex }, { rebuildFileIndexes }] = await Promise.all([
         import('./vaultindex.js'),
         import('./fileupdates.js'),
       ]);
       await rebuildFileIndexes(() => rebuildVaultIndex());
-      return qmd.search(query, limit, mode);
+      return qmd.search(query, limit, mode, signal);
     }
     const s = await getSettings();
     const tagFilters = parseSearchQuery(query);
@@ -196,8 +216,14 @@ export class QmdEngine {
     const q = filterText.trim();
     const literalCallout = isCalloutSearchText(q);
     const selected = fields.length ? fields : [...FIELDS];
+    const options = s.search.chinese;
+    const tokens = !literalCallout && mode === 'pinyin' && options.enabled && /[a-z]{2}|[a-z].*[a-z]/i.test(q)
+      ? options.fuzzyRules.length ? ['han'] : candidateTokens(q) : [];
+    const mini = this.pages && q ? await this.pages.scan({ signal, text: q, fields: selected, phonetic: tokens,
+      prefix: !literalCallout && s.search.prefix, fuzzy: literalCallout ? 0 : s.search.fuzzy }) : this.mini;
+    signal?.throwIfAborted();
     const results = q
-      ? this.mini.search(q, {
+      ? mini.search(q, {
           fields: selected,
           prefix: literalCallout ? false : s.search.prefix,
           fuzzy: literalCallout ? false : s.search.fuzzy,
@@ -216,6 +242,7 @@ export class QmdEngine {
     const verified = new Map<string, { field: string; snippet: string }>();
     if (literalCallout) for (let at = 0; at < results.length; at += 4)
       await Promise.all(results.slice(at, at + 4).map(async result => {
+        signal?.throwIfAborted();
         const record = this.catalog.notes.get(result.id);
         if (!record || !matchesTagFilters(record.tags, tagFilters)) return;
         const values: Record<string, string> = {
@@ -249,10 +276,8 @@ export class QmdEngine {
         matchKind: 'literal',
       });
     }
-    const options = s.search.chinese;
-    if (!literalCallout && mode === 'pinyin' && options.enabled && /[a-z]{2}|[a-z].*[a-z]/i.test(q)) {
-      const tokens = options.fuzzyRules.length ? ['han'] : candidateTokens(q);
-      const candidates = this.mini.search(tokens.join(' '), {
+    if (tokens.length) {
+      const candidates = mini.search(tokens.join(' '), {
         fields: selected.map((f) => 'py_' + f),
         tokenize: (t) => t.split(' '),
         processTerm: (t) => t,
@@ -264,6 +289,7 @@ export class QmdEngine {
       for (let at = 0; at < candidates.length; at += 4)
         await Promise.all(
           candidates.slice(at, at + 4).map(async (candidate) => {
+            signal?.throwIfAborted();
             if (hits.has(candidate.id)) return;
             const record = this.catalog.notes.get(candidate.id);
             if (!record || !matchesTagFilters(record.tags, tagFilters)) return;

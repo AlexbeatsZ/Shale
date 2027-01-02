@@ -25,6 +25,8 @@ indexes. No background foreground-service or permanent wake lock is added.
 The embedded Node old-space limit is 1792 MiB. On the tablet, the STEM
 index exhausted the previous 1024 MiB limit after the initial readiness check.
 Android skips MiniSearch's whole-index JSON cache to avoid duplicating postings.
+For large vaults SHALE_SEARCH_PAGES=1 enables the [paged term cache](chinese-search.md)
+in server-data. Only the current query's candidates enter MiniSearch.
 Check search readiness, process lifetime and file reads after cold start.
 Versioned immutable bundled assets are copied under `files/runtime-<code>` only
 until their completion marker exists. User Vault/configuration are never part
