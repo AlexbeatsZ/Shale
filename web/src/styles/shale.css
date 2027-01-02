@@ -1360,10 +1360,13 @@ div.section-head { cursor: default; }
 
 /* Status bar — anchored to the bottom-right of the editor pane (like Shale) */
 .status-bar {
-  position: absolute; right: 0; bottom: 0; height: var(--statusbar-height); display: flex; align-items: center; gap: 14px;
+  position: absolute; right: 0; bottom: 0; min-height: var(--statusbar-height); display: flex; align-items: center;
+  width: max-content; max-width: 100%; box-sizing: border-box; flex-wrap: wrap; gap: 0 8px;
   padding: 0 14px; background: var(--bg-primary); border-top: 1px solid var(--bg-modifier-border);
   border-left: 1px solid var(--bg-modifier-border); border-top-left-radius: var(--radius-s); color: var(--text-faint); z-index: 50;
 }
+.status-bar .save-activity { order: -1; }
+.status-bar .save-activity:empty { display: none; }
 .status-bar .clickable { cursor: pointer; display: flex; align-items: center; gap: 5px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; }
 .status-bar .clickable:hover:not(:disabled) { color: var(--text-normal); }
 .status-bar .clickable:disabled { cursor: default; }
@@ -1372,7 +1375,7 @@ div.section-head { cursor: default; }
 .view-mode-trigger { display: grid; place-items: center; height: 100%; width: 26px; padding: 0;
   border: 0; border-radius: var(--radius-s); background: transparent; color: inherit; cursor: pointer; }
 .view-mode-trigger:hover, .view-mode-trigger[aria-expanded="true"] { color: var(--text-normal); background: var(--bg-modifier-hover); }
-.view-mode-menu { position: absolute; bottom: calc(100% + 6px); right: 0; width: 150px; padding: 5px;
+.view-mode-menu { position: absolute; bottom: calc(100% + 6px); left: 0; width: 150px; padding: 5px;
   border: 1px solid var(--bg-modifier-border); border-radius: var(--radius-m); background: var(--bg-secondary);
   box-shadow: var(--shadow); color: var(--text-muted); }
 .view-mode-trigger:focus-visible { outline: var(--md-focus-ring); outline-offset: -3px; }
@@ -1700,12 +1703,9 @@ div.section-head { cursor: default; }
   .markdown-preview { padding: 18px 14px 40vh; }
   .markdown-preview .preview-inner { max-width: 100%; }
 
-  /* The full status bar stays visible on touch layouts: sync state and errors live here.
-     Narrow screens scroll it horizontally instead of hiding items. */
-  .app.mobile .status-bar { display: flex; height: calc(36px + env(safe-area-inset-bottom));
-    padding: 0 8px env(safe-area-inset-bottom); max-width: 100%; overflow-x: auto; overflow-y: hidden; white-space: nowrap; scrollbar-width: none; }
+  .app.mobile .status-bar { padding: 0 8px env(safe-area-inset-bottom); white-space: nowrap; }
   .app.mobile .status-bar > * { flex-shrink: 0; }
-  .app.mobile .view-mode-trigger { width: 36px; }
+  .app.mobile .view-mode-trigger { width: 36px; min-height: 36px; }
   .app.mobile .view-mode-menu .context-item { min-height: 36px; }
 
   /* Leave room for the keyboard and view selector at the end of the document. */

@@ -6,6 +6,7 @@ import { defaultBoardTools, type BoardTools, UiSettingsSchema, type UiSettings }
 export type LineNumberStyle = UiSettings['lineNumbers'];
 export type HeadingNavigation = UiSettings['headingNavigation'];
 let boardTools = defaultBoardTools;
+let boardToolbarPosition: UiSettings['boardToolbarPosition'] = 'bottom';
 let headings: HeadingNavigation = 'h1';
 let current: LineNumberStyle = 'off', revision = 0;
 let loading: Promise<void> | undefined;
@@ -20,8 +21,9 @@ function accept(value: unknown) {
   if (!parsed.success) return;
   const next = parsed.data.boardTools ?? defaultBoardTools;
   const changed = JSON.stringify(next) !== JSON.stringify(boardTools);
-  if (!changed && parsed.data.lineNumbers === current && headings === parsed.data.headingNavigation) return;
+  if (!changed && parsed.data.boardToolbarPosition === boardToolbarPosition && parsed.data.lineNumbers === current && headings === parsed.data.headingNavigation) return;
   if (changed) boardTools = next;
+  boardToolbarPosition = parsed.data.boardToolbarPosition;
   headings = parsed.data.headingNavigation;
   current = parsed.data.lineNumbers;
   listeners.forEach(listener => listener());
@@ -44,6 +46,11 @@ export function useHeadingLimit() {
 export function useHeadingNavigation() {
   useEffect(() => { void ensureDocumentViewSettings(); }, []);
   return useSyncExternalStore(subscribeDocumentViewSettings, () => headings);
+}
+
+export function useBoardToolbarPosition() {
+  useEffect(() => { void ensureDocumentViewSettings(); }, []);
+  return useSyncExternalStore(subscribeDocumentViewSettings, () => boardToolbarPosition);
 }
 
 export function useBoardTools() {

@@ -107,6 +107,15 @@ describe('document appearance in existing UI settings', () => {
     await settings.updateSettings(draft => { draft.ui.fileLineWidth = 900; });
     expect((await settings.getSettings()).ui.fileLineWidth).toBe(900);
   });
+  it('defaults to the bottom and persists each whiteboard toolbar position', async () => {
+    expect((await settings.getSettings()).ui.boardToolbarPosition).toBe('bottom');
+    for (const position of ['top', 'left', 'right', 'bottom'] as const) {
+      await settings.updateSettings(draft => { draft.ui.boardToolbarPosition = position; });
+      vi.resetModules(); settings = await import('./settings');
+      expect((await settings.loadSettings()).ui.boardToolbarPosition).toBe(position);
+    }
+    expect(UiSettingsSchema.safeParse({ boardToolbarPosition: 'center' }).success).toBe(false);
+  });
   it('defaults the title rail to H1 and persists the three available depths', async () => {
     expect((await settings.getSettings()).ui.headingNavigation).toBe('h1');
     for (const depth of ['h1-h6', 'all', 'h1'] as const) {

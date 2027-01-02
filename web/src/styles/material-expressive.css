@@ -163,7 +163,7 @@ body { font: var(--ui-type-body); }
 .vault-footer { gap: 4px; padding: 6px; border-top: 1px solid var(--md-sys-color-outline-variant); }
 .vault-footer .vault-switcher { border-radius: 8px; min-width: 0; }
 .sidebar-tab-header { min-height: 32px; border: 0; padding-inline: 10px 4px; }
-.status-bar { position: relative; flex: 0 0 var(--statusbar-height); justify-content: flex-end; padding-inline: 10px; border: 0; border-top: 1px solid var(--md-sys-color-outline-variant); border-radius: 0; background: var(--md-sys-color-surface); font: var(--ui-type-support); z-index: 20; }
+.status-bar { justify-content: flex-end; padding-inline: 8px; border-color: var(--md-sys-color-outline-variant); border-top-left-radius: 10px; background: var(--md-sys-color-surface); font: var(--ui-type-support); z-index: 20; }
 .status-bar .clickable { min-height: 20px; }
 
 /* The same homepage fits a document pane or either sidebar. */

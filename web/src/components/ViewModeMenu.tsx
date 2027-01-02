@@ -1,3 +1,4 @@
+import { isBoard } from '../lib/board';
 import { agentSession } from '../lib/agentTabs';
 import { useExistingDocumentValue } from '../lib/useDocumentSession';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
@@ -31,10 +32,11 @@ export default function ViewModeMenu() {
   const reading = useSyncExternalStore(reader?.subscribe ?? noSubscribe, () => reader?.getSnapshot());
   const normalMode = useSyncExternalStore(subscribeMode, currentMode);
   const fileMode = useStore(state => viewModeFor(state, viewId));
+  const board = useExistingDocumentValue(reader ? null : activePath, doc => !!doc && isBoard(doc.snapshot.text));
   const chat = useExistingDocumentValue(reader ? null : activePath, agentSession);
   const sourcePreview = !!activePath && /\.(html?|svg)$/i.test(activePath);
   const explicit = useStore(state => state.viewOptions[viewKey(state, viewId) ?? '']?.mode);
-  const viewMode = chat ? explicit ?? 'live' : reading?.mode ?? (sourcePreview ? fileMode === 'reading' ? 'reading' : 'source' : normalMode);
+  const viewMode = board || chat ? explicit ?? 'live' : reading?.mode ?? (sourcePreview ? fileMode === 'reading' ? 'reading' : 'source' : normalMode);
   const [open, setOpen] = useState(false);
   const { mounted, exiting } = usePresence(open);
   const host = useRef<HTMLDivElement>(null);
@@ -42,7 +44,9 @@ export default function ViewModeMenu() {
   const menuId = useId();
   const isMarkdown = reading ? !reading.configuration && !!reader?.document.streams.find(stream => stream.title === reading.stream)?.files.some(file => file.kind === 'markdown')
     : !!activePath && /\.(md|markdown)$/i.test(activePath);
-  const choices = chat ? modes.map(item => item.mode === 'live' ? { ...item, label: '对话视图', icon: 'sparkles' } : item) : modes;
+  const choices = board ? modes.map(item => ({...item, label:
+    item.mode === 'reading' ? '阅读模式' : item.mode === 'live' ? '编辑白板' : item.label
+  })) : chat ? modes.map(item => item.mode === 'live' ? { ...item, label: '对话视图', icon: 'sparkles' } : item) : modes;
   const current = choices.find((item) => item.mode === viewMode)!;
 
   useEffect(() => { setOpen(false); }, [activePath]);
@@ -88,7 +92,7 @@ export default function ViewModeMenu() {
             onClick: () => {
               if (sourcePreview) void Promise.resolve(documents.get(activePath!)?.save()).then(() => useStore.getState().setViewMode(item.mode))
                 .catch(cause => useStore.getState().notify(String(cause)));
-              else if (reader || chat) useStore.getState().setViewMode(item.mode);
+              else if (board || reader || chat) useStore.getState().setViewMode(item.mode);
               else setActiveEditorMode(item.mode);
             } }))} onClose={() => { setOpen(false); trigger.current?.focus(); }} />
         </div>

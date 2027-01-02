@@ -27,8 +27,8 @@ function PenSample({ tools }: { tools: BoardTools }) {
   return <canvas ref={ref} width={480} height={92} aria-label="笔触预览" />;
 }
 
-export default function BoardToolOptions({ tool, tools, update, close, left }: {
-  tool: OptionTool; tools: BoardTools; update: (next: BoardTools) => void; close: () => void; left: number;
+export default function BoardToolOptions({ tool, tools, update, close }: {
+  tool: OptionTool; tools: BoardTools; update: (next: BoardTools) => void; close: () => void;
 }) {
   const change = (patch: Partial<BoardTools>) => update({ ...tools, ...patch });
   const slider = (name: string, value: number, min: number, max: number, set: (v:number)=>void,
@@ -40,18 +40,12 @@ export default function BoardToolOptions({ tool, tools, update, close, left }: {
   const { preset } = tools, params = tools[preset];
   const parameter = (key: 'pressure' | 'stability' | 'flow', value: number) =>
     change({ [preset]: { ...params, [key]: value } });
-  return <section className="board-options" style={{ left }} aria-label={optionNames[tool] + '设置'}>
+  return <section className="board-options" aria-label={optionNames[tool] + '设置'}>
     <header><strong>{optionNames[tool]}</strong>
       <button type="button" aria-label="关闭工具设置" onClick={close}><Icon name="x" size={18}/></button>
     </header>
     {tool === 'pencil' && <>
       <PenSample tools={tools} />
-      <div className="board-swatches">颜色
-        {(['auto','blue','red'] as const).map(color=><button key={color} type="button"
-          aria-label={{auto:'跟随主题',blue:'蓝色',red:'红色'}[color]} aria-pressed={color===tools.color}
-          style={{color: color==='auto' ? 'var(--text-normal)' : inkColors[color]}}
-          onClick={()=>change({color})}/>)}
-      </div>
       <label>笔触风格<select value={preset} onChange={e=>change({preset:e.target.value as BoardTools['preset']})}>
         <option value="notein">Notein风格</option><option value="onenote">OneNote风格</option>
       </select></label>

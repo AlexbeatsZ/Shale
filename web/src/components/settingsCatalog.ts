@@ -109,6 +109,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
     { name: '深色主题光标颜色', desc: '块光标和插入光标的颜色', keywords: 'vim' },
     { name: '自动切换输入法', desc: 'Vim 普通模式切到英文输入法', keywords: 'vim 中文 输入源' },
     { name: '普通模式英文输入源', desc: '自动检测已启用的英文布局，也可手动指定。', keywords: 'vim 输入法' },
+    { name: '白板工具栏位置', desc: '选择白板工具栏靠近哪一边。', keywords: '底部 顶部 左侧 右侧 钢笔' },
     { name: '右侧标题导航', desc: '按正文顺序排列。标题层级越深，刻度越短。', keywords: 'H1 H2 H3 H4 H5 H6 H7 大纲 跳转' },
     { name: '行号', desc: '仅在编辑时显示。混合行号在当前行显示绝对行号，其余行显示相对距离，上方为负，下方为正。' },
     { name: '默认编辑视图', desc: '新打开文档时使用的模式，可在文档右下角单独切换。', keywords: '实时预览 源码模式 阅读视图' },

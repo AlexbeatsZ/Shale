@@ -140,7 +140,9 @@ test('ink remains identical after lasso shading and pressure erases only until l
   await click('钢笔');
   await expect(board.getByLabel('笔触风格')).toBeVisible();
   await board.getByLabel('笔触风格').selectOption('onenote');
-  await board.getByLabel('蓝色').click();
+  await click('蓝色钢笔');
+  await expect(board.getByLabel('笔触风格')).toHaveCount(0);
+  await click('蓝色钢笔');
   await expect(board.getByLabel('出墨')).toHaveCount(0);
   await board.getByRole('slider',{name:'笔宽'}).press('End');
   await expect.poll(ui).toMatchObject({boardTools:{preset:'onenote',color:'blue',width:20}});
@@ -150,7 +152,7 @@ test('ink remains identical after lasso shading and pressure erases only until l
   await pen('mouseMoved',400,340);
   await expect.poll(()=>board.locator('.board-overlay').evaluate((el:HTMLCanvasElement)=>el.getContext('2d')!.globalAlpha)).toBeCloseTo(.09);
   await pen('mouseReleased',400,340);
-  await click('钢笔');
+  await click('蓝色钢笔');
   await pen('mousePressed',400,260);
   await pen('mouseMoved',450,230);
   await pen('mouseMoved',500,260);
@@ -211,7 +213,7 @@ test('insert space shows a snapped baseline before dragging, then shifts by whol
   await board.getByTitle('撤销').click();
   await expect.poll(content).toBe(before);
   await page.mouse.move(500,190);
-  await board.getByTitle('钢笔').click();
+  await board.getByTitle('钢笔',{exact:true}).click();
   await expect(line).toHaveCount(0);
 });
 
@@ -235,7 +237,7 @@ test('pen keys live in Android hotkey settings and held lasso keeps the selectio
   const {board,pen}=await openBoard(page);
   await page.evaluate(()=>(window as any).connectPen());
   await page.waitForFunction(()=>(window as any).listening());
-  await board.getByTitle('钢笔').click();
+  await board.getByTitle('钢笔',{exact:true}).click();
   await expect(board.getByLabel('笔触风格')).toBeVisible();
   await expect(page.getByText('小米触控笔快捷键')).toHaveCount(0);
   await pen('mousePressed',435,250); await pen('mouseReleased',435,250);
@@ -478,4 +480,34 @@ test('dense ink tiles survive pan, append, erase, cancel, undo and repaint at ex
   await canvas.dispatchEvent('contextrestored');
   await expect.poll(()=>alpha(1100,340)).toBeGreaterThan(0);
   expect(content()).toBe(saved);
+});
+
+test('three direct pen choices and four toolbar edges keep options on the canvas', async ({page}) => {
+  const {board}=await openBoard(page);
+  const tools=board.locator('.board-tools');
+  await expect(board).toHaveAttribute('data-toolbar','bottom');
+  await expect(tools.locator('.board-pen')).toHaveCount(3);
+  for (const color of ['红色钢笔','蓝色钢笔','主题色钢笔']) {
+    const pen=tools.getByRole('button',{name:color});
+    await pen.click();
+    await expect(pen).toHaveAttribute('aria-pressed','true');
+    await expect(board.locator('.board-options')).toHaveCount(0);
+  }
+  await page.setViewportSize({width:390,height:560});
+  for (const edge of ['top','left','right','bottom']) {
+    await page.evaluate(boardToolbarPosition=>window.dispatchEvent(new CustomEvent('settings-changed',{detail:{ui:{boardToolbarPosition}}})),edge);
+    await expect(board).toHaveAttribute('data-toolbar',edge);
+    await expect(board).toHaveAttribute('data-compact-tools','true');
+    await tools.getByTitle('钢笔',{exact:true}).click();
+    const panel=board.locator('.board-options');
+    await expect(panel).toBeVisible();
+    const box=(await panel.boundingBox())!, bar=(await tools.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x+box.width).toBeLessThanOrEqual(390);
+    expect(box.y+box.height).toBeLessThanOrEqual(560);
+    expect({top:bar.y+bar.height<=box.y,bottom:bar.y>=box.y+box.height,
+      left:bar.x+bar.width<=box.x,right:bar.x>=box.x+box.width}[edge]).toBe(true);
+    await board.getByLabel('关闭工具设置').click();
+  }
 });

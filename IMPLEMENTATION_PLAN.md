@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2027-01-02（白板按需扩页、笔触和擦除）
+Cập nhật lần cuối: 2027-01-02（白板工具栏）
+
+- [x] PRD 1.235 平铺三色笔，工具栏默认底部并支持四边切换。
 
 - [x] PRD 1.234 复用墨笺的右下扩页规则，检查内容边界、视口变化和重开。
 
@@ -1503,6 +1505,7 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 
 ### Nhật ký tiến độ
 
+- 2027-01-02 PRD 1.235 验证三色笔、四边工具栏、阅读手势和右下角紧凑状态栏。
 - 2027-01-02 PRD 1.234 白板按已提交内容向右和向下扩页，验证阈值、预览、重开及单页 PDF。
 
 - 2027-01-02 PRD 1.233 保存原生轮廓，复用空间索引、分块绘制和增量解析。验证连续快写、重开、擦除及导出。

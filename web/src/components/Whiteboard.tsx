@@ -6,7 +6,7 @@ import type { BoardTools } from '../../../server/src/contracts/uiSettings';
 import { EditorView } from '@codemirror/view';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer } from 'react';
 import { HeadingRail } from './HeadingNav';
-import { useBoardTools, useHeadingLimit } from '../lib/documentViewSettings';
+import { useBoardTools, useBoardToolbarPosition, useHeadingLimit } from '../lib/documentViewSettings';
 import PageTabNav from './PageTabNav';
 import { extractMetadata, type DocumentSession, type SourceChange } from '@shale/markdown-core';
 import type { RenderContext } from '../lib/renderContext';
@@ -84,10 +84,12 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   const { tools: prefs, update, error: toolError, flush } = useBoardTools();
   const settingsOpen = useStore(state => state.settingsOpen);
   const [options, setOptions] = useState<OptionTool>();
-  const toolbar = useRef<HTMLDivElement>(null);
+  const edge = useBoardToolbarPosition();
+  const horizontal = edge === 'bottom' || edge === 'top';
   const [hover, setHover] = useState<number>();
   const armed = useRef(false), pressureTimer = useRef<number>();
-  const [locked,setLocked] = useState(false);
+  const [zoomLocked,setLocked] = useState(false);
+  const locked = zoomLocked && !readOnly;
   const [wheeling,setWheeling] = useState(false);
   const [cam,setCamera] = useState<Camera>({x:0,y:0,z:1});
   const outline = useRef<Point[]>([]);
@@ -157,7 +159,10 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       window.removeEventListener('blur',reset); document.removeEventListener('visibilitychange',pulse);
     };
   },[active,doc]);
-  useEffect(() => { if (disabled || settingsOpen) reset(); },[disabled,settingsOpen]);
+  useLayoutEffect(() => {
+    if (disabled || settingsOpen) reset();
+    if (disabled) { clearEdit(); select(new Set()); }
+  },[disabled,settingsOpen]);
   useEffect(() => { armed.current = false; reset(); },[doc]);
   useLayoutEffect(() => {
     const el = root.current!;
@@ -357,6 +362,13 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     return ()=>cancelAnimationFrame(frame);
   },[editing,caret]);
 
+  function beginGesture(pointer:number, origin:Point, action:Gesture['action'], ids:Set<string>, direct=false, secondary=false):Gesture {
+    const m:Gesture = { action, direct, secondary, dragged:false, pointer, origin, points:[world(origin)], camera:cam, ids, dx:0, dy:0,
+      tools:prefs,version:doc.snapshot.version,hold:new HoldToStraighten() };
+    gesture.current=m;
+    boardContact.set(m,doc);
+    return m;
+  }
   function down(e:ReactPointer) {
     const target = e.target as Element;
     if (target.closest('.board-tools,.board-options,.board-delete,.board-pin')) return;
@@ -374,7 +386,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
         const [a,b]=touches.current.values(); pinch.current={a,b,camera:cam}; return;
       }
     }
-    if (target.closest('.cm-host') && e.button!==1 && (e.pointerType!=='pen' || current==='type') &&
+    if (!readOnly && target.closest('.cm-host') && e.button!==1 && (e.pointerType!=='pen' || current==='type') &&
         (target.closest('[data-active=true]') || target.closest('a,iframe,.cm-hmd-internal-link,.cm-link'))) return;
     if (gesture.current) {
       if (e.pointerType!=='pen') return;
@@ -398,10 +410,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
         action='move'; selected.forEach(id=>ids.add(id));
       } else if (action!=='direct' && action!=='space' && e.button!==2) select(new Set());
     }
-    const m:Gesture = { action, direct, secondary:e.button===2, dragged:false, pointer:e.pointerId,origin,points:[p],camera:cam,ids,dx:0,dy:0,
-      tools:prefs,version:doc.snapshot.version,hold:new HoldToStraighten() };
-    gesture.current=m;
-    boardContact.set(m,doc);
+    const m=beginGesture(e.pointerId,origin,action,ids,direct,e.button===2);
     if (action==='space') {
       for (const item of items) if (item.y>=snap(p.y)) ids.add(item.id);
       m.dy=0;
@@ -456,7 +465,8 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       if (pin && touches.current.size>=2) {
         const [a,b]=touches.current.values(), x=(pin.a.x+pin.b.x)/2, y=(pin.a.y+pin.b.y)/2;
         const next=zoom(pin.camera,locked ? pin.camera.z : pin.camera.z*distance(a,b)/Math.max(1,distance(pin.a,pin.b)),x,y);
-        setCamera({...next,x:next.x+(a.x+b.x)/2-x,y:next.y+(a.y+b.y)/2-y}); return;
+        // Reading uses the initial pinch centre as a fixed anchor.
+        setCamera(readOnly ? next : {...next,x:next.x+(a.x+b.x)/2-x,y:next.y+(a.y+b.y)/2-y}); return;
       }
     }
     const m=gesture.current;
@@ -515,6 +525,10 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     if (e.target instanceof Element && e.target.closest('.board-tools,.board-options,.board-delete,.board-pin')) return;
     if (touches.current.delete(e.pointerId) && touches.current.size<2 && pinch.current) {
       pinch.current=undefined;
+      if (readOnly && touches.current.size===1) {
+        const [[pointer,origin]]=touches.current;
+        beginGesture(pointer,origin,'hand',new Set());
+      }
       refresh();
     }
     const m=gesture.current;
@@ -572,6 +586,11 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     }
   }
   const changeTool=(value:Tool)=>{ reset(); setTool(value); clearEdit(); select(new Set()); root.current?.focus({preventScroll:true}); };
+  function choosePen(color: BoardTools['color']) {
+    if (prefs.color === color) return choose('pencil');
+    changeTool('pencil');
+    update({ ...prefs, color });
+  }
   function choose(value: Tool) {
     if (current===value && !editing && !disabled && Object.hasOwn(optionNames,value)) {
       const open = !options;
@@ -609,6 +628,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     setLocation(identity(mark));
   };
   return <><div ref={root} tabIndex={0} className="whiteboard" data-tool={current}
+    data-reading={readOnly} data-toolbar={edge} data-compact-tools={(horizontal ? size.w : size.h) < 620}
     onPointerDownCapture={down} onPointerMove={move} onPointerUpCapture={up}
     onPointerLeave={()=>setHover(undefined)}
     onContextMenu={e=>{if (!(e.target as Element).closest('.cm-host')) e.preventDefault();}}
@@ -673,8 +693,15 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     </div>}
     {model.error && <div role="alert" className="editor-error">{model.error}，请切到源码模式检查。</div>}
     {toolError && <div role="alert" className="editor-error">{toolError} <button onClick={()=>void flush()}>重试</button></div>}
-    <div ref={toolbar} className="board-tools" role="toolbar" aria-label="白板工具" aria-orientation="vertical">
-      {(Object.keys(tools) as Tool[]).map(t=>button(t,tools[t],()=>choose(t),current===t,disabled&&t!=='hand'))}
+    {!readOnly && <div className="board-tools" role="toolbar" aria-label="白板工具" aria-orientation={horizontal ? 'horizontal' : 'vertical'}>
+      {(['auto','red','blue'] as const).map(color => {
+        const label = { auto: '钢笔', red: '红色钢笔', blue: '蓝色钢笔' }[color];
+        return <button key={color} type="button" className="board-pen" title={label}
+          aria-label={color === 'auto' ? '主题色钢笔' : label} aria-pressed={current === 'pencil' && prefs.color === color}
+          disabled={disabled} style={{color: color === 'auto' ? 'var(--text-normal)' : inkColors[color]}}
+          onClick={() => choosePen(color)}><Icon name="pencil" size={21}/></button>;
+      })}
+      {(Object.keys(tools) as Tool[]).filter(t=>t!=='pencil').map(t=>button(t,tools[t],()=>choose(t),current===t,disabled&&t!=='hand'))}
       <hr/>
       {button('undo','撤销',()=>history(false),undefined,disabled)}
       {button('redo','重做',()=>history(true),undefined,disabled)}
@@ -683,9 +710,8 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       <button className="board-scale" title="恢复原始大小" disabled={locked} onClick={()=>step(1)}>{Math.round(cam.z*100)}%</button>
       {button('minus','缩小',()=>step(cam.z/1.2),undefined,locked)}
       {button(locked?'lock':'unlock',locked?'解锁缩放':'锁定缩放',()=>setLocked(!locked),locked)}
-    </div>
-    {options && !disabled && <BoardToolOptions tool={options} tools={prefs} update={update} close={()=>setOptions(undefined)}
-      left={Math.max(12, Math.min(size.w-304,(toolbar.current?.offsetLeft ?? 34)+(toolbar.current?.offsetWidth ?? 48)+10))}/>}
+    </div>}
+    {options && !disabled && <BoardToolOptions tool={options} tools={prefs} update={update} close={()=>setOptions(undefined)}/>}
   </div>
     {active !== false && <>
       <PageTabNav viewId={context.navigationId ?? 'main'} />

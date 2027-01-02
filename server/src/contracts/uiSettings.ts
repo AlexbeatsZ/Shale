@@ -37,6 +37,7 @@ export const defaultBoardTools = BoardToolsSchema.parse({});
 
 export const UiSettingsSchema = z.object({
   boardTools: BoardToolsSchema.optional(),
+  boardToolbarPosition: z.enum(['bottom', 'top', 'left', 'right']).default('bottom'),
   /** Base colour scheme; `system` follows the platform light/dark appearance live. */
   theme: z.enum(['shale-dark', 'shale-light', 'system']).default('shale-light'),
   themeColorSource: z.enum(['default', 'custom', 'system']).default('default'),

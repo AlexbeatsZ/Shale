@@ -47,15 +47,15 @@ function makeTree() {
             {
               title: 'MD',
               files: [
-                { path: 'book/ch1.md', title: 'ch1', kind: 'markdown', size: ch1Md.length },
-                { path: 'book/ch2.md', title: 'ch2', kind: 'markdown', size: ch2Md.length },
+                { path: 'book/ch1.md', title: 'ch1', kind: 'markdown', headings: [], size: ch1Md.length },
+                { path: 'book/ch2.md', title: 'ch2', kind: 'markdown', headings: [], size: ch2Md.length },
               ],
             },
             {
               title: 'PDF',
               files: [
-                { path: 'book/part1.pdf', title: 'part1', kind: 'pdf', size: 2048 },
-                { path: 'book/part2.pdf', title: 'part2', kind: 'pdf', size: 2048 },
+                { path: 'book/part1.pdf', title: 'part1', kind: 'pdf', headings: [], size: 2048 },
+                { path: 'book/part2.pdf', title: 'part2', kind: 'pdf', headings: [], size: 2048 },
               ],
             },
           ],
@@ -361,6 +361,13 @@ test('editing keeps statistics current and reserves stable space only animating 
   await expect(bar).toContainText('3 字符');
   const position = () => bar.locator('.view-mode-trigger').evaluate(button => button.getBoundingClientRect().left);
   const initial = await position();
+  const bounds = await bar.evaluate(el => {
+    const box = el.getBoundingClientRect(), parent = el.parentElement!.getBoundingClientRect();
+    const gap = el.querySelector('.save-activity')!.nextElementSibling!.getBoundingClientRect().left
+      - el.querySelector('.view-mode-trigger')!.getBoundingClientRect().right;
+    return { right:parent.right-box.right, bottom:parent.bottom-box.bottom, narrow:box.width<parent.width, gap };
+  });
+  expect(bounds).toEqual({right:0,bottom:0,narrow:true,gap:8});
   await bar.evaluate(el => {
     const f = (window as any).tabPosFixture;
     f.saveIndicators = 0;
@@ -385,4 +392,52 @@ test('editing keeps statistics current and reserves stable space only animating 
   } finally { finish(); }
   await expect(indicator).toHaveCount(0);
   expect(await position()).toBe(initial);
+});
+
+test('whiteboard reading pans with one finger, anchors pinch zoom and prevents edits', async ({page}) => {
+  const content = '---\nshale-board: 1\n---\n\n';
+  await page.route('**/api/**', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/vault-identity' || url.pathname === '/api/writing') return route.fallback();
+    if (url.pathname === '/api/files/content') return route.fulfill({ json: { path:'short.md', content, revision:'0', vault:'browser-fixture' } });
+    return route.fulfill({ json: { types:{}, hits:[], enabled:false, matches:[], backlinks:[] } });
+  });
+  await mountWorkspace(page);
+  await page.evaluate(async () => { await (window as any).tabPosFixture.useStore.getState().openFile('short.md'); });
+  const board = page.locator('#tab-pos-fixture .whiteboard');
+  const switcher = page.locator('#tab-pos-fixture .view-mode-trigger');
+  await expect(board.locator('.board-tools')).toBeVisible();
+  await switcher.click();
+  await page.getByText('阅读模式',{exact:true}).click();
+  await expect(board.locator('.board-tools')).toHaveCount(0);
+  await expect(board).toHaveAttribute('data-reading','true');
+  const sheet = board.locator('.board-paper');
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type:'touchStart'|'touchMove'|'touchEnd', ...xs:number[]) =>
+    cdp.send('Input.dispatchTouchEvent',{type,touchPoints:xs.map((x,id)=>({x,y:300,id}))});
+  await touch('touchStart',300);
+  await touch('touchMove',360);
+  await expect(sheet).toHaveCSS('left','60px');
+  await touch('touchStart',360,560);
+  await touch('touchMove',400,600);
+  await expect(sheet).toHaveCSS('left','60px');
+  const width = await sheet.evaluate(node => node.getBoundingClientRect().width);
+  await touch('touchMove',350,650);
+  await expect.poll(() => sheet.evaluate(node => node.getBoundingClientRect().width)).toBeCloseTo(width*1.5,0);
+  await expect(sheet).toHaveCSS('left','-140px');
+  await touch('touchEnd',350);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:690,y:300,id:1}]});
+  await expect(sheet).toHaveCSS('left','-100px');
+  await touch('touchEnd');
+  await page.mouse.click(430,300);
+  for (const type of ['mousePressed','mouseMoved','mouseReleased'] as const) {
+    await cdp.send('Input.dispatchMouseEvent',{type,pointerType:'pen',button:'left',
+      buttons:type==='mouseReleased'?0:1,x:type==='mousePressed'?350:460,y:300,clickCount:1});
+  }
+  await page.keyboard.press('Control+z');
+  await expect(board.locator('.board-block')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).tabPosFixture.documents.get('short.md').snapshot.text)).toBe(content);
+  await switcher.click();
+  await page.getByText('编辑白板',{exact:true}).click();
+  await expect(board.locator('.board-tools')).toBeVisible();
 });
