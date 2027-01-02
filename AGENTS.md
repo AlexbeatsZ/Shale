@@ -19,7 +19,7 @@
 - **仓库与身份**：远程 `AlexbeatsZ/Shale`；Mac 主检出 `/Users/meta/Developer/Shale`，OMEN 主检出 `C:\Users\Meta\source\repos\Shale`。原生 `identifier/applicationId=io.github.alexbeatsz.shale`，profile=`<appData>/Shale`，Vault 配置=`.shale/`，同步路径=`/shale-sync/v1/`。
 - **各端当前版本（截至 2027-01-02）**：
   - **Mac arm64**：`0.2.106`（PRD 1.228，含单页 PDF 导出、白板笔触、修饰键新建浮窗、目录任务、分层记忆与统一 PDF 阅读）。**Windows（OMEN / ROG）**：`0.2.89`（PRD 1.206，学习对话前缀缓存架构优化：`developer` 静态系统前缀、动态记忆/技能增量分离、跨轮内存工具历史与内联视觉图片顺序、稳定工具排序、逐请求脱敏缓存诊断及 `codex-plus 0.3.68+` `developerInput`/`orderedInput`/`turnState` 接入）。
-  - **Android（K70 / 小米平板 6 Pro）**：`android-v0.2.102` / `versionCode=156`（非调试 `release`，arm64，16KB 对齐，1024MiB 堆，包含白板选区钉到 Agent 的共享前端能力；已原位安装至可达的小米平板 6 Pro，原签名密钥在 OMEN）。
+  - **Android（小米平板 6 Pro）**：`0.2.107` / `versionCode=157`（PRD 1.229，原签名非调试 release，arm64，16KB 对齐，1024MiB 堆），含 AndroidX Ink 原生运笔预览、蓝色笔迹与单页 PDF。K70 本次未更新，原签名密钥在 OMEN。
   - **ROG 独立同步服务**：`sync-server-v0.6.0` / `file-sync-core v0.4.0`，端口 `18744`，`workspaceId=76fcca29-885b-4dd1-832e-cfac4f07cc09`（同一数据根/凭据/回执必须保留）。
 - **核心现状摘要**：
   - **Agent Page（0.2.63–0.2.76）**：统一格式 3（`@名称{参数}`）消息头；回答流式与保存均原样保留，不再自动套 `text` 围栏或因嵌入改写正文，阅读时仅等长恢复旧回答误加围栏；支持分批流式写入、生成中引用完整图表、`/compact`/`/rename`/`/dive`、动态 Topics 长期记忆、原生工具/MCP 与 sandbox 成品定位复制；macOS Agent/MCP 密文统一迁至固定签名 `mcp-keychain` 助手。
@@ -33,7 +33,7 @@
 - **Agent 目录与任务（PRD 1.225）** 各层继承上级提示词、技能开关和记忆，只写当前层。/task 从当前目录向上选择 _Task/Task 名称.md。直属置顶只在新建时加入一次。唯一关联依据是对话的 agent-tasks 双链，任务正文在发送时读取，任务页维护反向引用。保留临时空页不写盘。见 docs/design/agent-page.md，回归 tests/desktop-agent-switch.mjs 与 tests/desktop-agent-stream-end.mjs。
 - **模型指纹测试、Astra 快测与账户管理（2026-12-25）**：桌面 Agent Page 底部保留「额度」浮窗（内含「管理账户」入口），并并列「账户管理」与「测试」入口；设置 → 学习对话同样提供账户管理入口。账户管理页按 Shale MD3 令牌实现，通过 `agent:account-manage` 桥接 `codex-plus 0.3.67+` `/shale/v1/accounts`，完整覆盖账户池顺位、小组、模型分配、保留额度、临时加入、重置卡、Astra 快测与 `auth.json` 批量导入（显式屏蔽重启 Codex 的切号/登录）。模型测试允许 1–2 条有效样本输出 `PARTIAL` 排序与原始分。实包回归 `node tests/desktop-agent-model-test.mjs <Shale 可执行文件> <调试版 codex-plus>`，仅使用临时账号和本机模拟服务。
 - **桌面恢复（2027-01-01）** 服务退出时保留原编辑器。渲染进程退出才从已保存状态恢复，勿重放学习请求。隔离实包运行 `node tests/desktop-renderer-recovery.mjs <exe>`，加 `SHALE_TEST_TRUSTED=1` 复查可信模式。
-- **白板手写（PRD 1.226，源码）** 再点已选工具调参数，小米笔绑定在「设置 → 快捷键」。新笔迹行可带蓝色与笔触参数。旧端无法解析这些标记，跨端使用新笔迹前需更新读写端。详见 [白板](docs/design/whiteboard.md)，回归见 tests/browser/whiteboard.spec.ts。
+- **白板手写（PRD 1.226、1.229）** Android 原生层只预览，预测不得进入文档。抬笔等 WebView 绘制就绪再撤原生笔迹。 再点已选工具调参数，小米笔绑定在「设置 → 快捷键」。新笔迹行可带蓝色与笔触参数。旧端无法解析这些标记，跨端使用新笔迹前需更新读写端。详见 [白板](docs/design/whiteboard.md)，回归见 tests/browser/whiteboard.spec.ts。
 - **无限白板与 Agent 选区引用（2027-01-02）** 白板选区框新增“钉到 AI 对话”，只固定用户选中的文本块和笔迹，保留原 Markdown、坐标、压力、直线和颜色，不把整板自动上传。桌面实包 `tests/desktop-whiteboard.mjs` 已覆盖点击钉住、固定项展开和引用内容核对。
 - **大库验收（2026-12-22）**：首次 healthz 成功后仍可能因延迟序列化耗尽内存。索引改动应在实包大库中等到 search index loaded，再跨过 30 秒缓存写入窗口，复核同一进程、实际笔记读取和全文搜索。
 - **学习请求自动恢复（2026-12-22）**：每次模型推理单独管理请求失败和断流重连，禁止外层重跑工具，替换片段须等新流成功结束。实包回归 `node tests/desktop-agent-stream-end.mjs <exe>`。主页替换、图表显式引用和剪贴板图片重放已通过隔离回归。联调时等待文档落盘及工作区允许重载，不能跳过未保存保护。

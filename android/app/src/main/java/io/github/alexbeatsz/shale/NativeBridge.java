@@ -42,7 +42,10 @@ final class NativeBridge {
                         reply(source, id, true, null);
                     } else if (action.equals("pen-keys")) {
                         penSession = request.getInt("input");
+                        activity.boardActive(penSession != 0);
                         reply(source, id, true, null);
+                    } else if (action.equals("board-ink")) {
+                        reply(source, id, activity.boardInk(request.getJSONObject("input")), null);
                     } else if (action.equals("pen-settings")) {
                         android.content.SharedPreferences prefs = activity.getPreferences(Context.MODE_PRIVATE);
                         JSONObject settings = request.optJSONObject("input");
@@ -145,6 +148,7 @@ final class NativeBridge {
     }
 
     void close() {
+        activity.boardActive(false);
         penSession = 0;
         if (port != null) port.close();
         port = null;

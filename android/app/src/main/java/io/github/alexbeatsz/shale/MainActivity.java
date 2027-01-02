@@ -14,6 +14,19 @@ import android.widget.*;
 /** Native host only: existing packaged application owns all note behavior. */
 public final class MainActivity extends Activity {
     private WebView web;
+    private BoardInk ink;
+
+    void boardActive(boolean enabled) {
+        if (enabled && ink == null && web != null) ink = new BoardInk(web, content);
+        if (!enabled && ink != null) { ink.close(); ink = null; }
+    }
+
+    boolean boardInk(org.json.JSONObject input) throws Exception {
+        if (ink == null) return false;
+        if (!input.has("commit")) return ink.begin(input);
+        ink.end(input.getLong("token"), input.getBoolean("commit"));
+        return true;
+    }
     private FrameLayout content;
     private String localOrigin;
     private ValueCallback<Uri[]> fileCallback;
@@ -202,7 +215,12 @@ public final class MainActivity extends Activity {
     private void openWorkspace(String origin) {
         localOrigin = origin;
         if (web != null) { bridge.close(); content.removeView(web); web.destroy(); }
-        web = new WebView(this);
+        web = new WebView(this) {
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                if (ink != null) ink.observe(event);
+                return super.dispatchTouchEvent(event);
+            }
+        };
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         WebSettings settings = web.getSettings();
         settings.setUserAgentString(settings.getUserAgentString() + " ShaleAndroid/" + BuildConfig.VERSION_NAME);
@@ -283,6 +301,7 @@ public final class MainActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (!focused && bridge != null) bridge.resetPenKeys();
+        if (!focused && ink != null) ink.reset();
     }
 
     @Override protected void onPause() {

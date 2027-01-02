@@ -1,4 +1,7 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
 
 def androidVersion = new Properties()
 rootProject.file('version.properties').withInputStream { androidVersion.load(it) }
@@ -11,7 +14,7 @@ if (tabletSigningFile.exists()) tabletSigningFile.withInputStream { tabletSignin
 
 android {
     namespace 'io.github.alexbeatsz.shale'
-    compileSdk 35
+    compileSdk 36
     ndkVersion '28.2.13676358'
     defaultConfig {
         applicationId 'io.github.alexbeatsz.shale'
@@ -65,6 +68,11 @@ android {
 }
 
 dependencies {
+    // Same pinned authoring + prediction stack as Mojian. Custom brush APIs are experimental.
+    for (def part in ['nativeloader','geometry','brush','strokes','rendering','authoring']) {
+        implementation "androidx.ink:ink-$part:1.0.0"
+    }
+    implementation 'androidx.input:input-motionprediction:1.0.0'
     // Startup wait uses the Material shape-morphing LoadingIndicator (MainActivity.showLoading).
     implementation 'com.google.android.material:material:1.13.0'
 }

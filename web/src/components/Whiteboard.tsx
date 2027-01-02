@@ -12,7 +12,9 @@ import { extractMetadata, type DocumentSession, type SourceChange } from '@shale
 import type { RenderContext } from '../lib/renderContext';
 import { nativeVimDisabled } from '../lib/nativeVim';
 import { boardReader, blockLine, cell, editBlock, fragment, inkLine, inside, enclosesInk, moved, snap, type BoardItem, type Block, pointerAction, rectangle } from '../lib/board';
-import { brushFor, drawInk, HoldToStraighten, inkColors, intersectsInk, penWidth, PressureDwell, quantize, unitsPerMm, type Point } from '../lib/boardInk';
+import { brushFor, drawInk, drawStoredInk, HoldToStraighten, inkColors, intersectsInk, penWidth, PressureDwell, quantize, unitsPerMm, type Point } from '../lib/boardInk';
+import { host as nativeHost } from '../lib/host';
+import { isAndroid } from '../lib/platform';
 import { boardPin } from '../lib/boardPin';
 import { useStore } from '../lib/store';
 import MarkdownView from './MarkdownView';
@@ -24,9 +26,15 @@ type Tool = keyof typeof tools;
 type Camera = { x: number; y: number; z: number };
 type Gesture = {
   action: Tool | 'move' | 'resize' | 'direct'; direct:boolean; secondary:boolean; dragged:boolean; pointer: number; origin: Point; points: Point[]; version: number;
-  tools: BoardTools; pressure?: PressureDwell;
+  tools: BoardTools; pressure?: PressureDwell; nativeToken?: number;
   camera: Camera; ids: Set<string>; dx: number; dy: number; hold: HoldToStraighten;
 };
+let nextInkToken = 0;
+function endNative(m: Gesture | null, commit = false) {
+  if (m?.nativeToken === undefined) return;
+  void nativeHost.boardInk({ token: m.nativeToken, commit }).catch(() => {});
+  m.nativeToken = undefined;
+}
 const extensions = [nativeVimDisabled.of(true)];
 const distance = (a: Point, b: Point) => Math.hypot(a.x-b.x, a.y-b.y);
 function zoom(c: Camera, z: number, x: number, y: number) {
@@ -80,6 +88,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   const [themeVersion,repaint] = useState(0);
   const [revision,redraw] = useState(0);
   const gesture = useRef<Gesture | null>(null);
+  const handoff = useRef<Gesture[]>([]);
   const spaceKey=useRef(false);
   const [draft,setDraft]=useState<Block>();
   const [caret,setCaret]=useState<{x:number;y:number}>();
@@ -99,7 +108,8 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       frame.current = undefined; redraw(n => n+1);
     });
   }
-  function cancel() {
+  function cancel(completing = false) {
+    if (!completing) endNative(gesture.current);
     clearTimeout(timer.current); clearTimeout(pressureTimer.current); gesture.current = null; refresh();
   }
   function reset() {
@@ -116,6 +126,8 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     window.addEventListener('blur', reset);
     document.addEventListener('visibilitychange',pulse);
     return () => {
+      endNative(gesture.current);
+      for (const stroke of handoff.current.splice(0)) endNative(stroke);
       clearTimeout(timer.current); clearTimeout(pressureTimer.current); clearInterval(interval);
       if (frame.current !== undefined) cancelAnimationFrame(frame.current);
       frame.current = undefined;
@@ -167,8 +179,9 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
           (item.x+dx)*c.z+c.x > size.w+margin || (item.y+dy)*c.z+c.y > size.h+margin) continue;
       dry.save();
       if (item.color) dry.fillStyle=inkColors[item.color];
-      dry.translate(dx,dy); drawInk(dry,item.points,item.straight,item.brush); dry.restore();
+      dry.translate(dx,dy); drawStoredInk(dry,item); dry.restore();
     }
+    for (const stroke of handoff.current.splice(0)) endNative(stroke,true);
   },[items,cam,size,preview,active,themeVersion]);
   useLayoutEffect(() => {
     const wet = fitCanvas(overlay.current!,c);
@@ -176,6 +189,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     if (!g && !showSelection) return;
     const p = showSelection ? outline.current : g!.points, first = p[0], last = p[p.length-1];
     if (g?.action === 'pencil') {
+      if (g.nativeToken !== undefined) return;
       wet.fillStyle = g.tools.color === 'auto' ? getComputedStyle(paper.current!).color : inkColors[g.tools.color];
       drawInk(wet,p,g.hold.snapped,brushFor(g.tools));
       return;
@@ -210,8 +224,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     const item = reader(doc.snapshot.text).find(i=>i.id===id);
     return fragment(doc.snapshot,item?.kind==='text' ? item.source : '');
   }
-  function local(e:PointerEvent):Point {
-    const box = root.current!.getBoundingClientRect();
+  function local(e:PointerEvent, box = root.current!.getBoundingClientRect()):Point {
     return { x:e.clientX-box.left,y:e.clientY-box.top,pressure:e.pointerType==='pen' ? e.pressure : 0.55,time:e.timeStamp };
   }
   function world(p:Point) { return {...p,x:(p.x-c.x)/c.z,y:(p.y-c.y)/c.z}; }
@@ -231,6 +244,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     const activate = () => {
       if (gesture.current !== m || m.action !== 'pencil' || doc.snapshot.version !== m.version) return;
       clearTimeout(timer.current);
+      endNative(m);
       m.action = 'eraser';
       m.points = [p];
       erase(m,p,p);
@@ -337,10 +351,28 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
         m.pressure = new PressureDwell(prefs,c.z);
         pressureSample(m,p);
       }
+      if (isAndroid() && m.action === 'pencil') {
+        const token = m.nativeToken = ++nextInkToken, brush = brushFor(prefs);
+        const paint = paper.current!.getContext('2d')!;
+        paint.save();
+        paint.fillStyle = prefs.color === 'auto' ? getComputedStyle(paper.current!).color : inkColors[prefs.color];
+        const color = parseInt(String(paint.fillStyle).slice(1),16);
+        paint.restore();
+        const ratio = devicePixelRatio;
+        void nativeHost.boardInk({ token, ...brush, color: color | 0xff000000,
+          x:e.clientX*ratio, y:e.clientY*ratio, size:penWidth(brush)*c.z*ratio })
+          .catch(() => false).then(accepted => {
+            if (!accepted && m.nativeToken === token && gesture.current === m) {
+              m.nativeToken = undefined;
+              refresh();
+            }
+          });
+      }
       m.hold.begin(origin,performance.now());
       const check = () => {
         if (gesture.current!==m) return;
         if (m.hold.trySnap(performance.now(),prefs.delay)) {
+          endNative(m);
           clearTimeout(pressureTimer.current);
           refresh();
         }
@@ -351,7 +383,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     refresh();
   }
   function move(e:ReactPointer) {
-    const pos=local(e.nativeEvent);
+    const box=root.current!.getBoundingClientRect(), pos=local(e.nativeEvent,box);
     if (!gesture.current && current==='space' && e.pointerType!=='touch' && !e.buttons) {
       setHover((e.target as Element).closest('.board-tools,.board-options') ? undefined : pos.y);
     }
@@ -380,7 +412,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     }
     const samples = e.nativeEvent.getCoalescedEvents?.();
     for (const event of samples?.length ? samples : [e.nativeEvent]) {
-      const screen=local(event), raw=world(screen);
+      const screen=event===e.nativeEvent ? pos : local(event,box), raw=world(screen);
       // Pressure can change at an identical coordinate.
       pressureSample(m,raw);
       const p=m.action==='pencil' ? quantize(raw,m.origin.time) : raw, last=m.points[m.points.length-1];
@@ -389,6 +421,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       if (m.action==='pencil') m.hold.move(screen,performance.now(),2.5);
       m.points.push(p);
     }
+    if (m.nativeToken !== undefined) return;
     m.dx=snap((pos.x-m.origin.x)/c.z); m.dy=snap((pos.y-m.origin.y)/c.z);
     if (m.action==='space') {m.dx=0; m.dy=m.dragged ? Math.max(cell,m.dy) : 0;}
     refresh();
@@ -398,13 +431,14 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     if (touches.current.delete(e.pointerId) && touches.current.size<2) pinch.current=undefined;
     const m=gesture.current;
     if (!m || m.pointer!==e.pointerId) return;
-    move(e); cancel();
+    move(e); cancel(true);
     if (m.action==='space' && e.pointerType!=='touch') {
       const pos=local(e.nativeEvent);
       if (pos.x>=0 && pos.x<size.w && pos.y>=0 && pos.y<size.h) setHover(pos.y);
     }
-    if (m.action==='hand' || disabled) return;
+    if (m.action==='hand' || disabled) { endNative(m); return; }
     if (doc.snapshot.version!==m.version) {
+      endNative(m);
       context.reportError?.('白板已更新，请重新操作'); return;
     }
     const p=m.points,first=p[0],last=p[p.length-1];
@@ -415,7 +449,10 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     switch (m.action) {
       case 'pencil':
         if (append(inkLine(id,m.hold.snapped ? [first,last] : p,m.hold.snapped,
-          m.tools.color==='auto' ? undefined : m.tools.color,brushFor(m.tools)),m.version)) armed.current = true;
+          m.tools.color==='auto' ? undefined : m.tools.color,brushFor(m.tools)),m.version)) {
+          armed.current = true;
+          if (m.nativeToken !== undefined) handoff.current.push(m);
+        } else endNative(m);
         break;
       case 'eraser': if (m.ids.size) remove(m.ids); break;
       case 'type': {

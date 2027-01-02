@@ -186,3 +186,42 @@ test('pen keys live in Android hotkey settings and held lasso keeps the selectio
   await page.evaluate(()=>(window as any).pressed(false));
   await expect(board).toHaveAttribute('data-tool','pencil');
 });
+
+test('Android previews receive only down and handoff, retain old ink and cancel on straighten',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'userAgent',{value:'ShaleAndroid/0.2.107 Tablet'});
+    const channel=new MessageChannel(), messages:unknown[]=[];
+    channel.port1.onmessage=event=>{
+      const {id,action,input}=JSON.parse(event.data);
+      if(action==='board-ink') messages.push(input);
+      channel.port1.postMessage(JSON.stringify({id,value:action==='pen-settings'?{}:true}));
+    };
+    Object.assign(window,{connectInk:()=>window.postMessage('shale-host','*',[channel.port2]),messages});
+  });
+  const {board,pen,content}=await openBoard(page);
+  await page.evaluate(()=>Reflect.get(window,'connectInk')());
+  const calls=()=>page.evaluate(()=>Reflect.get(window,'messages'));
+  const pixel=(layer:number,x:number,y:number)=>board.locator(':scope > canvas').nth(layer)
+    .evaluate((el:HTMLCanvasElement,[x,y])=>el.getContext('2d')!.getImageData(x,y,1,1).data[3],[x,y]);
+  await pen('mousePressed',400,250);
+  await expect.poll(calls).toHaveLength(1);
+  await pen('mouseMoved',470,250);
+  await pen('mouseMoved',520,250);
+  expect(await pixel(1,450,250)).toBe(0);
+  await pen('mouseReleased',540,250);
+  await expect.poll(calls).toHaveLength(2);
+  const [start,end]=await calls();
+  expect(start).toMatchObject({preset:'notein',x:400,y:250});
+  expect(end).toEqual({token:start.token,commit:true});
+  expect(await pixel(0,450,250)).toBeGreaterThan(0);
+  await pen('mousePressed',400,360);
+  await pen('mouseMoved',540,360);
+  await expect.poll(calls).toHaveLength(4);
+  const [, ,second,stop]=await calls();
+  expect(stop).toEqual({token:second.token,commit:false});
+  await pen('mouseReleased',550,360);
+  await expect.poll(()=>content().match(/<!-- ink /g)?.length).toBe(2);
+  expect(await pixel(0,450,250)).toBeGreaterThan(0);
+  expect(await pixel(0,450,360)).toBeGreaterThan(0);
+  expect(await calls()).toHaveLength(4);
+});

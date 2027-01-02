@@ -35,6 +35,10 @@ async function androidRequest(action: string, input?: unknown): Promise<unknown>
 }
 
 export const host = {
+  boardInk(input: object) {
+    // Never wait for the port while the tip is down. Unconnected views draw locally.
+    return androidPort ? androidRequest('board-ink', input) : Promise.resolve(false);
+  },
   penSettings(input?: object) { return androidRequest('pen-settings', input); },
   listenPenKeys(listener: (signal: PenSignal) => void): () => void {
     const session = ++penSession;

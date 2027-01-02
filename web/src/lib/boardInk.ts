@@ -54,7 +54,7 @@ function inkFactor(a: Point, b: Point, brush: Brush) {
 
 // Two semicircles joined by their tangents, wound consistently even on reversals.
 // Fill all segments together so overlapping ink doesn't accumulate opacity.
-function addSegment(ctx: CanvasRenderingContext2D, x: number, y: number, u: number, v: number, r: number) {
+function addSegment(ctx: CanvasPath, x: number, y: number, u: number, v: number, r: number) {
   const angle = Math.atan2(v - y, u - x);
   const normal = angle + Math.PI / 2;
   ctx.moveTo(x + Math.cos(normal) * r, y + Math.sin(normal) * r);
@@ -93,11 +93,28 @@ export function forEachInkSegment(points: Point[], straight: boolean, brush: Bru
   }
 }
 
+function traceInk(ctx: CanvasPath, points: Point[], straight: boolean, brush?: Brush) {
+  if (points.length === 1) ctx.arc(points[0].x, points[0].y, penWidth(brush) / 2, 0, Math.PI * 2);
+  else forEachInkSegment(points, straight, brush, (x, y, u, v, radius) => addSegment(ctx, x, y, u, v, radius));
+}
+
+// Only immutable board records enter this cache. A live stroke mutates its points in place.
+type StoredStroke = { points: Point[]; straight: boolean; brush?: Brush };
+const paths = new WeakMap<StoredStroke, Path2D>();
+export function drawStoredInk(ctx: CanvasRenderingContext2D, stroke: StoredStroke) {
+  let path = paths.get(stroke);
+  if (!path) {
+    path = new Path2D();
+    traceInk(path, stroke.points, stroke.straight, stroke.brush);
+    paths.set(stroke, path);
+  }
+  ctx.fill(path);
+}
+
 export function drawInk(ctx: CanvasRenderingContext2D, points: Point[], straight: boolean, brush?: Brush): void {
   if (!points.length) return;
   ctx.beginPath();
-  if (points.length === 1) ctx.arc(points[0].x, points[0].y, penWidth(brush) / 2, 0, Math.PI * 2);
-  else forEachInkSegment(points, straight, brush, (x, y, u, v, radius) => addSegment(ctx, x, y, u, v, radius));
+  traceInk(ctx, points, straight, brush);
   ctx.fill();
 }
 
