@@ -220,7 +220,7 @@ try {
   await expect(mainTabs.getByRole('tab')).toHaveCount(2);
   await centralNewTab.click();
   await launcher.getByRole('button', { name: /新建笔记/ }).click();
-  await expect(mainTabs.locator('[data-tab-path="Untitled.md"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(mainTabs.locator('[data-tab-path="新建笔记.md"]')).toHaveAttribute('aria-selected', 'true');
   await expect(centralHomepages).toHaveCount(0);
   await expect(mainTabs.getByRole('tab')).toHaveCount(3);
   await centralNewTab.click();

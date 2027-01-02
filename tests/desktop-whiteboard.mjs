@@ -49,7 +49,7 @@ try {
     if(hold) await page.waitForTimeout(hold);
     await page.mouse.up();
   };
-  const file=path.join(vault,'白板.md');
+  const file=path.join(vault,'新建白板.md');
   const raw=()=>fs.readFile(file,'utf8');
   const count=async n=>expect.poll(async()=>((await raw()).match(/<!-- ink /g)??[]).length).toBe(n);
   await draw([[310,85],[390,120]]);

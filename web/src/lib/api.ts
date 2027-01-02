@@ -160,8 +160,8 @@ export const api = {
   disableVirtualDocument: (folder: string, revision: string) => req<{ ok: true }>('/api/files/virtual-document', {
     method: 'DELETE', body: JSON.stringify({ folder, revision }),
   }),
-  createText: (path: string, content: string) => req<{ ok: true; revision: string }>('/api/files/content', {
-    method: 'PUT', headers: boardHeaders(content), body: JSON.stringify({ path, content, createOnly: true }),
+  createText: (path: string, content: string, vault?: string) => req<{ ok: true; revision: string }>('/api/files/content', {
+    method: 'PUT', headers: boardHeaders(content), body: JSON.stringify({ path, content, createOnly: true }), vault,
   }),
   rename: (from: string, to: string, baseRevision?: string, virtualDocument?: { path: string; revision: string }) =>
     req<{ ok: true }>('/api/files/rename', { method: 'PATCH', body: JSON.stringify({ from, to, baseRevision, virtualDocument }) }),

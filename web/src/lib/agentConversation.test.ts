@@ -4,7 +4,7 @@ import type { AgentEvent, AgentTurn } from '../../../desktop/src/agentTypes';
 import { conversation } from './agentConversation';
 
 let doc: DocumentSession;
-vi.mock('./documents', () => ({ documents: { get: () => doc } }));
+vi.mock('./documents', () => ({ documents: { get: () => doc, isTemporary: () => false } }));
 vi.mock('./api', () => ({ vaultRequestIdentity: async () => 'vault' }));
 vi.mock('./store', () => ({ useStore: { getState: () => ({}) } }));
 vi.mock('./attachmentImages', () => ({}));

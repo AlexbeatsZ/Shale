@@ -102,8 +102,8 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('.workspace .main-pane .cm-content')).toContainText('研究笔记');
 });
 
-test('creates a real floating Agent Page from top bar, moves and resizes it, and leaves the main note intact', async ({ page }) => {
-  await page.getByRole('button', { name: '新建 Agent 浮窗' }).click();
+test('creates a temporary floating Agent Page from top bar, moves and resizes it, and leaves the main note intact', async ({ page }) => {
+  await page.getByRole('button', { name: '新建对话浮窗' }).click();
   const win = page.locator('.floating-window');
   await expect(win).toHaveCount(1);
   await expect(win.locator('.agent-page')).toBeVisible();
@@ -160,7 +160,7 @@ test('selecting text in a note and choosing "在浮窗中问 Agent" pins the sel
 });
 
 test('drags floating window to tab bar to stash without switching, then Command/Ctrl-drags tab back to float preserving draft and bounds', async ({ page }) => {
-  await page.getByRole('button', { name: '新建 Agent 浮窗' }).click();
+  await page.getByRole('button', { name: '新建对话浮窗' }).click();
   const win = page.locator('.floating-window');
   await expect(win).toHaveCount(1);
 
@@ -230,8 +230,8 @@ test('drags floating window to tab bar to stash without switching, then Command/
 });
 
 test('supports header open-as-tab, z-order focus, rename sync, close without deleting, and uistate persistence', async ({ page }) => {
-  await page.getByRole('button', { name: '新建 Agent 浮窗' }).click();
-  await page.getByRole('button', { name: '新建 Agent 浮窗' }).click();
+  await page.getByRole('button', { name: '新建对话浮窗' }).click();
+  await page.getByRole('button', { name: '新建对话浮窗' }).click();
   const wins = page.locator('.floating-window');
   await expect(wins).toHaveCount(2);
 
@@ -257,7 +257,10 @@ test('supports header open-as-tab, z-order focus, rename sync, close without del
   await expect(page.locator(`.floating-window[data-floating-path="${newPath}"]`)).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as any).floatFixture.store.getState().panes.main.path)).toBe(newPath);
 
-  // Closing the remaining floating window removes it cleanly
+  // The unsubmitted float was omitted from the restored layout.
+  await expect(wins).toHaveCount(0);
+  await page.getByRole('button', { name: '新建对话浮窗' }).click();
+  await expect(wins).toHaveCount(1);
   await page.locator('.floating-window').getByRole('button', { name: /关闭浮窗/ }).click();
   await expect(wins).toHaveCount(0);
 });

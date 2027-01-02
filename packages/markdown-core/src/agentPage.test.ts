@@ -1,22 +1,10 @@
 import { expect, it } from 'vitest';
 import { DocumentSession } from './session.js';
 import { analyzeMarkdown } from './syntax.js';
-import { agentPage, answerReadingText, answerParts, appendAgentMessage, newAgentPage, unusedAgentPage, updateAgentPins, withoutAgentPinTrailers, safeAnswer, streamingAnswer, setAgentEffort } from './agentPage.js';
+import { agentPage, answerReadingText, answerParts, appendAgentMessage, newAgentPage, updateAgentPins, withoutAgentPinTrailers, safeAnswer, streamingAnswer, setAgentEffort } from './agentPage.js';
 import { fragmentRange } from './fragments.js';
 import { equationContext, equationTarget } from './equations.js';
 import { contentTargets, createContentTarget } from './contentTargets.js';
-
-it('only reuses an untouched generated page matching the current defaults', () => {
-  const blank = newAgentPage('high');
-  expect(unusedAgentPage(analyzeMarkdown(blank), 'high')?.id).toBeTruthy();
-  expect(unusedAgentPage(analyzeMarkdown(blank), '')).toBeNull();
-  const doc = new DocumentSession('学习对话.md', blank, '', async () => ({}));
-  doc.edit(doc.snapshot.version, [appendAgentMessage(doc.analysis, 'user', '你好')]);
-  for (const source of [doc.snapshot.text, blank + '笔记', blank.replace('agent-id:', 'title: 标题\nagent-id:'),
-    blank.replace('format: 3', 'format: 9'), '普通笔记']) {
-    expect(unusedAgentPage(analyzeMarkdown(source), 'high')).toBeNull();
-  }
-});
 
 it('keeps ordinary markdown and unknown formats out of the composer', () => {
   expect(agentPage(analyzeMarkdown('# shale-page: agent'))).toBeNull();

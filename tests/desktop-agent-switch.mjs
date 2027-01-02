@@ -138,26 +138,23 @@ try {
     const file = [dir,title.split('/').at(-1)+'.md'].filter(Boolean).join('/');
     const id = await next.getAttribute('data-agent-page');
     assert.ok(id && !ids.includes(id));
-    const content = await fs.readFile(path.join(vault,file),'utf8');
-    assert.ok(content.includes('shale-page: agent') && content.includes('agent-id: '+id));
-    assert.match(content, /^agent-default-effort: high$/m);
-    assert.doesNotMatch(content,/msg-u-|保留原来的草稿/);
+    await assert.rejects(fs.stat(path.join(vault,file)), {code:'ENOENT'});
     const sidebar = page.getByLabel('折叠/展开左侧边栏');
     await expect(sidebar).toHaveAttribute('aria-expanded','false');
   };
-  await checkNew(folders[2],project + '/学习对话');
+  await checkNew(folders[2],project + '/新建对话');
   await expect(dots).toHaveCount(4);
   await page.mouse.move(10,10);
   if (process.env.SHALE_SWITCH_PREVIEW) {
     await page.screenshot({path:process.env.SHALE_SWITCH_PREVIEW+'-new.png',scale:'css',animations:'disabled'});
   }
-  await checkNew(folders[2],project + '/学习对话 1');
+  await checkNew(folders[2],project + '/新建对话 1');
   await dots.first().click();
   await expect(chat(2)).toBeVisible();
   assert.equal(await draftEditor(chat(2)).value(),'保留原来的草稿');
   await dots.nth(1).click();
   await expect(chat(0)).toBeVisible();
-  await checkNew('', '学习对话');
+  await checkNew('', '新建对话');
   await expect(dots).toHaveCount(6);
   await dots.first().click();
   await expect(chat(2)).toBeVisible();
@@ -189,16 +186,16 @@ try {
     await expect(draftEditor(next).input).toBeFocused();
     await next.locator('.agent-chip.fixed button').first().click();
     await expect(next.locator('.agent-raw')).toHaveText(phrase);
-    assert.ok(!(await fs.readFile(path.join(vault,destination),'utf8')).includes(phrase));
+    await assert.rejects(fs.stat(path.join(vault,destination)), {code:'ENOENT'});
     const moved = await tabs();
     assert.equal(moved.length,order.length+1);
     assert.equal(moved[order.indexOf(source)],destination);
     assert.ok(moved.includes(source));
   };
-  const created = folders[2] + '/学习对话 2.md';
+  const created = folders[2] + '/新建对话 2.md';
   await ask(chat(2).locator('.agent-message.assistant .agent-md .cm-content').first(),'常用近似','main',paths[2],created);
   await expect(note).toBeVisible();
-  await ask(note.locator('.cm-content').first(),'物理化学','split','物化笔记.md',agentFolder+'/学习对话.md');
+  await ask(note.locator('.cm-content').first(),'物理化学','split','物化笔记.md',agentFolder+'/新建对话.md');
   await expect(main.locator('.agent-page')).toHaveAttribute('data-agent-path',created);
   console.log('PASS Ask Agent swaps answer and note tabs in place, leaves counterpart visible, opens with exact pin and empty draft');
   const activeChat = main.locator('.agent-page');
@@ -206,6 +203,7 @@ try {
   await commandInput.fill('/任务 物化期末');
   await commandInput.press('Enter');
   await expect(activeChat.getByText('任务 · 物化期末')).toBeVisible();
+  assert.match(await fs.readFile(path.join(vault,created),'utf8'), /^agent-default-effort: high$/m);
   await commandInput.fill('/任务 -');
   await commandInput.press('Enter');
   await expect(activeChat.getByText('任务 · 物化期末')).toHaveCount(0);

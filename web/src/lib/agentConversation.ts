@@ -173,12 +173,14 @@ class Conversation {
     const page = agentPage(this.doc.analysis);
     if (!page || page.error || page.effort === effort) return;
     try {
-      const { version } = this.doc.snapshot;
+      const { version, dirty } = this.doc.snapshot;
       this.doc.edit(version, setAgentEffort(this.doc.analysis, effort), 'agent-settings');
       if (this.state.retry?.version === version)
         this.update({ retry: { ...this.state.retry, version: this.doc.snapshot.version } });
 
-      void this.doc.save().catch(() => this.update({ error: '无法保存对话推理强度。' }));
+      if (!dirty && documents.isTemporary(this.doc.id) && !page.messages.length)
+        this.doc.rebase(this.doc.snapshot.raw, undefined);
+      else void this.doc.save().catch(() => this.update({ error: '无法保存对话推理强度。' }));
     } catch (e) { this.update({ error: e instanceof Error ? e.message : String(e) }); }
   };
   requestCompaction = () => {

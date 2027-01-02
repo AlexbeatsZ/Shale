@@ -164,7 +164,7 @@ try {
   await expect(log).not.toHaveAttribute('data-vim-mode');
   assert.equal(await fs.readFile(path.join(vault,chat),'utf8'),original);
   await page.keyboard.press('ControlOrMeta+n');
-  await expect(page.locator('[data-document-id="Inbox/Untitled.md"]')).toBeVisible();
+  await expect(page.locator('[data-document-id="Inbox/新建笔记.md"]')).toBeVisible();
   await expect(left).toHaveAttribute('aria-expanded','false');
   await expect(right).toHaveAttribute('aria-expanded','false');
   await page.evaluate(file => window.app.workspace.getLeaf('split').openFile(window.app.vault.getAbstractFileByPath(file)), reading);

@@ -297,7 +297,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
           } },
           { id: 'file:new-note', label: "新建笔记", onClick: () => newNote(node.path) },
           { id: 'file:new-board', label: '新建白板', onClick: () => newNote(node.path, undefined, 'board') },
-          { id: 'file:new-agent', label: '新建 Agent Page', icon: 'sparkles', onClick: () => newNote(node.path, undefined, 'agent') },
+          { id: 'file:new-agent', label: '新建对话', icon: 'sparkles', onClick: () => newNote(node.path, undefined, 'agent') },
           { id: 'file:new-folder', label: "新建文件夹", onClick: () => newFolder(node.path) },
           { label: '', separator: true },
           { id: 'file:copy', label: "复制", onClick: doClipboard('copy') },
@@ -590,7 +590,7 @@ export default function FileTree() {
       items: [
         { id: 'file:new-note', label: "新建笔记", onClick: () => newNote('') },
         { id: 'file:new-board', label: '新建白板', onClick: () => newNote('', undefined, 'board') },
-          { id: 'file:new-agent', label: '新建 Agent Page', icon: 'sparkles', onClick: () => newNote(undefined, undefined, 'agent') },
+          { id: 'file:new-agent', label: '新建对话', icon: 'sparkles', onClick: () => newNote(undefined, undefined, 'agent') },
         { id: 'file:new-folder', label: "新建文件夹", onClick: () => newFolder('') },
         ...(clipboard
           ? [{ label: '', separator: true }, { id: 'file:paste', label: "粘贴", onClick: pasteToRoot }]

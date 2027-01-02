@@ -30,14 +30,14 @@ try {
  if(root)await page.screenshot({path:path.join(root,'default-new-file-folder.png')});
  await page.getByRole('button',{name:'关闭设置',exact:true}).click();
  await page.locator('.workspace-launcher').first().getByRole('button',{name:'新建笔记'}).click();
- await expect(page.locator('.main-pane [data-document-id]').first()).toHaveAttribute('data-document-id','Inbox/Nested/Untitled.md');
- assert.equal((await fs.stat(path.join(vault,'Inbox/Nested/Untitled.md'))).isFile(),true);
+ await expect(page.locator('.main-pane [data-document-id]').first()).toHaveAttribute('data-document-id','Inbox/Nested/新建笔记.md');
+ assert.equal((await fs.stat(path.join(vault,'Inbox/Nested/新建笔记.md'))).isFile(),true);
  await page.getByRole('button',{name:'设置',exact:true}).click();
  await page.getByRole('button',{name:'文件与链接',exact:true}).click();
  await expect(page.getByRole('combobox',{name:'新建文件的默认位置',exact:true})).toHaveValue('folder');
  await expect(page.getByRole('combobox',{name:'新建文件夹路径',exact:true})).toHaveValue('Inbox/Nested');
- console.log(`PASS packaged ${version} (${process.platform}): existing folder selected, settings saved/reopened, note created at Inbox/Nested/Untitled.md`);
- if(root)await fs.writeFile(path.join(root,'file-defaults-result.json'),JSON.stringify({version,ok:true,settings:'文件与链接 / 默认位置 / 新建文件的默认位置',folder:'Inbox/Nested',created:'Inbox/Nested/Untitled.md'}));
+ console.log(`PASS packaged ${version} (${process.platform}): existing folder selected, settings saved/reopened, note created at Inbox/Nested/新建笔记.md`);
+ if(root)await fs.writeFile(path.join(root,'file-defaults-result.json'),JSON.stringify({version,ok:true,settings:'文件与链接 / 默认位置 / 新建文件的默认位置',folder:'Inbox/Nested',created:'Inbox/Nested/新建笔记.md'}));
 } finally {
  if(app){await app.evaluate(({app})=>{setImmediate(()=>app.quit());}).catch(()=>{});await app.close().catch(()=>{});}
  await fs.rm(fixture,{recursive:true,force:true});

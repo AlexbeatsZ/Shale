@@ -803,6 +803,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
         const target = argument || await promptInput(undefined, '同名学习任务的对话可按需互查。输入 - 退出任务', task?.name ?? '');
         if (!target?.trim() || !host?.studyTask || doc.id !== taskPath) return;
         const key = (await vaultRequestIdentity()) + '.' + page.id;
+        if (target.trim() !== '-') await documents.keepTemporary(taskPath);
         const value = await host.studyTask(key, taskPath, target.trim() === '-' ? '' : target.trim());
         setTask(value);
         chat.update({ draft: '', error: '' });

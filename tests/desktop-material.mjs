@@ -105,7 +105,7 @@ try {
   await expect(page.locator('.workspace .main-pane .cm-content')).toContainText('波函数');
   await newTab.click();
   await currentLauncher.getByRole('button', { name: /新建笔记/ }).click();
-  await expect.poll(() => fs.stat(path.join(vault, 'Untitled.md')).then(stat => stat.isFile(), () => false)).toBe(true);
+  await expect.poll(() => fs.stat(path.join(vault, '新建笔记.md')).then(stat => stat.isFile(), () => false)).toBe(true);
   const command = async title => {
     await page.keyboard.press(primary + '+p');
     await page.locator('.palette-input').fill(title);

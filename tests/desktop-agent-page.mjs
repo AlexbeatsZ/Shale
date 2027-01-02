@@ -220,7 +220,7 @@ const launch = async () => {
 };
 try {
   await launch();
-  await page.getByText('新建 Agent Page', { exact: true }).first().click({ timeout: 60000 });
+  await page.getByText('新建对话', { exact: true }).first().click({ timeout: 60000 });
   await expect(page.locator('.agent-page')).toBeVisible();
   await expect(page.locator('.agent-tab-nav button[aria-current]')).toHaveCount(1);
   await app.evaluate(({ dialog }, file) => {

@@ -100,7 +100,7 @@ export const nativeWorkspaceCommands: NativeCommand[] = [
     window.dispatchEvent(new Event('vault-settings-open'));
   } },
   { id: 'new-tab', title: '新建标签页', hotkeys: [{ modifiers: ['Ctrl', 'Shift'], key: 'N' }], run: () => useStore.getState().openHomepage() },
-  { id: 'agent:new-floating', title: '新建 Agent 浮窗', run: () => {
+  { id: 'agent:new-floating', title: '新建对话浮窗', run: () => {
     void useStore.getState().openFloatingAgent().catch(error => useStore.getState().notify(String(error)));
   } },
   { id: 'agent:ask-floating', title: '在浮窗中问 Agent', run: () => {

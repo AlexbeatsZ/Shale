@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2027-01-02（页面两侧导航）
+Cập nhật lần cuối: 2027-01-02（临时对话与默认命名）
+
+- [x] PRD 1.223 临时对话按需写入，统一新建名称。
 
 - [x] PRD 1.222 多色分组与页面两侧导航。
 
@@ -1478,6 +1480,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2027-01-02 PRD 1.223 完成内存临时对话及中文默认命名，验证分屏、浮窗、同名保护、首轮发送与自动标题。
 
 - 2027-01-02 PRD 1.222 统一标签分组与页面导航，验证多组共用标签、按组新建、标题层级筛选、分屏与同名跳转。
 

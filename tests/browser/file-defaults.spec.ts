@@ -111,7 +111,7 @@ test('settings persist and default creation respects explicit folder choices', a
     await useStore.getState().newNote('Notes');
     return [first, second, useStore.getState().panes.main.path];
   });
-  expect(created).toEqual(['Inbox/Nested/Untitled.md', 'Inbox/Nested/Untitled 1.md', 'Notes/Untitled.md']);
+  expect(created).toEqual(['Inbox/Nested/新建笔记.md', 'Inbox/Nested/新建笔记 1.md', 'Notes/新建笔记.md']);
   for (const file of created) expect(await fs.stat(path.join(vault, file!)).then(stat => stat.isFile())).toBe(true);
   await page.reload();
   const preferences = await page.evaluate(async () => (await (await fetch('/api/settings')).json()).vault);
@@ -124,19 +124,19 @@ test('settings persist and default creation respects explicit folder choices', a
     };
     return [await create(), await create(), await create('Notes')];
   });
-  expect(conversations).toEqual(['06 Agents/学习对话.md', '06 Agents/学习对话 1.md', 'Notes/学习对话.md']);
+  expect(conversations).toEqual(['06 Agents/新建对话.md', '06 Agents/新建对话 1.md', 'Notes/新建对话.md']);
   await page.evaluate(async () => {
     const apiPath = '/src/lib/api.ts', storePath = '/src/lib/store.ts';
     const { api } = await import(apiPath), { useStore } = await import(storePath);
     await api.putSettings({ vault: { newFileLocation: 'current' } });
     await useStore.getState().openFile('Notes/original.md'); await useStore.getState().newNote();
   });
-  await expect(page.locator('.main-pane [data-document-id]')).toHaveAttribute('data-document-id', 'Notes/Untitled 1.md');
+  await expect(page.locator('.main-pane [data-document-id]')).toHaveAttribute('data-document-id', 'Notes/新建笔记 1.md');
   await page.evaluate(async () => {
     const name = '/src/lib/store.ts'; const { useStore } = await import(name);
     await useStore.getState().openFile('Notes'); await useStore.getState().newNote();
   });
-  await expect(page.locator('.main-pane [data-document-id]')).toHaveAttribute('data-document-id', 'Notes/Untitled 2.md');
+  await expect(page.locator('.main-pane [data-document-id]')).toHaveAttribute('data-document-id', 'Notes/新建笔记 2.md');
   await page.evaluate(async () => {
     const name = '/src/lib/store.ts'; const { useStore } = await import(name);
     await useStore.getState().openWikilink('Linked note', 'Notes/original.md');
@@ -146,7 +146,7 @@ test('settings persist and default creation respects explicit folder choices', a
     const name = '/src/lib/store.ts'; const { useStore } = await import(name);
     await useStore.getState().openHomepage(); await useStore.getState().newNote();
   });
-  await expect(page.locator('.main-pane [data-document-id]')).toHaveAttribute('data-document-id', 'Untitled.md');
+  await expect(page.locator('.main-pane [data-document-id]')).toHaveAttribute('data-document-id', '新建笔记.md');
 });
 
 test('attachment destinations use note context, existing case and explicit overrides', async ({ page }) => {
@@ -277,43 +277,115 @@ test('a delayed image upload stays at its original caret while typing and split 
   } finally { release(); }
 });
 
-test('new chats share closed pristine pages across tabs and floats without touching drafts', async ({ page }) => {
-  const first = 'Notes/学习对话.md';
-  const second = 'Notes/学习对话 1.md';
-  const create = () => page.evaluate(async () => {
+test('empty chats stay in memory, release names on close and never enter restored layouts', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { useStore, flushWorkspaceState } = await import('/src/lib/store.ts');
+    const { api } = await import('/src/lib/api.ts');
+    const { documents } = await import('/src/lib/documents.ts');
+    const { conversation } = await import('/src/lib/agentConversation.ts');
+    const get = useStore.getState;
+    const create = async () => {
+      await get().newNote('Notes', 'main', 'agent');
+      return get().panes.main.path;
+    };
+    const first = await create(), second = await create();
+    const initial = documents.get(first);
+    conversation(initial).setEffort('high');
+    conversation(documents.get(second)).update({ draft: '保留草稿' });
+    await get().closeTab(first);
+    await get().closeTab(second);
+    await get().openFloatingAgent({ dir: 'Notes' });
+    const win = get().floatingWindows[0];
+    const third = await create();
+    await flushWorkspaceState();
+    const saved = await api.getUiState();
+    await get().closeFloatingWindow(win.id);
+    await get().closeTab(third);
+    await get().openFile(second);
+    return { paths: [first, second, win.path, third], saved, draft: conversation(documents.get(second)).snapshot().draft,
+      released: !documents.get(first) && !documents.get(third), recent: get().recent };
+  });
+  expect(result.paths).toEqual(['Notes/新建对话.md', 'Notes/新建对话 1.md', 'Notes/新建对话.md', 'Notes/新建对话 2.md']);
+  expect(result.released).toBe(true);
+  expect(result.draft).toBe('保留草稿');
+  expect(result.recent).not.toContain('Notes/新建对话.md');
+  expect(JSON.stringify(result.saved)).not.toContain('新建对话');
+  expect(result.saved.activePath).toBe('Notes/original.md');
+  expect((await fs.readdir(path.join(vault, 'Notes'))).filter(name => name.startsWith('新建对话'))).toEqual([]);
+});
+
+test('first save creates the question atomically, keeps the ID and supports subsequent saves', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { useStore, flushWorkspaceState } = await import('/src/lib/store.ts');
+    const { documents } = await import('/src/lib/documents.ts');
+    const { api } = await import('/src/lib/api.ts');
+    await useStore.getState().newNote('Notes', 'main', 'agent');
+    const doc = documents.get('Notes/新建对话.md');
+    const header = doc.snapshot.raw;
+    doc.setText(header + '第一条问题');
+    await Promise.all([doc.save(), doc.save()]);
+    const first = await api.read(doc.id);
+    doc.setText(doc.snapshot.text + '追加');
+    await doc.save();
+    await flushWorkspaceState();
+    return { header, first: first.content, saved: await api.getUiState(), temporary: documents.isTemporary(doc.id) };
+  });
+  expect(result.temporary).toBe(false);
+  expect(result.first).toBe(result.header + '第一条问题');
+  expect(result.saved.activePath).toBe('Notes/新建对话.md');
+  expect(await fs.readFile(path.join(vault,'Notes/新建对话.md'),'utf8')).toBe(result.first + '追加');
+});
+
+test('a split with only one saved page can exit without restoring a temporary half', async ({ page }) => {
+  const layout = await page.evaluate(async () => {
+    const { useStore, saveWorkspaceBeforeExit } = await import('/src/lib/store.ts');
+    const { api } = await import('/src/lib/api.ts');
+    await useStore.getState().splitWithHomepage();
+    await useStore.getState().newNote('Notes', 'split', 'agent');
+    const split = useStore.getState().panes.split.path;
+    await saveWorkspaceBeforeExit();
+    return { split, saved: await api.getUiState() };
+  });
+  expect(layout.split).toBe('Notes/新建对话.md');
+  expect(layout.saved.activePath).toBe('Notes/original.md');
+  expect(JSON.stringify(layout.saved)).not.toContain('新建对话');
+});
+
+test('a synchronized file cannot replace an in-memory chat or be overwritten by it', async ({ page }) => {
+  const file = 'Notes/新建对话.md';
+  await page.evaluate(async () => {
     const { useStore } = await import('/src/lib/store.ts');
     await useStore.getState().newNote('Notes', 'main', 'agent');
-    return useStore.getState().panes.main.path;
   });
-  expect(await create()).toBe(first);
-  const original = await fs.readFile(path.join(vault, first), 'utf8');
-  expect(await create()).toBe(second);
-  await page.evaluate(async ([first, second]) => {
+  await fs.writeFile(path.join(vault,file), '外部文件');
+  const status = await page.evaluate(async path => {
     const { useStore } = await import('/src/lib/store.ts');
     const { documents } = await import('/src/lib/documents.ts');
-    const { conversation } = await import('/src/lib/agentConversation.ts');
-    conversation(documents.get(second)).update({ draft: '保留草稿' });
-    await useStore.getState().closeTab(first);
-    await useStore.getState().closeTab(second);
-  }, [first, second]);
-  const floating = await page.evaluate(async () => {
+    const doc = await documents.refresh(path);
+    doc.setText(doc.snapshot.text + '问题内容');
+    const failed = await doc.save().then(() => 0, error => error.status);
+    await useStore.getState().renamePath(path, 'Notes/保留对话.md');
+    return failed;
+  }, file);
+  expect(status).toBe(409);
+  expect(await fs.readFile(path.join(vault,file),'utf8')).toBe('外部文件');
+  expect(await fs.readFile(path.join(vault,'Notes/保留对话.md'),'utf8')).toMatch(/shale-page: agent[\s\S]+问题内容/);
+});
+
+test('default names distinguish boards and folders, with numbered collisions', async ({ page }) => {
+  await page.evaluate(async () => {
     const { useStore } = await import('/src/lib/store.ts');
-    await useStore.getState().openFloatingAgent({ dir: 'Notes' });
-    return useStore.getState().floatingWindows[0];
+    const get = useStore.getState;
+    await get().newFolder('Notes');
+    get().setRenamingPath(null);
+    await get().newFolder('Notes');
+    get().setRenamingPath(null);
+    await get().newNote('Notes', 'main', 'board');
+    await get().newNote('Notes', 'main', 'board');
   });
-  expect(floating.path).toBe(first);
-  expect(await create()).toBe('Notes/学习对话 2.md');
-  await page.evaluate(async id => {
-    const { useStore } = await import('/src/lib/store.ts');
-    await useStore.getState().closeFloatingWindow(id);
-  }, floating.id);
-  expect(await create()).toBe(first);
-  expect(await fs.readFile(path.join(vault, first), 'utf8')).toBe(original);
-  expect(await page.evaluate(async path => {
-    const { documents } = await import('/src/lib/documents.ts');
-    const { conversation } = await import('/src/lib/agentConversation.ts');
-    return conversation(documents.get(path)).snapshot().draft;
-  }, second)).toBe('保留草稿');
+  expect(await fs.readdir(path.join(vault, 'Notes'))).toEqual(expect.arrayContaining([
+    '新建文件夹', '新建文件夹 1', '新建白板.md', '新建白板 1.md',
+  ]));
 });
 
 test('streaming answers render closed HTML in place and keep colon text unstyled', async ({ page }) => {
@@ -324,7 +396,7 @@ test('streaming answers render closed HTML in place and keep colon text unstyled
   const update = (partial: string, pending = 'request') => page.evaluate(async ({ partial, pending }) => {
     const { documents } = await import('/src/lib/documents.ts');
     const { conversation } = await import('/src/lib/agentConversation.ts');
-    conversation(documents.get('Notes/学习对话.md')).update({ liveId: 'test', pending, partial });
+    conversation(documents.get('Notes/新建对话.md')).update({ liveId: 'test', pending, partial });
   }, { partial, pending });
   const prefix = '正文 :xx: 结束\n\n```html\n<input value="ready">';
   await update(prefix);
@@ -347,12 +419,12 @@ test('streaming answers render closed HTML in place and keep colon text unstyled
     .every(span => getComputedStyle(span).color === getComputedStyle(el).color))).toBe(true);
 });
 
-test('cold creation skips user text and reserves a closed blank chat only once', async ({ page }) => {
+test('new chats never reuse existing files and concurrent floats reserve distinct names', async ({ page }) => {
   const body = ['---', 'shale-page: agent', 'agent-format: 3', 'agent-id: ' + crypto.randomUUID(),
     'agent-default-effort: ""', '---', ''].join('\n');
-  const custom = path.join(vault, 'Notes/学习对话.md');
+  const custom = path.join(vault, 'Notes/新建对话.md');
   await fs.writeFile(custom, body + '手写备注');
-  await fs.writeFile(path.join(vault, 'Notes/学习对话 1.md'), body.replace(/agent-id: .*/, 'agent-id: ' + crypto.randomUUID()));
+  await fs.writeFile(path.join(vault, 'Notes/新建对话 1.md'), body.replace(/agent-id: .*/, 'agent-id: ' + crypto.randomUUID()));
   const paths = await page.evaluate(async () => {
     const { useStore } = await import('/src/lib/store.ts');
     await useStore.getState().loadTree();
@@ -360,6 +432,7 @@ test('cold creation skips user text and reserves a closed blank chat only once',
     await Promise.all([create(), create()]);
     return useStore.getState().floatingWindows.map((win: { path: string }) => win.path).sort();
   });
-  expect(paths).toEqual(['Notes/学习对话 1.md', 'Notes/学习对话 2.md']);
+  expect(paths).toEqual(['Notes/新建对话 2.md', 'Notes/新建对话 3.md']);
+  for (const name of paths) await expect(fs.stat(path.join(vault, name))).rejects.toMatchObject({code:'ENOENT'});
   expect(await fs.readFile(custom, 'utf8')).toBe(body + '手写备注');
 });

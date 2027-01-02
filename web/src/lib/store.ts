@@ -1,6 +1,5 @@
 import { boardHeader } from './board';
-import { needsAgentTitle } from './agentTitle';
-import { agentPage, newAgentPage, unusedAgentPage, type DocumentSession } from '@shale/markdown-core';
+import { agentPage, newAgentPage } from '@shale/markdown-core';
 import { agentSession } from './agentTabs';
 import { isBoardPin, pinLimit, type Pin } from './agentPins';
 import { flushPendingSettings } from './settingsAutosave';
@@ -49,8 +48,23 @@ let rightGeneration = 0;
 const linkGenerations = new Map<string, number>();
 const pendingAgentPaths = new Set<string>();
 
-// Reserve the path through publication of the tab/window. A second New action
-// may run while the first is reading a candidate or waiting for the vault.
+function newPath(base: string, title: string, extension = '.md') {
+  const tree = useStore.getState().tree;
+  const folder = base ? findNode(tree, base) : tree;
+  const taken = new Set((folder?.children ?? []).map(file => file.name.toLowerCase()));
+  for (let i = 0; ; i++) {
+    const name = title + (i ? ' ' + i : '') + extension;
+    const path = base ? base + '/' + name : name;
+    if (!taken.has(name.toLowerCase()) && !pendingAgentPaths.has(path)
+      && !documents.isOpen(path) && !documents.get(path)) return path;
+  }
+}
+
+function hasChatView(s: AppState, path: string) {
+  return s.tabs.some(tab => tab.path === path) || s.panes.split.path === path || s.panes.main.path === path
+    || s.rightTabs.some(tab => tab.state.file === path) || s.floatingWindows.some(win => win.path === path);
+}
+
 async function openNewAgent<T>(base: string, pin: Pin | undefined, show: (path: string) => Promise<T>,
   current: () => boolean = () => true): Promise<T> {
   const get = useStore.getState;
@@ -64,61 +78,23 @@ async function openNewAgent<T>(base: string, pin: Pin | undefined, show: (path: 
     if (host) effort = (await host.access(await vaultRequestIdentity())).defaultEffort;
   } catch { /* Use the model default while settings load. */ }
   const { conversation } = await import('./agentConversation');
-  const { sharedApp } = await import('./plugins');
+  const vault = await vaultRequestIdentity();
   check();
-  const publish = (doc: DocumentSession) => {
+  const path = newPath(base, '新建对话');
+  pendingAgentPaths.add(path);
+  try {
+    const doc = documents.startTemporary(path, newAgentPage(effort), vault, session => {
+      const state = conversation(session).snapshot();
+      return !!(state.draft || state.pins.length || state.pending || state.partial || state.uploading || state.backupId);
+    });
     const chat = conversation(doc);
     chat.focusNewDraft = true;
     if (pin) chat.update({ pins: [pin] });
-    return show(doc.id);
-  };
-  const folder = () => base ? findNode(get().tree, base) : get().tree;
-  for (const file of folder()?.children ?? []) {
-    const { path } = file;
-    // A generated header is ASCII and under 200 bytes even with CRLF and the longest effort.
-    if (file.type !== 'file' || !needsAgentTitle(file.name) || (file.size ?? 0) > 200
-      || pendingAgentPaths.has(path) || documents.isOpen(path)) continue;
-    pendingAgentPaths.add(path);
-    const lease = await documents.acquire(path).catch(() => null);
-    try {
-      if (!lease) continue;
-      check();
-      const doc = lease.session, state = doc.snapshot;
-      if (state.dirty || state.saving || state.conflict || state.locked) continue;
-      const page = unusedAgentPage(doc.analysis, effort);
-      if (!page) continue;
-      // A task association lives outside the Markdown file. Never carry it into a new chat.
-      if (host?.studyTask) {
-        try { if (await host.studyTask(await vaultRequestIdentity() + '.' + page.id, path)) continue; }
-        catch { continue; }
-      }
-      check();
-      if (documents.get(path) !== doc || doc.id !== path || doc.snapshot !== state || documents.isOpen(path)) continue;
-      const value = conversation(doc).snapshot();
-      if (value.draft || value.pins.length || value.pending || value.partial || value.uploading ||
-        value.retry || value.error || value.compactNext || value.backupId) continue;
-      return await publish(doc);
-    } finally {
-      lease?.release();
-      pendingAgentPaths.delete(path);
-    }
+    return await show(path);
+  } finally {
+    pendingAgentPaths.delete(path);
+    if (!hasChatView(get(), path)) documents.discardTemporary(path);
   }
-  check();
-  const taken = new Set((folder()?.children ?? []).map(file => file.name.toLowerCase()));
-  const fullPath = (name: string) => base ? base + '/' + name : name;
-  let name = '学习对话.md';
-  for (let i = 1; taken.has(name.toLowerCase()) || pendingAgentPaths.has(fullPath(name)) || documents.isOpen(fullPath(name)); i++)
-    name = '学习对话 ' + i + '.md';
-  const path = fullPath(name);
-  pendingAgentPaths.add(path);
-  try {
-    const body = newAgentPage(effort);
-    await sharedApp.vault.create(path, body, false);
-    const doc = await documents.open(path);
-    check();
-    if (doc.snapshot.text !== body) throw Error('页面已改变，已新建对话但未切换。');
-    return await publish(doc);
-  } finally { pendingAgentPaths.delete(path); }
 }
 
 function leavingDocumentPaths(tree: TreeNode | null, path: string | null | undefined): string[] {
@@ -400,9 +376,9 @@ interface AppState {
   setContent: (c: string) => void;
   save: (cause?: 'manual' | 'background') => Promise<void>;
   createNote: (path: string, body?: string, applyTemplate?: boolean, viewId?: string) => Promise<void>;
-  /** Shale-style: create & open a fresh "Untitled" note (no prompt). `dir` = target folder, '' = vault root. */
+  /** Shale-style: create & open a new note (no prompt). `dir` = target folder, '' = vault root. */
   newNote: (dir?: string, viewId?: string, kind?: 'agent' | 'board' | { ask: Pin }) => Promise<void>;
-  /** Shale-style: create a fresh "Untitled" folder (no prompt) and start inline-renaming it. */
+  /** Shale-style: create a new folder (no prompt) and start inline-renaming it. */
   newFolder: (dir?: string) => Promise<void>;
   /** Tree path currently being inline-renamed (null = none); FileTree shows an input for it. */
   renamingPath: string | null;
@@ -614,6 +590,22 @@ const PERSIST_KEYS = [
 ] as const;
 
 function pickPersisted(s: AppState): Record<string, unknown> {
+  // Keep temporary paths out of restore, recents and split/float history.
+  const hidden = documents.temporaryPaths().map(from => ({ from }));
+  if (hidden.length) {
+    // Drop a temporary half of a split before remapping. Closing a live
+    // split may synthesize a new Homepage UUID, which would never serialize
+    // identically twice and would keep the workspace save loop running.
+    const { main, split } = s.panes;
+    if (split.path && documents.isTemporary(split.path)) s = { ...s, panes: { main, split: emptyPane } };
+    else if (main.path && documents.isTemporary(main.path) && split.path)
+      s = { ...s, panes: { main: movePane(split, 'main'), split: emptyPane } };
+    s = { ...s, ...remapWorkspacePaths(s, hidden) };
+    const live = new Set([...s.tabs.map(tabKey), ...s.rightTabs.map(sidebarTabKey),
+      ...s.floatingWindows.map(w => floatingViewId(w.id))]);
+    s.viewOptions = Object.fromEntries(Object.entries(s.viewOptions).filter(([key]) => live.has(key)));
+    s.tabPositions = Object.fromEntries(Object.entries(s.tabPositions).filter(([key]) => live.has(key)));
+  }
   const o: Record<string, unknown> = {};
   for (const k of PERSIST_KEYS) if (k !== 'defaultViewMode') o[k] = s[k];
   const { main, split } = s.panes;
@@ -733,7 +725,7 @@ function pushHistory(s: AppState, path: string, record: boolean, viewId: string,
 
 function recentFiles(s: AppState, path: string) {
   const kind = workspaceContent(s.tree, path);
-  return kind === 'home' || kind === 'graph' || kind === 'web' || kind === 'folder' ? s.recent
+  return documents.isTemporary(path) || kind === 'home' || kind === 'graph' || kind === 'web' || kind === 'folder' ? s.recent
     : [path, ...s.recent.filter(p => p !== path)].slice(0, 20);
 }
 
@@ -1864,7 +1856,11 @@ export const useStore = create<AppState>()(
           if (snapshot && (snapshot.dirty || snapshot.saving || snapshot.conflict || snapshot.revision !== expectedRevision))
             throw new Error('源笔记已改变，请重新提交重命名候选');
         };
-        await documents.changePath(from, to, () => api.rename(from, to, expectedRevision, virtualDocument), () => {
+        const temporary = documents.isTemporary(from);
+        await documents.changePath(from, to, async () => {
+          if (temporary) await documents.keepTemporary(from, to);
+          else await api.rename(from, to, expectedRevision, virtualDocument);
+        }, () => {
           window.dispatchEvent(new CustomEvent('file-path-changed', { detail: { from, to } }));
           set(state => remapWorkspacePaths(state, [{ from, to }]));
         }, validate);
@@ -1944,7 +1940,9 @@ export const useStore = create<AppState>()(
         const editor = cause === 'manual' ? getActiveEditor() : null;
         const path = editor ? contextOf(editor).sourcePath : get().currentPath();
         if (path && TEXT_EXT_RE.test(path)) {
-          if(cause==='manual')await manualSave(path);else await documents.get(path)?.save();
+          if (cause === 'manual' && documents.isTemporary(path)) await documents.keepTemporary(path);
+          else if (cause === 'manual') await manualSave(path);
+          else await documents.get(path)?.save();
         }
       },
 
@@ -2003,14 +2001,8 @@ export const useStore = create<AppState>()(
         };
         if (pageKind && !board) return openNewAgent(base, undefined, async path => {
           await get().openFile(path, true, viewId);
-          reveal(path);
         });
-        const folder = base ? findNode(get().tree, base) : get().tree;
-        const taken = new Set((folder?.children ?? []).map(c => c.name.toLowerCase()));
-        const title = board ? '白板' : 'Untitled';
-        let name = title + '.md';
-        for (let i = 1; taken.has(name.toLowerCase()); i++) name = `${title} ${i}.md`;
-        const path = base ? `${base}/${name}` : name;
+        const path = newPath(base, board ? '新建白板' : '新建笔记');
         await get().createNote(path, board ? boardHeader : '', !board, viewId);
         reveal(path);
       },
@@ -2019,14 +2011,8 @@ export const useStore = create<AppState>()(
       setRenamingPath: (path) => set({ renamingPath: path }),
 
       newFolder: async (dir) => {
-        // Create an "Untitled" folder (unique name) and drop straight into inline
-        // rename — same as Shale, no prompt.
         const base = (dir ?? '').replace(/\/+$/, '');
-        const parent = base ? findNode(get().tree, base) : get().tree;
-        const taken = new Set((parent?.children ?? []).map((c) => c.name.toLowerCase()));
-        let name = 'Untitled';
-        for (let i = 1; taken.has(name.toLowerCase()); i++) name = `Untitled ${i}`;
-        const path = base ? `${base}/${name}` : name;
+        const path = newPath(base, '新建文件夹', '');
         await api.createFolder(path);
         await get().loadTree();
         // Make sure the new row is rendered (expand ancestors + open the Files panel)…
@@ -2153,6 +2139,17 @@ useStore.subscribe((state, prev) => {
     }
   }
   if (state.tabs !== prev.tabs || state.rightTabs !== prev.rightTabs || state.floatingWindows !== prev.floatingWindows) {
+    const closed = documents.temporaryPaths().filter(path => !pendingAgentPaths.has(path)
+      && hasChatView(prev, path) && !hasChatView(state, path));
+    if (closed.length) {
+      const discarded = closed.filter(path => documents.discardTemporary(path));
+      const drafts = closed.filter(path => documents.isTemporary(path));
+      useStore.setState(s => {
+        const patch = remapWorkspacePaths(s, discarded.map(from => ({ from })));
+        if (drafts.length) patch.recent = [...new Set([...drafts, ...(patch.recent ?? s.recent)])];
+        return patch;
+      });
+    }
     const keys = new Set([
       ...state.tabs.map(tabKey),
       ...state.rightTabs.map(tab => 'sidebar:' + tab.id),
@@ -2177,13 +2174,16 @@ useStore.subscribe((state, prev) => {
 
 documents.onError = error => useStore.getState().notify(error instanceof Error ? error.message : String(error));
 documents.onNotice = (message, sticky) => useStore.getState().notify(message, sticky ? 0 : 6000);
-documents.isOpen = path => {
-  const state = useStore.getState();
-  return state.tabs.some(tab => tab.path === path) || state.panes.split.path === path
-    || state.rightTabs.some(tab => tab.state.file === path)
-    || state.floatingWindows.some(win => win.path === path)
-    || [...document.querySelectorAll<HTMLElement>('[data-document-id]')].some(element => element.dataset.documentId === path);
+documents.onCreated = path => {
+  useStore.setState(s => ({ recent: recentFiles(s, path) }));
+  void useStore.getState().loadTree().then(async () => {
+    const { sharedApp } = await import('./plugins');
+    const file = sharedApp.vault.getFileByPath(path);
+    if (file) sharedApp.vault.trigger('create', file);
+  }).catch(error => documents.onError(error));
 };
+documents.isOpen = path => hasChatView(useStore.getState(), path)
+  || [...document.querySelectorAll<HTMLElement>('[data-document-id]')].some(element => element.dataset.documentId === path);
 documents.canRefresh = () => !useStore.getState().vaultSessionStale;
 documents.hasInlineDiskReview = path => document.visibilityState !== 'hidden'
   && [...document.querySelectorAll<HTMLElement>('[data-disk-review-path]')].some(element => element.dataset.diskReviewPath === path

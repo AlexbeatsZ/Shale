@@ -176,7 +176,7 @@ export class DocumentRegistry {
     const running = this.reconciling.get(path);
     if (running) return running;
     const session = this.sessions.get(path);
-    if (!session) return Promise.resolve();
+    if (!session || this.temporary.has(session)) return Promise.resolve();
     const job = this.readCurrentDisk(path, session, result => {
       if (!this.canRefresh(path)) { this.deferredRefreshes.add(path); return; }
       this.applyReconciliation(session, 'file' in result ? result.file : null);
@@ -314,6 +314,7 @@ export class DocumentRegistry {
     const session = this.sessions.get(path);
     if (!session) return this.open(path);
     if (session.snapshot.locked) throw new Error('笔记正在移动，请稍后重试');
+    if (this.temporary.has(session)) return session;
     if (this.missing.has(session) && !session.snapshot.dirty) return this.open(path);
     this.pin(session);
     const stale = () => Date.now() - Math.max(this.lastDiskCheck.get(session) ?? 0, this.lastActivationCheck.get(session) ?? 0) >= 5000;
@@ -403,45 +404,101 @@ export class DocumentRegistry {
     if (existing) return this.refresh(path);
     const pending = this.pending.get(path);
     if (pending) return pending;
-    const loading = api.read(path).then((file) => {
-      const session = new WorkspaceDocumentSession(path, file.content, file.revision,
-        (id, raw, revision) => api.write(id, raw, revision, file.vault), this);
-      this.vaults.set(session, file.vault);
-      this.lastDiskCheck.set(session, Date.now());
-      this.sessions.set(path, session);
-      let previous = session.snapshot;
-      this.stops.set(session, session.subscribe(() => {
-        const snapshot = session.snapshot;
-        const changed = snapshot.version !== previous.version;
-        if (snapshot.conflict) {
-          if (!previous.conflict) {
-            this.cancelSave(session);
-            void this.reconcile(session.id);
-            void this.retryConflictDraft(session.id);
-          } else if (changed) {
-            this.scheduleDraft(session, 900);
-            this.notifyDraft();
-          }
-        } else {
-          if (!snapshot.dirty || snapshot.locked) { this.cancelSave(session); this.boardSince.delete(session); }
-          else if (changed || !previous.dirty || previous.locked || previous.conflict) {
-            if (isBoard(snapshot.text)) {
-              const now = performance.now(), since = this.boardSince.get(session) ?? now;
-              this.boardSince.set(session,since);
-              this.scheduleSave(session, Math.max(0, Math.min(350, 1500 - (now - since))));
-            } else this.scheduleSave(session, 900);
-          }
-          this.setDisk(session.id, undefined);
-          if (!snapshot.dirty && (previous.dirty || previous.conflict)) this.clearSavedDraft(session);
-        }
-        previous = snapshot;
-        this.publish(snapshot);
-      }));
-      this.publish(session.snapshot);
-      return session;
-    }).finally(() => this.pending.delete(path));
+    const loading = api.read(path).then(file => this.register(path, file.content, file.revision, file.vault))
+      .finally(() => this.pending.delete(path));
     this.pending.set(path, loading);
     return loading;
+  }
+
+  // A provisional path is a workspace identity only. Never read, replace or
+  // reconcile a real file that appears at the same path while a chat is open.
+  private temporary = new Map<DocumentSession, () => boolean>();
+  onCreated: (path: string) => void = () => {};
+  temporaryPaths() { return Array.from(this.temporary.keys(), doc => doc.id); }
+  isTemporary(path: string) {
+    const doc = this.sessions.get(path);
+    return !!doc && this.temporary.has(doc);
+  }
+
+  startTemporary(path: string, raw: string, vault: string, retain: (doc: DocumentSession) => boolean) {
+    if (this.sessions.has(path) || this.pending.has(path)) throw Error('此名称已被使用，请重试。');
+    return this.register(path, raw, undefined, vault, retain);
+  }
+
+  discardTemporary(path: string) {
+    const doc = this.sessions.get(path);
+    if (!doc || doc.snapshot.dirty || doc.snapshot.saving || doc.snapshot.locked) return false;
+    const retain = this.temporary.get(doc);
+    if (!retain || retain()) return false;
+    this.cancelSave(doc);
+    this.stops.get(doc)?.();
+    this.stops.delete(doc);
+    this.sessions.delete(path);
+    this.temporary.delete(doc);
+    this.notifyPath(path);
+    return true;
+  }
+
+  // Explicit save, naming or task assignment can precede the first edit.
+  async keepTemporary(path: string, destination = path) {
+    const doc = this.sessions.get(path);
+    if (!doc || !this.temporary.has(doc)) return;
+    if (doc.snapshot.saving || (doc.snapshot.locked && destination === path)) throw Error('对话正在保存，请稍后重试。');
+    const release = doc.holdEdits();
+    try {
+      const { raw } = doc.snapshot;
+      const result = await api.createText(destination, raw, this.vaults.get(doc));
+      doc.rebase(raw, result.revision);
+      this.temporary.delete(doc);
+      if (destination === path) this.onCreated(path);
+    } finally { release(); }
+  }
+
+  private register(path: string, raw: string, revision: string | undefined, vault: string,
+    retain?: (doc: DocumentSession) => boolean): DocumentSession {
+    const session: DocumentSession = new WorkspaceDocumentSession(path, raw, revision, async (id, content, base) => {
+      if (!this.temporary.has(session)) return api.write(id, content, base, vault);
+      // The first write already includes the question. createOnly is atomic,
+      // even if another device has just synchronized a file with this name.
+      const result = await api.createText(id, content, vault);
+      this.temporary.delete(session);
+      this.onCreated(id);
+      return result;
+    }, this);
+    if (retain) this.temporary.set(session, () => retain(session));
+    this.vaults.set(session, vault);
+    this.lastDiskCheck.set(session, Date.now());
+    this.sessions.set(path, session);
+    let previous = session.snapshot;
+    this.stops.set(session, session.subscribe(() => {
+      const snapshot = session.snapshot;
+      const changed = snapshot.version !== previous.version;
+      if (snapshot.conflict) {
+        if (!previous.conflict) {
+          this.cancelSave(session);
+          void this.reconcile(session.id);
+          void this.retryConflictDraft(session.id);
+        } else if (changed) {
+          this.scheduleDraft(session, 900);
+          this.notifyDraft();
+        }
+      } else {
+        if (!snapshot.dirty || snapshot.locked) { this.cancelSave(session); this.boardSince.delete(session); }
+        else if (changed || !previous.dirty || previous.locked || previous.conflict) {
+          if (isBoard(snapshot.text)) {
+            const now = performance.now(), since = this.boardSince.get(session) ?? now;
+            this.boardSince.set(session,since);
+            this.scheduleSave(session, Math.max(0, Math.min(350, 1500 - (now - since))));
+          } else this.scheduleSave(session, 900);
+        }
+        this.setDisk(session.id, undefined);
+        if (!snapshot.dirty && (previous.dirty || previous.conflict)) this.clearSavedDraft(session);
+      }
+      previous = snapshot;
+      this.publish(snapshot);
+    }));
+    this.publish(session.snapshot);
+    return session;
   }
 
   /** Observe disk refreshes even when a session is dirty, without discarding it. */
@@ -451,6 +508,7 @@ export class DocumentRegistry {
     if (requested && this.sessions.get(path) !== requested) return requested;
     const existing = this.sessions.get(path);
     if (!existing) return this.open(path);
+    if (this.temporary.has(existing)) return existing;
     if (!this.canRefresh(path)) { this.deferredRefreshes.add(path); return existing; }
     const pending = this.pending.get(path);
     if (pending) {
@@ -527,16 +585,19 @@ export class DocumentRegistry {
         validate?.();
         const affected = [...this.sessions].filter(([id]) => this.under(id, from));
         const targets = to ? [...this.sessions].filter(([id]) => this.under(id, to) && !this.under(id, from)) : [];
-        if (targets.some(([id, session]) => this.isOpen(id) || session.snapshot.dirty || session.snapshot.conflict || session.snapshot.saving))
+        if (targets.some(([id, session]) => this.temporary.has(session) || this.isOpen(id) || session.snapshot.dirty || session.snapshot.conflict || session.snapshot.saving))
           throw new Error('目标路径仍有打开、未保存或冲突的文档，请先处理后重试');
-        for (const [id] of affected) await this.saveLeaving(id);
+        // A temporary document can be explicitly saved under a different
+        // name even if the first create failed because its name was taken.
+        const naming = to && this.isTemporary(from) ? from : undefined;
+        for (const [id] of affected) if (id !== naming) await this.saveLeaving(id);
         for (const [, session] of affected) releases.push(session.holdEdits());
-        if (affected.some(([, session]) => session.snapshot.dirty || session.snapshot.saving || session.snapshot.conflict))
+        if (affected.some(([id, session]) => (id !== naming && session.snapshot.dirty) || session.snapshot.saving || session.snapshot.conflict))
           throw new Error('笔记保存期间又有修改，请保存后重试');
         validate?.();
         const result = await work();
         for (const [id, session] of targets) {
-          this.cancelSave(session); this.stops.get(session)?.(); this.stops.delete(session); this.sessions.delete(id);
+          this.cancelSave(session); this.stops.get(session)?.(); this.stops.delete(session); this.temporary.delete(session); this.sessions.delete(id);
           this.notifyPath(id);
         }
         for (const [id, session] of affected) {
@@ -547,7 +608,7 @@ export class DocumentRegistry {
             const next = to + id.slice(from.length);
             this.sessions.set(next, session);
             session.relocate(next);
-          } else { this.stops.get(session)?.(); this.stops.delete(session); }
+          } else { this.stops.get(session)?.(); this.stops.delete(session); this.temporary.delete(session); }
         }
         apply();
         return result;
@@ -581,7 +642,7 @@ export class DocumentRegistry {
         const blocked: { from: string; to: string; error: string }[] = [];
         for (const move of moves) {
           const targets = [...this.sessions].filter(([id]) => this.under(id, move.to) && !this.under(id, move.from));
-          if (targets.some(([id, session]) => this.isOpen(id) || session.snapshot.dirty || session.snapshot.conflict || session.snapshot.saving)) {
+          if (targets.some(([id, session]) => this.temporary.has(session) || this.isOpen(id) || session.snapshot.dirty || session.snapshot.conflict || session.snapshot.saving)) {
             blocked.push({ ...move, error: '目标路径仍有打开、未保存或冲突的文档，请先处理后重试' });
             continue;
           }
@@ -605,7 +666,7 @@ export class DocumentRegistry {
           const obsolete = [...this.sessions].filter(([id]) =>
             applied.some(move => this.under(id, move.to) && !this.under(id, move.from)));
           for (const [id, session] of obsolete) {
-            this.cancelSave(session); this.stops.get(session)?.(); this.stops.delete(session); this.sessions.delete(id);
+            this.cancelSave(session); this.stops.get(session)?.(); this.stops.delete(session); this.temporary.delete(session); this.sessions.delete(id);
             this.notifyPath(id);
           }
           const relocated: { old: string; next: string; session: DocumentSession }[] = [];

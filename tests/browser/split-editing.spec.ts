@@ -1124,9 +1124,9 @@ test('focused page routing: new-note current folder follows split', async ({ pag
   await openSplit(page, 'sub/in-folder.md');
   await content(page, 'split').click();
   await runPageCommand(page, 'new');
-  await expect(host(page, 'split')).toHaveAttribute('data-document-id', 'sub/Untitled.md');
+  await expect(host(page, 'split')).toHaveAttribute('data-document-id', 'sub/新建笔记.md');
   await expect(host(page, 'main')).toHaveAttribute('data-document-id', 'main.md');
-  expect(await fs.readFile(path.join(backend.vault, 'sub', 'Untitled.md'), 'utf8')).toBe('');
+  expect(await fs.readFile(path.join(backend.vault, 'sub', '新建笔记.md'), 'utf8')).toBe('');
 });
 
 for (const which of ['main', 'split'] as const) {

@@ -399,7 +399,7 @@ export default function WorkspaceTabs() {
         <Icon name="plus" size={16} />
       </button>
       <div className="titlebar-drag-space" />
-      <button type="button" className="tab-new tab-ctl tab-float-agent" title="新建 Agent 浮窗" aria-label="新建 Agent 浮窗"
+      <button type="button" className="tab-new tab-ctl tab-float-agent" title="新建对话浮窗" aria-label="新建对话浮窗"
         onClick={() => void useStore.getState().openFloatingAgent().catch(error => notify(String(error)))}>
         <Icon name="sparkles" size={15} />
       </button>

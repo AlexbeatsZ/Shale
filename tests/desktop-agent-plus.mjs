@@ -30,15 +30,14 @@ try {
   page.setDefaultTimeout(12000);
   const errors = [];
   page.on('pageerror', err => errors.push(err.stack ?? err.message));
-  await page.getByText('新建 Agent Page', { exact: true }).first().click({ timeout: 60000 });
+  await page.getByText('新建对话', { exact: true }).first().click({ timeout: 60000 });
   const picker = page.locator('.agent-model');
   await expect(picker).toBeEnabled();
   await expect(page.getByLabel('账号', { exact: true })).toHaveCount(0);
   // Keep the Rust fixture's three calls focused on picture replay. A manual name suppresses title inference.
-  await page.evaluate(async () => {
-    const v = window.app.vault;
-    await v.rename(v.getAbstractFileByPath('学习对话.md'), '我指定的标题.md');
-  });
+  await draftEditor(page).fill('/rename 我指定的标题');
+  await draftEditor(page).press('Enter');
+  await expect(page.locator('.agent-page')).toHaveAttribute('data-agent-path', '我指定的标题.md');
   for (const side of ['左', '右']) {
     const toggle = page.getByLabel('折叠/展开' + side + '侧边栏');
     if (await toggle.getAttribute('aria-expanded') === 'true') await toggle.click();

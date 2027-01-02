@@ -38,7 +38,7 @@ export default function FolderView({ path, navigationId }: { path: string; navig
       <div className="preview-inner folder-view">
         <div className="folder-view-head">
           <h1><Icon name="folder" size={26} /> {node?.name ?? path}</h1>
-          <button className="tool-btn" title="新建 Agent Page" onClick={() => newNote(path, navigationId, 'agent')}>
+          <button className="tool-btn" title="新建对话" onClick={() => newNote(path, navigationId, 'agent')}>
             <Icon name="sparkles" size={18} />
           </button>
           <button className="tool-btn" title="在此文件夹中新建笔记" onClick={() => newNote(path, navigationId)}>

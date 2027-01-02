@@ -48,7 +48,7 @@ try {
     args: ['--user-data-dir=' + profile, '--use-mock-keychain', '--shale-test-background'] });
   const page = await app.firstWindow();
   page.setDefaultTimeout(12000);
-  await page.getByText('新建 Agent Page', { exact: true }).first().click({ timeout: 60000 });
+  await page.getByText('新建对话', { exact: true }).first().click({ timeout: 60000 });
   const trigger = page.locator('.agent-foot button[aria-label="模型指纹测试"]').first();
   const panel = page.locator('.agent-model-test');
   const start = panel.getByText('开始测试', { exact: true });

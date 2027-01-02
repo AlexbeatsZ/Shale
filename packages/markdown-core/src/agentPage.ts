@@ -76,16 +76,7 @@ export function readAgentMessageOptions(raw?: string): AgentMessageOptions {
   return result;
 }
 export function newAgentPage(effort?: string) {
-  return emptyAgentSource(crypto.randomUUID(), effort);
-}
-
-// A page without messages can still contain notes, custom properties or damaged headers.
-export function unusedAgentPage(model: MarkdownModel, effort: string) {
-  const page = agentPage(model);
-  return page && !page.error && model.text === emptyAgentSource(page.id, effort) ? page : null;
-}
-
-function emptyAgentSource(id: string, effort?: string) {
+  const id = crypto.randomUUID();
   const value = effort !== undefined && effortPattern.test(effort) ? effort : undefined;
   return ['---', 'shale-page: agent', 'agent-format: 3', 'agent-id: ' + id,
     ...(value !== undefined ? ['agent-default-effort: ' + (value || '""')] : []), '---', ''].join('\n');
