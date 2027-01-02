@@ -1,6 +1,7 @@
 import { contextCommand, scopes, mouseBinding, mouseKeys, excerptId } from '../lib/contextActions';
 import { openMenuScene } from './MenuSceneSettings';
-import { isMacOS } from '../lib/platform';
+import BoardPenSettings from './BoardPenSettings';
+import { isAndroid, isMacOS } from '../lib/platform';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { bindingFromString, eventHotkey, hotkeyLabel, hotkeySignature, hasHotkeyOverride, isReservedMacHotkey,
   type Hotkey, type HotkeyPlatform } from '@shale/search-core';
@@ -102,6 +103,7 @@ export default function HotkeySettings() {
   const conflictCount = catalog.filter(conflicted).length;
   return <div className="hotkey-settings">
     <h2>快捷键</h2>
+    {isAndroid() && <BoardPenSettings />}
     <p className="setting-description">快捷键随仓库同步；Mac 默认将 Ctrl/Alt 映射为 Command/Option，也可单独设置。</p>
     <div className="hotkey-toolbar">
       <div className="hotkey-search"><Icon name="search" size={16} /><input ref={search} type="search" value={query} placeholder="搜索命令或快捷键…" aria-label="搜索快捷键" onChange={event => setQuery(event.target.value)} /></div>

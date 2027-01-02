@@ -8,13 +8,13 @@ import type { DocumentRequest } from './agentVisual';
 // pressure, taper, straight lines and dots without importing the editor.
 function recordInk(stroke: Stroke, ops: number[]) {
   const pen = {
-    beginPath() { ops.push(0, stroke.color === 'red' ? 1 : 0); },
+    beginPath() { ops.push(0, stroke.color === 'red' ? 1 : stroke.color === 'blue' ? 2 : 0); },
     moveTo(x: number, y: number) { ops.push(1, x, y); },
     arc(x: number, y: number, r: number, from: number, to: number) { ops.push(2, x, y, r, from, to); },
     closePath() { ops.push(3); },
     fill() { ops.push(4); },
   };
-  drawInk(pen as CanvasRenderingContext2D, stroke.points, true, stroke.straight);
+  drawInk(pen as CanvasRenderingContext2D, stroke.points, stroke.straight, stroke.brush);
 }
 
 // Serialized into a fresh sandboxed, detached view. Only this function runs
@@ -43,7 +43,7 @@ function paint(cell: number, batch: { ops: number[]; blocks?: BoardText[]; start
   const { ops } = batch;
   for (let i = 0; i < ops.length;) {
     switch (ops[i++]) {
-      case 0: ctx.fillStyle = ops[i++] ? '#df3846' : '#202124'; ctx.beginPath(); break;
+      case 0: ctx.fillStyle = ['#202124', '#df3846', '#185abd'][ops[i++]]; ctx.beginPath(); break;
       case 1: ctx.moveTo(ops[i++], ops[i++]); break;
       case 2: ctx.arc(ops[i++], ops[i++], ops[i++], ops[i++], ops[i++]); break;
       case 3: ctx.closePath(); break;

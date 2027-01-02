@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { host, type PenSignal } from './host';
 import { isAndroid } from './platform';
 
@@ -12,7 +12,7 @@ export const actions: Record<Action, string> = {
   undo: '撤销', redo: '重做', none: '无操作',
 };
 export const defaults: PenSettings = {
-  upper: { single: 'lasso', double: 'eraser', hold: 'hand' },
+  upper: { single: 'lasso', double: 'eraser', hold: 'lasso' },
   lower: { single: 'undo', double: 'redo', hold: 'eraser' },
   doubleMs: 260, holdMs: 450,
 };
@@ -122,22 +122,11 @@ export function penController(settings: PenSettings, controls: Controls) {
   return { signal, reset };
 }
 
-export function useBoardPenKeys(enabled: boolean, tool: Tool, change: Controls['change'], history: Controls['history']): () => void {
+export function useBoardPenKeys(enabled: boolean, tool: Tool, change: Controls['change'], history: Controls['history']): void {
   const controls = useRef({ tool, change, history });
   Object.assign(controls.current, { tool, change, history });
-  const [editing, setEditing] = useState(false);
   useEffect(() => {
-    if (!isAndroid()) return;
-    if (!editing) return;
-    let disposed = false;
-    let close: (() => void) | undefined;
-    void import('../components/BoardPenSettings').then(({ openBoardPenSettings }) => {
-      if (!disposed) close = openBoardPenSettings(() => setEditing(false));
-    });
-    return () => { disposed = true; close?.(); };
-  }, [editing]);
-  useEffect(() => {
-    if (!isAndroid() || editing || !enabled) return;
+    if (!isAndroid() || !enabled) return;
     let disposed = false;
     let stop: (() => void) | undefined;
     void host.penSettings().then(value => {
@@ -154,6 +143,5 @@ export function useBoardPenKeys(enabled: boolean, tool: Tool, change: Controls['
       };
     }).catch(error => console.warn('读取触控笔快捷键失败', error));
     return () => { disposed = true; stop?.(); };
-  }, [enabled, editing]);
-  return () => { if (isAndroid()) setEditing(true); };
+  }, [enabled]);
 }

@@ -1,17 +1,18 @@
 import { getActiveNavigationId, subscribeActiveNavigation } from '../lib/activeEditor';
 import { useSyncExternalStore } from 'react';
 import { useBoardPenKeys } from '../lib/boardPenKeys';
-import { isAndroid } from '../lib/platform';
+import BoardToolOptions, { optionNames, type OptionTool } from './BoardToolOptions';
+import type { BoardTools } from '../../../server/src/contracts/uiSettings';
 import { EditorView } from '@codemirror/view';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer } from 'react';
 import { HeadingRail } from './HeadingNav';
-import { useHeadingLimit } from '../lib/documentViewSettings';
+import { useBoardTools, useHeadingLimit } from '../lib/documentViewSettings';
 import PageTabNav from './PageTabNav';
 import { extractMetadata, type DocumentSession, type SourceChange } from '@shale/markdown-core';
 import type { RenderContext } from '../lib/renderContext';
 import { nativeVimDisabled } from '../lib/nativeVim';
 import { boardReader, blockLine, cell, editBlock, fragment, inkLine, inside, enclosesInk, moved, snap, type BoardItem, type Block, pointerAction, rectangle } from '../lib/board';
-import { drawInk, HoldToStraighten, intersectsInk, type Point } from '../lib/boardInk';
+import { brushFor, drawInk, HoldToStraighten, inkColors, intersectsInk, penWidth, PressureDwell, quantize, unitsPerMm, type Point } from '../lib/boardInk';
 import { boardPin } from '../lib/boardPin';
 import { useStore } from '../lib/store';
 import MarkdownView from './MarkdownView';
@@ -23,6 +24,7 @@ type Tool = keyof typeof tools;
 type Camera = { x: number; y: number; z: number };
 type Gesture = {
   action: Tool | 'move' | 'resize' | 'direct'; direct:boolean; secondary:boolean; dragged:boolean; pointer: number; origin: Point; points: Point[]; version: number;
+  tools: BoardTools; pressure?: PressureDwell;
   camera: Camera; ids: Set<string>; dx: number; dy: number; hold: HoldToStraighten;
 };
 const extensions = [nativeVimDisabled.of(true)];
@@ -36,7 +38,8 @@ function fitCanvas(canvas: HTMLCanvasElement, c: Camera) {
   const w = Math.ceil(canvas.clientWidth*ratio), h = Math.ceil(canvas.clientHeight*ratio);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   const ctx = canvas.getContext('2d')!;
-  ctx.resetTransform(); ctx.clearRect(0,0,w,h);
+  // Also discard alpha, transforms and dash patterns left by selection feedback.
+  ctx.reset();
   ctx.setTransform(c.z*ratio,0,0,c.z*ratio,c.x*ratio,c.y*ratio);
   ctx.fillStyle = ctx.strokeStyle = getComputedStyle(canvas).color;
   return ctx;
@@ -62,6 +65,12 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   },[reader,snapshot.text]);
   const { items } = model;
   const [tool,setTool] = useState<Tool>('pencil');
+  const { tools: prefs, update, error: toolError, flush } = useBoardTools();
+  const settingsOpen = useStore(state => state.settingsOpen);
+  const [options, setOptions] = useState<OptionTool>();
+  const toolbar = useRef<HTMLDivElement>(null);
+  const [hover, setHover] = useState<number>();
+  const armed = useRef(false), pressureTimer = useRef<number>();
   const [locked,setLocked] = useState(false);
   const [cam,setCamera] = useState<Camera>({x:0,y:0,z:1});
   const outline = useRef<Point[]>([]);
@@ -80,7 +89,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   const timer = useRef<number>(), frame = useRef<number>();
   const pinch = useRef<{a:Point;b:Point;camera: Camera}>();
   const disabled = !!(snapshot.locked || readOnly || model.error);
-  const current = disabled ? 'hand' : tool;
+  const current = disabled ? 'hand' : gesture.current?.action === 'eraser' ? 'eraser' : tool;
   const ctx = useMemo(() => ({ ...context, sourceFragment:true, renameTitle:undefined }),[context]);
   const selection = useMemo(()=>bounds(items,selected),[items,selected]);
   const g = gesture.current;
@@ -91,10 +100,10 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     });
   }
   function cancel() {
-    clearTimeout(timer.current); gesture.current = null; refresh();
+    clearTimeout(timer.current); clearTimeout(pressureTimer.current); gesture.current = null; refresh();
   }
   function reset() {
-    spaceKey.current=false; cancel(); touches.current.clear(); pinch.current = undefined;
+    setHover(undefined); setOptions(undefined); spaceKey.current=false; cancel(); touches.current.clear(); pinch.current = undefined;
   }
   useEffect(() => {
     if (active === false) { reset(); clearEdit(); return; }
@@ -107,12 +116,14 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     window.addEventListener('blur', reset);
     document.addEventListener('visibilitychange',pulse);
     return () => {
-      clearTimeout(timer.current); clearInterval(interval);
+      clearTimeout(timer.current); clearTimeout(pressureTimer.current); clearInterval(interval);
       if (frame.current !== undefined) cancelAnimationFrame(frame.current);
       frame.current = undefined;
       window.removeEventListener('blur',reset); document.removeEventListener('visibilitychange',pulse);
     };
   },[active]);
+  useEffect(() => { if (disabled || settingsOpen) reset(); },[disabled,settingsOpen]);
+  useEffect(() => { armed.current = false; reset(); },[doc]);
   useLayoutEffect(() => {
     const el = root.current!;
     const observer = new ResizeObserver(() => setSize({w:el.clientWidth,h:el.clientHeight,font:parseFloat(getComputedStyle(el).fontSize)}));
@@ -125,7 +136,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   useEffect(() => {
     const host = root.current!;
     const wheel = (e: WheelEvent) => {
-      if ((e.target as Element).closest('.board-tools')) return;
+      if ((e.target as Element).closest('.board-tools,.board-options')) return;
       e.preventDefault();
       if (gesture.current) return;
       const rect = host.getBoundingClientRect();
@@ -140,6 +151,9 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   },[locked]);
 
   const c = {...cam,z:cam.z * size.font/cell};
+  const baseline = g?.action === 'space' ? snap(g.points[0].y)
+    : current === 'space' && !g && hover !== undefined ? snap((hover-c.y)/c.z) : undefined;
+  const rectLasso = (m: Gesture) => m.action==='direct' || m.action==='lasso' && !m.secondary && m.tools.rectangle;
   const offset = (item: BoardItem) => g?.ids.has(item.id) && (g.action === 'move' || g.action === 'space') ? g : {dx:0,dy:0};
   // Keep the dry layer untouched while the pen is in contact.
   const preview = g && ['move','space','eraser'].includes(g.action) ? revision : -1;
@@ -148,11 +162,12 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     for (const item of items) {
       if (item.kind !== 'ink' || (g?.action === 'eraser' && g.ids.has(item.id))) continue;
       const { dx,dy } = offset(item);
-      if ((item.right+dx)*c.z+c.x < -5 || (item.bottom+dy)*c.z+c.y < -5 ||
-          (item.x+dx)*c.z+c.x > size.w+5 || (item.y+dy)*c.z+c.y > size.h+5) continue;
+      const margin = penWidth(item.brush) * c.z;
+      if ((item.right+dx)*c.z+c.x < -margin || (item.bottom+dy)*c.z+c.y < -margin ||
+          (item.x+dx)*c.z+c.x > size.w+margin || (item.y+dy)*c.z+c.y > size.h+margin) continue;
       dry.save();
-      if (item.color==='red') dry.fillStyle='#df3846';
-      dry.translate(dx,dy); drawInk(dry,item.points,true,item.straight); dry.restore();
+      if (item.color) dry.fillStyle=inkColors[item.color];
+      dry.translate(dx,dy); drawInk(dry,item.points,item.straight,item.brush); dry.restore();
     }
   },[items,cam,size,preview,active,themeVersion]);
   useLayoutEffect(() => {
@@ -160,28 +175,29 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     const showSelection = selection && (!g || g.action==='move' || g.action==='hand');
     if (!g && !showSelection) return;
     const p = showSelection ? outline.current : g!.points, first = p[0], last = p[p.length-1];
-    if (g?.action === 'pencil') { wet.fillStyle = getComputedStyle(paper.current!).color; drawInk(wet,g.hold.snapped ? [first,last] : p,false,g.hold.snapped); }
+    if (g?.action === 'pencil') {
+      wet.fillStyle = g.tools.color === 'auto' ? getComputedStyle(paper.current!).color : inkColors[g.tools.color];
+      drawInk(wet,p,g.hold.snapped,brushFor(g.tools));
+      return;
+    }
     wet.fillStyle = wet.strokeStyle = getComputedStyle(overlay.current!).color;
     wet.lineWidth = 1.5/c.z; wet.setLineDash([5/c.z,4/c.z]); wet.beginPath();
     if (showSelection || g?.action === 'lasso' || g?.action==='direct' && g.dragged) {
       if (g?.action==='move') wet.translate(g.dx,g.dy);
-      for (const point of g?.action==='direct' ? rectangle(first,last) : p) wet.lineTo(point.x,point.y);
+      for (const point of g && rectLasso(g) ? rectangle(first,last) : p) wet.lineTo(point.x,point.y);
       wet.closePath(); wet.stroke(); wet.globalAlpha = 0.09; wet.fill();
-    } else if (g?.action === 'space' && g.dragged) {
-      wet.rect(-c.x/c.z,snap(first.y),size.w/c.z,g.dy);
-      wet.stroke(); wet.globalAlpha = 0.12; wet.fill();
     } else if (g?.action === 'eraser') {
-      wet.arc(last.x,last.y,10/c.z,0,Math.PI*2); wet.stroke();
+      wet.arc(last.x,last.y,g.tools.radius*unitsPerMm,0,Math.PI*2); wet.stroke();
     }
   });
   function commit(changes:SourceChange[],version=snapshot.version) {
-    if (disabled || doc.snapshot.conflict) return;
-    try { doc.edit(version,changes,'board'); }
-    catch (error) { context.reportError?.(String(error)); }
+    if (disabled || doc.snapshot.conflict || !changes.length) return false;
+    try { doc.edit(version,changes,'board'); return true; }
+    catch (error) { context.reportError?.(String(error)); return false; }
   }
   function append(line:string,version:number) {
     const from = snapshot.text.length;
-    commit([{from,to:from,insert:(snapshot.text.endsWith('\n')?'':'\n') + line}],version);
+    return commit([{from,to:from,insert:(snapshot.text.endsWith('\n')?'':'\n') + line}],version);
   }
   function remove(ids:Set<string>) {
     commit(items.filter(i=>ids.has(i.id)).map(i=>({from:i.from,to:i.to,insert:''})));
@@ -200,10 +216,28 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   }
   function world(p:Point) { return {...p,x:(p.x-c.x)/c.z,y:(p.y-c.y)/c.z}; }
   function erase(m:Gesture,a:Point,b:Point) {
-    const r = 10/c.z;
-    for (const i of items) if (i.kind==='ink' && !m.ids.has(i.id) &&
-      i.x<=Math.max(a.x,b.x)+r && i.y<=Math.max(a.y,b.y)+r && i.right>=Math.min(a.x,b.x)-r &&
-      i.bottom>=Math.min(a.y,b.y)-r && intersectsInk(i.points,a,b,r)) m.ids.add(i.id);
+    const radius = m.tools.radius * unitsPerMm;
+    for (const i of items) if (i.kind==='ink' && !m.ids.has(i.id)) {
+      const r = radius + penWidth(i.brush)/2;
+      if (i.x<=Math.max(a.x,b.x)+r && i.y<=Math.max(a.y,b.y)+r && i.right>=Math.min(a.x,b.x)-r &&
+          i.bottom>=Math.min(a.y,b.y)-r && intersectsInk(i.points,a,b,radius,i.brush)) m.ids.add(i.id);
+    }
+  }
+  function pressureSample(m: Gesture, p: Point) {
+    if (!m.pressure || m.action !== 'pencil' || m.hold.snapped) return;
+    clearTimeout(pressureTimer.current);
+    const delay = m.pressure.sample(p);
+    if (delay === undefined) return;
+    const activate = () => {
+      if (gesture.current !== m || m.action !== 'pencil' || doc.snapshot.version !== m.version) return;
+      clearTimeout(timer.current);
+      m.action = 'eraser';
+      m.points = [p];
+      erase(m,p,p);
+      refresh();
+    };
+    if (delay === 0) activate();
+    else pressureTimer.current = window.setTimeout(activate,delay);
   }
   function bottom(i:Block) {
     const el=root.current?.querySelector<HTMLElement>('[data-block="'+i.id+'"]');
@@ -212,7 +246,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   function hit(p:Point) {
     return [...items].reverse().find(i=>i.kind==='text'
       ? p.x>=i.x && p.x<=i.right && p.y>=i.y && p.y<=bottom(i)
-      : intersectsInk(i.points,p,p,4/c.z));
+      : intersectsInk(i.points,p,p,4/c.z,i.brush));
   }
   function createDraft(p:Point,width:number) {
     const id=crypto.randomUUID(), x=snap(p.x), y=snap(p.y);
@@ -254,7 +288,8 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
 
   function down(e:ReactPointer) {
     const target = e.target as Element;
-    if (target.closest('.board-tools,.board-delete,.board-pin')) return;
+    if (target.closest('.board-tools,.board-options,.board-delete,.board-pin')) return;
+    setOptions(undefined); setHover(undefined);
     const handle = target.closest<HTMLElement>('[data-grip]');
     const host = root.current!, origin = local(e.nativeEvent), p = world(origin);
     const isTouch=e.pointerType==='touch';
@@ -289,7 +324,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       } else if (action!=='direct' && action!=='space' && e.button!==2) select(new Set());
     }
     const m:Gesture = { action, direct, secondary:e.button===2, dragged:false, pointer:e.pointerId,origin,points:[p],camera:cam,ids,dx:0,dy:0,
-      version:snapshot.version,hold:new HoldToStraighten() };
+      tools:prefs,version:snapshot.version,hold:new HoldToStraighten() };
     gesture.current=m;
     if (action==='space') {
       for (const item of items) if (item.y>=snap(p.y)) ids.add(item.id);
@@ -297,18 +332,29 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     }
     if (action==='eraser') erase(m,p,p);
     if (action==='pencil') {
+      m.points = [quantize(p,origin.time)];
+      if (prefs.pressureErase && armed.current) {
+        m.pressure = new PressureDwell(prefs,c.z);
+        pressureSample(m,p);
+      }
       m.hold.begin(origin,performance.now());
       const check = () => {
         if (gesture.current!==m) return;
-        if (m.hold.trySnap(performance.now(),1000)) refresh();
+        if (m.hold.trySnap(performance.now(),prefs.delay)) {
+          clearTimeout(pressureTimer.current);
+          refresh();
+        }
         else timer.current=window.setTimeout(check,35);
       };
-      timer.current=window.setTimeout(check,1000);
+      if (prefs.straighten) timer.current=window.setTimeout(check,prefs.delay);
     }
     refresh();
   }
   function move(e:ReactPointer) {
     const pos=local(e.nativeEvent);
+    if (!gesture.current && current==='space' && e.pointerType!=='touch' && !e.buttons) {
+      setHover((e.target as Element).closest('.board-tools,.board-options') ? undefined : pos.y);
+    }
     if (touches.current.has(e.pointerId)) {
       touches.current.set(e.pointerId,pos);
       const pin=pinch.current;
@@ -329,14 +375,18 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
         if (!locked) setCamera(zoom(m.camera,m.camera.z*Math.exp((pos.x+pos.y-m.origin.x-m.origin.y)*0.005),m.origin.x,m.origin.y));
         return;
       }
-      setCamera({...m.camera,x:m.camera.x+pos.x-m.origin.x,y:m.camera.y+pos.y-m.origin.y}); return;
+      const k = disabled || e.pointerType==='touch' ? 1 : m.tools.panSpeed/100;
+      setCamera({...m.camera,x:m.camera.x+(pos.x-m.origin.x)*k,y:m.camera.y+(pos.y-m.origin.y)*k}); return;
     }
     const samples = e.nativeEvent.getCoalescedEvents?.();
     for (const event of samples?.length ? samples : [e.nativeEvent]) {
-      const p=world(local(event)), last=m.points[m.points.length-1];
+      const screen=local(event), raw=world(screen);
+      // Pressure can change at an identical coordinate.
+      pressureSample(m,raw);
+      const p=m.action==='pencil' ? quantize(raw,m.origin.time) : raw, last=m.points[m.points.length-1];
       if (distance(last,p)<0.15/c.z) continue;
       if (m.action==='eraser') erase(m,last,p);
-      if (m.action==='pencil') m.hold.move(local(event),performance.now(),2.5);
+      if (m.action==='pencil') m.hold.move(screen,performance.now(),2.5);
       m.points.push(p);
     }
     m.dx=snap((pos.x-m.origin.x)/c.z); m.dy=snap((pos.y-m.origin.y)/c.z);
@@ -344,11 +394,15 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     refresh();
   }
   function up(e:ReactPointer) {
-    if (e.target instanceof Element && e.target.closest('.board-tools,.board-delete,.board-pin')) return;
+    if (e.target instanceof Element && e.target.closest('.board-tools,.board-options,.board-delete,.board-pin')) return;
     if (touches.current.delete(e.pointerId) && touches.current.size<2) pinch.current=undefined;
     const m=gesture.current;
     if (!m || m.pointer!==e.pointerId) return;
     move(e); cancel();
+    if (m.action==='space' && e.pointerType!=='touch') {
+      const pos=local(e.nativeEvent);
+      if (pos.x>=0 && pos.x<size.w && pos.y>=0 && pos.y<size.h) setHover(pos.y);
+    }
     if (m.action==='hand' || disabled) return;
     if (doc.snapshot.version!==m.version) {
       context.reportError?.('白板已更新，请重新操作'); return;
@@ -360,8 +414,10 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     const id=crypto.randomUUID();
     switch (m.action) {
       case 'pencil':
-        append(inkLine(id,m.hold.snapped ? [first,last] : p,m.hold.snapped),m.version); break;
-      case 'eraser': remove(m.ids); break;
+        if (append(inkLine(id,m.hold.snapped ? [first,last] : p,m.hold.snapped,
+          m.tools.color==='auto' ? undefined : m.tools.color,brushFor(m.tools)),m.version)) armed.current = true;
+        break;
+      case 'eraser': if (m.ids.size) remove(m.ids); break;
       case 'type': {
         const width = Math.abs(m.dx)>=cell*5 ? Math.abs(m.dx) : Math.max(8*cell,Math.min(24*cell,snap((size.w-local(e.nativeEvent).x)/c.z-cell)));
         if (hit(first)?.kind==='text') tap(first,e);
@@ -370,10 +426,10 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       }
       case 'direct':
       case 'lasso': {
-        const ring=m.action==='direct' ? rectangle(first,last) : p;
+        const ring=rectLasso(m) ? rectangle(first,last) : p;
         for (const i of items) {
           const path=i.kind==='text' ? rectangle({...first,x:i.x,y:i.y},{...first,x:i.right,y:bottom(i)}) : i.points;
-          if (i.kind==='text' ? path.every(q=>inside(q.x,q.y,ring)) : enclosesInk(path,ring)) m.ids.add(i.id);
+          if (i.kind==='text' ? path.every(q=>inside(q.x,q.y,ring)) : enclosesInk(path,ring,i.brush)) m.ids.add(i.id);
         }
         outline.current=ring; select(m.ids); break;
       }
@@ -387,7 +443,20 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     }
   }
   const changeTool=(value:Tool)=>{ reset(); setTool(value); clearEdit(); select(new Set()); root.current?.focus({preventScroll:true}); };
-  const penSettings=useBoardPenKeys(!disabled && active!==false && activeView===(context.navigationId??'main'),tool,changeTool,history);
+  function choose(value: Tool) {
+    if (current===value && !editing && !disabled && Object.hasOwn(optionNames,value)) {
+      const open = !options;
+      changeTool(value);
+      if (open) setOptions(value as OptionTool);
+    } else changeTool(value);
+  }
+  // Releasing the temporary lasso must keep its selection available for moving or pinning.
+  function shortcut(value: Tool) {
+    if (tool !== 'lasso') return changeTool(value);
+    setOptions(undefined);
+    setTool(value);
+  }
+  useBoardPenKeys(!settingsOpen && !disabled && active!==false && activeView===(context.navigationId??'main'),tool,shortcut,history);
   const button=(name:string,label:string,action:()=>void,pressed?:boolean,off=false)=>
     <button key={name} type="button" title={label} aria-label={label} aria-pressed={pressed} disabled={off}
       onClick={action}><Icon name={name} size={20}/></button>;
@@ -413,12 +482,13 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   return <><div ref={root} tabIndex={0} className="whiteboard" data-tool={current}
     style={{backgroundPosition:c.x+'px '+c.y+'px',backgroundSize:cell*c.z+'px '+cell*c.z+'px'}}
     onPointerDownCapture={down} onPointerMove={move} onPointerUpCapture={up}
+    onPointerLeave={()=>setHover(undefined)}
     onContextMenu={e=>{if (!(e.target as Element).closest('.cm-host')) e.preventDefault();}}
     onKeyUp={e=>{if(e.code==='Space') spaceKey.current=false;}}
     onPointerCancel={reset} onLostPointerCapture={e=>{ if (gesture.current?.pointer===e.pointerId) reset(); }}
     onKeyDown={e=>{
       if (e.key==='Escape') { changeTool(tool); return; }
-      if ((e.target as Element).closest('.cm-host')) return;
+      if ((e.target as Element).closest('.cm-host,.board-options')) return;
       if (e.code==='Space') { e.preventDefault(); spaceKey.current=true; }
       if (!disabled && (e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='z') { e.preventDefault(); history(e.shiftKey); }
       if (!disabled && selected.size && ['Backspace','Delete'].includes(e.key)) { e.preventDefault(); remove(selected); }
@@ -456,6 +526,9 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     </div>
     <canvas ref={paper}/>
     <canvas ref={overlay} className="board-overlay"/>
+    {baseline !== undefined && <div className="board-space-guide" style={{top:baseline*c.z+c.y}}>
+      {g?.action==='space' && g.dy>0 && <span style={{height:g.dy*c.z}}><output>+{g.dy/cell} 格</output></span>}
+    </div>}
     {selection && <div className="board-selection" style={{
       left:(selection.x+(g?.dx??0))*c.z+c.x-6,top:(selection.y+(g?.dy??0))*c.z+c.y-6,
       width:(selection.right-selection.x)*c.z+12,height:(selection.bottom-selection.y)*c.z+12}}>
@@ -469,8 +542,9 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       }}><Icon name="agent-pin"/></button>
     </div>}
     {model.error && <div role="alert" className="editor-error">{model.error}，请切到源码模式检查。</div>}
-    <div className="board-tools" role="toolbar" aria-label="白板工具" aria-orientation="vertical">
-      {(Object.keys(tools) as Tool[]).map(t=>button(t,tools[t],()=>t==='pencil' && current===t && isAndroid() ? penSettings() : changeTool(t),current===t,disabled&&t!=='hand'))}
+    {toolError && <div role="alert" className="editor-error">{toolError} <button onClick={()=>void flush()}>重试</button></div>}
+    <div ref={toolbar} className="board-tools" role="toolbar" aria-label="白板工具" aria-orientation="vertical">
+      {(Object.keys(tools) as Tool[]).map(t=>button(t,tools[t],()=>choose(t),current===t,disabled&&t!=='hand'))}
       <hr/>
       {button('undo','撤销',()=>history(false),undefined,disabled)}
       {button('redo','重做',()=>history(true),undefined,disabled)}
@@ -480,6 +554,8 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       {button('minus','缩小',()=>step(cam.z/1.2),undefined,locked)}
       {button(locked?'lock':'unlock',locked?'解锁缩放':'锁定缩放',()=>setLocked(!locked),locked)}
     </div>
+    {options && !disabled && <BoardToolOptions tool={options} tools={prefs} update={update} close={()=>setOptions(undefined)}
+      left={Math.max(12, Math.min(size.w-304,(toolbar.current?.offsetLeft ?? 34)+(toolbar.current?.offsetWidth ?? 48)+10))}/>}
   </div>
     {active !== false && <>
       <PageTabNav viewId={context.navigationId ?? 'main'} />

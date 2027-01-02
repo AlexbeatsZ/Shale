@@ -1,5 +1,6 @@
 import type { DocumentSession, DocumentSnapshot, SourceChange } from '@shale/markdown-core';
-import type { Point } from './boardInk';
+import { inkRecord, type Brush, type InkColor } from '../../../server/src/contracts/board';
+import { smoothPoint, type Point } from './boardInk';
 
 export const boardHeader = '---\nshale-board: 1\n---\n\n';
 export const cell = 16;
@@ -7,12 +8,12 @@ export const snap = (v: number) => Math.round(v / cell) * cell;
 export { isBoard } from '../../../server/src/contracts/board';
 interface Item { id: string; from: number; to: number; x: number; y: number; right: number; bottom: number }
 export interface Block extends Item { kind: 'text'; width: number; start: number; source: string }
-export interface Stroke extends Item { kind: 'ink'; points: Point[]; straight: boolean; color?: 'red' }
+export interface Stroke extends Item { kind: 'ink'; points: Point[]; straight: boolean; color?: InkColor; brush?: Brush }
 export type BoardItem = Block | Stroke;
 
 // Delta-encoded coordinates in 1/16 px, quantized pressure, elapsed milliseconds.
 // One line per stroke keeps unrelated objects independent in the Markdown diff.
-export function inkLine(id: string, points: Point[], straight: boolean, color?: 'red') {
+export function inkLine(id: string, points: Point[], straight: boolean, color?: InkColor, brush?: Brush) {
   const bytes: string[] = [];
   let x = 0, y = 0, time = 0;
   function write(value: number) {
@@ -27,7 +28,8 @@ export function inkLine(id: string, points: Point[], straight: boolean, color?: 
     bytes.push(String.fromCharCode(Math.round(p.pressure * 255)));
     x = a; y = b; time = t;
   }
-  return '<!-- ink ' + id + ' ' + Number(straight) + (color === 'red' ? ' red ' : ' ') + btoa(bytes.join('')) + ' -->\n';
+  const style = brush && [brush.preset, brush.width, brush.pressure, brush.flow, brush.stability].join(':');
+  return ['<!-- ink', id, Number(straight), color, style, btoa(bytes.join('')), '-->\n'].filter(v => v !== undefined).join(' ');
 }
 
 function decode(data: string) {
@@ -75,14 +77,15 @@ export function boardReader() {
       } else {
         let stroke = previous.get(line);
         if (!stroke) {
-          if (!/^[01] (?:red )?[\w+/=]+$/.test(data)) throw Error('笔迹数据不完整');
-          const red = data.startsWith('red ',2);
-          const points = decode(data.slice(red ? 6 : 2));
+          const record = inkRecord(data);
+          if (!record) throw Error('笔迹数据不完整');
+          const { color, straight, brush, encoded } = record;
+          const points = decode(encoded);
           let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity;
           for (const p of points) {
             x = Math.min(x,p.x); y = Math.min(y,p.y); right = Math.max(right,p.x); bottom = Math.max(bottom,p.y);
           }
-          stroke = { kind:'ink', id, points, color: red ? 'red' : undefined, straight: data[0] === '1', from, to: start, x, y, right, bottom };
+          stroke = { kind:'ink', id, points, color, straight, brush, from, to: start, x, y, right, bottom };
         }
         if (stroke.from !== from) stroke = { ...stroke, from, to: start };
         next.set(line, stroke); items.push(stroke);
@@ -95,7 +98,7 @@ export function boardReader() {
 export function moved(item: BoardItem, dx: number, dy: number, dw = 0) {
   return item.kind === 'text'
     ? blockLine(item.id, item.x + dx, item.y + dy, Math.max(5 * cell, item.width + dw), item.source)
-    : inkLine(item.id, item.points.map(p => ({ ...p, x:p.x + dx, y:p.y + dy })), item.straight, item.color);
+    : inkLine(item.id, item.points.map(p => ({ ...p, x:p.x + dx, y:p.y + dy })), item.straight, item.color, item.brush);
 }
 
 export function inside(x: number, y: number, polygon: Point[]) {
@@ -125,13 +128,12 @@ export function editBlock(doc: DocumentSession, block: Block, changes: SourceCha
 
 // Test the rendered centreline. Check the intervals between intersections too:
 // even a two-point straight line can leave a concave lasso and come back in.
-export function enclosesInk(points: Point[], polygon: Point[]) {
+export function enclosesInk(points: Point[], polygon: Point[], brush?: Brush) {
   if (!points.length || polygon.length < 3) return false;
   let prev = points[0];
   if (!inside(prev.x,prev.y,polygon)) return false;
   for (let k=1; k<points.length; k++) {
-    const p=points[k], a=points[k-1], b=points[k+1];
-    const current=b ? { ...p,x:a.x*.2+p.x*.6+b.x*.2, y:a.y*.2+p.y*.6+b.y*.2 } : p;
+    const current = smoothPoint(points, k, brush);
     if (!inside(current.x,current.y,polygon)) return false;
     const dx=current.x-prev.x, dy=current.y-prev.y;
     const cuts=[0,1];

@@ -1,4 +1,4 @@
-import { boardBodyStart, isBoard } from '../contracts/board.js';
+import { boardBodyStart, inkRecord, isBoard } from '../contracts/board.js';
 import { decodeText, maxMergeBytes } from './syncMerge.js';
 
 // Keep BOMs and line endings byte-for-byte. The ordinary line diff can mistake
@@ -35,7 +35,7 @@ function records(text: string) {
       end = index + close.length;
       if (text[end] === '\r') end++;
       if (text[end++] !== '\n') return null;
-    } else if (!/^[01] (?:red )?[A-Za-z0-9+/]+={0,2}$/.test(data)) return null;
+    } else if (!inkRecord(data)) return null;
     entries.set(id, text.slice(pos, end));
     pos = end;
   }

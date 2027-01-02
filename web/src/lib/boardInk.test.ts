@@ -1,15 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { drawInk, HoldToStraighten, intersectsInk, type Point } from './boardInk';
+import { defaultBoardTools } from '../../../server/src/contracts/uiSettings';
+import { brushFor, PressureDwell, drawInk, HoldToStraighten, intersectsInk, type Point } from './boardInk';
 
 function point(x: number, y = 0, pressure = 0.5, time = 0): Point {
   return { x, y, pressure, time };
 }
 
-function render(points: Point[], completed = true, straight = false) {
+function render(points: Point[], straight = false, brush?: ReturnType<typeof brushFor>) {
   const ctx = {
     beginPath: vi.fn(), moveTo: vi.fn(), arc: vi.fn(), closePath: vi.fn(), fill: vi.fn(),
   };
-  drawInk(ctx as unknown as CanvasRenderingContext2D, points, completed, straight);
+  drawInk(ctx as unknown as CanvasRenderingContext2D, points, straight, brush);
   return ctx;
 }
 
@@ -36,15 +37,14 @@ describe('board ink', () => {
     expect(radius(0, 0, 0)).toBeCloseTo(1.2 * (0.38 + 0.03 * 0.78));
   });
 
-  it('tapers the tail only on completed strokes of at least four samples', () => {
+  it('retains the taper of existing unstyled strokes', () => {
     const points = [point(0), point(4), point(8), point(12)];
-    const tail = (samples: Point[], completed: boolean) => render(samples, completed).arc.mock.calls.at(-1)![2];
-    expect(tail(points, true)).toBeCloseTo(tail(points, false) * 0.24);
-    expect(tail(points.slice(1), true)).toBeCloseTo(tail(points, false));
+    const tail = (samples: Point[]) => render(samples).arc.mock.calls.at(-1)![2];
+    expect(tail(points)).toBeCloseTo(tail(points.slice(1)) * 0.24);
   });
 
   it('draws a straight stroke between its endpoints at fixed width', () => {
-    const ctx = render([point(1, 0, 0), point(10, 8), point(15, 3, 1)], true, true);
+    const ctx = render([point(1, 0, 0), point(10, 8), point(15, 3, 1)], true);
     expect(ctx.arc.mock.calls.map(call => call.slice(0, 3))).toEqual([[1, 0, 1.2], [15, 3, 1.2]]);
   });
 });
@@ -116,5 +116,42 @@ describe('whole-stroke eraser', () => {
     expect(intersectsInk(stroke, point(15, 5), point(80, 5), 4)).toBe(true);
     expect(intersectsInk(stroke, point(90), point(110), 0)).toBe(true);
     expect(intersectsInk(stroke, point(102), point(110), 0)).toBe(false);
+  });
+});
+
+describe('brush controls',()=>{
+  it('changes the tip, speed response and smoothing independently',()=>{
+    const brush = brushFor(defaultBoardTools);
+    const line = [point(0,0,.7),point(8,8,.8,12),point(16,0,.6,24)];
+    const sample = (patch: Partial<typeof brush>)=>render(line,false,{...brush,...patch}).arc.mock.calls[1];
+    expect(sample({width:8})[2]).toBeCloseTo(2*sample({})[2]);
+    expect(sample({pressure:0})[2]).toBeGreaterThan(sample({})[2]);
+    expect(sample({flow:0})[2]).toBeGreaterThan(sample({})[2]);
+    expect(sample({stability:0})[1]).toBe(8);
+    expect(sample({stability:100})[1]).toBeLessThan(sample({})[1]);
+    expect(sample({preset:'onenote',pressure:0})[2]).toBeCloseTo(1.2);
+    expect(sample({preset:'onenote',pressure:100})[2]).toBeGreaterThan(1.2);
+  });
+});
+
+describe('pressure eraser',()=>{
+  it('begins after pressure rises and restarts on pressure loss or movement beyond screen slop',()=>{
+    const dwell = new PressureDwell(defaultBoardTools, 2);
+    expect(dwell.sample(point(0,0,.2,0))).toBeUndefined();
+    expect(dwell.sample(point(0,0,.9,50))).toBe(140);
+    expect(dwell.sample(point(.5,0,.9,90))).toBe(100);
+    expect(dwell.sample(point(2,0,.9,120))).toBe(140);
+    expect(dwell.sample(point(2,0,.6,175))).toBeUndefined();
+    expect(dwell.sample(point(2,0,.9,200))).toBe(140);
+    expect(dwell.sample(point(2,0,.9,340))).toBe(0);
+  });
+  it('locks out a long stroke including the low pressure approach and return, independent of zoom',()=>{
+    for (const zoom of [.5,6]) {
+      const dwell = new PressureDwell(defaultBoardTools,zoom);
+      dwell.sample(point(0,0,.2,0));
+      dwell.sample(point(4,0,.2,20));
+      expect(dwell.sample(point(0,0,.98,40))).toBeUndefined();
+      expect(dwell.sample(point(0,0,.98,1000))).toBeUndefined();
+    }
   });
 });

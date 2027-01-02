@@ -18,6 +18,7 @@ export function boardPin(path: string, version: number, items: BoardItem[]): Pin
       right: item.right,
       bottom: item.bottom,
       straight: item.straight,
+      ...(item.brush ? { brush: item.brush } : {}),
       ...(item.color ? { color: item.color } : {}),
       points: item.points.map(point => ({
         x: point.x,

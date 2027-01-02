@@ -47,10 +47,10 @@ describe('Xiaomi pen shortcuts', () => {
     send('upper', true);
     expect(change).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
-    expect(change).toHaveBeenLastCalledWith('hand');
+    expect(change).toHaveBeenLastCalledWith('lasso');
     send('upper', false); send('upper', false);
     vi.advanceTimersByTime(1000);
-    expect(change.mock.calls).toEqual([['hand'], ['pencil']]);
+    expect(change.mock.calls).toEqual([['lasso'], ['pencil']]);
   });
 
   it('restores the initial tool even if two held keys are released out of order', () => {
@@ -60,7 +60,7 @@ describe('Xiaomi pen shortcuts', () => {
     send('lower', true);
     vi.advanceTimersByTime(450);
     send('upper', false); send('lower', false);
-    expect(change.mock.calls).toEqual([['hand'], ['eraser'], ['pencil']]);
+    expect(change.mock.calls).toEqual([['lasso'], ['eraser'], ['pencil']]);
   });
 
   it('restores on focus loss, cancels pending taps and ignores orphan key-up', () => {
@@ -80,13 +80,13 @@ describe('Xiaomi pen shortcuts', () => {
     send('upper', true, 0); send('upper', false, 10);
     send('upper', true, 200); send('upper', false, 650);
     vi.advanceTimersByTime(700);
-    expect(change.mock.calls).toEqual([['hand'], ['pencil']]);
+    expect(change.mock.calls).toEqual([['lasso'], ['pencil']]);
   });
 
   it('applies custom actions, skips the wait when double tap is disabled and clamps timing', () => {
     const custom = readPenSettings({ upper: { single: 'space', double: 'none', hold: 'invalid' },
       lower: { hold: 'undo' }, doubleMs: 13, holdMs: 2000 });
-    expect(custom.upper.hold).toBe('hand');
+    expect(custom.upper.hold).toBe('lasso');
     expect(custom.doubleMs).toBe(150);
     expect(custom.holdMs).toBe(1200);
     expect(readPenSettings({})).toEqual(defaults);

@@ -11,7 +11,32 @@ export const documentAppearance = {
 /** Milliseconds after a keystroke during which trackpad/mouse presses are ignored. */
 export const typingPointerGuardDelay = { default: 1000, min: 100, max: 3000 } as const;
 
+const percent = z.number().int().min(0).max(100);
+export const BoardToolsSchema = z.object({
+  color: z.enum(['auto', 'red', 'blue']).default('auto'),
+  preset: z.enum(['notein', 'onenote']).default('notein'),
+  width: z.number().int().min(1).max(20).default(4), // tenths of a millimetre
+  notein: z.object({
+    pressure: z.number().int().min(0).max(400).default(200),
+    flow: z.number().int().min(0).max(200).default(100),
+    stability: percent.default(50),
+  }).default({}),
+  onenote: z.object({ pressure: percent.default(100), stability: percent.default(0) }).default({}),
+  straighten: z.boolean().default(true),
+  delay: z.number().int().min(200).max(2000).default(1000),
+  radius: z.number().min(.25).max(40).default(4.5),
+  pressureErase: z.boolean().default(true),
+  threshold: percent.min(40).default(78),
+  dwell: z.number().int().min(50).max(500).default(140),
+  travel: z.number().min(.1).max(10).default(1),
+  rectangle: z.boolean().default(false),
+  panSpeed: z.number().int().min(25).max(300).default(100),
+});
+export type BoardTools = z.infer<typeof BoardToolsSchema>;
+export const defaultBoardTools = BoardToolsSchema.parse({});
+
 export const UiSettingsSchema = z.object({
+  boardTools: BoardToolsSchema.optional(),
   /** Base colour scheme; `system` follows the platform light/dark appearance live. */
   theme: z.enum(['shale-dark', 'shale-light', 'system']).default('shale-light'),
   themeColorSource: z.enum(['default', 'custom', 'system']).default('default'),

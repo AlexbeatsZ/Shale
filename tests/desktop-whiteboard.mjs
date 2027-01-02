@@ -23,6 +23,9 @@ try {
   await page.locator('.launch-action').filter({hasText:'新建白板'}).first().click({timeout:20000});
   await expect(page.locator('.whiteboard:visible [title="钢笔"]').first()).toBeVisible();
   await page.locator('.whiteboard:visible [title="钢笔"]').first().click({timeout:4000});
+  const options = page.locator('.whiteboard:visible .board-options').first();
+  await expect(options.getByLabel('笔触风格')).toHaveValue('notein');
+  await options.getByLabel('关闭工具设置').click();
   for (const side of ['左','右']) {
     const toggle=page.locator('[aria-label="折叠/展开'+side+'侧边栏"][aria-expanded=true]');
     if (await toggle.count()) await toggle.first().click();

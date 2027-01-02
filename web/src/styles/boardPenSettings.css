@@ -1,12 +1,6 @@
-.board-pen-settings {
-  width:min(400px, calc(100vw - 28px)); max-height:calc(100dvh - 32px); box-sizing:border-box;
-  margin:auto; padding:20px; border:0; border-radius:24px; color:var(--text-normal);
-  background:var(--md-sys-color-surface-container-high, var(--background-primary)); overflow:hidden;
-}
-.board-pen-settings[open] { display:flex; flex-direction:column; gap:14px; }
-.board-pen-settings::backdrop { background:#0006; }
-.board-pen-settings h2 { margin:0; font-size:20px; font-weight:500; }
-.board-pen-settings .pen-bindings { overflow:auto; overscroll-behavior:contain; touch-action:pan-y; }
+.board-pen-settings { margin:12px 0 20px; border:1px solid var(--background-modifier-border); border-radius:16px; padding:0 16px; }
+.board-pen-settings summary { padding:14px 0; font-weight:600; cursor:pointer; }
+.board-pen-settings footer { margin:12px 0; flex-wrap:wrap; }
 .board-pen-settings fieldset { border:0; margin:0 0 10px; padding:0; min-width:0; }
 .board-pen-settings legend { color:var(--interactive-accent); font-weight:600; padding:0; }
 .board-pen-settings label { display:flex; align-items:center; justify-content:space-between; min-height:44px; }

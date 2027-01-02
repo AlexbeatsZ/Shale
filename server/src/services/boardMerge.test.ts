@@ -23,3 +23,9 @@ it('merges whiteboards above the ordinary line diff threshold', () => {
   expect(decodeMergeSource(Buffer.from(base))).toBe(base);
   expect(mergeBoard(base, base + ink, base + annotation)).toBe(base + ink + annotation);
 });
+
+it('merges styled handwriting with a separate annotation without decoding or altering the brush',()=>{
+  const styled = ink.replace('0 AAAA','0 blue onenote:4:100:0:0 AAAA');
+  expect(mergeBoard(header,header+styled,header+annotation)).toBe(header+styled+annotation);
+  expect(mergeBoard(header,header+styled.replace('onenote:4','onenote:99'),header+annotation)).toBeNull();
+});

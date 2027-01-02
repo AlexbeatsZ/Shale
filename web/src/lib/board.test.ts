@@ -60,3 +60,13 @@ describe('board',()=>{
     doc.undo(); doc.undo(); expect(doc.snapshot.text).toBe(raw);
   });
 });
+
+it('retains the brush snapshot across moving and reopening, independent of the active pen',()=>{
+  const brush = {preset:'notein' as const, width:7, pressure:78, flow:20, stability:0};
+  const ink = inkLine('abcd',pts([1,2],[4,5]),false,'blue',brush);
+  const [item] = boardReader()(boardHeader+ink);
+  expect(item).toMatchObject({brush,color:'blue'});
+  const shifted = moved(item,0,32);
+  expect(boardReader()(boardHeader+shifted)[0]).toMatchObject({brush,color:'blue',y:34});
+  expect(()=>boardReader()(boardHeader+ink.replace('notein:7','notein:99'))).toThrow();
+});
