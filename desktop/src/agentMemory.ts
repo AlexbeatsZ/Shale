@@ -1,3 +1,4 @@
+import { projectChain } from './agentFolders';
 import { excludedSources, inMemoryScope, visibleTopics, type MemorySources } from './agentMemorySources';
 import { core, defaults, factPattern, readDraft, topicNames, topicVersion, updateDraft, validTopic } from './agentMemoryFiles';
 import path from 'node:path';
@@ -69,7 +70,7 @@ export async function maintain(location: Location, project: string | undefined, 
   infer: MemoryInfer, check: () => Promise<void>, approve: (detail: string) => Promise<boolean>, lookup?: MemorySources) {
   const { root, folder } = location;
   const directory = path.join(root, folder, PROMPTS_DIR);
-  if (project && (project.startsWith('.') || /[/\\:\0]/.test(project))) throw Error('学习项目必须是一级目录。');
+  projectChain(project);
   const scope = [folder, project, MEMORY_DIR].filter(Boolean).join('/');
   const home = path.join(root, scope);
   const topics = path.join(home, 'Topics');

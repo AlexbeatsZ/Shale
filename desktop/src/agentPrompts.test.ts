@@ -116,21 +116,21 @@ async function withProjects(run: (fixture: {
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 }
 
-it('resolves one project level on each turn, including moved and same-name conversations', () =>
+it('inherits each enclosing folder on each turn, including moved and same-name conversations', () =>
   withProjects(async ({ root, id, home, write }) => {
     const load = (page: string) => readAgentPrompts(root, id, undefined, page);
     const global = '学习/Agents/_Prompts/System.md';
     await write('甲/_Prompts/Agent.md', 'PROJECT-A');
     await write('乙/_Prompts/Agent.md', 'PROJECT-B');
-    await write('甲/乙/_Prompts/Agent.md', 'WRONG');
+    await write('甲/乙/_Prompts/Agent.md', 'NESTED');
     await write('甲/_Prompts/Agents.md', 'WRONG');
     await write('甲/_Prompts/System.md', 'WRONG');
     await write('甲/乙/同名.md', 'A');
     await write('乙/同名.md', 'B');
     const first = await load('学习/Agents/甲/乙/同名.md');
-    expect(first.sources).toEqual([global, '学习/Agents/甲/_Prompts/Agent.md']);
+    expect(first.sources).toEqual([global, '学习/Agents/甲/_Prompts/Agent.md', '学习/Agents/甲/乙/_Prompts/Agent.md']);
     expect(first.instructions.startsWith('GLOBAL')).toBe(true);
-    expect(first.instructions).toContain('PROJECT-A');
+    expect(first.instructions).toMatch(/PROJECT-A[\s\S]*NESTED/);
     expect(first.instructions).not.toMatch(/WRONG|PROJECT-B/);
     await fs.rename(path.join(home, '甲/乙/同名.md'), path.join(home, '乙/移动.md'));
     for (const page of ['同名.md', '移动.md']) {
@@ -211,7 +211,7 @@ it('rejects ambiguous paths and linked prompt files without crossing the vault o
     await expect(load('学习/Agents/同名.md')).rejects.toThrow('硬链接');
   }));
 
-it('reloads the global and first-level project memory on move, edit, disable and delete', () =>
+it('reloads the global and nested project memory on move, edit, disable and delete', () =>
   withProjects(async ({ root, id, home, write }) => {
     const ask = (page: string, enabled = true) => readAgentPrompts(root, id, {
       question: '光谱学到哪里了', auto: false, contextWindow: 8192,
@@ -220,15 +220,17 @@ it('reloads the global and first-level project memory on move, edit, disable and
     await write('_Memory/memory_summary.md', '偏好简体中文');
     await write('光谱/_Memory/MEMORY.md', '先讲实验');
     await write('光谱/_Memory/Topics/progress.md', '# 学习进度\n- 光谱学到拉曼散射 · 2026-12-17 [[^msg-u-' + 'a'.repeat(32) + ']]');
-    await write('光谱/子/_Memory/MEMORY.md', 'WRONG');
+    await write('光谱/子/_Memory/MEMORY.md', '章节要求');
     await write('其他/_Memory/MEMORY.md', '另一个项目');
     const page = '光谱/子/同名.md';
     const first = await ask(page);
     expect(first.instructions).toContain('先讲实验');
     expect(first.instructions).toContain('光谱学到拉曼散射');
-    expect(first.instructions).not.toMatch(/另一个项目|WRONG/);
+    expect(first.instructions).toContain('章节要求');
+    expect((await ask('光谱/同名.md')).instructions).not.toContain('章节要求');
+    expect(first.instructions).not.toContain('另一个项目');
     expect(first.sources).toEqual(['_Prompts/System.md', '_Memory/memory_summary.md', '光谱/_Memory/MEMORY.md',
-      '光谱/_Memory/Topics/progress.md'].map(name => '学习/Agents/' + name));
+      '光谱/_Memory/Topics/progress.md', '光谱/子/_Memory/MEMORY.md'].map(name => '学习/Agents/' + name));
     const moved = await ask('其他/同名.md');
     expect(moved.instructions).toContain('另一个项目');
     expect(moved.instructions).toContain('偏好简体中文');

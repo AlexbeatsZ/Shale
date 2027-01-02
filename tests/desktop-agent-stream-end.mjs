@@ -41,8 +41,7 @@ const server = createServer(async (req, res) => {
     const index = localRequests.push(request);
     const event = data => 'data: ' + JSON.stringify(data) + '\n\n';
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const call = index === 1 ? { type: 'function_call', name: 'read_history', call_id: 'old', arguments: '{"message":2,"query":"公式锚点"}' }
-      : index === 2 ? { type: 'function_call', name: 'search_study_task', call_id: 'task', arguments: '{"query":"平衡常数"}' } : undefined;
+    const call = index === 1 ? { type: 'function_call', name: 'read_history', call_id: 'old', arguments: '{"message":2,"query":"公式锚点"}' } : undefined;
     if (call) res.write(event({ type: 'response.output_item.done', item: call }));
     else res.write(event({ type: 'response.output_text.delta', delta: '查回原文' }));
     return res.end(event({ type: 'response.completed', response: { status: 'completed', output: call ? [call] : [] } }));
@@ -116,7 +115,10 @@ try {
   await fs.writeFile(path.join(data, 'uistate.json'), JSON.stringify({
     tabs: [{ path: file }], activePath: file, leftOpen: false, rightOpen: false,
   }));
-  await fs.writeFile(path.join(vault, file), '---\nshale-page: agent\nagent-format: 3\nagent-id: ' + randomUUID() + '\n---\n');
+  await fs.mkdir(path.join(vault, '_Task'));
+  const assignment = path.join(vault, '_Task/Task 实验.md');
+  await fs.writeFile(assignment, '第一份清单');
+  await fs.writeFile(path.join(vault, file), '---\nshale-page: agent\nagent-tasks:\n  - "[[_Task/Task 实验]]"\nagent-format: 3\nagent-id: ' + randomUUID() + '\n---\n');
   app = await electron.launch({ executablePath: path.resolve(process.argv[2]), cwd: root,
     args: ['--user-data-dir=' + profile, '--use-mock-keychain', '--shale-test-background'],
     env: { ...process.env, HOME: root, USERPROFILE: root } });
@@ -139,6 +141,7 @@ try {
   await draft.fill('第一讲'); await draft.press('Enter');
   await expect(page.getByText(/HTTP 502，自动重连/)).toBeVisible({ timeout: 15000 });
   await expect.poll(() => typeof finishTools, { timeout: 15000 }).toBe('function');
+  assert.match(JSON.stringify(turns[0].input), /第一份清单/);
   for (const [index, turn] of turns.entries()) {
     const pairs = turn.toolItems.filter(item => item.type !== 'message');
     const comments = turn.toolItems.filter(item => item.type === 'message');
@@ -210,8 +213,12 @@ try {
   assert.doesNotMatch(await read(), /a{64}|b{64}|x-shale-account/);
   assert.doesNotMatch(await fs.readFile(path.join(profile, 'agent', 'logs', 'agent.log'), 'utf8'),
     /化学一号|课堂二号|gateway error|找到了六张图|echo check|暂存旧片段|第一讲/);
+  assert.doesNotMatch(await read(), /第一份清单/);
+  await fs.writeFile(assignment, '第二份清单');
   await draft.fill('第二讲'); await draft.press('Enter');
   await expect(page.getByText(/未自动重发/)).toBeVisible({ timeout: 10000 });
+  assert.match(JSON.stringify(turns.at(-1).input), /第二份清单/);
+  assert.doesNotMatch(JSON.stringify(turns.at(-1).input), /第一份清单/);
   await expect.poll(read).toContain('state=streaming');
   await assert.rejects(fs.stat(path.join(profile, 'agent', 'recovery')), {code:'ENOENT'});
   await page.reload();
@@ -276,31 +283,26 @@ try {
   assert.match(chat.input.at(-1).content, /取值是四十二/);
   assert.equal(result.activity.filter(row => row.tool === 'read_file').length, 1);
   console.log('PASS manual compaction, bounded second summary, stable prefix and last tool result after HTTP 413');
-  const other = randomUUID();
-  await fs.writeFile(path.join(vault, '同任务.md'), '---\nshale-page: agent\nagent-format: 3\nagent-id: ' + other + '\n---\n平衡常数取值为五');
   localRequests = [];
-  const indexed = await page.evaluate(async other => {
+  const indexed = await page.evaluate(async () => {
     const { vault } = await (await fetch('/api/vault-identity')).json();
     const host = window.shaleDesktop.agent, key = vault + '.' + crypto.randomUUID();
-    await host.studyTask(key, '当前页.md', '物化');
-    await host.studyTask(vault + '.' + other, '同任务.md', '物化');
     return host.start({
       id: crypto.randomUUID(), account: 'codex-plus', model: 'lesson', effort: 'high', pagePath: '当前页.md',
       messages: [{ role: 'user', text: '按原符号推导' },
         { role: 'assistant', text: '# 上一讲\n' + '演示'.repeat(59000) + '公式锚点的值为三' + '推导'.repeat(60000) },
         { role: 'user', text: '继续讲' }, { role: 'assistant', text: '保留最近完整回答' }, { role: 'user', text: '继续吧' }],
     }, key);
-  }, other);
+  });
   assert.equal(indexed.answer, '查回原文');
   assert.equal(indexed.historyStats.method, 'index');
   assert.equal(indexed.historyStats.requests, 0);
-  assert.equal(localRequests.length, 3);
+  assert.equal(localRequests.length, 2);
   assert.match(localRequests[0].input[1].content, /按原符号推导/);
-  assert.doesNotMatch(JSON.stringify(localRequests[0]), /公式锚点的值为三|平衡常数取值为五/);
+  assert.doesNotMatch(JSON.stringify(localRequests[0]), /公式锚点的值为三/);
   assert.equal(localRequests[0].input.at(-2).content, '保留最近完整回答');
   assert.match(localRequests[1].toolItems.at(-1).output, /公式锚点的值为三/);
-  assert.match(localRequests[2].toolItems.at(-1).output, /平衡常数取值为五/);
-  console.log('PASS long lecture index with no summary request, exact history and task search');
+  console.log('PASS long lecture index with no summary request, exact history');
 } finally {
   finishTools?.();
   finishAnswer?.();

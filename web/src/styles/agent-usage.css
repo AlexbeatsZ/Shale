@@ -116,3 +116,16 @@
     calc(var(--sidebar-width) + var(--ribbon-width) + 8px - (100cqi - 100%) / 2),
     max(4px, 100% - 144px));
 }
+
+.agent-task-links > div { display: flex; align-items: center; width: 100%; gap: 6px; }
+.agent-task-links a { min-width: 0; overflow-wrap: anywhere; }
+.agent-task-links button {
+  display: grid; place-items: center; flex: none; margin-left: auto;
+  width: 22px; height: 22px; border: 0; border-radius: 50%;
+  color: inherit; background: transparent; cursor: pointer;
+}
+.agent-task-links button:enabled:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.agent-task-picker .agent-skill-header strong { margin-right: auto; }
+.agent-task-choice { display: flex; align-items: center; gap: 4px; }
+.agent-task-choice .agent-skill-item { min-width: 0; flex: 1; }
+.agent-task-choice .agent-icon-btn[aria-pressed=true] { color: var(--md-sys-color-primary); background: var(--md-sys-color-primary-container); }

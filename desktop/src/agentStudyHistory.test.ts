@@ -1,11 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { promises as fs } from 'node:fs';
-import path from 'node:path';
-import os from 'node:os';
-import { randomUUID } from 'node:crypto';
 import { pageContext, type PageSummary } from './agentContext';
 import { prepareWhileIdle, readHistory, studyIndex, cancelPreparation } from './agentStudyHistory';
-import { studyTask, searchTask } from './agentStudyTasks';
 import type { AgentInput } from './agentTypes';
 import { countTokens } from 'gpt-tokenizer/encoding/o200k_base';
 
@@ -69,32 +64,4 @@ it('only rewrites the first draft, protects a valid encrypted cache and reuses m
   expect(summary.mock.calls[1][0]).not.toContain('独有的推导');
   expect(options.save).toHaveBeenCalledTimes(1);
   expect(cache?.count).toBe(2);
-});
-it('restricts task search to explicitly joined pages, skipping pins, links and replaced files', async () => {
-  const base = process.platform === 'win32' ? path.join(os.tmpdir(), '.agents') : '/tmp/.agents';
-  await fs.mkdir(base, { recursive: true });
-  const root = await fs.realpath(await fs.mkdtemp(path.join(base, 'shale-task-')));
-  const storage = { encrypt: async (s: string) => Buffer.from(s).toString('base64'),
-    decrypt: async (s: string) => ({ result: Buffer.from(s, 'base64').toString(), legacy: false }) };
-  try {
-    const vault = 'x'.repeat(43);
-    const ids = Array.from({ length: 4 }, () => randomUUID());
-    const task = (i: number, name?: string) => studyTask(root, storage, (p, s) => fs.writeFile(p, s),
-      vault + '.' + ids[i], i + '.md', name);
-    for (const [i, id] of ids.entries()) {
-      await task(i, i === 3 ? '其他' : '物化');
-      if (i !== 2) await fs.writeFile(path.join(root, i + '.md'), '---\nshale-page: agent\nagent-id: ' + id +
-        '\n---\n化学势\n<!--shale-pins:private-->');
-    }
-    if (process.platform !== 'win32') await fs.symlink(path.join(root, '1.md'), path.join(root, '2.md'));
-    const group = (await task(0))!;
-    expect(group.pages).toHaveLength(3);
-    const list = await searchTask(group, root, ids[0], signal, { query: '化学势' });
-    expect(list.results).toHaveLength(1);
-    expect(JSON.stringify(list)).not.toContain('private');
-    await fs.writeFile(path.join(root, '1.md'), '化学势');
-    expect((await searchTask(group, root, ids[0], signal, {})).results).toHaveLength(0);
-    await task(0, '');
-    expect(await task(0)).toBeUndefined();
-  } finally { await fs.rm(root, { recursive: true, force: true }); }
 });

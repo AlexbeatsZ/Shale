@@ -52,9 +52,7 @@ export interface UsageSnapshot {
   incomplete?: boolean;
 }
 export type AgentEvent = { type: 'usage'; data: UsageSnapshot } | { type: 'accounts'; data: string[] } | { type: 'reconnecting'; data?: string } | { type: 'activity'; data: AgentActivity[]; final: boolean } | { type: 'plan'; data: AgentChecklist } | { type: 'questions'; data?: AgentInquiry };
-export interface StudyTask { name: string; pages: { id: string; path: string }[] }
 export interface AgentBridge {
-  studyTask(key: string, file: string, change?: string): Promise<StudyTask | undefined>;
   onPdf?(handle: (request: { name: string; input: {path: string}; data?: Uint8Array }) => Promise<object>): void;
   onInteraction(listener: (id: string, event: AgentEvent) => void): () => void;
   respond(token: string, answers: string[]): Promise<void>;

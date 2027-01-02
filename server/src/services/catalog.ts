@@ -1,8 +1,9 @@
-import { contentReferenceLabel, emptyCalloutConfiguration, type CalloutConfiguration, TargetIndex, isGlobalContentTarget, parseLinkTarget, type ResolvedTarget } from '@shale/markdown-core';
+import { taskPaths, contentReferenceLabel, emptyCalloutConfiguration, type CalloutConfiguration, TargetIndex, isGlobalContentTarget, parseLinkTarget, type ResolvedTarget } from '@shale/markdown-core';
 import type { CatalogEntry } from '@shale/search-core';
 import type { ParsedNote } from './markdown.js';
 
 export interface NoteRecord extends CatalogEntry {
+  agentTasks?: string[];
   outline?: { text: string; level: number }[];
   links: string[];
   properties: Record<string, string>;
@@ -12,7 +13,7 @@ export interface NoteRecord extends CatalogEntry {
 }
 export const CORE_LIST_PROPS = new Set(['tags', 'aliases', 'cssclasses']);
 /** Metadata normalization is part of persisted cache compatibility. */
-export const CATALOG_SCHEMA_VERSION = 12;
+export const CATALOG_SCHEMA_VERSION = 13;
 function propertyType(key: string, value: unknown): string {
   if (CORE_LIST_PROPS.has(key) || Array.isArray(value)) return 'list';
   if (typeof value === 'number') return 'number';
@@ -79,7 +80,9 @@ export class VaultCatalog {
       .filter(([key]) => /^aliases?$/i.test(key))
       .flatMap(([, raw]) => Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : [])
       .filter((value): value is string => typeof value === 'string'))];
+    const tasks = note.frontmatter['shale-page'] === 'agent' ? taskPaths(note.frontmatter['agent-tasks']) : [];
     const record: NoteRecord = {
+      ...(tasks.length ? { agentTasks: tasks } : {}),
       path,
       kind: 'file',
       title: note.title,

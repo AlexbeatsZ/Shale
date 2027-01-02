@@ -93,7 +93,9 @@ function sourceAlias(source: string) {
   return parts.slice(parent === '_Prompts' || parent === '_Memory' ? -1 : -2).join('/');
 }
 
-export function ContextUsage({ usage, viewId }: { usage?: AgentUsage; viewId?: string }) {
+export function ContextUsage({ usage, viewId, tasks, leave, disabled }: {
+  usage?: AgentUsage; viewId?: string; tasks?: string[]; leave?(file: string): void; disabled?: boolean;
+}) {
   const context = usage && numeric(usage.used) && numeric(usage.window) && usage.window > 0 ? usage : undefined;
   const percent = context ? percentage(Math.round(context.used / context.window * 100)) : 0;
   const covered = usage?.cacheReportedInput ?? usage?.input;
@@ -127,6 +129,18 @@ export function ContextUsage({ usage, viewId }: { usage?: AgentUsage; viewId?: s
           : ratio === 0 ? '模型服务尚未复用之前的输入。' : '命中率为缓存复用的输入占比。'}
       </div>}
     </section>
+    {!!tasks?.length && <section>
+      <strong>当前任务</strong>
+      <div className="agent-source-links agent-task-links">
+        {tasks.map(file => <div key={file}>
+          <a href={file} title={file} ref={anchor => {
+            if (!anchor || anchor.hasAttribute('data-link-hotkeys')) return;
+            bindLinkActions(anchor, intent => void useStore.getState().navigate(file, { ...intent, viewId }));
+          }}>{file.split('/').at(-1)}</a>
+          <button type="button" title="退出任务" disabled={disabled} onClick={() => leave?.(file)}><Icon name="x" size={13} /></button>
+        </div>)}
+      </div>
+    </section>}
     {!!usage?.sources?.length && <section>
       <strong>上轮提示词与记忆</strong>
       <div className="agent-source-links">

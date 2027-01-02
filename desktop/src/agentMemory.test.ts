@@ -215,7 +215,7 @@ it('rejects paths, hidden scratch names, fabricated archive references and concu
 it('excludes moved sources from consolidation and summaries while retaining their original lines', async () => {
   const m = model();
   await write(file('甲'), hand + old + '\r\n');
-  const paths = new Map([[turn.id, folder + '/甲/课/新名.md'], ['msg-u-' + 'b'.repeat(32), folder + '/其他.md']]);
+  const paths = new Map([[turn.id, folder + '/甲/新名.md'], ['msg-u-' + 'b'.repeat(32), folder + '/其他.md']]);
   const run = () => maintain({ root, folder }, '甲', [turn], m.infer, m.check, m.approve, async () => paths);
   await run();
   expect(m.infer).toHaveBeenCalledTimes(3);
@@ -242,4 +242,16 @@ it('rechecks the project after approval and refuses to publish a moved question'
     return true;
   }, async () => paths)).rejects.toThrow('来源已变化');
   await expect(fs.stat(file('项目'))).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('writes a nested memory only in the source directory and inherits without leaking to siblings', async () => {
+  const m = model();
+  const project = '物化/热力学';
+  const lookup = async () => new Map([[turn.id, folder + '/' + project + '/问.md']]);
+  await maintain({ root, folder }, project, [turn], m.infer, m.check, m.approve, lookup);
+  expect(await fs.readFile(file(project), 'utf8')).toContain(turn.question);
+  const read = async (scope: string) => JSON.stringify(await readAgentMemory(path.join(root, folder), folder, scope, '', 32768, lookup));
+  expect(await read(project + '/第二章')).toContain(turn.question);
+  expect(await read('物化')).not.toContain(turn.question);
+  expect(await read('物化/动力学')).not.toContain(turn.question);
 });

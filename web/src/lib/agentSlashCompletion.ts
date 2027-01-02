@@ -17,8 +17,7 @@ function builtins(): Completion[] {
   return [
     { label: '/compact', detail: '压缩历史对话', type: 'keyword', apply: replacement('/compact ') },
     { label: '/压缩', detail: '压缩历史对话', type: 'keyword', apply: replacement('/compact ') },
-    { label: '/task', detail: '加入同名学习任务，输入 - 退出', type: 'keyword', apply: replacement('/task ') },
-    { label: '/任务', detail: '关联学习对话，按需互查', type: 'keyword', apply: replacement('/任务 ') },
+    { label: '/task', detail: '选择当前目录或上级目录的任务', type: 'keyword', apply: replacement('/task ') },
     { label: '/dive', detail: '从当前内容创建学习分支', type: 'keyword', apply: replacement('/dive ') },
     { label: '/分支', detail: '从当前内容创建学习分支', type: 'keyword', apply: replacement('/dive ') },
     { label: '/rename', detail: '重命名当前对话', type: 'keyword', apply: replacement('/rename ') },
@@ -40,6 +39,7 @@ export function agentSlashCompletionSource(options: AgentSlashCompletionOptions)
   return async context => {
     const view = context.view;
     if (!view || !contextOf(view).agentPageId || view.state.readOnly || view.composing) return null;
+    if (/^\s*\/task(?:\s|$)/i.test(view.state.doc.toString())) return null;
     const token = context.matchBefore(/\/[\p{L}\p{N}_:@.-]*$/u);
     if (!token || (token.from > 0 && !/\s/.test(view.state.sliceDoc(token.from - 1, token.from)))) return null;
     const skills = (await loadSkills(options.host, options.pagePath)).filter(skill => skill.manual && !skill.error);

@@ -236,6 +236,7 @@ export const api = {
       normalizedTarget?: string;
       targetOccurrences?: { path: string; valid: boolean }[];
     }>(`/api/resolve?target=${encodeURIComponent(target)}&sourcePath=${encodeURIComponent(sourcePath)}`),
+  agentTaskLinks: (vault: string) => req<{ page: string; tasks: string[] }[]>('/api/agent-task-links', { vault }),
   occupiedContentIds: (names: string[]) => req<{ id: string; paths: string[] }[]>('/api/occupied-content-ids',
     { method: 'POST', body: JSON.stringify({ names }) }, false),
   contentReferenceFiles: (ids: readonly string[]) => req<{ paths: string[] }>('/api/content-reference-files?ids=' + encodeURIComponent(JSON.stringify(ids))),

@@ -6,12 +6,12 @@ import { analyzeMarkdown, type MarkdownModel } from './syntax.js';
 
 // Branch the human-readable transcript only. Credentials, transient drafts,
 // usage, recovery, tool records and compaction state belong to the old page.
-export function forkAgentPage(model: MarkdownModel, path: string, answerId: string) {
+export function forkAgentPage(model: MarkdownModel, path: string, answerId: string, tasks: string[] = []) {
   const page = agentPage(model);
   const index = page?.messages.findIndex(m => m.id === answerId && m.role === 'assistant') ?? -1;
   if (!page || page.error || index < 0) throw Error('所选回答已变化，请重新选择。');
   const answer = page.messages[index];
-  const prefix = analyzeMarkdown(newAgentPage(page.effort) +
+  const prefix = analyzeMarkdown(newAgentPage(page.effort, tasks) +
     model.text.slice(model.frontmatter!.to, answer.from + answer.text.length) + '\n', path);
   const targets = contentTargets(prefix).targets;
   const explicit: ReferenceRename[] = [];

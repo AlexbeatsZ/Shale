@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2027-01-02（单组显示）
+Cập nhật lần cuối: 2027-01-02（目录任务与分层记忆）
+
+- [x] PRD 1.225 文件夹继承、任务文件、创建时默认加入与对话引用。
 
 - [x] PRD 1.224 左侧切换当前分组，统一「新建」按钮名称。
 
@@ -1482,6 +1484,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2027-01-02 PRD 1.225 完成目录任务与分层记忆。Mac 0.2.104 通过任务、流式回答与网页浏览实包回归。
 
 - 2027-01-02 PRD 1.223 完成内存临时对话及中文默认命名，验证分屏、浮窗、同名保护、首轮发送与自动标题。
 

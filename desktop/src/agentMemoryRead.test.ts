@@ -89,8 +89,8 @@ it('preserves a full-length generated fact and blocks invalid project names befo
     await write('甲/_Memory/Topics/profile.md', '# 人物\n' + full);
     const result = await readAgentMemory(home, '学习', '甲');
     expect(result).toEqual([{ source: '学习/甲/_Memory/Topics/profile.md', content: full }]);
-    for (const project of ['..', '../甲', '项目/甲', '项目\\甲', '.hidden'])
-      await expect(readAgentMemory(home, '学习', project)).rejects.toThrow('一级目录');
+    for (const project of ['..', '../甲', '项目/../甲', '项目/_Task', '项目//甲', '项目\\甲', '.hidden'])
+      await expect(readAgentMemory(home, '学习', project)).rejects.toThrow('路径无效');
   }));
 
 it('only uses global sources still at the root, omitting unresolved facts without losing manual text', () =>

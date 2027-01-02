@@ -28,7 +28,7 @@ export function memorySources(server: string, vault: string): MemorySources {
 
 export function inMemoryScope(file: string | undefined, folder: string, project?: string) {
   if (!file || !/\.(md|markdown)$/i.test(file)) return false;
-  return project ? file.startsWith(folder + '/' + project + '/') : path.posix.dirname(file) === folder;
+  return path.posix.dirname(file) === (project ? folder + '/' + project : folder);
 }
 
 export async function excludedSources(files: Map<string, string>, folder: string, project?: string, lookup?: MemorySources) {

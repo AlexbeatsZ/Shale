@@ -1,3 +1,4 @@
+import { projectChain } from './agentFolders';
 import { excludedSources, visibleTopics, type MemorySources } from './agentMemorySources';
 import { core, readDraft, topicNames, topicVersion } from './agentMemoryFiles';
 import { constants, promises as fs } from 'node:fs';
@@ -136,13 +137,15 @@ async function collect(home: string, root: string, query: Set<string>, lookup?: 
 // Keep the editable files authoritative. Neither cached summaries of past reads nor
 // raw extraction results can reintroduce text removed from a topic by the user.
 export async function readAgentMemory(home: string, folder: string, project?: string, question = '', contextWindow = 32768, lookup?: MemorySources) {
-  if (project && (project.startsWith('.') || /[/\\:\0]/.test(project))) throw Error('学习项目必须是一级目录。');
+  const chain = projectChain(project);
   const query = terms(question.slice(0, 2048));
   for (const word of stop) query.delete(word);
   const global = await collect(home, folder, query, lookup);
-  const local = project ? await collect(path.join(home, project), folder, query, lookup, project) : { pinned: [], matches: [] };
-  const matches = [...local.matches, ...global.matches].sort(byRelevance);
-  const pinned = [...global.pinned, ...local.pinned];
+  const scopes = [global];
+  for (const scope of chain) scopes.push(await collect(path.join(home, scope), folder, query, lookup, scope));
+  const nearest = [...scopes].reverse();
+  const matches = nearest.flatMap(scope => scope.matches).sort(byRelevance);
+  const pinned = nearest.flatMap(scope => scope.pinned);
   if (!pinned.length && !matches.length) return [];
   const { countTokens } = await import('gpt-tokenizer/encoding/o200k_base');
   const budget = Math.min(2048, Math.floor(contextWindow * .1));
@@ -163,5 +166,6 @@ export async function readAgentMemory(home: string, folder: string, project?: st
   for (const item of pinned) add(item, matches.length ? .6 : 1);
   for (const item of matches.slice(0, 16)) add(item, 1);
   for (const item of pinned) add(item, 1);
-  return [...selected.values()];
+  const order = new Map(scopes.flatMap(scope => scope.pinned).map((item, index) => [item.source, index]));
+  return [...selected.values()].sort((a, b) => (order.get(a.source) ?? Infinity) - (order.get(b.source) ?? Infinity));
 }

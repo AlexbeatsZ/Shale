@@ -1,4 +1,3 @@
-import { studyTask, searchTask } from './agentStudyTasks';
 import { cancelPreparation, measured, prepareWhileIdle } from './agentStudyHistory';
 import type { HistoryStats } from './agentTypes';
 import { accountManageRequest } from './agentAccountManage';
@@ -193,22 +192,6 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     usage: z.strictObject({ sources: z.array(z.string().max(4400)).optional(), used: count, window: count, estimated: z.boolean(),
       input: count.optional(), output: count.optional(), cached: count.optional(), cacheReportedInput: count.optional() }).optional(),
   });
-  let taskQueue = Promise.resolve();
-  const taskFor = async (key: string, file: string, change?: string) => {
-    if (typeof key !== 'string' || !/^[\w-]{43}\.[\da-f-]{36}$/.test(key)) throw Error('无效的对话标识。');
-    const vault = key.split('.')[0];
-    // Split views may restore several pages at once. Serialize membership changes
-    // with reads so an automatic path refresh cannot overwrite a concurrent join.
-    const result = taskQueue.then(async () => {
-      await agentVault(dataDir, vault);
-      const task = await studyTask(root, secureStorage, atomic, key, file, change);
-      if (change !== undefined) sessionCache.invalidateVault(vault);
-      return task;
-    });
-    taskQueue = result.then(() => {}, () => {});
-    return result;
-  };
-  handle('study-task', (_win, key: string, file: string, change?: string) => taskFor(key, file, change));
   handle('page-info', async (_win, key: string, value?: unknown) => {
     if (typeof key !== 'string' || !/^[\w-]{43}\.[\da-f-]{36}$/.test(key)) throw Error('无效的对话标识。');
     await agentVault(dataDir, key.split('.')[0]);
@@ -673,15 +656,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
       };
       const packs = native && !turn.continuation && policy.enabled.length ? await packsDirectory(dataDir, vault) : undefined;
       let resumeParts: { question: string; tail: string } | undefined;
-      const task = native && turn.pagePath
-        ? await taskFor(page, turn.pagePath).catch(() => { notice('暂时无法读取学习任务，本轮仍可查阅本页。'); })
-        : undefined;
       runtime = await openRuntime({
-        searchTask: task ? async input => {
-          const live = await taskFor(page, turn.pagePath!);
-          if (!live || live.name !== task.name) throw Error('学习任务已变更。');
-          return searchTask(live, location.root, page.split('.')[1], signal, input);
-        } : undefined,
         // desktopWindow admitted only the main frame of this instance.
         historySource: turn.messages.slice(0, -1),
         vaultId: vault, operationsUrl: new URL('/api/operations/call', win.webContents.getURL()).href,
@@ -940,11 +915,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
           if (commentary || !answer.trim()) throw Error('模型未返回回答。');
           const references = webReferences(answer, runtime.sources, runtime.results);
           if (references) delta(references);
-          // A linked page may leave or be edited after this turn. Never replay
-          // task search results into a later question from the session cache.
-          const usedTask = runtime.history.some(item => item.type === 'function_call' && item.name === 'search_study_task');
-          if (usedTask) sessionCache.invalidate(page);
-          if (!usedTask && supportsOrdered && compressed === 0 && builtSession && !signal.aborted && !turn.continuation && !toolFallbackAttempted) {
+          if (supportsOrdered && compressed === 0 && builtSession && !signal.aborted && !turn.continuation && !toolFallbackAttempted) {
             const sentLast = turn.messages.at(-1)!;
             sessionCache.commit({
               page,

@@ -15,7 +15,7 @@ import { useAgentVim } from '../lib/agentVim';
 import { nativeVimDisabled } from '../lib/nativeVim';
 import { refreshAnswerButtons } from '../lib/blockControls';
 import { resolveContentLink } from '../lib/contentReferences';
-import { agentPage, answerReadingText, forkAgentPage, answerNumbering, contentTargets, type ContentTarget, type MarkdownModel, streamingAnswer, analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
+import { parentFolder, agentPage, answerReadingText, forkAgentPage, answerNumbering, contentTargets, type ContentTarget, type MarkdownModel, streamingAnswer, analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
 import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
 import { type AnswerAction, conversation } from '../lib/agentConversation';
 import { capturePin, isBoardPin, pinLimit, samePin as same, type Pin } from '../lib/agentPins';
@@ -33,7 +33,9 @@ import AgentDraft, { type AgentDraftHandle } from './AgentDraft';
 import Icon from './Icon';
 import LoadingIndicator from './LoadingIndicator';
 import { AgentSkills, type AgentSkillsHandle } from './AgentSkills';
-import { Menu, promptInput } from '../lib/shale/ui';
+import { AgentTaskPicker, taskQuery } from './AgentTaskPicker';
+import { initialTasks, refreshTaskPages, toggleTask } from '../lib/agentTasks';
+import { promptInput } from '../lib/shale/ui';
 import '../styles/agent-page.css';
 
 const toolLabels: Record<string, string> = {
@@ -248,8 +250,10 @@ function MessageActions({ message, context, doc, pageId, regenerate, extend }: {
       const taken = new Set(state.filePaths.map(key));
       let path = stem + '.md';
       for (let i = 1; taken.has(key(path)); i++) path = stem + ' ' + i + '.md';
-      const body = forkAgentPage(doc.analysis, doc.id, message.id);
+      const tasks = await initialTasks(state.tree, path);
+      const body = forkAgentPage(doc.analysis, doc.id, message.id, tasks);
       await state.createNote(path, body, false, context.navigationId ?? 'main');
+      if (tasks.length) await refreshTaskPages(tasks);
     } catch (error) { conversation(doc).update({ error: reason(error) }); }
     finally { setForking(false); }
   };
@@ -485,17 +489,13 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   }, [host, doc]);
   const chat = conversation(doc), state = useSyncExternalStore(chat.subscribe, chat.snapshot);
   const { draft, pins, pending, partial, account, model, error, compacting, compressed, compactNext } = state;
-  const [task, setTask] = useState<import('../../../desktop/src/agentTypes').StudyTask>();
-  const taskPath = doc.id;
-  useEffect(() => {
-    let live = true;
-    setTask(undefined);
-    if (host?.studyTask && active) void vaultRequestIdentity()
-      .then(vault => host.studyTask(vault + '.' + page.id, taskPath))
-      .then(value => { if (live) setTask(value); })
-      .catch(() => { if (live) chat.update({ error: '无法读取本机学习任务。' }); });
-    return () => { live = false; };
-  }, [taskPath, page.id, active, host, chat]);
+  const taskFilter = taskQuery(draft);
+  const setTask = async (file: string, joined: boolean) => {
+    const version = doc.snapshot.version;
+    await toggleTask(doc, file, joined);
+    const retry = chat.snapshot().retry;
+    if (retry?.version === version) chat.update({ retry: { ...retry, version: doc.snapshot.version } });
+  };
   const stats = state.historyStats;
   const storedEffort = page.effort ?? '';
   const { groups, loading, error: catalogError } = useAgentModels();
@@ -759,7 +759,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   const ready = host && currentModel && !page.error && !loading && !pending && !state.uploading;
   const displayedUsage = state.usage && currentModel?.contextWindow && state.usage.window < currentModel.contextWindow
     ? { ...state.usage, window: currentModel.contextWindow } : state.usage;
-  const instruction = /^\/(compact|压缩|dive|分支|rename|重命名|task|任务)(?:[ \t]+([^\r\n]+))?$/i.exec(draft.trim());
+  const instruction = /^\/(compact|压缩|dive|分支|rename|重命名|task)(?:[ \t]+([^\r\n]+))?$/i.exec(draft.trim());
   const canInterject = !!pending && !state.uploading && !!draft.trim() && !instruction;
   const canSend = instruction ? !pending && !state.uploading : pending ? canInterject : ready && draft.trim();
   const last = page.messages.at(-1);
@@ -798,16 +798,8 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   const command = async (name: string, argument: string) => {
     if (pending) return;
     name = ({ '压缩': 'compact', '分支': 'dive', '重命名': 'rename' } as Record<string, string>)[name] ?? name;
-    if (name === 'task' || name === '任务') {
-      try {
-        const target = argument || await promptInput(undefined, '同名学习任务的对话可按需互查。输入 - 退出任务', task?.name ?? '');
-        if (!target?.trim() || !host?.studyTask || doc.id !== taskPath) return;
-        const key = (await vaultRequestIdentity()) + '.' + page.id;
-        if (target.trim() !== '-') await documents.keepTemporary(taskPath);
-        const value = await host.studyTask(key, taskPath, target.trim() === '-' ? '' : target.trim());
-        setTask(value);
-        chat.update({ draft: '', error: '' });
-      } catch (e) { update({ error: reason(e) }); }
+    if (name === 'task') {
+      skillsRef.current?.pick();
       return;
     }
     if (argument && name !== 'rename') {
@@ -840,7 +832,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
       try {
         const pin: Pin = { path: doc.id, text: doc.snapshot.text, selection: false,
           label: doc.id.split('/').at(-1) ?? doc.id, version: doc.snapshot.version, agentId: page.id };
-        await useStore.getState().newNote(undefined, context.navigationId ?? 'main', { ask: pin });
+        await useStore.getState().newNote(parentFolder(doc.id), context.navigationId ?? 'main', { ask: pin });
       } catch (error) { update({ error: reason(error) }); }
     }
   };
@@ -853,7 +845,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   </button>, [retry, submitFromHistory]);
   const hasPinsBar = pins.length > 0 || !!candidate;
   const previewIsCandidate = !!preview && !!candidate && same(preview, candidate) && !pins.some(p => same(p, candidate));
-  const hasFootMeta = Boolean(task || state.reconnecting || state.uploading || compacting || compactNext || compressed > 0 || state.usedSkills.length > 0 || state.skillWarning || pins.length > 0);
+  const hasFootMeta = Boolean(state.reconnecting || state.uploading || compacting || compactNext || compressed > 0 || state.usedSkills.length > 0 || state.skillWarning || pins.length > 0);
 
   // Active-tab, reader cursor, scroll and composer UI changes do not rebuild
   // the history's keyed element list. Retain all message DOM/editor instances
@@ -1012,7 +1004,13 @@ export default function AgentPage({ doc, page, context, source, active = true, t
             </div>
             <div className="agent-raw">{preview.text}</div>
           </div>}
-          {skillsOpen && !pending && <AgentSkills ref={skillsRef} host={host} pagePath={doc.id} draft={draft} close={() => openSkills(false)}
+          {taskFilter !== undefined && !pending && <AgentTaskPicker ref={skillsRef} page={doc.id}
+            joined={page.tasks ?? []} query={taskFilter} close={() => update({ draft: '' })}
+            join={async file => {
+              await setTask(file, true);
+              if (chat.snapshot().draft === draft) update({ draft: '', error: '' });
+            }} />}
+          {skillsOpen && taskFilter === undefined && !pending && <AgentSkills ref={skillsRef} host={host} pagePath={doc.id} draft={draft} close={() => openSkills(false)}
             onInsert={next => { input.current?.insertSkill(next); openSkills(false); }} />}
           <div className="agent-box">
             {hasPinsBar && <div className="agent-pins">
@@ -1047,7 +1045,8 @@ export default function AgentPage({ doc, page, context, source, active = true, t
               <button type="button" className="agent-icon-btn" title="选择学习技能" aria-expanded={skillsOpen}
                 disabled={!!pending || state.uploading} onClick={() => openSkills(!skillsOpen)}><Icon name="plus" size={20} /></button>
               <span className="agent-access" data-mode={mode}>{mode ? agentModes[mode] : '权限未知'}</span>
-              <ContextUsage usage={displayedUsage} viewId={context.navigationId} />
+              <ContextUsage usage={displayedUsage} viewId={context.navigationId} tasks={page.tasks} disabled={!!pending}
+              leave={file => void setTask(file, false).catch(e => update({ error: reason(e) }))} />
               <AgentModelPicker groups={groups} account={account} current={currentModel} effort={effort} verbosity={state.verbosity}
                 disabled={!!pending || loading || !available} adjust={chat.setEffort} detail={verbosity => update({ verbosity })}
                 choose={(account, m) => update({ account, model: m.id, error: '' })} />
@@ -1069,25 +1068,6 @@ export default function AgentPage({ doc, page, context, source, active = true, t
               .catch(error => update({ error: reason(error) }))}><Icon name="folder" size={14} /><span>生成文件</span></button>}
           <button type="button" className="agent-source-btn" onClick={source}><Icon name="code" size={14} /><span>源码模式</span></button>
           {hasFootMeta && <div className="agent-foot-meta">
-            {task && <button type="button" className="agent-meta-pill is-accent" title="查看本机任务中的学习对话"
-              onClick={async event => {
-                const point = event.currentTarget.getBoundingClientRect();
-                try {
-                  const live = await host?.studyTask((await vaultRequestIdentity()) + '.' + page.id, taskPath);
-                  setTask(live);
-                  if (!live) return;
-                  const menu = new Menu();
-                  for (const member of live.pages) menu.addItem(item => item.setTitle(member.path.replace(/\.md$/i, ''))
-                    .setChecked(member.id === page.id).onClick(() => {
-                      if (member.id !== page.id) void useStore.getState().openFile(member.path, true, context.navigationId ?? 'main')
-                        .catch(e => update({ error: reason(e) }));
-                    }));
-                  menu.addSeparator();
-                  menu.addItem(item => item.setTitle('更改学习任务').onClick(() => { void command('task', ''); }));
-                  menu.addItem(item => item.setTitle('退出任务').onClick(() => { void command('task', '-'); }));
-                  menu.showAtPosition({ x: point.left, y: point.top });
-                } catch (e) { update({ error: reason(e) }); }
-              }}>任务 · {task.name}</button>}
             {state.reconnecting && <span className="agent-meta-pill is-warn" role="status">{state.reconnecting}</span>}
             {state.uploading && <span className="agent-meta-pill" role="status"><LoadingIndicator size="inline" label="正在保存图片" /><span>正在保存图片…</span></span>}
             {compacting

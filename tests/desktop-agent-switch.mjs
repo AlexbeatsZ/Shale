@@ -33,6 +33,12 @@ try {
     ].join('\n\n'));
     await fs.writeFile(path.join(vault,file), ['---','shale-page: agent','agent-format: 3','agent-id: '+ids[i],'---','',messages.join('\n\n')].join('\n'));
   }
+  for (const [folder, title] of [[folders[2], '_Task 本周'],[folders[2], 'Task 练习'],[agentFolder+'/化学', '_Task 期末'],
+    [agentFolder,'Task 全局'],[agentFolder+'/数学','Task 不可见'],[folders[2]+'/子','Task 不可见']]) {
+    const directory = path.join(vault,folder,'_Task');
+    await fs.mkdir(directory,{recursive:true});
+    await fs.writeFile(path.join(directory,title+'.md'),'# '+title+'\n');
+  }
   const initial = [paths[0],'物化笔记.md',paths[2],paths[1]];
   await fs.writeFile(layout,JSON.stringify({tabs:initial.map(path=>({path,groups:paths.includes(path)?{blue:paths.indexOf(path)}:undefined})),activePath:paths[0],leftOpen:false,rightOpen:false}));
   app = await electron.launch({executablePath:path.resolve(process.argv[2]),args:['--user-data-dir='+profile,'--use-mock-keychain',
@@ -202,13 +208,45 @@ try {
   console.log('PASS Ask Agent swaps answer and note tabs in place, leaves counterpart visible, opens with exact pin and empty draft');
   const activeChat = main.locator('.agent-page');
   const commandInput = draftEditor(activeChat);
-  await commandInput.fill('/任务 物化期末');
-  await commandInput.press('Enter');
-  await expect(activeChat.getByText('任务 · 物化期末')).toBeVisible();
-  assert.match(await fs.readFile(path.join(vault,created),'utf8'), /^agent-default-effort: high$/m);
-  await commandInput.fill('/任务 -');
-  await commandInput.press('Enter');
-  await expect(activeChat.getByText('任务 · 物化期末')).toHaveCount(0);
+  const usage = activeChat.locator('.agent-context-button');
+  const current = page.locator('.agent-task-links');
+  await usage.click();
+  await expect(current.locator('a')).toHaveText(['_Task 本周.md']);
+  await current.locator('button').click();
+  await expect(current).toHaveCount(0);
+  await usage.click();
+  await assert.rejects(fs.stat(path.join(vault,created)), {code:'ENOENT'});
+  await commandInput.fill('/task');
+  const picker = activeChat.getByRole('region', {name:'选择任务'});
+  await expect(picker.locator('.agent-skill-item strong')).toHaveText(['本周','练习','期末','全局']);
+  await picker.getByText('期末',{exact:true}).click();
+  await expect(picker).toHaveCount(0);
+  const memberFile = path.join(vault, agentFolder, '化学/_Task/_Task 期末.md');
+  await expect.poll(() => fs.readFile(memberFile, 'utf8')).toContain('[[' + created.slice(0,-3) + ']]');
+  const saved = await fs.readFile(path.join(vault,created),'utf8');
+  assert.match(saved, /^agent-default-effort: high$/m);
+  assert.match(saved, /agent-tasks:/);
+  assert.doesNotMatch(saved, /本周|agent-excluded/);
+  await usage.click();
+  await expect(current.locator('a')).toHaveText(['_Task 期末.md']);
+  await current.locator('button').click();
+  await expect(current).toHaveCount(0);
+  await expect.poll(() => fs.readFile(memberFile,'utf8')).not.toContain('参与对话');
+  await expect.poll(() => fs.readFile(path.join(vault,created),'utf8')).not.toMatch(/agent-tasks|agent-excluded/);
+  await usage.click();
+  await commandInput.fill('/task ');
+  await picker.getByText('本周',{exact:true}).click();
+  await expect(picker).toHaveCount(0);
+  await commandInput.fill('/task ');
+  await picker.locator('.agent-task-choice').nth(1).locator('.agent-icon-btn').click();
+  await expect(picker.locator('.agent-skill-item strong').first()).toHaveText('练习');
+  await expect.poll(() => fs.readdir(path.join(vault, folders[2],'_Task')).then(names => names.sort())).toEqual(['Task 本周.md','_Task 练习.md']);
+  await commandInput.press('Escape');
+  await expect.poll(() => fs.readFile(path.join(vault,created),'utf8')).toContain('/_Task/Task 本周]]');
+  await usage.click();
+  await expect(current.locator('a')).toHaveText(['Task 本周.md']);
+  await usage.click();
+  console.log('PASS folder tasks, one-time defaults, links, picker order, pin replacement and exit');
   await commandInput.fill('/compact');
   await commandInput.press('Enter');
   await expect(activeChat.getByText('下一轮发送前压缩历史')).toBeVisible();
@@ -216,6 +254,9 @@ try {
   await activeChat.locator('.agent-send').click();
   const renamed = folders[2] + '/新标题.md';
   await expect(activeChat).toHaveAttribute('data-agent-path',renamed);
+  const weekly = path.join(vault,folders[2],'_Task/Task 本周.md');
+  await expect.poll(() => fs.readFile(weekly,'utf8')).toContain('[[' + renamed.slice(0,-3) + ']]');
+  assert.doesNotMatch(await fs.readFile(weekly,'utf8'), /新建对话 2/);
   const sourceText = await fs.readFile(path.join(vault,renamed),'utf8');
   const beforeDive = await tabs();
   await commandInput.fill('/dive');
@@ -227,6 +268,10 @@ try {
   assert.equal((await tabs())[beforeDive.indexOf(renamed)], await activeChat.getAttribute('data-agent-path'));
   await expect(page.locator('.split-pane .agent-page')).toBeVisible();
   const divePath = await activeChat.getAttribute('data-agent-path');
+  await usage.click();
+  await expect(current.locator('a')).toHaveText(['_Task 练习.md']);
+  await usage.click();
+  await assert.rejects(fs.stat(path.join(vault,divePath)), {code:'ENOENT'});
   await main.locator('.pane-close').click();
   await expect(main.locator('.workspace-launcher')).toBeVisible();
   assert.ok(!(await tabs()).includes(divePath));

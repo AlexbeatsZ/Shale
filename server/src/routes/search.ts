@@ -8,13 +8,22 @@ import { backlinksFor, graphData, resolveLink } from '../services/links.js';
 import { resolveIndexedTarget } from '../services/fileindex.js';
 import { readPropertyTypes, setPropertyType } from '../services/propertytypes.js';
 import { notifyIndexChanged } from '../services/realtime.js';
-import { rebuildFileIndexes } from '../services/fileupdates.js';
+import { drainFileUpdates, rebuildFileIndexes } from '../services/fileupdates.js';
 import { rebuildVaultIndex } from '../services/vaultindex.js';
 import { catalog } from '../services/catalog.js';
 import { getSettings } from '../services/settings.js';
 import { resolveAgentOutput } from '../services/vaultFile.js';
 
 export const searchRouter = Router();
+
+searchRouter.get('/agent-task-links', asyncHandler(async (_req, res) => {
+  await drainFileUpdates();
+  const links: { page: string; tasks: string[] }[] = [];
+  for (const [page, note] of catalog.notes) {
+    if (note.agentTasks?.length) links.push({ page, tasks: note.agentTasks });
+  }
+  res.json(links);
+}));
 
 searchRouter.post('/agent-memory-sources', asyncHandler(async (req, res) => {
   const ids = req.body?.ids;

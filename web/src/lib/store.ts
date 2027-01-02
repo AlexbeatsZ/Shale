@@ -1,5 +1,6 @@
-import { boardHeader } from './board';
-import { agentPage, newAgentPage } from '@shale/markdown-core';
+import { boardHeader, isBoard } from './board';
+import { initialTasks, normalizeTaskName, refreshTaskPages, taskFiles } from './agentTasks';
+import { agentPage, newAgentPage, taskName, taskFolder, parentFolder } from '@shale/markdown-core';
 import { agentSession } from './agentTabs';
 import { isBoardPin, pinLimit, type Pin } from './agentPins';
 import { flushPendingSettings } from './settingsAutosave';
@@ -83,7 +84,9 @@ async function openNewAgent<T>(base: string, pin: Pin | undefined, show: (path: 
   const path = newPath(base, '新建对话');
   pendingAgentPaths.add(path);
   try {
-    const doc = documents.startTemporary(path, newAgentPage(effort), vault, session => {
+    const tasks = await initialTasks(get().tree, path);
+    check();
+    const doc = documents.startTemporary(path, newAgentPage(effort, tasks), vault, session => {
       const state = conversation(session).snapshot();
       return !!(state.draft || state.pins.length || state.pending || state.partial || state.uploading || state.backupId);
     });
@@ -1855,7 +1858,7 @@ export const useStore = create<AppState>()(
       },
 
       renamePath: async (from, requested, expectedRevision, virtualDocument) => {
-        const to = requested.replace(/\\/g, '/');
+        const to = normalizeTaskName(requested.replace(/\\/g, '/'));
         if (from === to) return;
         if (!to || to.split('/').some(part => !part || part === '.' || part === '..')) throw new Error('请输入有效的仓库相对路径');
         if (to.startsWith(from + '/')) throw new Error('不能将文件夹移入自身');
@@ -1866,21 +1869,37 @@ export const useStore = create<AppState>()(
             throw new Error('源笔记已改变，请重新提交重命名候选');
         };
         const temporary = documents.isTemporary(from);
-        await documents.changePath(from, to, async () => {
-          if (temporary) await documents.keepTemporary(from, to);
-          else await api.rename(from, to, expectedRevision, virtualDocument);
-        }, () => {
-          window.dispatchEvent(new CustomEvent('file-path-changed', { detail: { from, to } }));
-          set(state => remapWorkspacePaths(state, [{ from, to }]));
-        }, validate);
+        const previous = taskName(to)?.[1] ? taskFiles(get().tree, parentFolder(to))
+          .filter(path => path !== from && path !== to && taskName(path)?.[1]) : [];
+        if (previous.length && findNode(get().tree, to)) throw Error('目标任务已存在。');
+        const demoted: [string, string][] = [];
+        try {
+          for (const path of previous) {
+            const next = parentFolder(path) + '/Task ' + taskName(path)![2] + '.md';
+            await get().renamePath(path, next);
+            demoted.push([path, next]);
+          }
+          await documents.changePath(from, to, async () => {
+            if (temporary) await documents.keepTemporary(from, to);
+            else await api.rename(from, to, expectedRevision, virtualDocument);
+          }, () => {
+            window.dispatchEvent(new CustomEvent('file-path-changed', { detail: { from, to } }));
+            set(state => remapWorkspacePaths(state, [{ from, to }]));
+          }, validate);
+        } catch (error) {
+          for (const [path, next] of demoted.reverse()) await get().renamePath(next, path).catch(documents.onError);
+          throw error;
+        }
         await get().loadTree();
+        if (get().filePaths.some(path => taskName(path)))
+          await refreshTaskPages([], [{ from, to }]).catch(documents.onError);
       },
       movePaths: async (items) => {
         const valid: { from: string; to: string }[] = [];
         const failed: { from: string; to: string; error: string }[] = [];
         for (const item of items) {
           const from = item.from.replace(/\\/g, '/');
-          const to = item.to.replace(/\\/g, '/');
+          const to = normalizeTaskName(item.to.replace(/\\/g, '/'));
           if (!from || from === to) continue;
           if (!to || to.split('/').some(part => !part || part === '.' || part === '..')) {
             failed.push({ from, to, error: '请输入有效的仓库相对路径' });
@@ -1892,7 +1911,15 @@ export const useStore = create<AppState>()(
           }
           valid.push({ from, to });
         }
-        if (!valid.length) return { moved: [], failed };
+        // Route pinned moves through the same single-default rename operation.
+        const pinnedMoves = valid.filter(move => taskName(move.to)?.[1]);
+        const pinnedDone: typeof valid = [];
+        for (const move of pinnedMoves) {
+          valid.splice(valid.indexOf(move), 1);
+          try { await get().renamePath(move.from, move.to); pinnedDone.push(move); }
+          catch (e) { failed.push({ ...move, error: e instanceof Error ? e.message : String(e) }); }
+        }
+        if (!valid.length) return { moved: pinnedDone, failed };
         claimPanes(paneIds);
         const { result, blocked } = await documents.changePaths(
           valid,
@@ -1912,8 +1939,11 @@ export const useStore = create<AppState>()(
         );
         const moved = result?.moved ?? [];
         const allFailed = [...failed, ...blocked, ...(result?.failed ?? [])];
-        if (moved.length) await get().loadTree();
-        return { moved, failed: allFailed };
+        if (moved.length) {
+          await get().loadTree();
+          if (get().filePaths.some(path => taskName(path))) await refreshTaskPages([], moved).catch(documents.onError);
+        }
+        return { moved: [...pinnedDone, ...moved], failed: allFailed };
       },
       removePath: async (path) => {
         claimPanes(paneIds);
@@ -1924,6 +1954,8 @@ export const useStore = create<AppState>()(
           : under(initial.panes.split.path) && !under(initial.panes.main.path) && initial.panes.main.path ? 'split'
           : null;
         let replacement: string | null = null;
+        const taskLinks = initial.filePaths.some(file => taskName(file))
+          ? await api.agentTaskLinks(await vaultRequestIdentity()) : [];
         const result = await documents.changePath(path, undefined, () => api.remove(path), () => {
           set(state => {
             const patch = remapWorkspacePaths(state, [{ from: path }]);
@@ -1932,6 +1964,10 @@ export const useStore = create<AppState>()(
           });
         });
         await get().loadTree();
+        if (taskLinks.length || taskName(path)) {
+          const files = taskLinks.filter(row => under(row.page)).flatMap(row => row.tasks).filter(file => !under(file));
+          await refreshTaskPages(files, [{ from: path }]).catch(documents.onError);
+        }
         if (replacement && !isHomepagePath(replacement)) {
           await Promise.resolve(prepareWorkspaceDocument(get().tree, replacement)).catch(() => undefined);
         }
@@ -1957,6 +1993,7 @@ export const useStore = create<AppState>()(
 
       createNote: async (path, body, applyTemplate = true, viewId = get().currentViewId()) => {
         const { sharedApp } = await import('./plugins');
+        if (!isBoard(body ?? '')) path = normalizeTaskName(path);
         await sharedApp.vault.create(path, body ?? '', applyTemplate);
         await get().openFile(path, true, viewId);
       },
@@ -2011,7 +2048,7 @@ export const useStore = create<AppState>()(
         if (pageKind && !board) return openNewAgent(base, undefined, async path => {
           await get().openFile(path, true, viewId);
         });
-        const path = newPath(base, board ? '新建白板' : '新建笔记');
+        const path = newPath(base, board ? '新建白板' : taskFolder(base) ? 'Task 新建任务' : '新建笔记');
         await get().createNote(path, board ? boardHeader : '', !board, viewId);
         reveal(path);
       },
@@ -2184,6 +2221,9 @@ useStore.subscribe((state, prev) => {
 documents.onError = error => useStore.getState().notify(error instanceof Error ? error.message : String(error));
 documents.onNotice = (message, sticky) => useStore.getState().notify(message, sticky ? 0 : 6000);
 documents.onCreated = path => {
+  const doc = documents.get(path);
+  const tasks = doc && agentPage(doc.analysis)?.tasks;
+  if (tasks?.length) void refreshTaskPages(tasks).catch(documents.onError);
   useStore.setState(s => ({ recent: recentFiles(s, path) }));
   void useStore.getState().loadTree().then(async () => {
     const { sharedApp } = await import('./plugins');

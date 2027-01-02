@@ -10,6 +10,7 @@ import { nativeVimDisabled } from '../lib/nativeVim';
 import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
 import { nativeWritingExtensions } from '../lib/writing/extensions';
 import { agentSlashCompletionSource } from '../lib/agentSlashCompletion';
+import { taskQuery } from './AgentTaskPicker';
 import { skillQuery, type AgentSkillsHandle } from './AgentSkills';
 import MarkdownView from './MarkdownView';
 import '../styles/agent-draft.css';
@@ -71,7 +72,7 @@ export default forwardRef<AgentDraftHandle, DraftProps>(function AgentDraft(prop
   const extensions = useMemo(() => {
     const menu = () => {
       const p = latest.current;
-      return p.skillsOpen && skillQuery(p.draft) !== undefined ? p.skills.current : null;
+      return taskQuery(p.draft) !== undefined || (p.skillsOpen && skillQuery(p.draft) !== undefined) ? p.skills.current : null;
     };
     // The note and TeX suggesters use highest precedence. They must be able
     // to accept a completion before Enter can submit a question.
@@ -80,6 +81,7 @@ export default forwardRef<AgentDraftHandle, DraftProps>(function AgentDraft(prop
       EditorView.contentAttributes.of({ 'aria-label': '输入问题' }),
       Prec.high(keymap.of([
         { key: 'Escape', run: () => {
+          if (taskQuery(latest.current.draft) !== undefined) { chat.update({ draft: '' }); return true; }
           if (!latest.current.skillsOpen) return false;
           latest.current.openSkills(false); return true;
         } },

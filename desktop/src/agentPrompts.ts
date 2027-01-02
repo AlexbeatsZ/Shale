@@ -1,3 +1,4 @@
+import { projectName, projectChain } from './agentFolders';
 import type { MemorySources } from './agentMemorySources';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
@@ -71,8 +72,18 @@ async function readFileText(directory: string, name: string, limitKiB = 32) {
   }
 }
 
-async function projectSkills(home: string, project?: string) {
-  if (!project) return;
+async function projectSkills(home: string, project?: string, sources: string[] = []) {
+  const result = new Map<string, boolean>();
+  for (const scope of projectChain(project)) {
+    const rules = await folderSkills(home, scope);
+    if (!rules) continue;
+    sources.push(scope + '/' + PROMPTS_DIR + '/Skills.md');
+    for (const [name, value] of rules) result.set(name, value);
+  }
+  return result.size ? result : undefined;
+}
+
+async function folderSkills(home: string, project: string) {
   const file = project + '/' + PROMPTS_DIR + '/Skills.md';
   const text = (await readFileText(home, file))?.trim();
   if (!text) return;
@@ -221,16 +232,6 @@ interface Prompts {
   promptWarning?: string;
 }
 
-export function projectName(folder: string, pagePath: string) {
-  const parsed = VaultFolderSchema.safeParse(pagePath);
-  if (!parsed.success || parsed.data !== pagePath || !/\.(md|markdown)$/i.test(pagePath))
-    throw Error('请使用笔记库内的学习对话 Markdown 相对路径。');
-  if (!pagePath.startsWith(folder + '/')) return;
-  const parts = pagePath.slice(folder.length + 1).split('/');
-  if (parts.length < 2 || parts[0].startsWith('.') || /^(?:_prompts|_memory|skills|tools)$/i.test(parts[0])) return;
-  return parts[0];
-}
-
 export async function readAgentPrompts(dataDir: string, expectedVault: string, selection?: Selection, pagePath?: string, memoryEnabled = true): Promise<Prompts> {
   const { root, folder } = await agentVault(dataDir, expectedVault);
   if (!folder) return { instructions: studyInstructions, staticInstructions: studyInstructions, compaction: compactionInstructions };
@@ -247,7 +248,12 @@ export async function readAgentPrompts(dataDir: string, expectedVault: string, s
   }
   const project = pagePath === undefined ? undefined : projectName(folder, pagePath);
   const projectFile = project && project + '/' + PROMPTS_DIR + '/Agent.md';
-  const extra = projectFile && await optionalPrompt(home, projectFile, message => { promptWarning ||= message; });
+  const extras = new Map<string, string>();
+  for (const scope of projectChain(project)) {
+    const file = scope + '/' + PROMPTS_DIR + '/Agent.md';
+    const body = await optionalPrompt(home, file, message => { promptWarning ||= message; });
+    if (body) extras.set(file, body);
+  }
   const memory = memoryEnabled ? await readAgentMemory(home, folder, project, selection?.question, selection?.contextWindow, selection?.sources) : [];
   const variables: Record<string, string> = {
     folder: JSON.stringify(folder),
@@ -263,12 +269,13 @@ export async function readAgentPrompts(dataDir: string, expectedVault: string, s
       (token, key) => key === 'id' ? id ?? token : variables[key]);
   };
   const creating = !!selection && authoringSkill(selection.question);
-  const overrides = selection?.auto ? await projectSkills(home, project) : undefined;
+  const skillSources: string[] = [];
+  const overrides = selection?.auto ? await projectSkills(home, project, skillSources) : undefined;
   const creationTask = 'Tasks/SkillCreation.md';
   const creation = creating ? await load(creationTask) : undefined;
   const skills = selection ? await skillBodies(result, directory, dataDir, expectedVault, creating ? { ...selection, auto: false } : selection, instruction,
     overrides, pagePath === undefined ? undefined : folder, selection.auto) : '';
-  if (extra) {
+  for (const extra of extras.values()) {
     const projectBlock = '\n\n' + await instruction('Project') + '\n' + extra;
     result.instructions += projectBlock;
     result.staticInstructions += projectBlock;
@@ -292,8 +299,7 @@ export async function readAgentPrompts(dataDir: string, expectedVault: string, s
     const sources: string[] = [];
     if (system) sources.push(folder + '/' + PROMPTS_DIR + '/System.md');
     if (creation) sources.push(folder + '/' + PROMPTS_DIR + '/' + creationTask);
-    if (extra) sources.push(folder + '/' + projectFile);
-    if (overrides) sources.push(folder + '/' + project + '/' + PROMPTS_DIR + '/Skills.md');
+    for (const file of [...extras.keys(), ...skillSources]) sources.push(folder + '/' + file);
     for (const id of result.usedSkills ?? []) sources.push(folder + '/' + PROMPTS_DIR + '/Skills/' + id + '/SKILL.md');
     const dirLine = '\n\n' + await instruction('Directory');
     result.instructions += dirLine;

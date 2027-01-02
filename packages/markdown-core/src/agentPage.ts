@@ -1,3 +1,5 @@
+import { isSeq } from 'yaml';
+import { taskPaths, taskLink } from './agentTasks.js';
 import { blockContainers } from './blocks.js';
 import { contentTargets } from './contentTargets.js';
 import { isEscaped, mathRegions } from './math.js';
@@ -46,7 +48,7 @@ export interface AgentMessage {
   text: string;
   from: number;
 }
-export interface AgentPage { id: string; messages: AgentMessage[]; effort?: string; error?: string }
+export interface AgentPage { tasks?: string[]; id: string; messages: AgentMessage[]; effort?: string; error?: string }
 export interface AgentMessageOptions {
   state?: string; tail?: string; pins?: AgentPin[]; modelId?: string; effort?: string; verbosity?: string; createdAt?: string; account?: string;
   topP?: string; inputTokens?: string; cachedTokens?: string; cacheReportedInput?: string; outputTokens?: string; usedTokens?: string; contextWindow?: string;
@@ -75,10 +77,11 @@ export function readAgentMessageOptions(raw?: string): AgentMessageOptions {
   }
   return result;
 }
-export function newAgentPage(effort?: string) {
+export function newAgentPage(effort?: string, tasks: string[] = []) {
   const id = crypto.randomUUID();
   const value = effort !== undefined && effortPattern.test(effort) ? effort : undefined;
   return ['---', 'shale-page: agent', 'agent-format: 3', 'agent-id: ' + id,
+    ...(tasks.length ? ['agent-tasks:', ...tasks.map(file => '  - ' + JSON.stringify(taskLink(file)))] : []),
     ...(value !== undefined ? ['agent-default-effort: ' + (value || '""')] : []), '---', ''].join('\n');
 }
 export function setAgentEffort(model: MarkdownModel, effort: string): SourceChange[] {
@@ -200,7 +203,9 @@ function readPage(model: MarkdownModel): AgentPage | null {
   });
   if (messages.some(message => message.role === 'user' && !readQuestion(message)))
     return { id, messages: [], error: '问题引用损坏，请在源码模式中检查。' };
-  return { id, messages, ...(typeof defaultEffort === 'string' && effortPattern.test(defaultEffort) ? { effort: defaultEffort } : {}) };
+  const links = doc.get('agent-tasks');
+  const tasks = taskPaths(isSeq(links) ? links.items.map(item => String(item)) : []);
+  return { id, messages, ...(tasks.length ? { tasks } : {}), ...(typeof defaultEffort === 'string' && effortPattern.test(defaultEffort) ? { effort: defaultEffort } : {}) };
 }
 
 // A live answer has no document header. Keep the source unchanged while it is

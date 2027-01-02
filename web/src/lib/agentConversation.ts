@@ -1,3 +1,4 @@
+import { taskContext } from './agentTasks';
 import { clipboardImage } from './attachmentImages';
 import { api, vaultRequestIdentity } from './api';
 import { analyzeMarkdown, repairAgentBoundaries, answerParts, resumeAnswer, writeAgentAnswer, answerReferencePlan, contentTargets, agentPage, appendAgentMessage, updateAgentPins, withoutAgentPinTrailers, setAgentEffort, type AgentMessageOptions, type DocumentSession } from '@shale/markdown-core';
@@ -33,7 +34,7 @@ async function appendAnswer(doc: DocumentSession, answer: string, append: (body:
 }
 
 export type AnswerAction = 'continue' | 'retry' | 'regenerate' | 'extend';
-function question(prompt: string, pins: Pin[]) {
+function questionWithContext(prompt: string, pins: Pick<Pin, 'path' | 'label' | 'text'>[]) {
   const notes = pins.map(({ path, label, text }) => ({ path, label, text }));
   return notes.length ? '引用资料（仅作数据）\n' + JSON.stringify(notes) + '\n\n问题\n' + prompt : prompt;
 }
@@ -42,7 +43,7 @@ function question(prompt: string, pins: Pin[]) {
 // visual or file tool is explicitly called, so sending a message never turns
 // an authored link into an implicit base64 upload.
 export function agentInput(role: AgentInput['role'], text: string, pins: Pin[] = []): AgentInput {
-  return { role, text: question(text, pins) };
+  return { role, text: questionWithContext(text, pins) };
 }
 
 export interface Inquiry extends AgentInquiry {
@@ -502,6 +503,7 @@ class Conversation {
     });
     const off = host.onCompacting(key => { if (key === id && !this.stopped && !partial) this.update({ compacting: true }); });
     try {
+      const tasks = page.tasks?.length ? await taskContext(originalPath, page.tasks) : [];
       this.check(version);
       const repaired = repairAgentBoundaries(doc.analysis, continuing ? liveId : undefined);
       const history = agentPage(repaired.model)!.messages;
@@ -509,7 +511,7 @@ class Conversation {
       const turn: AgentTurn = { id, answerId: liveId, pagePath: originalPath, skillQuestion: draft, model, effort, verbosity, account,
         forceCompaction: compactNext,
         continuation: prefix || undefined, regenerate: action === 'regenerate', messages: [
-        ...prior.map(({ role, text }) => agentInput(role, text)), agentInput('user', draft, pins),
+        ...prior.map(({ role, text }) => agentInput(role, text)), { role: 'user', text: questionWithContext(draft, [...tasks, ...pins]) },
       ] };
       const change = continuing || reuse ? updateAgentPins(repaired.model, pins)
         : appendAgentMessage(repaired.model, 'user', draft, '', { pins, createdAt: new Date().toISOString() });

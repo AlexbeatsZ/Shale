@@ -1,4 +1,3 @@
-import { taskTool } from './agentStudyTasks';
 import { historyTool, readHistory } from './agentStudyHistory';
 import { randomUUID } from 'node:crypto';
 import type { AgentActivity, AgentMode, AgentInput, AgentChecklist, AgentQuestion } from './agentTypes';
@@ -41,7 +40,6 @@ interface Environment {
   pinnedBytes?: number;
   priorCallIds?: Iterable<string>;
   historySource?: AgentInput[];
-  searchTask?: (input: unknown) => Promise<unknown>;
   priorDiscoveredTools?: FunctionTool[];
   updatePlan(data: AgentChecklist): void;
   ask(questions: AgentQuestion[]): Promise<unknown>;
@@ -61,7 +59,6 @@ export async function openRuntime(env: Environment, native: boolean) {
   const mcp = await connectMcpPacks(env.packs, ids, signal, env.approved);
   const prompts = toolPrompts(env.toolPrompts);
   const tools = prompts.functions(mode, mcp.tools.length > 0);
-  if (native && env.searchTask) tools.push(taskTool);
   if (native && env.historySource) tools.push(historyTool);
   const discoveredTools: FunctionTool[] = [];
   if (native && env.priorDiscoveredTools?.length && mcp.tools.length > 0) {
@@ -149,9 +146,7 @@ export async function openRuntime(env: Environment, native: boolean) {
         if (!known) throw Error('未知工具 ' + item.name.slice(0, 64) + '，请改用当前可用工具。');
         if (!args || typeof args !== 'object' || Array.isArray(args))
           throw Error(prompts.note('InvalidArguments'));
-        if (item.name === 'search_study_task' && env.searchTask) {
-          result = await env.searchTask(args);
-        } else if (item.name === 'read_history' && env.historySource) {
+        if (item.name === 'read_history' && env.historySource) {
           result = readHistory(env.historySource, args);
         } else if (item.name === 'tool_search') {
           const matches = discover(args, mcp.tools);
