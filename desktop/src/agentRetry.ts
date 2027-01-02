@@ -1,8 +1,12 @@
-import { ContextExceeded, streamAnswer, StreamInterrupted, type Transport } from './agentResponses';
+import { ContextExceeded, streamAnswer, StreamInterrupted, UpstreamInterrupted, type Transport } from './agentResponses';
 import type { TurnMeter } from './agentUsage';
 
 const requestLimit = 4, streamLimit = 5;
-export class PartialAnswerInterrupted extends Error {}
+export class PartialAnswerInterrupted extends Error {
+  constructor(readonly upstream: boolean) {
+    super(upstream ? '上游连接中断。' : '已收到部分内容，但未收到完整结束事件。为避免重复计费，未自动重发。');
+  }
+}
 export interface RouteDiagnostic {
   sample: string;
   binding: 'same' | 'changed' | 'new';
@@ -16,6 +20,7 @@ type Attempt = {
   signal: AbortSignal;
   plan: boolean;
   broker?: boolean;
+  subscription?: boolean;
   tools: boolean;
   meter?: TurnMeter;
   delta: (text: string) => void;
@@ -83,13 +88,15 @@ export async function requestAnswer(fetch: Transport, url: string, init: Request
       signal.throwIfAborted();
       let receivedText = false;
       const idle = new AbortController();
-      const timer = setTimeout(() => idle.abort(), 300_000);
+      // A subscription can legitimately stay silent while reasoning. Keep the
+      // caller signal attached throughout, including before response headers.
+      const timer = opts.subscription ? undefined : setTimeout(() => idle.abort(), 300_000);
       let response: Response | undefined;
       let reason: string, after: string | null = null, attempt: number, limit: number;
       try {
         response = await fetch(url, { ...init, signal: AbortSignal.any([signal, idle.signal]) });
         signal.throwIfAborted();
-        timer.refresh();
+        timer?.refresh();
         const status = response.status;
         const errorHeader = opts.broker ? response.headers.get('x-codex-plus-subscription-error') : null;
         const retryable = status === 408 || status >= 500;
@@ -125,7 +132,7 @@ export async function requestAnswer(fetch: Transport, url: string, init: Request
           const items = await streamAnswer(response, plan, text => {
             receivedText = true;
             delta(text);
-          }, tools, meter, final, () => timer.refresh());
+          }, tools, meter, final, () => timer?.refresh());
           signal.throwIfAborted();
           return items;
         }
@@ -134,8 +141,10 @@ export async function requestAnswer(fetch: Transport, url: string, init: Request
         diagnose?.({ event: 'error', attempt: requests + streams + 1 });
         if (error instanceof StreamInterrupted || (idle.signal.aborted && response?.ok)) {
           if (receivedText) {
-            diagnose?.({ event: 'partial_preserved', attempt: requests + streams + 1 });
-            throw new PartialAnswerInterrupted('已收到部分内容，但未收到完整结束事件。为避免重复计费，未自动重发。');
+            const upstream = !!opts.subscription && error instanceof UpstreamInterrupted;
+            diagnose?.({ event: 'partial_preserved', attempt: requests + streams + 1,
+              ...(upstream && {code: 'upstream_stream_error'}) });
+            throw new PartialAnswerInterrupted(upstream);
           }
           if (streams >= streamLimit) throw Error('回答中断，未收到完整结束事件。已重连 ' + streams + ' 次。');
           reason = idle.signal.aborted ? '响应超时' : '回答中断';

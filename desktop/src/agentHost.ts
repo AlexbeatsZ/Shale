@@ -583,8 +583,8 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
             { signal, plan, tools: !!functions, delta: receive, meter: requestMeter, final, recovery,
               diagnose: event => { void agentLog({ ...trace, stage: logStage, ...event }); } });
         };
-        const result = connection
-          ? await connection.send(request, page, receive, instructions, functions, requestMeter, final, recovery,
+        const send = () => connection
+          ? connection.send(request, page, receive, instructions, functions, requestMeter, final, recovery,
             event => {
               if (pendingCacheLog && event.event === 'response') pendingCacheLog.route = event.route;
               void agentLog({ ...trace, stage: logStage, ...event });
@@ -592,7 +592,8 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
               if (!work && !naming && !win.isDestroyed() && !signal.aborted)
                 win.webContents.send('agent:interaction', turn.id, { type: 'accounts', data: names });
             }, useDeveloperOrdered ? orderedItems : undefined)
-          : await sendDirect();
+          : sendDirect();
+        const result = route?.subscription ? await deadline.subscription(send) : await send();
         if (prefixDiag) {
           library.capture(
             vault,

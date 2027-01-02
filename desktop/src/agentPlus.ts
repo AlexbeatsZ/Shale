@@ -128,7 +128,7 @@ export async function connectPlus(fetch: Transport, signal: AbortSignal, file = 
       };
       return requestAnswer(post, base + 'responses', { method: 'POST', redirect: 'error', credentials: 'omit',
         headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body },
-        { signal, plan: true, broker: true, tools: !!functions, delta, meter, final, recovery,
+        { signal, plan: true, broker: true, subscription: route.subscription, tools: !!functions, delta, meter, final, recovery,
           diagnose: event => diagnose?.(diagnostic ? { ...event, route: diagnostic } : event) });
     },
   };

@@ -52,11 +52,13 @@ const interrupted = '回答中断，未收到完整结束事件。';
 export class StreamInterrupted extends Error {
   constructor(readonly retryAfter: string | null = null, message = interrupted) { super(message); }
 }
+export class UpstreamInterrupted extends StreamInterrupted {}
 interface ResponseFailure {
   code?: string; type?: string; headers?: Record<string, unknown>; retry_after?: number; message?: string;
 }
 function failedEvent(error: ResponseFailure | undefined, enabled: boolean) {
   const code = error?.code ?? error?.type ?? '';
+  if (code === 'upstream_stream_error') throw new UpstreamInterrupted();
   if (code === 'context_length_exceeded') throw new ContextExceeded();
   if (['insufficient_quota', 'credit_balance_exhausted', 'organization_spend_limit_exceeded',
     'project_spend_limit_exceeded', 'usage_not_included', 'usage_limit_reached'].includes(code))

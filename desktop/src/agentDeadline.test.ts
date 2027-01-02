@@ -18,6 +18,21 @@ it('allows a long active lesson and times out only after ten idle minutes', () =
   timer.close();
 });
 
+it('pauses only the foreground watchdog until the subscription model returns', async () => {
+  vi.useFakeTimers();
+  const controller = new AbortController();
+  const deadline = agentDeadline(controller, 'answer');
+  await deadline.subscription(async () => {
+    vi.advanceTimersByTime(3600000);
+    deadline.progress();
+    vi.advanceTimersByTime(3600000);
+    expect(controller.signal.aborted).toBe(false);
+  });
+  vi.advanceTimersByTime(600000);
+  expect(controller.signal.aborted).toBe(true);
+  deadline.close();
+});
+
 it.each([['title', 30000], ['memory', 120000]] as const)('keeps a fixed budget for %s', (task, duration) => {
   vi.useFakeTimers();
   const controller = new AbortController();

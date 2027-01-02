@@ -176,3 +176,52 @@ it('diagnoses status and body-only pool codes without persisting provider text',
   expect(events).toContainEqual(expect.objectContaining({status:502,code:'pool_upstream_failed'}));
   expect(JSON.stringify(events)).not.toContain('private');
 });
+
+it('keeps one subscription request across long waits for headers, first text and completion', async () => {
+  const controller = new AbortController(), delta = vi.fn();
+  const fetch = vi.fn<Transport>(async (_, init) => {
+    await vi.advanceTimersByTimeAsync(3600000);
+    expect(init.signal!.aborted).toBe(false);
+    return new Response(new ReadableStream({
+      async start(out) {
+        for (const frame of [piece('前'), piece('后'), done]) {
+          await vi.advanceTimersByTimeAsync(3600000);
+          expect(init.signal!.aborted).toBe(false);
+          out.enqueue(new TextEncoder().encode(frame));
+        }
+        out.close();
+      },
+    }));
+  });
+  await requestAnswer(fetch, 'https://example.test', {body:'fixed'}, {
+    broker:true, subscription:true, plan:true, tools:false, signal:controller.signal, delta,
+  });
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(delta.mock.calls).toEqual([['前'], ['后']]);
+});
+
+it('allows a manual stop during silent subscription reasoning', async () => {
+  const controller = new AbortController();
+  const fetch = vi.fn<Transport>(async (_, init) => new Promise((_, reject) =>
+    init.signal!.addEventListener('abort', () => reject(init.signal!.reason))));
+  const result = requestAnswer(fetch, 'https://example.test', {body:'fixed'}, {
+    broker:true, subscription:true, plan:true, tools:false, signal:controller.signal, delta:vi.fn(),
+  });
+  const check = expect(result).rejects.toThrow('手动停止');
+  await vi.advanceTimersByTimeAsync(3600000);
+  controller.abort(Error('手动停止'));
+  await check;
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+it('keeps partial text on explicit subscription failure and never resubmits it', async () => {
+  const fetch = vi.fn<Transport>(async () => new Response(piece('保存') +
+    'data: {"type":"response.failed","response":{"error":{"code":"upstream_stream_error"}}}\n\n'));
+  const delta = vi.fn(), diagnose = vi.fn();
+  await expect(requestAnswer(fetch, 'https://example.test', {body:'fixed'}, {
+    broker:true, subscription:true, plan:true, tools:false, signal:new AbortController().signal, delta, diagnose,
+  })).rejects.toThrow('上游连接中断');
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(delta.mock.calls).toEqual([['保存']]);
+  expect(diagnose).toHaveBeenCalledWith(expect.objectContaining({event:'partial_preserved', code:'upstream_stream_error'}));
+});
