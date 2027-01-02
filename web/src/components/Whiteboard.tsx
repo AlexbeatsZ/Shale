@@ -11,7 +11,7 @@ import PageTabNav from './PageTabNav';
 import { extractMetadata, type DocumentSession, type SourceChange } from '@shale/markdown-core';
 import type { RenderContext } from '../lib/renderContext';
 import { nativeVimDisabled } from '../lib/nativeVim';
-import { boardReader, blockLine, cell, editBlock, fragment, inkLine, inside, enclosesInk, moved, snap, type BoardItem, type Block, pointerAction, rectangle } from '../lib/board';
+import { boardBlocks, boardReader, blockLine, cell, editBlock, fragment, inkLine, inside, enclosesInk, moved, snap, type BoardItem, type Block, pointerAction, rectangle } from '../lib/board';
 import { BoardScene } from '../lib/boardScene';
 import { boardContact } from '../lib/boardContact';
 import { BoardEraser } from '../lib/boardEraser';
@@ -96,7 +96,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   const [selected,select] = useState(new Set<string>());
   const [editing,setEditing] = useState('');
   const [size,setSize] = useState({w:0,h:0,font:16});
-  const blocks=useMemo(()=>items.filter((i):i is Block=>i.kind==='text'),[items]);
+  const blocks=boardBlocks(items);
   const [themeVersion,repaint] = useState(0);
   const [revision,redraw] = useState(0);
   const gesture = useRef<Gesture | null>(null);
@@ -320,9 +320,19 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     return i.y + (el?.offsetHeight || cell*2);
   }
   function hit(p:Point) {
-    return [...items].reverse().find(i=>i.kind==='text'
-      ? p.x>=i.x && p.x<=i.right && p.y>=i.y && p.y<=bottom(i)
-      : intersectsInk(i.points,p,p,4/c.z,i.brush));
+    const r=4/c.z;
+    let found: BoardItem | undefined;
+    for (let i=blocks.length-1; i>=0; i--) {
+      const block=blocks[i];
+      if (p.x>=block.x && p.x<=block.right && p.y>=block.y && p.y<=bottom(block)) {
+        found=block;
+        break;
+      }
+    }
+    scene.grid.candidates({left:p.x-r,top:p.y-r,right:p.x+r,bottom:p.y+r},({stroke})=>{
+      if ((!found || stroke.from>found.from) && intersectsInk(stroke.points,p,p,r,stroke.brush)) found=stroke;
+    });
+    return found;
   }
   function createDraft(p:Point,width:number) {
     const id=crypto.randomUUID(), x=snap(p.x), y=snap(p.y);
@@ -570,10 +580,19 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       case 'direct':
       case 'lasso': {
         const ring=rectLasso(m) ? rectangle(first,last) : p;
-        for (const i of items) {
-          const path=i.kind==='text' ? rectangle({...first,x:i.x,y:i.y},{...first,x:i.right,y:bottom(i)}) : i.points;
-          if (i.kind==='text' ? path.every(q=>inside(q.x,q.y,ring)) : enclosesInk(path,ring,i.brush)) m.ids.add(i.id);
+        const box={left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity};
+        for (const q of ring) {
+          box.left=Math.min(box.left,q.x); box.right=Math.max(box.right,q.x);
+          box.top=Math.min(box.top,q.y); box.bottom=Math.max(box.bottom,q.y);
         }
+        for (const i of blocks) {
+          if (i.x<box.left || i.right>box.right || i.y<box.top || i.y>box.bottom) continue;
+          const path=rectangle({...first,x:i.x,y:i.y},{...first,x:i.right,y:bottom(i)});
+          if (path.every(q=>inside(q.x,q.y,ring))) m.ids.add(i.id);
+        }
+        scene.grid.candidates(box,({stroke})=>{
+          if (enclosesInk(stroke.points,ring,stroke.brush)) m.ids.add(stroke.id);
+        });
         outline.current=ring; select(m.ids); break;
       }
       default:

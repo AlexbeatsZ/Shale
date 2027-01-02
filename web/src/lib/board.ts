@@ -57,6 +57,20 @@ export function blockLine(id: string, x: number, y: number, width: number, sourc
   return '<!-- block ' + id + ' ' + [snap(x), snap(y), snap(width)].join(' ') + ' -->\n' + source + '\n<!-- end ' + id + ' -->\n';
 }
 
+// Like Mojian's SceneOrderCache, retain the ordered text entries across ink
+// appends. A shared token proves a prefix, even if React skipped snapshots.
+// Never link to a previous array: that would retain every past page.
+const pages = new WeakMap<BoardItem[], { series: symbol; blocks: Block[] }>();
+const textBlocks = (items: BoardItem[]) => items.filter((item): item is Block => item.kind === 'text');
+export function boardBlocks(items: BoardItem[]) {
+  return pages.get(items)?.blocks ?? textBlocks(items);
+}
+export function appendedItems(before: BoardItem[], after: BoardItem[]) {
+  const page = pages.get(before);
+  if (page && after.length >= before.length && page.series === pages.get(after)?.series)
+    return after.slice(before.length);
+}
+
 export function boardReader() {
   let previous = new Map<string, Stroke>();
   let source = '', records: BoardItem[] = [], ids = new Set<string>();
@@ -100,14 +114,18 @@ export function boardReader() {
         next.set(line, stroke); items.push(stroke);
       }
     }
+    const blocks = textBlocks(items);
     if (append) {
+      const page = pages.get(records)!;
       for (const [line,stroke] of next) previous.set(line,stroke);
       for (const id of seen) ids.add(id);
       records = records.concat(items);
+      pages.set(records, { series: page.series, blocks: blocks.length ? page.blocks.concat(blocks) : page.blocks });
     } else {
       previous = next;
       ids = seen;
       records = items;
+      pages.set(records, { series: Symbol(), blocks });
     }
     source = text;
     return records;

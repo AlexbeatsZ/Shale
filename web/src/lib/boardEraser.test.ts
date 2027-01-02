@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { boardHeader, boardReader, inkLine, moved, type Stroke } from './board';
+import { appendedItems, blockLine, boardBlocks, boardHeader, boardReader, inkLine, moved, type Stroke } from './board';
 import { BoardEraser, StrokeGrid } from './boardEraser';
 import { intersectsInk } from './boardInk';
 import { visitOutline } from './boardOutline';
@@ -36,4 +36,24 @@ it('matches the exhaustive swept eraser across negative cells, wide strokes and 
     for(const s of strokes) if(intersectsInk(s.points,a,b,3,s.brush)) expected.add(s.id);
     expect(hits).toEqual(expected);
   }
+});
+
+it('shares text through skipped ink snapshots but isolates undo, replacement and other readers',()=>{
+  const read=boardReader();
+  const base=boardHeader+blockLine('a',0,0,160,'hello');
+  const first=read(base);
+  const one=base+inkLine('b',[p(8,10)],false);
+  read(one);
+  const two=one+inkLine('c',[p(9,10)],false);
+  const latest=read(two);
+  expect(boardBlocks(latest)).toBe(boardBlocks(first));
+  expect(appendedItems(first,latest)?.map(i=>i.id)).toEqual(['b','c']);
+  expect(appendedItems(latest,first)).toBeUndefined();
+  const more=read(two+blockLine('d',64,64,160,'next'));
+  expect(boardBlocks(more).map(b=>b.id)).toEqual(['a','d']);
+  expect(boardBlocks(first)).toHaveLength(1);
+  const undo=read(one);
+  expect(appendedItems(first,undo)).toBeUndefined();
+  expect(appendedItems(undo,boardReader()(two))).toBeUndefined();
+  expect(appendedItems(undo,read(two.replace('hello','world')))).toBeUndefined();
 });

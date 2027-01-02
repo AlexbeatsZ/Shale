@@ -1,4 +1,4 @@
-import type { BoardItem, Stroke } from './board';
+import { appendedItems, type BoardItem, type Stroke } from './board';
 import { drawStoredInk, inkColors, penWidth } from './boardInk';
 import { StrokeGrid, type Bounds } from './boardEraser';
 
@@ -41,8 +41,8 @@ export class BoardScene {
     const old=this.items;
     if (old===items) return;
     this.items=items;
-    if (old.length && items.length>=old.length && old.every((item,i)=>item===items[i])) {
-      const added=items.slice(old.length);
+    const added=appendedItems(old,items);
+    if (added) {
       this.grid.add(added);
       for (const item of added) if (item.kind==='ink') this.invalidate(item);
       return;
