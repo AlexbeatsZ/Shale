@@ -11,6 +11,8 @@ test.beforeEach(async ({ page }) => {
   const paragraphs = Array.from({ length: 240 }, (_, i) => `Row ${i} with enough text to select in the editor.\n`).join('\n');
   const contents: Record<string, string> = {
     'a.md': '# A\n\nDraft A', 'b.md': '# B', 'c.md': '# C',
+    'board.md': '---\nshale-board: 1\n---\n\n<!-- block abc 144 3200 480 -->\n# 远处的标题\n<!-- end abc -->\n',
+    'outline.md': '# 标题一\n\n## 小节\n\n####### 行内标题\n\n~~~md\n# 样例\n~~~\n' + paragraphs + '\n# 标题一\n\n结束',
     'long-a.md': '# Long A\n\n' + paragraphs, 'long-b.md': '# Long B\n\n' + paragraphs,
   };
   await page.route('**/api/**', async route => {
@@ -161,7 +163,7 @@ test('Command/Ctrl multi-selection groups in click order; single menus recolor a
   await tab('a.md').click({ button: 'right' });
   await page.getByRole('menuitem', { name: '设置分组（2 个标签页）', exact: true }).hover();
   await page.getByRole('menuitemcheckbox', { name: '蓝色', exact: true }).click();
-  expect(await page.evaluate(() => (window as any).groupFixture.store.getState().tabs.filter((tab: any) => tab.groupColor).sort((a:any,b:any)=>a.groupOrder-b.groupOrder).map((tab:any)=>tab.path))).toEqual(['c.md','a.md']);
+  expect(await page.evaluate(() => (window as any).groupFixture.store.getState().tabs.filter((tab: any) => tab.groups?.blue !== undefined).sort((a:any,b:any)=>a.groups.blue-b.groups.blue).map((tab:any)=>tab.path))).toEqual(['c.md','a.md']);
   expect(await tab('a.md').evaluate(el => [getComputedStyle(el).borderLeftWidth, getComputedStyle(el).borderLeftColor])).toEqual(['3px', 'rgb(84, 142, 220)']);
   await tab('b.md').click({ button: 'right' });
   await page.getByRole('menuitem', { name: '设置分组', exact: true }).hover();
@@ -218,7 +220,7 @@ test('single pane configured group commands immediately displays group members a
     await expect(main).toContainText(content);
     await expect(page.locator('.workspace .split-pane')).toHaveCount(0);
   }
-  expect(await page.evaluate(() => (window as any).groupFixture.store.getState().tabs.filter((t:any)=>t.groupColor).sort((a:any,b:any)=>a.groupOrder-b.groupOrder).map((t:any)=>t.path))).toEqual(['c.md','a.md','b.md']);
+  expect(await page.evaluate(() => (window as any).groupFixture.store.getState().tabs.filter((t:any)=>t.groups?.blue !== undefined).sort((a:any,b:any)=>a.groups.blue-b.groups.blue).map((t:any)=>t.path))).toEqual(['c.md','a.md','b.md']);
 });
 
 test('real configured group commands uses fixed join order, wraps and leaves the other split member untouched', async ({ page }) => {
@@ -585,4 +587,93 @@ test('configured central shortcuts follow visible units even with sidebar focus 
     const s = (window as any).groupFixture.store.getState();
     return [s.leftActiveId, s.rightActiveId, s.leftOpen, s.rightOpen, s.rightTabs.map((t: {id: string}) => t.id)];
   })).toEqual(['left', 'right', true, true, ['left', 'right']]);
+});
+
+test('page dots separate colours, add a homepage to just one group, and preserve it on launch', async ({ page }) => {
+  await page.evaluate(async () => {
+    const s = (window as any).groupFixture.store.getState();
+    s.setTabGroup(['a.md','c.md'], 'blue');
+    s.setTabGroup(['b.md','c.md'], 'red');
+  });
+  const rail = page.locator('.workspace .page-tab-nav');
+  await expect(rail.locator('[aria-current=true]')).toHaveCount(2);
+  await expect(rail.locator('[data-group=red] [aria-current]')).toHaveText(['b','c']);
+  await expect(rail.locator('[data-group=blue] [aria-current]')).toHaveText(['a','c']);
+  await rail.locator('[data-group=red] .agent-tab-new').click();
+  await expect(page.locator('.workspace-launcher')).toBeVisible();
+  await expect(rail.locator('[data-group=red] [aria-current]')).toHaveCount(3);
+  await expect(rail.locator('[data-group=blue]')).toHaveCount(0);
+  await page.evaluate(() => (window as any).groupFixture.store.getState().openFile('long-a.md'));
+  await expect(rail.locator('[data-group=red] [aria-current=true]')).toHaveText('long-a');
+  await rail.locator('[aria-label=c]').click();
+  await expect(rail.locator('[data-group=blue]')).toHaveCount(1);
+  await rail.locator('[data-group=blue] [aria-label=a]').click();
+  await expect(page.locator('.main-pane .cm-content')).toContainText('Draft A');
+});
+
+test('heading marks use the live H1, H1–6 and H1–7 setting and exact source offsets', async ({ page }) => {
+  await page.evaluate(() => (window as any).groupFixture.store.getState().openFile('outline.md'));
+  const pane = page.locator('.workspace .main-pane');
+  const marks = pane.locator('.heading-rail button');
+  const set = (headingNavigation: string) => page.evaluate(headingNavigation => {
+    window.dispatchEvent(new CustomEvent('settings-changed', { detail: { ui: { headingNavigation } } }));
+  }, headingNavigation);
+  await expect(marks).toHaveCount(2);
+  await set('h1-h6');
+  await expect(marks).toHaveCount(3);
+  await set('all');
+  await expect(marks).toHaveCount(4);
+  expect(await marks.evaluateAll(items => items.map(item => item.getAttribute('data-level')))).toEqual(['1','2','7','1']);
+  const lengths = await marks.evaluateAll(items => items.map(item => parseFloat(getComputedStyle(item, '::before').width)));
+  expect(lengths[0]).toBeGreaterThan(lengths[1]);
+  expect(lengths[1]).toBeGreaterThan(lengths[2]);
+  await marks.nth(2).hover();
+  await expect(pane.locator('.heading-preview')).toHaveText('行内标题');
+  if (process.env.SHALE_NAV_PREVIEW) await page.screenshot({path: process.env.SHALE_NAV_PREVIEW});
+  await marks.last().click();
+  await expect.poll(() => pane.locator('.cm-scroller').first().evaluate(el => el.scrollTop)).toBeGreaterThan(1000);
+  await expect(marks.last()).toHaveAttribute('aria-current','true');
+  await marks.first().click();
+  await expect.poll(() => pane.locator('.cm-scroller').first().evaluate(el => el.scrollTop)).toBeLessThan(250);
+  await set('h1');
+  await expect(marks).toHaveCount(2);
+});
+
+test('sidebar dots stay in their own strip and a second colour can be toggled independently', async ({ page }) => {
+  await page.evaluate(async () => {
+    const s = (window as any).groupFixture.store.getState();
+    await s.openSidebarTab('right', 'markdown', { file: 'a.md' }, 'first');
+    await s.openSidebarTab('right', 'markdown', { file: 'b.md' }, 'second');
+    s.setTabGroup(['sidebar:first', 'sidebar:second'], 'green');
+    s.setTabGroup(['c.md', 'a.md'], 'green');
+  });
+  const side = page.locator('.group-side-body .page-tab-nav');
+  await expect(side.locator('[aria-current]')).toHaveText(['a', 'b']);
+  await side.locator('[aria-label=a]').click();
+  await expect(side.locator('[aria-current=true]')).toHaveText('a');
+  const central = page.locator('.main-pane .page-tab-nav');
+  await expect(central.locator('[aria-current=true]')).toHaveText('c');
+  const tab = page.locator('.tab[data-tab-path="c.md"]');
+  const toggle = async () => {
+    await tab.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '设置分组', exact: true }).hover();
+    await expect(page.getByRole('menuitemcheckbox', { name: '绿色' })).toHaveAttribute('aria-checked', 'true');
+    await page.getByRole('menuitemcheckbox', { name: '红色' }).click();
+  };
+  await toggle();
+  await expect(tab).toHaveAttribute('data-tab-group', 'red green');
+  await expect(central.locator('[aria-current=true]')).toHaveCount(2);
+  await toggle();
+  await expect(tab).toHaveAttribute('data-tab-group', 'green');
+});
+
+test('board headings move the camera to the text without editing the board', async ({ page }) => {
+  await page.evaluate(() => (window as any).groupFixture.store.getState().openFile('board.md'));
+  const main = page.locator('.main-pane');
+  const block = main.locator('.board-block');
+  await expect(block).not.toBeInViewport();
+  await expect(main.locator('.page-tab-nav')).toBeVisible();
+  await main.getByRole('button', { name: '跳转到 远处的标题' }).click({timeout: 5000});
+  await expect(block).toBeInViewport();
+  expect(await page.evaluate(() => (window as any).groupFixture.documents.get('board.md').snapshot.dirty)).toBe(false);
 });

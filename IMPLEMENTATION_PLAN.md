@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2027-01-02（统一 PDF 阅读）
+Cập nhật lần cuối: 2027-01-02（页面两侧导航）
+
+- [x] PRD 1.222 多色分组与页面两侧导航。
 
 - [x] PRD 1.221 统一 PDF 阅读，移除 PowerPoint 解析、转换与专用入口。
 
@@ -1476,6 +1478,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2027-01-02 PRD 1.222 统一标签分组与页面导航，验证多组共用标签、按组新建、标题层级筛选、分屏与同名跳转。
 
 - 2027-01-02 PRD 1.221 移除 PowerPoint 阅读，分页入口统一为 PDF，验证文件分类、引用、缩放、搜索与连续阅读。
 

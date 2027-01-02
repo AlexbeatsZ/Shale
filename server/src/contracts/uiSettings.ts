@@ -22,6 +22,7 @@ export const UiSettingsSchema = z.object({
   debugRecording: z.boolean().default(false),
   debugSource: z.boolean().default(true),
   ctrlWheelFontSize: z.boolean().default(false),
+  headingNavigation: z.enum(['h1', 'h1-h6', 'all']).default('h1'),
   lineNumbers: z.enum(['off', 'absolute', 'relative']).default('off'),
   vimEnabled: z.boolean().default(false),
   vimInputMethod: z.boolean().default(true),

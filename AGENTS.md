@@ -28,6 +28,7 @@
 - **历史发版明细**：2026-11-23 至 2026-12-19 历次版本与验收记录已完整归档至 `docs/log/2026-11.md`、`docs/log/2026-12.md` 与 `tests/reports/`。
 
 ## Active Work
+- **页面导航（PRD 1.222）** 同一标签可加入多个颜色组。Agent Page 只按普通分组切换，组内加号在实际同目录新建对话，其他页面新开主页。改动新建流程时保留 `store.addGroupMember` 的组和栏位，回归 `tests/desktop-agent-switch.mjs` 与 `tests/browser/tab-groups.spec.ts`。见 [工作区](docs/design/workspace-sidebars.md) 和 [标题导航](docs/design/document-navigation.md)。
 - **学习任务与回查（2026-12-31）** 同一仓库多页输入 `/任务 名称` 关联，`/任务 -` 退出。成员本机加密保存。长历史优先本地索引，`read_history` 按序号回查。新增实包验收见 tests/desktop-agent-stream-end.mjs。
 - **模型指纹测试、Astra 快测与账户管理（2026-12-25）**：桌面 Agent Page 底部保留「额度」浮窗（内含「管理账户」入口），并并列「账户管理」与「测试」入口；设置 → 学习对话同样提供账户管理入口。账户管理页按 Shale MD3 令牌实现，通过 `agent:account-manage` 桥接 `codex-plus 0.3.67+` `/shale/v1/accounts`，完整覆盖账户池顺位、小组、模型分配、保留额度、临时加入、重置卡、Astra 快测与 `auth.json` 批量导入（显式屏蔽重启 Codex 的切号/登录）。模型测试允许 1–2 条有效样本输出 `PARTIAL` 排序与原始分。实包回归 `node tests/desktop-agent-model-test.mjs <Shale 可执行文件> <调试版 codex-plus>`，仅使用临时账号和本机模拟服务。
 - **桌面恢复（2027-01-01）** 服务退出时保留原编辑器。渲染进程退出才从已保存状态恢复，勿重放学习请求。隔离实包运行 `node tests/desktop-renderer-recovery.mjs <exe>`，加 `SHALE_TEST_TRUSTED=1` 复查可信模式。

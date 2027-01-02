@@ -1,7 +1,7 @@
 import { boardHeader } from './board';
 import { needsAgentTitle } from './agentTitle';
 import { agentPage, newAgentPage, unusedAgentPage, type DocumentSession } from '@shale/markdown-core';
-import { agentSession, markdownOrder, moveAgent } from './agentTabs';
+import { agentSession } from './agentTabs';
 import { isBoardPin, pinLimit, type Pin } from './agentPins';
 import { flushPendingSettings } from './settingsAutosave';
 import { restorePdfDarkPreferences } from './pdf/preferences';
@@ -29,7 +29,7 @@ import { claimPanes, emptyHistory, emptyPane, isPaneId, otherPane, paneIds, type
 import { canOpenWorkspaceContent, GRAPH_PATH, isHomepagePath, isWebViewerPath, workspaceContent } from './workspaceContent';
 export { GRAPH_PATH, isHomepagePath, isWebViewerPath } from './workspaceContent';
 export type { ViewMode } from './workspacePane';
-import { groupNeighbor, groupTabs, restoreTabGrouping, type TabGroupColor } from './tabGroups';
+import { groupNeighbor, groupTabs, moveGroupMember, restoreTabGrouping, type TabGroupColor } from './tabGroups';
 import { flushTabPositions, remapTabPosition, restoreTabPositions, sanitizeTabPosition, tabPositionsEqual, type TabReadingPosition } from './tabPositions';
 import {
   clampFloatingBounds,
@@ -252,9 +252,8 @@ interface AppState {
   focusFloatingWindow: (id: string) => void;
   updateFloatingWindowBounds: (id: string, bounds: FloatingBounds, options?: { remember?: boolean }) => void;
   closeFloatingWindow: (id: string) => Promise<void>;
-  markdownTabOrder: string[];
-  moveAgentTab: (from: string, to: string) => void;
-  switchAgentTab: (viewId: string, path: string) => Promise<void>;
+  addGroupMember: (view: string, color?: TabGroupColor) => Promise<void>;
+  reorderGroup: (from: string, to: string, color: TabGroupColor) => void;
   panes: Record<PaneId, Pane>;
   viewOptions: Record<string, { mode?: ViewMode; toolbarOpen?: boolean }>;
   tabPositions: Record<string, TabReadingPosition>;
@@ -262,7 +261,8 @@ interface AppState {
   sidebarHistories: Record<string, NavigationHistory>;
   selectedTabs: string[];
   setSelectedTabs: (keys: string[]) => void;
-  setTabGroup: (keys: string[], color: TabGroupColor | null) => void;
+  setTabGroup: (keys: string[], color: TabGroupColor, remove?: boolean) => void;
+  showGroupMember: (view: string, key: string) => Promise<void>;
   swapGroupedTab: (direction: -1 | 1) => Promise<void>;
   duplicateTab: (key: string) => Promise<void>;
   /** Back/forward navigation stack of visited paths (incl. GRAPH_PATH). */
@@ -416,7 +416,7 @@ interface AppState {
 }
 
 /** All file identities in the existing layout follow explicit path changes. */
-function remapWorkspacePaths(state: AppState, changes: readonly { from: string; to?: string }[], knownChats?: ReadonlySet<string>): Partial<AppState> {
+function remapWorkspacePaths(state: AppState, changes: readonly { from: string; to?: string }[]): Partial<AppState> {
   if (!changes.length) return {};
   const map = (value: string | null): string | null => {
     if (value === null) return null;
@@ -476,10 +476,7 @@ function remapWorkspacePaths(state: AppState, changes: readonly { from: string; 
     const survivorKey = panes[survivorId].tabId ?? panes[survivorId].path;
     const reserved = new Set([...parkedSplits.flatMap(splitMembers), survivorKey]);
     const available = tabs.filter(tab => !reserved.has(tabKey(tab)));
-    const deletedPath = state.panes[deletedSplitPane].path!;
-    const isLoadedChat = (p: string) => knownChats?.has(p) || isChat(p);
-    const chat = knownChats?.has(deletedPath) ? available.find(tab => isLoadedChat(tab.path)) : undefined;
-    const target = chat || groupNeighbor(closingTab ? [...available, closingTab] : available, closingTab, 1);
+    const target = groupNeighbor(closingTab ? [...available, closingTab] : available, closingTab, 1);
     if (target) {
       const baseHistory = panes[deletedSplitPane].history.slice(0, panes[deletedSplitPane].histIndex + 1);
       const history = baseHistory.at(-1)?.path === target.path
@@ -521,7 +518,7 @@ function remapWorkspacePaths(state: AppState, changes: readonly { from: string; 
       }
     }
   }
-  return { tabs, rightTabs, floatingWindows, rememberedFloatBounds, panes, parkedSplits, markdownTabOrder: list(state.markdownTabOrder),
+  return { tabs, rightTabs, floatingWindows, rememberedFloatBounds, panes, parkedSplits,
     viewOptions: Object.fromEntries(Object.entries(state.viewOptions).flatMap(([id, options]) => {
       const next = id.startsWith('sidebar:') ? id : isFloatingViewId(id) ? (liveFloatKeys.has(id) ? id : null) : remapId(id);
       return next === null ? [] : [[next, options]];
@@ -610,7 +607,7 @@ function visibleSplit(s: AppState): [string, string] | null {
 }
 
 const PERSIST_KEYS = [
-  'tabs', 'floatingWindows', 'markdownTabOrder', 'defaultViewMode', 'viewOptions', 'tabPositions', 'expanded', 'splitDirection', 'parkedSplits',
+  'tabs', 'floatingWindows', 'defaultViewMode', 'viewOptions', 'tabPositions', 'expanded', 'splitDirection', 'parkedSplits',
   'recent', 'bookmarks', 'leftPanel', 'rightPanel', 'leftOpen', 'rightOpen', 'graphSettings',
   'treeSort', 'pdfDarkOverrides',
   'rightTabs', 'rightActiveId', 'leftActiveId',
@@ -682,7 +679,7 @@ function applyPersisted(s: any, set: (p: any) => void): void {
   }
   const tabPositions = restoreTabPositions(s.tabPositions, openKeys);
   set({
-    tabs, floatingWindows, panes, viewOptions, tabPositions, selectedTabs: [], markdownTabOrder: markdownOrder(s.markdownTabOrder, tabs, rightTabs, floatingWindows),
+    tabs, floatingWindows, panes, viewOptions, tabPositions, selectedTabs: [],
     defaultViewMode: ['live', 'source', 'reading'].includes(s.viewMode) ? s.viewMode : 'live',
     pdfDarkOverrides: restorePdfDarkPreferences(s),
     expanded: Array.isArray(s.expanded) ? s.expanded : [],
@@ -895,9 +892,10 @@ export const useStore = create<AppState>()(
             const index = tabs.findIndex(item => tabKey(item) === before);
             if (at >= 0) tabs.splice(at, 1, target);
             else tabs.splice(index < 0 ? tabs.length : index, 0, target);
-          } else if (target && tabKey(target) === oppositeKey && !restoring) {
+          } else if (target && !restoring && (tabKey(target) === oppositeKey
+            || (consumeHome && at >= 0 && tabs[at].groups && !options.tabId && !isWebViewerPath(path)))) {
             if (isWebViewerPath(path) || isHomepagePath(path)) return s;
-            target = { path, title: target.title, id: `tab:${crypto.randomUUID()}` };
+            target = { path, title: target.title, id: `tab:${crypto.randomUUID()}`, ...(at >= 0 ? restoreTabGrouping(tabs[at]) : {}) };
             tabs.splice(at >= 0 ? at : tabs.findIndex(tab => tabKey(tab) === oppositeKey) + 1,
               at >= 0 ? 1 : 0, target);
           } else if (!target) {
@@ -949,30 +947,10 @@ export const useStore = create<AppState>()(
         if (remove && survivor.path && !isHomepagePath(pane.path)) {
           // Leave the opposite pane and parked splits intact. Commit the
           // replacement and removal together, only after opening succeeds.
-          const candidates = () => {
-            const state = get();
-            const reserved = new Set([...state.parkedSplits.flatMap(splitMembers), paneTabKey(state, otherPane(viewId))]);
-            return state.tabs.filter(tab => !reserved.has(tabKey(tab)));
-          };
-          const otherChat = (tab: Tab) => tab.path !== pane.path && isChat(tab.path);
-          // Restored and background Markdown tabs can still be waiting for
-          // AgentTabNav to classify them. Share its reads, only when needed.
-          if (/\.(md|markdown)$/i.test(pane.path) && !documents.get(pane.path)) {
-            await documents.open(pane.path).catch(() => undefined);
-            if (!current()) return;
-          }
-          if (isChat(pane.path) && !candidates().some(otherChat)) {
-            for (const tab of candidates()) {
-              if (!/\.(md|markdown)$/i.test(tab.path) || documents.get(tab.path)) continue;
-              await documents.open(tab.path).catch(() => undefined);
-              if (!current()) return;
-              if (candidates().some(otherChat)) break;
-            }
-          }
-          const available = candidates();
-          const closing = available.find(tab => tabKey(tab) === key);
-          const chat = isChat(pane.path) && available.find(otherChat);
-          const target = chat || groupNeighbor(available, closing, 1);
+          const state = get();
+          const reserved = new Set([...state.parkedSplits.flatMap(splitMembers), paneTabKey(state, otherPane(viewId))]);
+          const available = state.tabs.filter(tab => !reserved.has(tabKey(tab)));
+          const target = groupNeighbor(available, available.find(tab => tabKey(tab) === key), 1);
           await openPane(viewId, target?.path ?? 'home://' + crypto.randomUUID(), true,
             { replaceCurrent: true, tabId: target && tabKey(target) });
           return;
@@ -1365,47 +1343,39 @@ export const useStore = create<AppState>()(
           return { tabPositions: { ...s.tabPositions, [key]: clean } };
         });
       },
-      markdownTabOrder: [],
-      moveAgentTab: (from, to) => set(s => ({ markdownTabOrder: moveAgent(s.markdownTabOrder, from, to) })),
-      switchAgentTab: async (viewId, path) => {
-        flushTabPositions();
-        const s = get(), source = viewKey(s, viewId);
+      addGroupMember: async (view, color) => {
+        const source = viewKey(get(), view);
         if (!source) return;
-        const strip = tabStripFor(s, source);
-        const entries = [strip, ...(['center','left','right'] as const).filter(side => side !== strip)]
-          .flatMap<{ key: string; path: string | null }>(side => tabStrip(s, side));
-        const origin = entries.find(item => item.key === source)?.path;
-        const target = entries.find(item => item.path === path)?.key;
-        if (!origin || origin === path || !target) return;
-        const affected = [source, target];
-        const visible = paneIds.filter(id => affected.includes(paneTabKey(s, id) ?? ''));
-        const current = claimPanes(visible);
-        const generation = ++rightGeneration;
-        const sideIds = s.rightTabs.filter(tab => affected.includes(sidebarTabKey(tab))).map(tab => tab.id);
-        for (const id of sideIds) rightGenerations.set(id, generation);
-        const valid = () => current() && sideIds.every(id => rightGenerations.get(id) === generation)
-          && get().tabs === s.tabs && get().rightTabs === s.rightTabs && get().panes === s.panes;
-        try {
-          const doc = await documents.openForActivation(path);
-          if (!valid() || !agentPage(doc.analysis)) return;
-          const safe = await prepareRetainedDocuments(s.tree, origin, path);
-          if (!valid() || !agentPage(doc.analysis)) return;
-          if (!safe()) throw new Error('准备切换期间笔记又有修改，请稍后重试');
-          for (const id of visible) cancelNavigation(id);
-          for (const id of sideIds) cancelNavigation('sidebar:' + id);
-          set(swapAgentSlots(get(), source, origin, target, path));
-          activateNavigation(viewId);
-        } catch (error) {
-          if (valid()) get().notify(String(error));
-        } finally {
-          for (const id of sideIds) if (rightGenerations.get(id) === generation) rightGenerations.delete(id);
-        }
+        const strip = tabStripFor(get(), source);
+        const origin = get().currentPath(view);
+        const current = () => viewKey(get(), view) === source && get().currentPath(view) === origin;
+        const publish = async (path: string) => {
+          if (strip === 'center') {
+            if (!isPaneId(view) || !await openPane(view, path, true)) return;
+            if (color) get().setTabGroup([path], color);
+          } else {
+            const home = isHomepagePath(path);
+            const id = await get().openSidebarTab(strip, home ? 'empty' : 'markdown', home ? {} : { file: path });
+            if (id && color) get().setTabGroup(['sidebar:' + id], color);
+          }
+        };
+        if (origin && isChat(origin)) {
+          const folder = origin.slice(0, Math.max(0, origin.lastIndexOf('/')));
+          await openNewAgent(folder, undefined, publish, current);
+        } else await publish('home://' + crypto.randomUUID());
       },
+      reorderGroup: (from, to, color) => set(s => {
+        const strip = tabStripFor(s, from);
+        if (strip === 'center') return { tabs: moveGroupMember(s.tabs, tabKey, color, from, to) };
+        const tabs = moveGroupMember(s.rightTabs.filter(t => tabSide(t) === strip), sidebarTabKey, color, from, to);
+        let index = 0;
+        return { rightTabs: s.rightTabs.map(tab => tabSide(tab) === strip ? tabs[index++] : tab) };
+      }),
       selectedTabs: [],
       setSelectedTabs: selectedTabs => set(s => selectedTabs.length === s.selectedTabs.length && selectedTabs.every((key, i) => key === s.selectedTabs[i]) ? s : { selectedTabs }),
-      setTabGroup: (keys, color) => set(s => ({
-        tabs: groupTabs(s.tabs, keys, tabKey, color),
-        rightTabs: (['left', 'right'] as const).flatMap(side => groupTabs(s.rightTabs.filter(tab => (tab.side ?? 'right') === side), keys, tab => 'sidebar:' + tab.id, color)),
+      setTabGroup: (keys, color, remove) => set(s => ({
+        tabs: groupTabs(s.tabs, keys, tabKey, color, remove),
+        rightTabs: (['left', 'right'] as const).flatMap(side => groupTabs(s.rightTabs.filter(tab => (tab.side ?? 'right') === side), keys, tab => 'sidebar:' + tab.id, color, remove)),
       })),
       swapGroupedTab: async direction => {
         const state = get(), view = state.currentViewId();
@@ -1416,8 +1386,13 @@ export const useStore = create<AppState>()(
         const target = groupNeighbor(strip.map(entry => entry.tab), current?.tab, direction);
         const entry = strip.find(item => item.tab === target);
         if (!entry) return;
-        if (isPaneId(view) && state.panes.split.path) await state.replacePane(view, entry.key);
-        else await state.showTab(entry.key);
+        await state.showGroupMember(view, entry.key);
+      },
+      showGroupMember: async (view, key) => {
+        const state = get();
+        if (viewKey(state, view) === key) return;
+        if (isPaneId(view) && state.panes.split.path) await state.replacePane(view, key);
+        else await state.showTab(key);
       },
       duplicateTab: async key => {
         if (key.startsWith('sidebar:')) {
@@ -1943,33 +1918,10 @@ export const useStore = create<AppState>()(
           under(initial.panes.main.path) && !under(initial.panes.split.path) && initial.panes.split.path ? 'main'
           : under(initial.panes.split.path) && !under(initial.panes.main.path) && initial.panes.main.path ? 'split'
           : null;
-        const knownChats = new Set<string>();
-        if (deletedPane) {
-          const deletedPath = initial.panes[deletedPane].path!;
-          if (/\.(md|markdown)$/i.test(deletedPath) && !documents.get(deletedPath)) {
-            await documents.open(deletedPath).catch(() => undefined);
-          }
-          if (isChat(deletedPath)) {
-            knownChats.add(deletedPath);
-            const state = get();
-            const reserved = new Set([...state.parkedSplits.flatMap(splitMembers), paneTabKey(state, otherPane(deletedPane))]);
-            const candidates = state.tabs.filter(tab => !reserved.has(tabKey(tab)) && !under(tab.path));
-            for (const tab of candidates) {
-              if (isChat(tab.path)) { knownChats.add(tab.path); break; }
-            }
-            if (knownChats.size === 1) {
-              for (const tab of candidates) {
-                if (!/\.(md|markdown)$/i.test(tab.path) || documents.get(tab.path)) continue;
-                await documents.open(tab.path).catch(() => undefined);
-                if (isChat(tab.path)) { knownChats.add(tab.path); break; }
-              }
-            }
-          }
-        }
         let replacement: string | null = null;
         const result = await documents.changePath(path, undefined, () => api.remove(path), () => {
           set(state => {
-            const patch = remapWorkspacePaths(state, [{ from: path }], knownChats);
+            const patch = remapWorkspacePaths(state, [{ from: path }]);
             if (deletedPane && patch.panes?.[deletedPane]?.path) replacement = patch.panes[deletedPane].path;
             return patch;
           });
@@ -2209,11 +2161,10 @@ useStore.subscribe((state, prev) => {
     const selectedTabs = state.selectedTabs.filter(key => keys.has(key));
     const viewOptions = Object.fromEntries(Object.entries(state.viewOptions).filter(([key]) => keys.has(key)));
     const tabPositions = Object.fromEntries(Object.entries(state.tabPositions).filter(([key]) => keys.has(key)));
-    const markdownTabOrder = markdownOrder(state.markdownTabOrder, state.tabs, state.rightTabs, state.floatingWindows);
-    if (markdownTabOrder !== state.markdownTabOrder || selectedTabs.length !== state.selectedTabs.length
+    if (selectedTabs.length !== state.selectedTabs.length
       || Object.keys(viewOptions).length !== Object.keys(state.viewOptions).length
       || Object.keys(tabPositions).length !== Object.keys(state.tabPositions).length) {
-      useStore.setState({ selectedTabs, viewOptions, tabPositions, markdownTabOrder });
+      useStore.setState({ selectedTabs, viewOptions, tabPositions });
     }
   }
   if (suppressSave) return;

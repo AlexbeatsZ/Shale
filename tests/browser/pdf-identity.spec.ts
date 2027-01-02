@@ -162,9 +162,11 @@ test('same-path sidebar focus cannot redirect main outline and closing it retain
   const sidebar = page.locator('[data-sidebar-tab="same-pdf"]');
   await expect(sidebar.locator('.pdf-page-surface.is-ready').first()).toBeVisible();
   await sidebar.getByRole('textbox', { name: 'PDF 页码' }).click();
-  await page.getByRole('button', { name: /Chapter Two/ }).click();
+  await page.getByRole('navigation', { name: 'PDF 内置目录' }).getByRole('button', { name: /Chapter Two/ }).click();
   await expect(page.locator('.main-pane').getByRole('textbox', { name: 'PDF 页码' })).toHaveValue('2');
   await expect(sidebar.getByRole('textbox', { name: 'PDF 页码' })).toHaveValue('1');
+  await sidebar.getByRole('button', { name: '跳转到 Chapter Two' }).click();
+  await expect(sidebar.getByRole('textbox', { name: 'PDF 页码' })).toHaveValue('2');
   expect(await page.evaluate(async () => {
     const fixture = (window as any).pdfFixture;
     fixture.sidebar = fixture.pdfReact.getActivePdfSession();
@@ -210,7 +212,7 @@ test('native outline, named destinations, page thumbnails and search share page 
     state.setPdfToolbarOpen(true, 'main');
   });
   await expect(page.getByRole('navigation', { name: 'PDF 内置目录' })).toBeVisible();
-  await page.getByRole('button', { name: 'Chapter Two' }).click();
+  await page.getByRole('navigation', { name: 'PDF 内置目录' }).getByRole('button', { name: 'Chapter Two' }).click();
   await expect(page.getByRole('textbox', { name: 'PDF 页码' })).toHaveValue('2');
   await expect(page.locator('.pdf-thumbnail[aria-current="page"]')).toHaveAttribute('data-thumbnail-page', '2');
   await page.getByRole('searchbox', { name: '搜索 PDF' }).click();

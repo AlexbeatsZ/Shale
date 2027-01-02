@@ -34,7 +34,7 @@ try {
     await fs.writeFile(path.join(vault,file), ['---','shale-page: agent','agent-format: 3','agent-id: '+ids[i],'---','',messages.join('\n\n')].join('\n'));
   }
   const initial = [paths[0],'物化笔记.md',paths[2],paths[1]];
-  await fs.writeFile(layout,JSON.stringify({tabs:initial.map(path=>({path})),activePath:paths[0],markdownTabOrder:paths,leftOpen:false,rightOpen:false}));
+  await fs.writeFile(layout,JSON.stringify({tabs:initial.map(path=>({path,groups:paths.includes(path)?{blue:paths.indexOf(path)}:undefined})),activePath:paths[0],leftOpen:false,rightOpen:false}));
   app = await electron.launch({executablePath:path.resolve(process.argv[2]),args:['--user-data-dir='+profile,'--use-mock-keychain',
     ...(process.platform==='darwin'?['--shale-test-background']:[]), ...process.argv.slice(3)],env:{...process.env, HOME:root,USERPROFILE:root}});
   const page = await app.firstWindow();
@@ -85,7 +85,7 @@ try {
   await expect(chat(2).locator('.agent-page-path')).toHaveText('物理化学/' + names[2]);
   await rootChanged(agentFolder);
   await expect(chat(2).locator('.agent-page-path')).toHaveText(project + '/' + names[2]);
-  assert.deepEqual(await tabs(),[paths[2],initial[1],paths[0],paths[1]]);
+  assert.deepEqual(await tabs(),initial);
   assert.deepEqual(await labels(),names);
   await dots.nth(0).click();
   await expect(chat(0)).toBeVisible();
@@ -101,7 +101,7 @@ try {
   await expect.poll(labels).toEqual(sorted);
   assert.deepEqual(await tabs(),before);
   await expect(chat(0)).toBeVisible();
-  await expect.poll(async()=>JSON.parse(await fs.readFile(layout,'utf8')).markdownTabOrder[0]).toBe(paths[2]);
+  await expect.poll(async()=>JSON.parse(await fs.readFile(layout,'utf8')).tabs.find(t=>t.groups?.blue===0)?.path).toBe(paths[2]);
   await page.reload();
   await expect.poll(labels,{timeout:20000}).toEqual(sorted);
   await page.evaluate(()=>window.app.workspace.getLeaf('split').openFile(window.app.vault.getAbstractFileByPath('物化笔记.md')));
@@ -228,11 +228,10 @@ try {
   await expect(page.locator('.split-pane .agent-page')).toBeVisible();
   const divePath = await activeChat.getAttribute('data-agent-path');
   await main.locator('.pane-close').click();
-  await expect(activeChat).not.toHaveAttribute('data-agent-path',divePath);
-  await expect.poll(tabs).toHaveLength(beforeDive.length);
-  await expect(activeChat).toBeVisible();
+  await expect(main.locator('.workspace-launcher')).toBeVisible();
+  assert.ok(!(await tabs()).includes(divePath));
   await expect(page.locator('.split-pane .agent-page')).toBeVisible();
-  assert.equal((await tabs()).length,beforeDive.length);
+  assert.equal((await tabs()).length,beforeDive.length + 1);
   console.log('PASS compact, same-folder rename, dive with one page pin and split agent replacement');
   assert.deepEqual(errors,[]);
   console.log('PASS relative project path, outside prefix, same-folder creation, collision, retained draft and explicit Vault root');

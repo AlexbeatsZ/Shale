@@ -9,6 +9,7 @@ import { documents } from '../lib/documents';
 import { useStore, viewKey } from '../lib/store';
 import { formatUserError } from '../lib/userError';
 import OutlineTree, { agentOutline, markdownOutline } from './OutlineTree';
+import { navigateTo } from '../lib/fragmentNavigation';
 import { useActivePage } from '../lib/useActivePage';
 import { agentPage, extractMetadata } from '@shale/markdown-core';
 import TagsPanel from './TagsPanel';
@@ -68,7 +69,7 @@ function OutlinePanel() {
   }, [session, snapshot.version, snapshot.conflict, mode]);
   if (!nodes.length) return <div className="panel-empty">无标题</div>;
   return <OutlineTree key={identity ?? path} label="文档大纲" heading="大纲" nodes={nodes} onNavigate={range => {
-    if (path) void useStore.getState().navigate(path, { range, viewId });
+    if (path) void navigateTo(path, { range, viewId });
   }} />;
 }
 

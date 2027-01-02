@@ -1,6 +1,6 @@
 import { Compartment, RangeSet, type Extension } from '@codemirror/state';
 import { EditorView, GutterMarker, ViewPlugin, gutter, gutterLineClass, highlightActiveLineGutter, lineNumbers } from '@codemirror/view';
-import { ensureLineNumbers, lineNumberStyle, subscribeLineNumbers } from './lineNumberSettings';
+import { ensureDocumentViewSettings, lineNumberStyle, subscribeDocumentViewSettings } from './documentViewSettings';
 import { documentMetadata } from './syntaxModel';
 import { lineGaps, navigationLine } from './sourceNavigation';
 import { livePreviewState } from './renderState';
@@ -57,9 +57,9 @@ export function editorLineNumbers(markdown = false): Extension {
       this.view.scrollDOM.style.setProperty('--number-width', entry.borderBoxSize[0].inlineSize + 'px');
     });
     constructor(readonly view: EditorView) {
-      this.stop = subscribeLineNumbers(() => this.configure());
+      this.stop = subscribeDocumentViewSettings(() => this.configure());
       this.configure();
-      void ensureLineNumbers();
+      void ensureDocumentViewSettings();
     }
     update() { this.configure(); }
     private configure() {

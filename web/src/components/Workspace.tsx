@@ -5,6 +5,7 @@ import { activateNavigation } from '../lib/activeEditor';
 import { workspaceContent } from '../lib/workspaceContent';
 import { paneDropTarget } from '../lib/tabDrag';
 import { subscribePaneDrag } from '../lib/useTabPointerDrag';
+import PageTabNav from './PageTabNav';
 import GraphView from './GraphView';
 import Icon from './Icon';
 import StatusBar from './StatusBar';
@@ -99,6 +100,7 @@ function WorkspacePane({ path, navigationId, tabId, active = true }: { path: str
   const hidden = active === false;
   return <div className={`pane${hidden ? '' : ` ${navigationId}-pane`}`} data-view-id={hidden ? undefined : navigationId} hidden={hidden} tabIndex={-1}
     onPointerDownCapture={() => activateNavigation(navigationId)} onFocusCapture={() => activateNavigation(navigationId)}>
+    {active && !/\.(md|markdown)$/i.test(path) && <PageTabNav viewId={navigationId} />}
     <button className="tool-btn pane-close" onClick={() => void close(navigationId)} title={isHomepagePath(path) && navigationId === 'split' ? '关闭分屏' : '关闭标签页'}>
       <Icon name="x" size={16} />
     </button>
@@ -196,6 +198,7 @@ export default function Workspace() {
         style={splitTracks}>
         {(!activePath || activeIsHome) && (
           <div className="empty-state" data-view-id="main" tabIndex={-1} onPointerDownCapture={() => activateNavigation('main')} onFocusCapture={() => activateNavigation('main')}>
+            <PageTabNav viewId="main" />
             <WorkspaceLauncher key={activePath} />
           </div>
         )}
@@ -208,6 +211,7 @@ export default function Workspace() {
         {tabs.filter(tab => isWebViewerPath(tab.path)).sort((a, b) => a.path.localeCompare(b.path)).map(tab => {
           const pane = tab.path === activePath ? 'main' : tab.path === splitPath ? 'split' : undefined;
           return <div key={tab.path} className={`pane webviewer-pane${pane ? ' ' + pane + '-pane' : ''}`} data-view-id={pane} hidden={!pane} tabIndex={-1}>
+            {pane && <PageTabNav viewId={pane} />}
             <WebViewerTab id={tab.path} url={tab.webUrl ?? ''} active={!!pane} />
           </div>;
         })}

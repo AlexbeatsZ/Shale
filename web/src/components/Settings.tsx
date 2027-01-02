@@ -48,7 +48,7 @@ import { useDialogEscape } from '../lib/useDialogEscape';
 import { pagePalette } from '../lib/pageColors';
 import { pageDefaults, documentAppearance, typingPointerGuardDelay, UiSettingsSchema, type UiSettings } from '../../../server/src/contracts/uiSettings';
 import { FilePlacementSchema, type FilePlacement } from '../../../server/src/contracts/filePlacement';
-import { ensureLineNumbers, useLineNumbers, type LineNumberStyle } from '../lib/lineNumberSettings';
+import { useHeadingNavigation, useLineNumbers, type LineNumberStyle } from '../lib/documentViewSettings';
 import { saveMarkdownSyntax, MARKDOWN_SYNTAX_PATH, type MarkdownSyntaxState } from '../lib/markdownSyntax';
 import { formatUserError } from '../lib/userError';
 import type { MarkdownSyntaxOptions } from '@shale/markdown-core';
@@ -896,11 +896,23 @@ function EditorSettings() {
   const viewMode = useStore(state => state.defaultViewMode);
   const lineNumbers = useLineNumbers();
   const [error, setError] = useState('');
-  useEffect(() => { void ensureLineNumbers(); }, []);
+  const headingNavigation = useHeadingNavigation();
+  const [headingError, setHeadingError] = useState('');
   return <div>
     <h2>编辑器</h2>
     <NativeVimSettings />
     <SettingGroup title="文档视图">
+      <Row name="右侧标题导航" desc="按正文顺序排列。标题层级越深，刻度越短。" error={headingError}>
+        <select className="text-input" aria-label="右侧标题导航" value={headingNavigation} onChange={event => {
+          setHeadingError('');
+          void api.putSettings({ ui: { headingNavigation: event.target.value } })
+            .catch(cause => setHeadingError(`保存失败：${formatUserError(cause)}`));
+        }}>
+          <option value="h1">仅 H1</option>
+          <option value="h1-h6">H1–H6（不含 H7）</option>
+          <option value="all">全部标题（H1–H7）</option>
+        </select>
+      </Row>
       <Row name="行号" desc="仅在编辑时显示。混合行号在当前行显示绝对行号，其余行显示相对距离，上方为负，下方为正。" error={error}>
         <select className="text-input" aria-label="行号" value={lineNumbers} onChange={event => {
           setError('');

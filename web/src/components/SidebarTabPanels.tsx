@@ -5,6 +5,7 @@ import { sharedApp, subscribePlugins, pluginRevision } from '../lib/plugins';
 import type { SidebarTab } from '../lib/sidebarTabs';
 import { openFragment } from '../lib/fragmentNavigation';
 import { WorkspaceDocumentTab } from './WorkspaceFile';
+import PageTabNav from './PageTabNav';
 import GraphView from './GraphView';
 import Icon from './Icon';
 import BookmarksPanel from './BookmarksPanel';
@@ -53,6 +54,8 @@ export default function SidebarTabPanels({ side, open }: { side: 'left' | 'right
   const tabs = allTabs.filter(tab => (tab.side ?? 'right') === side);
   const tab = tabs.find(tab => tab.id === activeId);
   return <>
+    {open && tab && tab.type !== 'markdown' && !(tab.type === 'file' && /\.(md|markdown)$/i.test(tab.state.file))
+      && <PageTabNav viewId={'sidebar:' + tab.id} />}
     {/* Notes and web pages carry their own title/toolbar; the rail closes them. */}
     {tab && !['webviewer', 'markdown', 'file'].includes(tab.type) && <div className="sidebar-tab-header"><Icon name={tab.icon} size={16} /><span>{tab.title}</span>
       <button className="tool-btn" title="关闭标签页" aria-label={side === 'left' ? '关闭左侧标签页' : '关闭右侧标签页'} onClick={() => void useStore.getState().closeTab('sidebar:' + tab.id)}><Icon name="x" size={16} /></button></div>}

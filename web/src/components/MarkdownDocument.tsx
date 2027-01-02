@@ -2,6 +2,8 @@ import Whiteboard from './Whiteboard';
 import { isBoard } from '../lib/board';
 import { useSyncConflict } from '../lib/syncConflicts';
 import { agentPage } from '@shale/markdown-core';
+import { NoteHeadingNav } from './HeadingNav';
+import PageTabNav from './PageTabNav';
 import AgentPage from './AgentPage';
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useLoaderReveal } from '../lib/contentReveal';
@@ -114,6 +116,7 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
   const agent = !aggregate && !reading && !embedded && !fragment && agentPage(analysis);
   if (agent && (explicit ?? modeOverride ?? 'live') === 'live' && !snapshot.conflict)
     return <AgentPage doc={session} context={numberedContext} page={agent} active={active} tabId={tabId} source={() => setMode('source')} />;
+  const navigation = active !== false && !aggregate && !embedded && !fragment;
   const view = <MarkdownView snapshot={displayed} documentSession={session} analysis={range ? fragmentAnalysis(analysis, range.from, range.to) : analysis} mode={reading ? 'reading' : mode} context={numberedContext}
     footer={!aggregate && !embedded && !fragment && /\.(md|markdown)$/i.test(session.id)
       ? <div className="note-footer-body"><BacklinksPanel path={session.id} /><OutgoingPanel path={session.id} /></div> : undefined}
@@ -134,7 +137,11 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
     data-virtual-loading={editorView ? undefined : true}>
     {snapshot.conflict && (embedded || fragment) && <p className="editor-error" role="alert">此文件在磁盘上有另一个版本，保存已暂停；请在原文件中逐块审阅。</p>}
     {view}
-  </div> : view;
+  </div> : <>
+    {view}
+    {navigation && editorView && <NoteHeadingNav model={analysis} view={editorView} viewId={navigationId} />}
+    {navigation && <PageTabNav viewId={navigationId} agent={!!agent} />}
+  </>;
 }
 
 const fragments = new WeakMap<ReturnType<typeof analyzeMarkdown>, Map<string, ReturnType<typeof analyzeMarkdown>>>();

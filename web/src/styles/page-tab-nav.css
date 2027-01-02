@@ -1,0 +1,109 @@
+.page-tab-nav {
+  --dot-hit: 32px;
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  max-height: calc(100% - 24px);
+  width: var(--dot-hit);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  user-select: none;
+  color: var(--md-sys-color-on-surface);
+}
+.page-tab-nav:is(:hover, :focus-within, [data-dragging=true]) {
+  width: max-content;
+  max-width: calc(100% - 40px);
+}
+.page-tab-nav button {
+  display: flex;
+  width: 100%;
+  position: relative;
+  height: 28px;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  align-items: center;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+.page-tab-nav .agent-tab-new svg {
+  flex: none;
+  margin-inline: calc((var(--dot-hit) - 18px) / 2);
+  color: var(--dot-color, currentColor);
+  opacity: .8;
+}
+.page-tab-nav .agent-tab-new:is(:hover, :focus-visible) svg { opacity: 1; }
+.page-tab-nav .agent-tab-new:disabled { cursor: default; opacity: .38; }
+.page-tab-nav button[aria-current]::after {
+  content: '';
+  flex: none;
+  margin-inline: calc((var(--dot-hit) - 6px) / 2);
+  width: 6px;
+  height: 6px;
+  background: var(--dot-color, currentColor);
+  border-radius: 50%;
+  opacity: .36;
+  transition: transform 100ms ease, opacity 100ms ease;
+}
+.page-tab-nav button[aria-current=true]::after { transform: scale(1.4); opacity: 1; }
+.page-tab-nav button:hover::after { transform: scale(1.65); opacity: 1; }
+.page-tab-nav button span {
+  flex: 0 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: var(--md-sys-color-surface-container-high);
+  border-radius: 7px;
+  font: var(--ui-type-label);
+  line-height: 22px;
+  padding: 0 9px;
+  color: inherit;
+}
+.page-tab-nav:not(:hover, :focus-within, [data-dragging=true]) span { display: none; }
+.page-tab-nav button:is(:hover, :focus-visible, [data-moving=true]) span {
+  background: var(--md-sys-color-on-surface);
+  color: var(--md-sys-color-surface);
+}
+.page-tab-nav button[data-moving=true] { cursor: grabbing; }
+.page-tab-nav button[data-insert]::before {
+  content: '';
+  position: absolute;
+  inset: 0 5px auto;
+  height: 2px;
+  background: var(--md-sys-color-primary);
+}
+.page-tab-nav button[data-insert=after]::before { top: auto; bottom: 0; }
+@container (width < 780px) {
+  .agent-page:has(.page-tab-nav) .agent-log-inner { padding-left: max(32px, 4.5cqi); }
+}
+@media (pointer: coarse) {
+  .page-tab-nav { --dot-hit: 40px; }
+  .page-tab-nav button { height: 44px; }
+  .agent-page:has(.page-tab-nav) .agent-log-inner { padding-left: max(40px, 4.5cqi); }
+}
+.page-tab-nav [role=group] + [role=group] { margin-top: 12px; }
+.page-tab-nav [data-group]:not([data-group=ungrouped]) button[aria-current=false]:not(:hover)::after { opacity: .62; }
+.page-tab-nav button:focus-visible::after { outline: 1px solid currentColor; outline-offset: 2px; }
+.editor-area > .empty-state, .sidebar-note { position: relative; }
+.page-tab-nav:not(.agent-tab-nav) { --dot-hit: 24px; }
+@media (pointer: coarse) {
+  .page-tab-nav:not(.agent-tab-nav) { --dot-hit: 30px; }
+}
+/* Leave the fold controls and line numbers a separate hit area on narrow pages. */
+.sidebar-note { container-type: inline-size; }
+@container (width < 800px) {
+  .markdown-source-view:has(~ .page-tab-nav) > .cm-editor > .cm-scroller {
+    padding-inline-start: 25px;
+    --file-margins: 32px;
+  }
+  .sidebar-note > .markdown-source-view:has(~ .heading-nav) > .cm-editor > .cm-scroller > .cm-content {
+    padding-inline-end: 32px;
+  }
+  .text-source-view > .cm-editor > .cm-scroller { padding-inline-start: 16px; }
+}

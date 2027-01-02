@@ -28,7 +28,7 @@ export interface NavigationLocation {
 export interface LinkIntent { disposition?: 'current' | 'background' | 'sidebar' | 'side'; source?: EditorView; viewId?: string; focus?: boolean; line?: number }
 export interface NavigationRequest extends LinkIntent {
   fragment?: string; range?: SourceSpan; text?: string; location?: NavigationLocation; history?: boolean;
-  scrollOnly?: boolean;
+  scrollOnly?: boolean; align?: 'start' | 'center';
 }
 export type NavigationResult = { status: 'opened'; location: NavigationLocation } | { status: 'missing' | 'cancelled' };
 type Binding = { id: string; full: boolean };
@@ -147,7 +147,7 @@ function reveal(view: EditorView, request: NavigationRequest): NavigationResult 
   if (!request.scrollOnly) effects.push(setHighlight.of(restored ? null : { range: { from, to }, inline: target?.kind === 'reference' || !!request.range }));
   const footer = target?.kind === 'footnote' && view.state.field(livePreviewReadonly) && !context.footnoteBody;
   const scrollAnchor = footer ? view.state.doc.length : restored?.scrollAnchor === undefined ? from : Math.max(0, Math.min(view.state.doc.length, restored.scrollAnchor + restoredDelta - offset));
-  effects.push(EditorView.scrollIntoView(scrollAnchor, { y: restored ? 'start' : 'center' }));
+  effects.push(EditorView.scrollIntoView(scrollAnchor, { y: restored ? 'start' : request.align ?? 'center' }));
   view.dispatch({ selection: request.scrollOnly ? undefined : { anchor: from, head: restored?.head === undefined ? from : Math.max(0, Math.min(view.state.doc.length, restored.head + restoredDelta - offset)) }, effects });
   if (footer) view.requestMeasure({ read: () => view.dom.querySelector<HTMLElement>('[data-footnote-target="' + CSS.escape(request.fragment!) + '"]'),
     write: element => element?.scrollIntoView({ block: 'center' }) });

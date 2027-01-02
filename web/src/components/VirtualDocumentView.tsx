@@ -15,6 +15,7 @@ import { usePdfZoom } from '../lib/pdf/zoom';
 import { openPagedMenu } from '../lib/pdf/menu';
 import { PageSlot } from './PdfViewer';
 import MarkdownView from './MarkdownView';
+import VirtualOutlinePanel from './VirtualOutlinePanel';
 import { MarkdownDocument } from './MarkdownDocument';
 import { useExistingDocumentSnapshot } from '../lib/useDocumentSession';
 import type { ViewMode } from '../lib/store';
@@ -631,5 +632,6 @@ export default function VirtualDocumentView({ document, viewId = 'main', tabId }
     {snapshot.configuration
       ? <VirtualTextEditor path={document.path + '/.virtual-document.json'} reader={reader} mode="source" configuration />
       : <ContinuousReader key={snapshot.stream + sourceIdentity} reader={reader} />}
+    {!snapshot.configuration && <VirtualOutlinePanel reader={reader} rail />}
   </section>;
 }

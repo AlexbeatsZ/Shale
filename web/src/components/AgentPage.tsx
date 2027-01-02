@@ -5,7 +5,7 @@ import { agentTitle } from '../lib/agentTabs';
 import { ContextUsage, AccountQuotas, AccountManagerButton } from './AgentUsage';
 import AgentModelTest from './AgentModelTest';
 import AgentTurnNav, { scrollToTurn } from './AgentTurnNav';
-import AgentTabNav from './AgentTabNav';
+import PageTabNav from './PageTabNav';
 import { AgentInquiryForm, AgentPlan } from './AgentInteraction';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
@@ -971,7 +971,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
         if (next) useStore.getState().setTabPosition(positionKey, next);
       }
     }} />
-    {active && !isFloating && <AgentTabNav path={doc.id} viewId={context.navigationId ?? 'main'} />}
+    {active && !isFloating && <PageTabNav agent viewId={context.navigationId ?? 'main'} />}
     <div className="agent-dock">
       {scrolledUp && (page.messages.length > 0 || !!partial) && (
         <button type="button" className="agent-scroll-bottom" title="滚动到底部" aria-label="滚动到底部" onClick={scrollToBottom}>

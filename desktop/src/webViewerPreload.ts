@@ -78,3 +78,42 @@ window.addEventListener('keydown', event => {
   event.preventDefault(); event.stopImmediatePropagation();
   if (!event.repeat) ipcRenderer.send('webviewer:excerpt-key', excerpt.epoch, selection.markdown());
 }, true);
+
+// Keep element references in the isolated guest. The shell only needs labels
+// and the index of a heading in the current document.
+if (window === window.top) {
+  const selector = 'h1,h2,h3,h4,h5,h6';
+  let targets: HTMLElement[] = [];
+  let timer: number | undefined;
+  function publish() {
+    timer = undefined;
+    targets = [];
+    const marks = [];
+    for (const node of document.querySelectorAll<HTMLElement>(selector)) {
+      if (node.isContentEditable || node.closest('[hidden],[aria-hidden="true"]') || !node.getClientRects().length) continue;
+      const text = node.innerText.trim().replace(/\s+/g, ' ').slice(0, 200);
+      if (!text) continue;
+      targets.push(node);
+      marks.push({ text, level: Number(node.tagName[1]) });
+      if (targets.length === 2000) break;
+    }
+    ipcRenderer.sendToHost('webviewer:headings', marks);
+  }
+  window.addEventListener('DOMContentLoaded', () => {
+    publish();
+    new MutationObserver(records => {
+      if (timer !== undefined) return;
+      for (const record of records) {
+        const parent = record.target instanceof Element ? record.target : record.target.parentElement;
+        if (!parent?.closest(selector) && ![...record.addedNodes, ...record.removedNodes].some(node =>
+          node instanceof Element && (node.matches(selector) || node.querySelector(selector)))) continue;
+        timer = window.setTimeout(publish, 250);
+        break;
+      }
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  }, { once: true });
+  ipcRenderer.on('webviewer:jump-heading', (_event, index: number) => {
+    const heading = targets[index];
+    if (heading?.isConnected) heading.scrollIntoView({ block: 'start' });
+  });
+}

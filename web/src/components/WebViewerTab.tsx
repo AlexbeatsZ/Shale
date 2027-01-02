@@ -10,6 +10,7 @@ import { formatUserError } from '../lib/userError';
 import { useActivePage } from '../lib/useActivePage';
 import { sharedApp } from '../lib/plugins';
 import { subscribeSearch } from '../lib/search';
+import { HeadingRail } from './HeadingNav';
 import Icon from './Icon';
 import LoadingIndicator from './LoadingIndicator';
 
@@ -27,6 +28,8 @@ export default function WebViewerTab({ id, url, active, sidebar = false, viewId:
   const guest = useRef<WebviewTag>();
   const navigate = useRef<(target: string, retry?: boolean) => void>();
   const opened = useRef(false);
+  const [marks, setMarks] = useState<{ text: string; level: number }[]>([]);
+  const [heading, setHeading] = useState(-1);
   const [address, setAddress] = useState(url);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -151,12 +154,21 @@ export default function WebViewerTab({ id, url, active, sidebar = false, viewId:
       start();
       flush();
     };
+    view.addEventListener('ipc-message', event => {
+      if (destroyed || event.channel !== 'webviewer:headings') return;
+      const items = event.args[0];
+      if (!Array.isArray(items) || items.length > 2000 || !items.every(item =>
+        typeof item?.text === 'string' && item.text.length <= 200 && Number.isInteger(item.level) && item.level >= 1 && item.level <= 6)) return;
+      setMarks(items);
+      setHeading(-1);
+    });
     view.addEventListener('did-attach', () => {
       attached = true;
       flush();
     });
     view.addEventListener('did-start-navigation', event => {
       if (!event.isMainFrame || event.isInPlace || !current(event.url)) return;
+      setMarks([]);
       expected = event.url;
       start();
     });
@@ -260,5 +272,10 @@ export default function WebViewerTab({ id, url, active, sidebar = false, viewId:
     </form>
     {error && <p className="editor-error" role="alert">{error}</p>}
     <div ref={host} className="webviewer-content" />
+    {active && mountGuest && !error && <HeadingRail marks={marks} current={heading} jump={index => {
+      select();
+      setHeading(index);
+      void guest.current?.send('webviewer:jump-heading', index).catch(() => setMarks([]));
+    }} />}
   </section>;
 }

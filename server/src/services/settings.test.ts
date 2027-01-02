@@ -107,6 +107,15 @@ describe('document appearance in existing UI settings', () => {
     await settings.updateSettings(draft => { draft.ui.fileLineWidth = 900; });
     expect((await settings.getSettings()).ui.fileLineWidth).toBe(900);
   });
+  it('defaults the title rail to H1 and persists the three available depths', async () => {
+    expect((await settings.getSettings()).ui.headingNavigation).toBe('h1');
+    for (const depth of ['h1-h6', 'all', 'h1'] as const) {
+      await settings.updateSettings(draft => { draft.ui.headingNavigation = depth; });
+      vi.resetModules(); settings = await import('./settings');
+      expect((await settings.loadSettings()).ui.headingNavigation).toBe(depth);
+    }
+    expect(UiSettingsSchema.safeParse({ headingNavigation: 'h8' }).success).toBe(false);
+  });
   it('persists line number styles and rejects unsupported values without losing settings', async () => {
     await settings.getSettings();
     for (const style of ['absolute', 'relative', 'off'] as const) {

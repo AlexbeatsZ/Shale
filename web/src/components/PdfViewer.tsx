@@ -3,6 +3,7 @@ import type { PdfSession } from '../lib/pdf/session';
 import { activatePdfSession, usePagedSession, usePdfSnapshot } from '../lib/pdf/react';
 import { bindPageNavigation } from '../lib/fragmentNavigation';
 import { parsePagedReference } from '@shale/markdown-core';
+import { PdfHeadingNav } from './HeadingNav';
 import PdfPage, { usePdfVisible } from './PdfPage';
 import { PagedToolbar, usePagedToolbar } from './PagedToolbar';
 import { scrollToPdfPage, usePagedNavigation } from '../lib/pdf/navigation';
@@ -173,6 +174,7 @@ function Reader({ session, viewId, tabId }: { session: PdfSession; viewId: strin
       {state.status === 'ready' && Array.from({ length: state.pageCount }, (_, index) =>
         <PageSlot key={index} session={session} page={index + 1} width={width} root={viewport} />)}
     </div>
+    <PdfHeadingNav outline={state.outline} page={state.currentPage} go={session.goToPage} />
   </section>;
 }
 

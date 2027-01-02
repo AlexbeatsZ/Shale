@@ -4,7 +4,10 @@ import { useBoardPenKeys } from '../lib/boardPenKeys';
 import { isAndroid } from '../lib/platform';
 import { EditorView } from '@codemirror/view';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer } from 'react';
-import type { DocumentSession, SourceChange } from '@shale/markdown-core';
+import { HeadingRail } from './HeadingNav';
+import { useHeadingLimit } from '../lib/documentViewSettings';
+import PageTabNav from './PageTabNav';
+import { extractMetadata, type DocumentSession, type SourceChange } from '@shale/markdown-core';
 import type { RenderContext } from '../lib/renderContext';
 import { nativeVimDisabled } from '../lib/nativeVim';
 import { boardReader, blockLine, cell, editBlock, fragment, inkLine, inside, enclosesInk, moved, snap, type BoardItem, type Block, pointerAction, rectangle } from '../lib/board';
@@ -389,7 +392,25 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     <button key={name} type="button" title={label} aria-label={label} aria-pressed={pressed} disabled={off}
       onClick={action}><Icon name={name} size={20}/></button>;
   const step=(z:number)=>setCamera(zoom(cam,z,size.w/2,size.h/2));
-  return <div ref={root} tabIndex={0} className="whiteboard" data-tool={current}
+  const limit = useHeadingLimit();
+  const marks = useMemo(() => {
+    if (active === false) return [];
+    return textItems.flatMap(({ block }) => extractMetadata(block.source).headings
+      .filter(h => h.level <= limit).map(h => ({ ...h, block })))
+      .sort((a,b) => a.block.y - b.block.y || a.block.x - b.block.x || a.from - b.from);
+  }, [textItems, limit, active]);
+  const [location, setLocation] = useState<string>();
+  const identity = (mark: typeof marks[number]) => mark.block.id + ':' + mark.from;
+  const jump = (index: number) => {
+    const mark = marks[index], block = mark.block;
+    const host = root.current?.querySelector<HTMLElement>(`[data-block="${block.id}"] .cm-editor`);
+    const editor = host && EditorView.findFromDOM(host);
+    const offset = editor ? editor.lineBlockAt(mark.from).top + editor.contentDOM.offsetTop : 0;
+    setCamera({ ...cam, x: Math.max(96, (size.w - block.width * c.z) / 2) - block.x * c.z,
+      y: size.h * 0.22 - (block.y + offset) * c.z });
+    setLocation(identity(mark));
+  };
+  return <><div ref={root} tabIndex={0} className="whiteboard" data-tool={current}
     style={{backgroundPosition:c.x+'px '+c.y+'px',backgroundSize:cell*c.z+'px '+cell*c.z+'px'}}
     onPointerDownCapture={down} onPointerMove={move} onPointerUpCapture={up}
     onContextMenu={e=>{if (!(e.target as Element).closest('.cm-host')) e.preventDefault();}}
@@ -459,5 +480,10 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       {button('minus','缩小',()=>step(cam.z/1.2),undefined,locked)}
       {button(locked?'lock':'unlock',locked?'解锁缩放':'锁定缩放',()=>setLocked(!locked),locked)}
     </div>
-  </div>;
+  </div>
+    {active !== false && <>
+      <PageTabNav viewId={context.navigationId ?? 'main'} />
+      <HeadingRail marks={marks} current={marks.findIndex(m => identity(m) === location)} jump={jump} />
+    </>}
+  </>;
 }

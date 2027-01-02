@@ -13,7 +13,7 @@ import DocumentTabIndicator from './DocumentTabIndicator';
 import Icon from './Icon';
 import { centralTabUnits } from '../lib/workspaceTabs';
 import { paneTabKey, tabKey } from '../lib/tabIdentity';
-import { groupColorValue, groupDescription } from '../lib/tabGroups';
+import { groupBorder, groupDescription } from '../lib/tabGroups';
 import { toggleTabSelection } from '../lib/tabMenu';
 
 type Pane = 'main' | 'split';
@@ -297,7 +297,7 @@ export default function WorkspaceTabs() {
     const close = () => void (view ? closePane(view) : closeTab(key));
     const asUnit = unitKey !== undefined;
     return (
-      <div key={view ? `${view}:${key}` : key} data-tab-path={tab.path} data-tab-id={key} data-tab-group={tab.groupColor} data-pane={view}
+      <div key={view ? `${view}:${key}` : key} data-tab-path={tab.path} data-tab-id={key} {...groupBorder(tab)} data-pane={view}
         {...(asUnit ? unitDragProps(unitKey) : {})}
         className={`tab${selected ? ' active is-focused' : ''}`
           + `${view && hint?.mode === 'pane' && hint.view === view ? ' is-drop-target' : ''}`
@@ -306,7 +306,6 @@ export default function WorkspaceTabs() {
           + `${selectedTabs.includes(key) ? ' is-multiselected' : ''}`
           + `${floatingDrag.dockHover?.beforeKey === key ? ' is-float-drop-before' : ''}`
           + `${justDockedKey === key ? ' is-just-docked' : ''}`}
-        style={{ ['--tab-group-color' as string]: groupColorValue(tab) }}
         role="tab" aria-selected={selected} aria-description={groupDescription(tabs, tab) || undefined} tabIndex={selected ? 0 : -1}
         onClick={event => { if (isTabMultiselect(event)) toggleTabSelection(key); else { useStore.getState().setSelectedTabs([]); void selectTab(key); } }}
         onContextMenu={(event) => {

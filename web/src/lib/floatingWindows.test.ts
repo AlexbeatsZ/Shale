@@ -107,8 +107,7 @@ describe('floatingWindows geometry and persistence', () => {
       y: 81,
       width: 440,
       height: 500,
-      groupColor: 'blue',
-      groupOrder: 2,
+      groups: { blue: 2 },
     });
 
     const withWeb = restoreFloatingWindows([

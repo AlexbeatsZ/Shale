@@ -3,7 +3,7 @@ import { useStore } from '../lib/store';
 import Icon from './Icon';
 import DocumentTabIndicator from './DocumentTabIndicator';
 import { toggleTabSelection } from '../lib/tabMenu';
-import { groupColorValue, groupDescription } from '../lib/tabGroups';
+import { groupBorder, groupDescription } from '../lib/tabGroups';
 import { sidebarFilePath, sidebarTabKey, tabSide } from '../lib/workspaceTabs';
 import { isTabMultiselect, openWorkspaceTabMenu } from '../lib/workspaceTabMenu';
 import { TAB_INSERT_DWELL_MS, TAB_TOUCH_LIFT_MS, paneDropTarget } from '../lib/tabDrag';
@@ -103,9 +103,8 @@ export default function SidebarTabRail({ side }: { side: 'left' | 'right' }) {
     <div ref={rail} className="ribbon-tabs" role="tablist" aria-label={`${label}标签页`} aria-orientation="vertical">
       {tabs.map((tab, index) => {
         const key = sidebarTabKey(tab);
-        return <button key={key} data-tab-id={key} data-tab-group={tab.groupColor} role="tab" aria-selected={activeId === tab.id}
+        return <button key={key} data-tab-id={key} {...groupBorder(tab)} role="tab" aria-selected={activeId === tab.id}
           title={[tab.title, groupDescription(tabs, tab)].filter(Boolean).join(' · ')}
-          style={{ ['--tab-group-color' as string]: groupColorValue(tab) }}
           aria-label={tab.title} className={`${activeId === tab.id ? 'active' : ''}${selected.includes(key) ? ' is-multiselected' : ''}${hint?.key === key ? ' is-drop-' + hint.mode : ''}`}
           onPointerDown={event => {
             if (event.pointerType !== 'mouse') return touchStart(event, key);

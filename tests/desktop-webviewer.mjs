@@ -450,6 +450,9 @@ try {
   assert.deepEqual(await evaluateGuest('[typeof require, typeof process, typeof shaleDesktop, window.opener === null]'),
     ['undefined', 'undefined', 'undefined', true]);
   assert.equal(await evaluateGuest(`fetch(${JSON.stringify(new URL('/healthz', page.url()).href)}, { mode: 'no-cors' }).then(() => true, () => false)`), false);
+  await evaluateGuest(`document.body.insertAdjacentHTML('beforeend', '<div style="height:1800px"></div><h2>第二节</h2>')`);
+  await right.getByRole('button', { name: '跳转到 第二节' }).click({timeout: 5000});
+  await expect.poll(() => evaluateGuest('window.scrollY')).toBeGreaterThan(0);
   await evaluateGuest('document.querySelector("a").click()');
   await expect(address).toHaveValue(origin + '/second');
   await right.getByRole('button', { name: '后退', exact: true }).click();

@@ -1,3 +1,4 @@
+import { groupMembers } from './tabGroups';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const host = vi.hoisted(() => ({ read: vi.fn(), write: vi.fn(), remove: vi.fn(), tree: vi.fn(), saveDraft: vi.fn(), getUiState: vi.fn(), putUiState: vi.fn(), mutations: 0, navigation: 'main' }));
@@ -57,12 +58,13 @@ describe('workspace persistence acknowledgements', () => {
     host.getUiState.mockResolvedValue({ tabs, activePath: 'A.md', activeTabId: 'tab:copy', selectedTabs: ['A.md'] });
     await workspace.useStore.getState().loadUiState();
     expect(workspace.useStore.getState().panes.main.tabId).toBe('tab:copy');
-    expect(workspace.useStore.getState().tabs).toEqual(tabs);
+    const migrated = tabs.map(({ groupColor, groupOrder, ...tab }) => ({ ...tab, groups: { [groupColor]: groupOrder } }));
+    expect(workspace.useStore.getState().tabs).toEqual(migrated);
     expect(workspace.useStore.getState().selectedTabs).toEqual([]);
     workspace.useStore.getState().setSelectedTabs(['tab:copy']);
     workspace.useStore.getState().setTabGroup(['tab:copy'], 'red');
     await workspace.flushWorkspaceState();
-    expect(host.putUiState.mock.calls.at(-1)?.[0]).toMatchObject({ activeTabId: 'tab:copy', tabs: [tabs[0], { ...tabs[1], groupColor: 'red', groupOrder: 0 }] });
+    expect(host.putUiState.mock.calls.at(-1)?.[0]).toMatchObject({ activeTabId: 'tab:copy', tabs: [migrated[0], { ...migrated[1], groups: { blue: 0, red: 0 } }] });
     expect(host.putUiState.mock.calls.at(-1)?.[0]).not.toHaveProperty('selectedTabs');
   });
 
@@ -160,7 +162,7 @@ describe('workspace persistence acknowledgements', () => {
     expect(get().panes.main.tabId).not.toBe(get().panes.split.tabId);
   });
 
-  it('prefers another Agent Page over a group neighbor, including when the conversation is still unloaded', async () => {
+  it('uses the explicit group when closing a chat and does not read unrelated tabs', async () => {
     const { newAgentPage } = await import('@shale/markdown-core');
     const get = workspace.useStore.getState, s = get();
     await s.openFile('neighbor.md');
@@ -168,11 +170,11 @@ describe('workspace persistence acknowledgements', () => {
     host.read.mockImplementation(async () => ({ content: newAgentPage(), revision: 'base', vault: 'fixture' }));
     await s.openToSide('chat.md');
     await s.navigate('background.md', { disposition: 'background' });
-    const background = get().tabs.at(-1)!.id;
     expect(documents.get('background.md')).toBeUndefined();
     s.setTabGroup(['chat.md', 'neighbor.md'], 'blue');
     await s.closeTab('chat.md');
-    expect(get().panes).toMatchObject({ main: { path: 'other.pdf' }, split: { path: 'background.md', tabId: background } });
+    expect(get().panes).toMatchObject({ main: { path: 'other.pdf' }, split: { path: 'neighbor.md' } });
+    expect(documents.get('background.md')).toBeUndefined();
     expect(get().tabs.map(t => t.path)).toEqual(['neighbor.md', 'other.pdf', 'background.md']);
   });
 
@@ -248,7 +250,7 @@ describe('workspace persistence acknowledgements', () => {
     expect(workspace.useStore.getState().panes.main.path).toBe('C.md');
     await s.swapGroupedTab(-1);
     expect(workspace.useStore.getState().panes.main.path).toBe('D.md');
-    expect(workspace.useStore.getState().tabs.filter(tab => tab.groupColor).sort((a,b) => a.groupOrder! - b.groupOrder!).map(tab => tab.path)).toEqual(['C.md', 'A.md', 'D.md']);
+    expect(groupMembers(workspace.useStore.getState().tabs, 'blue').map(tab => tab.path)).toEqual(['C.md', 'A.md', 'D.md']);
   });
 
   it('restores PDF dark properties and persists subsequent changes through the shared workspace state', async () => {
@@ -667,7 +669,7 @@ describe('return a sidebar page to the center', () => {
     expect(get().panes.main.tabId).toBe('A.md');
     expect(get().splitDirection).toBe('down');
     expect(get().leftActiveId).toBe('neighbor');
-    expect(get().tabs[1]).toMatchObject({ path:'A.md',groupColor:'green' });
+    expect(get().tabs[1]).toMatchObject({ path:'A.md',groups:{green:0} });
     expect(workspace.viewModeFor(get(),'split')).toBe('reading');
     expect(documents.get('A.md')).toBe(session);
     await s.moveSidebarToCenter('sidebar:neighbor','main');
@@ -688,62 +690,48 @@ describe('return a sidebar page to the center', () => {
   });
 });
 
-describe('agent page navigation', () => {
-  beforeEach(async () => {
-    const { newAgentPage } = await import('@shale/markdown-core');
-    host.read.mockResolvedValue({ content: newAgentPage(), revision: 'base', vault: 'fixture' });
-  });
-
-  it('swaps a single page, preserves independent order across restart and removes the last view only', async () => {
+describe('shared page navigation', () => {
+  it('persists independent orders without scanning restored documents or moving the strip', async () => {
     const get = workspace.useStore.getState, s = get();
     await s.loadUiState();
-    for (const path of ['C.md','A.md','B.md']) await s.openFile(path);
-    await s.switchAgentTab('main', 'C.md');
+    const paths = ['C.md','A.md','B.md'];
+    for (const path of paths) await s.openFile(path);
+    s.setTabGroup(paths, 'blue');
+    s.setTabGroup(['A.md','C.md'], 'green');
+    await s.showGroupMember('main', 'C.md');
     expect(get().panes.main.path).toBe('C.md');
-    expect(get().tabs.map(tab => tab.path)).toEqual(['B.md','A.md','C.md']);
-    expect(get().markdownTabOrder).toEqual(['C.md','A.md','B.md']);
-    s.moveAgentTab('B.md', 'C.md');
+    s.reorderGroup('B.md', 'C.md', 'blue');
     await workspace.flushWorkspaceState();
     host.getUiState.mockResolvedValue(host.putUiState.mock.calls.at(-1)![0]);
     await s.loadUiState();
-    expect(get().markdownTabOrder).toEqual(['B.md','C.md','A.md']);
-    await s.duplicateTab('A.md');
-    const copy = get().panes.main.tabId!;
-    await s.closeTab(copy);
-    expect(get().markdownTabOrder).toEqual(['B.md','C.md','A.md']);
-    await s.closeTab('A.md');
-    expect(get().markdownTabOrder).toEqual(['B.md','C.md']);
+    expect(get().tabs.map(t => t.path)).toEqual(paths);
+    expect(groupMembers(get().tabs, 'blue').map(t => t.path)).toEqual(['B.md','C.md','A.md']);
+    expect(groupMembers(get().tabs, 'green').map(t => t.path)).toEqual(['A.md','C.md']);
   });
 
-  it('sorts unknown openings by title and exchanges only the requested members of two split groups', async () => {
+  it('adds a homepage to just the selected colour in the same pane, retaining it on launch', async () => {
     const get = workspace.useStore.getState, s = get();
-    host.getUiState.mockResolvedValue({ tabs: ['Z.md','A.md','folder/B.md','D.md'].map(path => ({ path })),
-      activePath: 'Z.md', splitPath: 'A.md', parkedSplits: [{ main: 'folder/B.md', side: 'D.md' }] });
-    await s.loadUiState();
-    expect(get().markdownTabOrder).toEqual(['A.md','folder/B.md','D.md','Z.md']);
-    await s.switchAgentTab('split','folder/B.md');
-    expect(get().panes).toMatchObject({ main: {path:'Z.md'}, split:{path:'folder/B.md'} });
-    expect(get().parkedSplits[0]).toMatchObject({ main:'A.md', mainId:'A.md', side:'D.md' });
-    await s.switchAgentTab('split','Z.md');
-    expect(get().panes).toMatchObject({ main:{path:'folder/B.md'}, split:{path:'Z.md'} });
-    await s.showTab('D.md');
-    expect(get().panes).toMatchObject({ main:{path:'A.md'}, split:{path:'D.md'} });
+    await s.openFile('A.md');
+    await s.openToSide('B.md');
+    s.setTabGroup(['B.md'], 'red');
+    s.setTabGroup(['B.md'], 'blue');
+    await s.addGroupMember('split', 'blue');
+    expect(get().panes.split.path).toMatch(/^home:/);
+    expect(get().panes.main.path).toBe('A.md');
+    await s.openFile('C.md', true, 'split');
+    expect(get().tabs.find(t => t.path === 'C.md')?.groups).toEqual({ blue: 1 });
+    expect(get().tabs.find(t => t.path === 'B.md')?.groups).toEqual({ red: 0, blue: 0 });
   });
 
-  it('keeps both sidebar slots and the central pane valid across exchanges', async () => {
+  it('adds a new sidebar slot without replacing its source or crossing strips', async () => {
     const get = workspace.useStore.getState, s = get();
-    await s.openFile('C.md');
     await s.openSidebarTab('left','markdown',{ file:'A.md' },'a');
     await s.openSidebarTab('right','markdown',{ file:'B.md' },'b');
-    await s.switchAgentTab('sidebar:a','B.md');
-    expect(get().rightTabs.map(t => t.state.file)).toEqual(['B.md','A.md']);
-    await s.switchAgentTab('main','A.md');
-    expect(get().rightTabs.map(t => t.state.file)).toEqual(['B.md','C.md']);
-    expect(get().panes.main).toMatchObject({ path:'A.md', tabId:'A.md' });
-    expect(get().tabs.map(tab => tab.path)).toEqual(['A.md']);
-    await s.switchAgentTab('sidebar:b','A.md');
-    expect(get().panes.main.path).toBe('C.md');
-    expect(get().markdownTabOrder).toEqual(['C.md','A.md','B.md']);
+    s.setTabGroup(['sidebar:a'], 'blue');
+    await s.addGroupMember('sidebar:a', 'blue');
+    expect(get().rightTabs.find(t => t.id === get().leftActiveId)).toMatchObject({ type:'empty', groups:{ blue:1 } });
+    expect(get().rightTabs.find(t => t.id === 'a')?.state.file).toBe('A.md');
+    expect(get().rightActiveId).toBe('b');
   });
 });
 
@@ -814,7 +802,7 @@ describe('tab reading positions', () => {
     expect(get().tabs.map(t => t.path)).toContain(get().panes.split.path);
   });
 
-  it('prefers another unreserved Agent Page when deleting an Agent Page in split view', async () => {
+  it('uses the explicit group when deleting an Agent Page in split view', async () => {
     const { newAgentPage } = await import('@shale/markdown-core');
     const get = workspace.useStore.getState, s = get();
     await s.openFile('neighbor.md');
@@ -826,11 +814,11 @@ describe('tab reading positions', () => {
     }));
     await s.openToSide('chat.md');
     await s.navigate('background.md', { disposition: 'background' });
-    const background = get().tabs.at(-1)!.id;
     s.setTabGroup(['chat.md', 'neighbor.md'], 'blue');
 
     await s.removePath('chat.md');
-    expect(get().panes).toMatchObject({ main: { path: 'other.pdf' }, split: { path: 'background.md', tabId: background } });
+    expect(get().panes).toMatchObject({ main: { path: 'other.pdf' }, split: { path: 'neighbor.md' } });
+    expect(documents.get('background.md')).toBeUndefined();
     expect(get().tabs.map(t => t.path)).toEqual(['neighbor.md', 'other.pdf', 'background.md']);
   });
 
