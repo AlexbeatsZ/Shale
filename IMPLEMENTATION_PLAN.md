@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2027-01-02（Android 大库搜索与白板）
+Cập nhật lần cuối: 2027-01-02（白板配色）
+
+- [x] PRD 1.231 白板复用文档页面色和媒体反色，验证切换配色时的图片、笔迹和单页导出。
 
 - [x] PRD 1.230 降低大库常驻内存，跳过白板笔迹，验证平板冷启动与搜索。
 
@@ -1495,6 +1497,7 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
 
 ### Nhật ký tiến độ
 
+- 2027-01-02 PRD 1.231 白板和导出使用笔记页面色，切换配色时更新自动笔色及带反色标记的图片。
 - 2027-01-02 PRD 1.230 修复平板大库启动内存溢出，0.2.108 验证真实搜索与文件读取。
 - 2027-01-02 PRD 1.229 接入 AndroidX Ink 预览和预测，验证连续书写、压感擦除、撤销、蓝色笔迹和抬笔交接。
 - 2027-01-02 PRD 1.228 完成单页 PDF 导出，Mac 0.2.106 验证长笔记、学习对话和整张白板。

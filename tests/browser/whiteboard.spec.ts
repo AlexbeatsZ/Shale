@@ -1,8 +1,11 @@
 import { test, expect } from './test';
 import type { Page } from '@playwright/test';
+import path from 'node:path';
 
-async function openBoard(page: Page) {
-  let ui = {}, content = '---\nshale-board: 1\n---\n\n';
+const { PNG } = require(path.join(path.dirname(require.resolve('playwright-core/package.json')), 'lib/utilsBundle.js'));
+
+async function openBoard(page: Page, body = '') {
+  let ui = {}, content = '---\nshale-board: 1\n---\n\n' + body;
   await page.route('**/api/**', async route => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/vault-identity' || path === '/api/writing') return route.fallback();
@@ -28,9 +31,14 @@ async function openBoard(page: Page) {
     const React = react.default ?? react, doc = await documents.open('board.md');
     const host = document.createElement('div');
     document.getElementById('root')!.hidden = true;
-    host.style.cssText = 'position:fixed;inset:0;--font-text-size:16px;--document-surface:white;--text-normal:#161616;--interactive-accent:#295f48';
+    host.className = 'theme-light';
+    host.style.cssText = 'position:fixed;inset:0;--font-text-size:16px';
     document.body.append(host);
-    const context = { reportError(message:string) { throw Error(message); } };
+    const context = {
+      sourcePath: 'board.md', tags: async () => [], properties: async () => [],
+      files: () => ['board-image.png'], rawUrl: () => '/board-image.png',
+      reportError(message:string) { throw Error(message); },
+    };
     function Board() {
       React.useSyncExternalStore(doc.subscribe,()=>doc.snapshot);
       return React.createElement(Whiteboard,{doc,context,readOnly:false,active:true});
@@ -224,4 +232,61 @@ test('Android previews receive only down and handoff, retain old ink and cancel 
   expect(await pixel(0,450,250)).toBeGreaterThan(0);
   expect(await pixel(0,450,360)).toBeGreaterThan(0);
   expect(await calls()).toHaveLength(4);
+});
+
+test('board paper, automatic ink and dark images follow live document colors', async ({page}) => {
+  await page.route('**/board-image.png', route => route.fulfill({ contentType:'image/svg+xml',
+    body:'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="white"/></svg>' }));
+  const {board,pen,content} = await openBoard(page, '<!-- block abc 160 96 480 -->\n'
+    + '![[board-image.png|适配#dark]] ![[board-image.png|原图]]\n<!-- end abc -->\n');
+  const dark = board.locator('[data-image-dark] > img');
+  const plain = board.locator('.cm-image-wrap:not([data-image-dark]) > img');
+  const expectInk = (channel:number) => expect.poll(() => board.locator(':scope > canvas').first()
+    .evaluate((el:HTMLCanvasElement, expected) => {
+      const [r,g,b,a] = el.getContext('2d')!.getImageData(450,350,1,1).data;
+      return a ? Math.max(...[r,g,b].map(value => Math.abs(value-expected))) : Infinity;
+    },channel)).toBeLessThanOrEqual(2);
+  await expect(board).toHaveCSS('background-color','rgb(255, 255, 255)');
+  await expect(dark).toHaveCSS('filter','none');
+  await board.getByTitle('钢笔',{exact:true}).click();
+  await board.getByRole('slider',{name:'笔宽'}).press('End');
+  await board.getByLabel('关闭工具设置').click();
+  await pen('mousePressed',400,350);
+  await pen('mouseMoved',500,350);
+  await pen('mouseReleased',520,350);
+  await expectInk(34);
+  await expect.poll(content).toContain('<!-- ink');
+  const saved = content();
+  await board.evaluate(el => el.parentElement!.className = 'theme-dark');
+  await expect(board).toHaveCSS('background-color','rgb(30, 30, 30)');
+  await expect(dark).toHaveCSS('filter',/invert\(0.882353\) hue-rotate\(180deg\)/);
+  await expectInk(218);
+  const setPaper = (color:string) => page.evaluate(async color => {
+    const load = (name:string) => import(name);
+    const {pageColorsCss} = await load('/src/lib/pageColors.ts');
+    document.getElementById('shale-page-colors')?.remove();
+    const style = document.createElement('style');
+    style.id = 'shale-page-colors';
+    style.textContent = pageColorsCss('#f8f4e8',color);
+    document.head.append(style);
+  },color);
+  await setPaper('#182028');
+  await expect(board).toHaveCSS('background-color','rgb(24, 32, 40)');
+  await expect(dark).toHaveCSS('filter',/url\(/);
+  await expect(plain).toHaveCSS('filter','none');
+  const image = PNG.sync.read(await dark.screenshot());
+  const at = (Math.floor(image.height/2) * image.width + Math.floor(image.width/2)) * 4;
+  for (const [i,channel] of [24,32,40].entries()) expect(Math.abs(image.data[at+i]-channel)).toBeLessThanOrEqual(2);
+  await board.getByTitle('钢笔',{exact:true}).click();
+  const sample = board.getByLabel('笔触预览');
+  await expect(sample).toHaveCSS('background-color','rgb(24, 32, 40)');
+  // The page itself can be bright even while the app stays in dark mode.
+  await setPaper('#ffffff');
+  await expect(dark).toHaveCSS('filter','none');
+  await expectInk(0);
+  await expect.poll(() => sample.evaluate((el:HTMLCanvasElement) => el.getContext('2d')!.fillStyle)).toBe('#000000');
+  await board.evaluate(el => el.parentElement!.className = 'theme-light');
+  await expect(board).toHaveCSS('background-color','rgb(248, 244, 232)');
+  await expectInk(34);
+  expect(content()).toBe(saved);
 });

@@ -356,6 +356,11 @@ test('print measures a long whiteboard block and keeps vector ink and the grid i
     const { renderContext } = await import('/src/lib/renderContext.ts');
     const { EditorView } = await import('/node_modules/.vite/deps/@codemirror_view.js');
     const context = EditorView.findFromDOM(document.querySelector('[data-slot="0"] .cm-editor')).state.facet(renderContext);
+    const { pageColorsCss } = await import('/src/lib/pageColors.ts');
+    document.body.classList.add('theme-dark');
+    const colors = document.createElement('style');
+    colors.textContent = pageColorsCss(undefined, '#182028');
+    document.head.append(colors);
     const ink = inkLine('a', [{ x: -928, y: -12000, pressure: 0.6, time: 0 }], false, 'blue');
     const block = blockLine('b', 128, 10400, 320, 'line\n'.repeat(120) + 'BoardEnd');
     const inspect = async (text: string) => {
@@ -363,6 +368,7 @@ test('print measures a long whiteboard block and keeps vector ink and the grid i
       try {
         const root = prepared.frame.contentDocument!.querySelector<HTMLElement>('.print-board')!;
         return {
+          paper: getComputedStyle(root).backgroundColor, exportColor: prepared.backgroundColor,
           size: [root.offsetWidth, root.offsetHeight], grid: getComputedStyle(root).backgroundSize,
           ink: root.querySelector(':scope > svg path')?.getAttribute('fill'),
           last: root.textContent!.includes('BoardEnd'), gaps: root.querySelectorAll('.cm-gap').length,
@@ -373,6 +379,7 @@ test('print measures a long whiteboard block and keeps vector ink and the grid i
     return { blank: await inspect(boardHeader), dot: await inspect(boardHeader + ink), full: await inspect(boardHeader + ink + block) };
   });
   expect(result.blank.size).toEqual([576, 448]);
+  expect(result.full).toMatchObject({ paper: 'rgb(24, 32, 40)', exportColor: '#182028' });
   expect(result.dot).toMatchObject({ size: [96, 96], grid: '16px 16px', ink: '#185abd', scaled: false });
   expect(result.full).toMatchObject({ grid: '16px 16px', ink: '#185abd', last: true, gaps: 0, scaled: true });
   expect(result.full.size[1]).toBeGreaterThan(26000);

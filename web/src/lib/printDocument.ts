@@ -212,11 +212,13 @@ export async function preparePrintDocument(
     style.textContent = buildPrintStyles(initialBg, isDark);
     doc.head.appendChild(style);
 
+    const board = isBoard(snapshot.text);
     const host = doc.createElement('div');
-    host.className = themeClass;
+    // The board paints directly on this node. Inherit the theme from body so
+    // the UI surface on .theme-dark/.theme-light cannot override its paper.
+    if (!board) host.className = themeClass;
     doc.body.appendChild(host);
 
-    const board = isBoard(snapshot.text);
     const model = board ? undefined : options.analysis ?? analyzeMarkdown(snapshot.text, snapshot.id, snapshot.version);
     const page = model && agentPage(model);
     let layoutBoard: ReturnType<typeof mountPrintBoard> | undefined;

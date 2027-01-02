@@ -25,12 +25,11 @@ function subscribeTheme(doc: Document, host: HTMLElement, listener: () => void) 
     const theme = new MutationObserver(changed);
     const observed = new Set<Element>();
     const observe = (host: HTMLElement) => {
-      for (const element of new Set([doc.body, host.closest('.theme-light,.theme-dark') ?? doc.body])) {
+      for (const element of new Set([doc.documentElement, doc.body, host.closest('.theme-light,.theme-dark') ?? doc.body])) {
         if (observed.has(element)) continue;
         observed.add(element); theme.observe(element, { attributes: true, attributeFilter: ['class', 'style'] });
       }
     };
-    observe(host);
     doc.addEventListener('load', changed, true);
     doc.defaultView!.addEventListener('embed-properties-changed', changed);
     watch = { listeners, observe, stop: () => {
@@ -42,11 +41,23 @@ function subscribeTheme(doc: Document, host: HTMLElement, listener: () => void) 
     } };
     watches.set(doc, watch);
   }
+  watch.observe(host);
   watch.listeners.add(listener);
   return () => {
     watch!.listeners.delete(listener);
     if (!watch!.listeners.size) { watch!.stop(); watches.delete(doc); }
   };
+}
+
+/** Canvas pixels retain the old ink after CSS changes. Skip unrelated media loads. */
+export function watchCanvasColor(canvas: HTMLCanvasElement, repaint: () => void) {
+  let color = getComputedStyle(canvas).color;
+  return subscribeTheme(canvas.ownerDocument, canvas, () => {
+    const next = getComputedStyle(canvas).color;
+    if (next === color) return;
+    color = next;
+    repaint();
+  });
 }
 
 function backgroundRgb(element: HTMLElement): Rgb {

@@ -15,6 +15,7 @@ import { boardReader, blockLine, cell, editBlock, fragment, inkLine, inside, enc
 import { brushFor, drawInk, drawStoredInk, HoldToStraighten, inkColors, intersectsInk, penWidth, PressureDwell, quantize, unitsPerMm, type Point } from '../lib/boardInk';
 import { host as nativeHost } from '../lib/host';
 import { isAndroid } from '../lib/platform';
+import { watchCanvasColor } from '../lib/mediaFilter';
 import { boardPin } from '../lib/boardPin';
 import { useStore } from '../lib/store';
 import MarkdownView from './MarkdownView';
@@ -140,10 +141,8 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     const el = root.current!;
     const observer = new ResizeObserver(() => setSize({w:el.clientWidth,h:el.clientHeight,font:parseFloat(getComputedStyle(el).fontSize)}));
     observer.observe(el); observer.observe(el.querySelector('.board-em')!);
-    const theme = new MutationObserver(()=>repaint(v=>v+1));
-    theme.observe(document.body,{attributes:true,attributeFilter:['class','style']});
-    theme.observe(document.documentElement,{attributes:true,attributeFilter:['class','style']});
-    return () => { observer.disconnect(); theme.disconnect(); };
+    const stopColor = watchCanvasColor(paper.current!, () => repaint(v => v + 1));
+    return () => { observer.disconnect(); stopColor(); };
   },[]);
   useEffect(() => {
     const host = root.current!;

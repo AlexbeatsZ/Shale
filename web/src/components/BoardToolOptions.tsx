@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { BoardTools } from '../../../server/src/contracts/uiSettings';
 import { brushFor, drawInk, inkColors } from '../lib/boardInk';
+import { watchCanvasColor } from '../lib/mediaFilter';
 import Icon from './Icon';
 
 export const optionNames = { pencil: '钢笔', eraser: '整笔橡皮', lasso: '套索', hand: '抓手' };
@@ -10,14 +11,18 @@ function PenSample({ tools }: { tools: BoardTools }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const canvas = ref.current!, ctx = canvas.getContext('2d')!;
-    ctx.setTransform(2,0,0,2,0,0);
-    ctx.clearRect(0,0,240,46);
-    ctx.fillStyle = tools.color === 'auto' ? getComputedStyle(canvas).color : inkColors[tools.color];
     const points = Array.from({ length: 101 }, (_, i) => ({
       x: 12 + i * 2.16, y: 23 + Math.sin(i * Math.PI / 20) * 12,
       pressure: .2 + .78 * Math.sin(i * Math.PI / 100), time: i * 6,
     }));
-    drawInk(ctx, points, false, brushFor(tools));
+    const paint = () => {
+      ctx.setTransform(2,0,0,2,0,0);
+      ctx.clearRect(0,0,240,46);
+      ctx.fillStyle = tools.color === 'auto' ? getComputedStyle(canvas).color : inkColors[tools.color];
+      drawInk(ctx, points, false, brushFor(tools));
+    };
+    paint();
+    if (tools.color === 'auto') return watchCanvasColor(canvas, paint);
   }, [tools]);
   return <canvas ref={ref} width={480} height={92} aria-label="笔触预览" />;
 }
