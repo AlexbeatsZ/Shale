@@ -6,7 +6,7 @@ export interface PagedReference {
 }
 
 export function isPagedDocumentPath(path: string): boolean {
-  return /\.(?:pdf|pptx?)$/i.test(path);
+  return /\.pdf$/i.test(path);
 }
 
 export function validPageRect(rect: unknown): rect is PageRect {
@@ -26,7 +26,7 @@ export function parsePagedReference(path: string, fragment: string): PagedRefere
   if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(page)) return;
   const object = params.get('object'), region = params.get('rect');
   if (object !== null) {
-    if (region !== null || !/\.pdf$/i.test(path) || !/^image-[1-9]\d*$/.test(object)) return;
+    if (region !== null || !/^image-[1-9]\d*$/.test(object)) return;
     return { page, object };
   }
   if (region === null) return { page };

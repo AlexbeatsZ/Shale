@@ -191,7 +191,7 @@ describe('workspace persistence acknowledgements', () => {
     expect(get().panes.main.tabId).toBe(group);
     await s.navigate('other.md', { disposition: 'background' });
     await documents.open('other.md');
-    await s.navigate('group.pptx', { disposition: 'background' });
+    await s.navigate('next.pdf', { disposition: 'background' });
     const next = get().tabs.at(-1)!.id!;
     s.setTabGroup([next], 'red');
     await s.closePane('main');

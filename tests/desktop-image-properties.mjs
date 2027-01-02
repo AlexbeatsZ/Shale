@@ -284,9 +284,9 @@ try {
   await wheel(pdfPage, -180);
   await expect.poll(async () => (await pdfPage.boundingBox()).width).toBeGreaterThan(standaloneWidth);
   await expect(pdfPage.locator('.pdf-page-surface')).toHaveAttribute('data-pdf-dark', 'true');
-  await command('切换 PDF / PPT 反色');
+  await command('切换 PDF 反色');
   await expect(pdfPage.locator('.pdf-page-surface')).not.toHaveAttribute('data-pdf-dark');
-  await command('切换 PDF / PPT 反色');
+  await command('切换 PDF 反色');
   await expect(pdfPage.locator('.pdf-page-surface')).toHaveAttribute('data-pdf-dark', 'true');
   await expect(pdfPage.locator('canvas')).toHaveCSS('filter', /invert/);
   await page.screenshot({ path: path.join(evidence, 'native-pdf-zoom-dark.png') });
@@ -354,9 +354,9 @@ try {
   assert(await continuous.evaluate(element => element.scrollWidth > element.clientWidth), 'Enlarged virtual pages must remain horizontally reachable');
   await recordVirtualGeometry('before-dark-command');
   await expect(virtualPage.locator('.pdf-page-surface')).toHaveAttribute('data-pdf-dark', 'true');
-  await command('切换 PDF / PPT 反色');
+  await command('切换 PDF 反色');
   await expect(virtualPage.locator('.pdf-page-surface')).not.toHaveAttribute('data-pdf-dark');
-  await command('切换 PDF / PPT 反色');
+  await command('切换 PDF 反色');
   await expect(virtualPage.locator('.pdf-page-surface')).toHaveAttribute('data-pdf-dark', 'true');
   await expect(virtualPage.locator('canvas')).toHaveCSS('filter', /invert/);
   await expect(virtualPage.locator('.pdf-page-surface.is-ready')).toBeInViewport();

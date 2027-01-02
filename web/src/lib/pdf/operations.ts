@@ -1,9 +1,8 @@
 import { vaultRequestIdentity } from '../api';
-import { acquirePdfResource, PdfResource } from './resource';
+import { acquirePdfResource } from './resource';
 import { assertLive } from './queue';
 import type { PdfOutlineEntry } from './types';
-import { isPagedDocument, isPresentation } from './documentResource';
-import { pagedEmbed, validPageRect, type PagedReference } from '@shale/markdown-core';
+import { isPagedDocumentPath, pagedEmbed, validPageRect, type PagedReference } from '@shale/markdown-core';
 import { drawReference, pdfImages } from './projection';
 
 type PdfInput = { path: string; pages?: number[]; max_chars_per_page?: number; width?: number;
@@ -14,12 +13,9 @@ let busy = false;
 /** Uses the native reader's resource/worker/queues without changing workspace tabs. */
 export async function runPdfOperation(name: string, input: PdfInput, data?: Uint8Array): Promise<object> {
   if (busy) throw new Error('文档工具正在处理另一个请求，请稍后重试');
-  if (!input || typeof input.path !== 'string' || !isPagedDocument(input.path)) throw new Error('无效分页文档请求');
+  if (!input || typeof input.path !== 'string' || !isPagedDocumentPath(input.path)) throw new Error('无效分页文档请求');
   busy = true;
   const controller = new AbortController(), { signal } = controller;
-  // Opening a legacy .ppt may parse many slides and embedded media on the
-  // first request. Keep a generous transport guard and let the agent's idle
-  // deadline handle a genuinely stuck renderer.
   const timeout = setTimeout(() => controller.abort(), 300000);
   let release: (() => void) | undefined;
   const work = async () => {
@@ -39,7 +35,7 @@ export async function runPdfOperation(name: string, input: PdfInput, data?: Uint
     if (input.object !== undefined && (input.rect || !/^image-[1-9]\d*$/.test(input.object))) throw Error('无效图片对象');
     if ((input.rect || input.object) && (name !== 'shale_render_pdf_pages' || input.pages?.length !== 1))
       throw Error('请指定单页渲染');
-    const base = { page_count: total, text_source: isPresentation(input.path) ? 'slide-text-layer' : 'pdf-text-layer', ocr: false };
+    const base = { page_count: total, text_source: 'pdf-text-layer', ocr: false };
     const citation = (ref: PagedReference) => data ? {} : { reference: pagedEmbed(input.path, ref) };
     let result: object;
     if (name === 'shale_list_pdf_images') {
@@ -81,25 +77,17 @@ export async function runPdfOperation(name: string, input: PdfInput, data?: Uint
       const start = checkPage(input.start_page ?? 1), end = Math.min(total, start + (input.page_count ?? 50) - 1);
       if (name === 'shale_get_pdf_metadata') {
         const sizes = [];
-        let info: Record<string, unknown> = {};
-        if (!(resource instanceof PdfResource)) {
-          for (let page = start; page <= end; page++) sizes.push({ page, aspect_ratio: resource.pageRatio ? 1 / resource.pageRatio : undefined });
-          info = { format: 'presentation' };
-        } else {
-          const pdf = resource;
-          const source = await pdf.ready;
-          const metadata = await source.getMetadata();
-          info = Object.fromEntries(Object.entries(metadata.info as Record<string, unknown>).slice(0, 50)
-            .map(([key, value]) => [key, typeof value === 'string' ? value.slice(0, 2000) : typeof value === 'number' || typeof value === 'boolean' ? value : null]));
-          const labels = await source.getPageLabels();
-          for (let page = start; page <= end; page++) {
-            assertLive(signal);
-            sizes.push(await pdf.withPage(page, async proxy => {
-              const viewport = proxy.getViewport({ scale: 1 });
-              return { page, width_points: viewport.width, height_points: viewport.height, rotation: proxy.rotate,
-                label: labels?.[page - 1]?.slice(0, 200) ?? null };
-            }));
-          }
+        const metadata = await document.getMetadata();
+        const info = Object.fromEntries(Object.entries(metadata.info as Record<string, unknown>).slice(0, 50)
+          .map(([key, value]) => [key, typeof value === 'string' ? value.slice(0, 2000) : typeof value === 'number' || typeof value === 'boolean' ? value : null]));
+        const labels = await document.getPageLabels();
+        for (let page = start; page <= end; page++) {
+          assertLive(signal);
+          sizes.push(await resource.withPage(page, async proxy => {
+            const viewport = proxy.getViewport({ scale: 1 });
+            return { page, width_points: viewport.width, height_points: viewport.height, rotation: proxy.rotate,
+              label: labels?.[page - 1]?.slice(0, 200) ?? null };
+          }));
         }
         let count = 0, outlineTruncated = false;
         const boundOutline = (items: PdfOutlineEntry[], depth = 0): PdfOutlineEntry[] => {

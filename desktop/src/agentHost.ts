@@ -12,7 +12,6 @@ import { accessStore, packsDirectory } from './agentAccess';
 import { prepareFolder, saveArtifact } from './agentWorkspace';
 import { webReferences } from './agentWeb';
 import { pdfClient } from './agentVisual';
-import { convertLegacyPpt } from './agentOffice';
 import { AgentQuestions } from './agentInteraction';
 import { openRuntime } from './agentRuntime';
 import { collectSources, continuationMode, continuationStore, continuationAdvice, splitContinuation } from './agentContinuation';
@@ -253,10 +252,9 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
   handle('local-document', async (_win, requested: unknown) => {
     const file = await localPath(requested);
     const stat = await fs.stat(file);
-    if (!stat.isFile() || stat.size > 64 * 1024 * 1024 || !/\.(?:pdf|pptx?)$/i.test(file))
+    if (!stat.isFile() || stat.size > 64 * 1024 * 1024 || !/\.pdf$/i.test(file))
       throw Error('文档文件无效或超过 64 MiB。');
-    const converted = await convertLegacyPpt(file, AbortSignal.timeout(300000));
-    return { path: converted ? 'document.pdf' : 'document' + path.extname(file).toLowerCase(), data: converted ?? new Uint8Array(await fs.readFile(file)) };
+    return { path: 'document.pdf', data: new Uint8Array(await fs.readFile(file)) };
   });
   handle('open-local', async (_win, requested: unknown) => {
     await openExistingPath(await localPath(requested));

@@ -1,7 +1,6 @@
 import type { PDFPageProxy } from 'pdfjs-dist';
 import type { PagedReference } from '@shale/markdown-core';
-import type { PagedDocumentResource } from './documentResource';
-import { PdfResource } from './resource';
+import type { PdfResource } from './resource';
 import { assertLive, pdfRenderQueue } from './queue';
 
 interface BitmapData {
@@ -22,8 +21,7 @@ async function pageImages(page: PDFPageProxy) {
   return images;
 }
 
-export async function pdfImages(resource: PagedDocumentResource, page: number, signal: AbortSignal) {
-  if (!(resource instanceof PdfResource)) throw Error('仅 PDF 支持图片对象');
+export async function pdfImages(resource: PdfResource, page: number, signal: AbortSignal) {
   return pdfRenderQueue.run(() => resource.withPage(page, async proxy => {
     const images = await pageImages(proxy);
     assertLive(signal);
@@ -82,13 +80,12 @@ async function drawObject(page: PDFPageProxy, object: string, canvas: HTMLCanvas
 }
 
 /** Same projection for notes, link previews and the agent. Never writes an attachment. */
-export async function drawReference(resource: PagedDocumentResource, ref: PagedReference,
+export async function drawReference(resource: PdfResource, ref: PagedReference,
   canvas: HTMLCanvasElement, width: number, signal: AbortSignal) {
   const { page, rect, object } = ref;
   if (page > (await resource.ready).numPages) throw Error('页码超出范围');
   assertLive(signal);
   if (object) {
-    if (!(resource instanceof PdfResource)) throw Error('仅 PDF 支持图片对象');
     return pdfRenderQueue.run(() => resource.withPage(page, proxy =>
       drawObject(proxy, object, canvas, width, AbortSignal.any([signal, resource.lifetime.signal]))), signal);
   }

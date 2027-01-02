@@ -81,7 +81,7 @@ export async function describeVirtualDocuments(tree: TreeNode): Promise<TreeNode
       const source = await readVirtualManifest(node.path);
       if (!source) return;
       const streams = resolveVirtualStreams(source.manifest, folderSources(node)).filter(stream => stream.files.length);
-      if (!streams.length) throw failure('没有符合任何分组的 Markdown、PDF 或 PPT 来源');
+      if (!streams.length) throw failure('没有符合任何分组的 Markdown 或 PDF 来源');
       node.virtualDocument = { path: node.path, title: source.manifest.title, revision: source.revision,
         streams: streams.map(stream => ({ ...stream, files: stream.files.map(relative => {
           const filePath = node.path + '/' + relative, file = files.get(filePath), note = catalog.notes.get(filePath);
@@ -99,8 +99,8 @@ export function defaultVirtualManifest(folder: TreeNode): VirtualManifest {
   const sources = folderSources(folder), index = /(?:^|[ /])索引\.md$/i;
   const markdown = sources.some(file => index.test(file)) ? '(?<!(?:^|[ /])索引)\\.(?:md|markdown)$' : '\\.(?:md|markdown)$';
   // Every stream is written even when currently empty: empty streams stay hidden until matching files arrive.
-  const streams = [{ title: 'MD', pattern: markdown }, { title: 'PDF', pattern: '\\.pdf$' }, { title: 'PPT', pattern: '\\.pptx?$' }];
-  if (!sources.length) throw failure('此文件夹没有 Markdown、PDF 或 PPT 来源');
+  const streams = [{ title: 'MD', pattern: markdown }, { title: 'PDF', pattern: '\\.pdf$' }];
+  if (!sources.length) throw failure('此文件夹没有 Markdown 或 PDF 来源');
   return { title: folder.name, streams };
 }
 

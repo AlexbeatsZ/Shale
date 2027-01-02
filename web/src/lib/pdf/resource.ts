@@ -3,10 +3,8 @@ import { api, request, vaultRequestIdentity } from '../api';
 import { assertLive, aborted, pdfRenderQueue, pdfTextQueue } from './queue';
 import { pageText, type PdfPageText } from './text';
 import type { PdfOutlineEntry } from './types';
-import type { PagedDocumentResource } from './documentResource';
-import { isPresentation } from './documentResource';
 
-export class PdfResource implements PagedDocumentResource {
+export class PdfResource {
   readonly lifetime = new AbortController();
   private pages = new Map<number, { promise: Promise<PDFPageProxy>; uses: number }>();
   private texts = new Map<number, Promise<PdfPageText>>();
@@ -139,28 +137,20 @@ export class PdfResource implements PagedDocumentResource {
   }
 }
 
-const resources = new Map<string, { resource: PagedDocumentResource; users: number }>();
+const resources = new Map<string, { resource: PdfResource; users: number }>();
 export async function acquirePdfResource(path: string, signal: AbortSignal, data?: Uint8Array) {
   const vault = await vaultRequestIdentity();
   assertLive(signal);
   if (data) {
     // Host-authorized local files must never enter the shared Vault path cache.
-    const Resource = isPresentation(path) ? (await import('../ppt/resource')).PptResource : PdfResource;
-    assertLive(signal);
-    const resource = new Resource(path, vault, '', data);
+    const resource = new PdfResource(path, vault, '', data);
     return { resource, release: () => { void resource.destroy(); } };
   }
   const key = `${vault}\0${path}`;
   let entry = resources.get(key);
   if (!entry) {
-    const Resource = isPresentation(path) ? (await import('../ppt/resource')).PptResource : PdfResource;
-    assertLive(signal);
-    // The dynamic import may yield while another pane acquires this same file.
-    entry = resources.get(key);
-    if (!entry) {
-      entry = { resource: new Resource(path, vault, api.rawUrl(path)), users: 0 };
-      resources.set(key, entry);
-    }
+    entry = { resource: new PdfResource(path, vault, api.rawUrl(path)), users: 0 };
+    resources.set(key, entry);
   }
   entry.users++;
   let released = false;

@@ -10,7 +10,6 @@ import { useStore, viewKey } from '../lib/store';
 import { registerTabPositionFlusher, type PagedTabPosition } from '../lib/tabPositions';
 import { capturePagedPosition } from '../lib/tabPositionBindings';
 import { usePdfZoom } from '../lib/pdf/zoom';
-import { pagedDocumentLabel } from '../lib/pdf/documentResource';
 import { openPagedMenu } from '../lib/pdf/menu';
 import LoadingIndicator from './LoadingIndicator';
 import { useContentReveal } from '../lib/contentReveal';
@@ -22,7 +21,7 @@ export function PageSlot({ session, page, width, root, anchorWithin, onLayoutScr
 }) {
   const host = useRef<HTMLDivElement>(null);
   const visible = usePdfVisible(root, host);
-  const [ratio, setRatio] = useState(session.resource?.pageRatio ?? 792 / 612);
+  const [ratio, setRatio] = useState(792 / 612);
   const previous = useRef({ width, ratio });
   useLayoutEffect(() => {
     const prev = previous.current;
@@ -181,6 +180,6 @@ export default function PdfViewer({ path, viewId = 'main', tabId }: { path: stri
   const stale = useStore(state => state.vaultSessionStale);
   const session = usePagedSession(path, viewId);
   if (stale) return <div className="pdf-message editor-error" role="alert">仓库已切换，请重新加载应用；当前已打开的内容暂时保留。</div>;
-  if (!session) return <p className="pdf-message" role="status"><LoadingIndicator label={`正在打开 ${pagedDocumentLabel(path)}`} /></p>;
+  if (!session) return <p className="pdf-message" role="status"><LoadingIndicator label="正在打开 PDF" /></p>;
   return <Reader key={path + viewId} session={session} viewId={viewId} tabId={tabId} />;
 }

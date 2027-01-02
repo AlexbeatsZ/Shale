@@ -6,7 +6,7 @@ export function currentPdf() {
   return currentPdfFor(state.currentPath(), state.currentViewId());
 }
 export const pdfFilterCommand = {
-  id: 'pdf:toggle-dark', title: '切换 PDF / PPT 反色（深色背景适配）',
+  id: 'pdf:toggle-dark', title: '切换 PDF 反色（深色背景适配）',
   available: () => !!currentPdf(),
   run: () => currentPdf()?.toggleDark(),
 };

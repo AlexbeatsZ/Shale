@@ -198,7 +198,7 @@ test('a genuine Vault conflict still invalidates the workspace and hides attachm
     try { await fixture.flushWorkspaceState(); } catch (error) { return String(error); }
   });
   expect(message).toContain('Vault 已切换');
-  await expect(page.locator('#pdf-fixture [role="alert"]').filter({ hasText: 'Vault 已切换' })).toBeVisible();
+  await expect(page.locator('#pdf-fixture [role="alert"]').filter({ hasText: '仓库已切换' })).toBeVisible();
   await expect(page.locator('#pdf-fixture .pdf-viewer canvas')).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).pdfFixture.messages.some((text: string) => text.includes('工作区保存失败')))).toBe(true);
 });

@@ -206,7 +206,7 @@ async function main() {
     app.use((req, res, next) => {
       // Chromium workers use the session's default UA, independently of the
       // native page's override. Their bundled entry scripts still belong here.
-      const workerAsset = req.get('Sec-Fetch-Dest') === 'worker' && /^\/assets\/(?:worker-|pdf\.worker\.)[\w.-]+\.(?:js|mjs)$/.test(req.path);
+      const workerAsset = req.get('Sec-Fetch-Dest') === 'worker' && /^\/assets\/pdf\.worker\.[\w.-]+\.(?:js|mjs)$/.test(req.path);
       if (req.path !== '/javascript-widget-runtime.js' && !workerAsset && !/\bShale(?:Desktop|Android)\b/.test(req.get('User-Agent') ?? '')) {
         res.sendStatus(404);
         return;

@@ -237,7 +237,7 @@ export default function RightSidebar({ open }: { open: boolean; onTheme?: () => 
       {presented && !activeId && rightPanel === 'outline' && (virtual ? <VirtualOutlinePanel reader={virtual} /> : pdf ? <PdfOutlinePanel session={pdf} /> : <OutlinePanel />)}
       {presented && !activeId && rightPanel === 'minimap' && (virtual ? <VirtualThumbnailsPanel reader={virtual} /> : pdf ? <PdfThumbnailsPanel session={pdf} />
         : path && MD_RE.test(path) ? <MarkdownMinimap key={viewId + ':' + path} path={path} viewId={viewId} />
-        : <div className="panel-empty">打开 Markdown、PDF 或 PPT 查看缩略图</div>)}
+        : <div className="panel-empty">打开 Markdown 或 PDF 查看缩略图</div>)}
       {presented && !activeId && rightPanel === 'variables' && <BoxedEquationsPanel path={path} viewId={viewId} reader={virtual} />}
       {presented && !activeId && rightPanel === 'mcp' && <McpPanel />}
       </SidebarPanelState>

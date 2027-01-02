@@ -395,8 +395,7 @@ export async function callOperation(name: OperationName, raw: unknown): Promise<
     case 'shale_search_pdf_text':
     case 'shale_list_pdf_images': {
       const file = visible(args.path);
-      if (!isPagedDocumentPath(file)) fail('文档工具仅支持 PDF、PPT 与 PPTX 文件', 400);
-      if ((name === 'shale_list_pdf_images' || args.object) && !/\.pdf$/i.test(file)) fail('仅 PDF 支持图片对象', 400);
+      if (!isPagedDocumentPath(file)) fail('文档工具仅支持 PDF 文件', 400);
       if (args.rect !== undefined && !validPageRect(args.rect)) fail('无效矩形区域', 400);
       if ((args.rect || args.object) && (name !== 'shale_render_pdf_pages' || args.pages?.length !== 1 || (args.rect && args.object)))
         fail('局部区域或图片对象必须单页渲染且不能同时指定', 400);

@@ -25,10 +25,10 @@ node desktop/scripts/setup-agent-remote.mjs \
 
 ## 工具与权限边界
 
-每次调用复核连接、仓库与本机学习助手权限；空闲 30 分钟释放会话与终端。HTTP 服务端 `requestTimeout` 为 360 秒，以兼容 `.ppt`/`.mojian` 首次导出、命令执行和委托模型推理。
+每次调用复核连接、仓库与本机学习助手权限；空闲 30 分钟释放会话与终端。HTTP 服务端 `requestTimeout` 为 360 秒，以兼容 `.mojian` 首次导出、命令执行和委托模型推理。
 
 - **原生笔记与审阅工具（绑定当前 Vault）**：`get_context`（读取 `Cmd+Shift+M` 上下文队列、当前活动笔记与 `.shale/mcp.jsonc` 常驻说明笔记）、`search_notes`（原生全文与拼音索引）、`read_note`（优先读未保存编辑器草稿并返回 `revision`）、`find_targets`（全局公式/图表/Callout `^id`）、`propose_changes`（提交单篇编辑/新建/重命名到右侧栏「候选修改」供人工逐块审阅，绝不直接写盘）、`get_change_status`。
-- **通用文件、视觉与执行工具**：按当前四档权限提供 `read_file`、`view_image`、`view_document`（Shale 白板、PDF/PPT/PPTX 及 Mac 本机只读以上的 `.mojian`）、`list_dir`、`search_files`、`apply_patch`、`exec_command`、`write_stdin`、`save_artifact`、`tool_search`、已批准扩展，以及选配的 `codex_plus_models` / `codex_plus_ask`。
+- **通用文件、视觉与执行工具**：按当前四档权限提供 `read_file`、`view_image`、`view_document`（Shale 白板、PDF 及 Mac 本机只读以上的 `.mojian`）、`list_dir`、`search_files`、`apply_patch`、`exec_command`、`write_stdin`、`save_artifact`、`tool_search`、已批准扩展，以及选配的 `codex_plus_models` / `codex_plus_ask`。
 - **已为远程客户端裁剪**：移除只适合本地界面的 `update_plan`、`request_user_input` 以及容易与远程客户端内置联网冲突的 `web_search`。
 
 ### Shale 白板（0.2.101）

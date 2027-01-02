@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { pagedEmbed, type PageRect } from '@shale/markdown-core';
 import type { PdfSession } from '../lib/pdf/session';
-import type { PagedDocumentResource } from '../lib/pdf/documentResource';
+import type { PdfResource } from '../lib/pdf/resource';
 import { drawReference, pdfImages } from '../lib/pdf/projection';
 import { useStore } from '../lib/store';
 import LoadingIndicator from './LoadingIndicator';
@@ -23,7 +23,7 @@ export function choosePageReference(session: PdfSession, page: number) {
 }
 
 function Picker({ path, initial, resource, total, close }: {
-  path: string; initial: number; resource: PagedDocumentResource; total: number; close: () => void;
+  path: string; initial: number; resource: PdfResource; total: number; close: () => void;
 }) {
   const [page, setPage] = useState(initial);
   const [object, setObject] = useState('');
@@ -41,13 +41,12 @@ function Picker({ path, initial, resource, total, close }: {
     setPage(number); setObject(image);
   };
   useEffect(() => {
-    if (!/\.pdf$/i.test(path)) return;
     const controller = new AbortController();
     void pdfImages(resource, page, controller.signal).then(setImages).catch(() => {
       if (!controller.signal.aborted) setImages([]);
     });
     return () => controller.abort();
-  }, [resource, path, page]);
+  }, [resource, page]);
   useEffect(() => {
     const canvas = document.createElement('canvas'), controller = new AbortController();
     const container = preview.current!;

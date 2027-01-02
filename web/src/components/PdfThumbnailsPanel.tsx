@@ -8,13 +8,13 @@ import '../styles/pdf.css';
 function Thumbnail({ session, page, root, onNavigate }: { session: PdfSession; page: number; root: React.RefObject<HTMLDivElement>; onNavigate?: (page: number) => void }) {
   const state = usePdfSnapshot(session);
   const host = useRef<HTMLButtonElement>(null);
-  const [ratio, setRatio] = useState(session.resource?.pageRatio ?? 792 / 612);
+  const [ratio, setRatio] = useState(792 / 612);
   const visible = usePdfVisible(root, host, 160);
   const count = state.matchesByPage[page]?.length ?? 0;
   return <button ref={host} className={`pdf-thumbnail${state.currentPage === page ? ' is-current' : ''}${count ? ' has-matches' : ''}`}
     data-thumbnail-page={page} aria-label={`第 ${page} 页${count ? `，${count} 个匹配` : ''}`}
     aria-current={state.currentPage === page ? 'page' : undefined} onClick={() => onNavigate ? onNavigate(page) : session.goToPage(page)}>
-    <div className="pdf-thumbnail-image" style={session.resource?.pageRatio ? { height: Math.min(171, 132 * ratio) } : undefined}>
+    <div className="pdf-thumbnail-image">
       {visible && <PdfPage session={session} page={page} width={Math.min(132, 171 / ratio)} onSize={setRatio} thumbnail />}
     </div>
     <span className="pdf-thumbnail-label"><span>{page}</span>{count > 0 && <span className="pdf-match-count">{count} 个匹配</span>}</span>

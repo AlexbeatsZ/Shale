@@ -1,6 +1,4 @@
-import { acquirePdfResource } from './resource';
-import type { PagedDocumentResource } from './documentResource';
-import { pagedDocumentLabel } from './documentResource';
+import { acquirePdfResource, type PdfResource } from './resource';
 import { findPageMatches } from './text';
 import type { PdfSnapshot } from './types';
 import { clampPdfZoom } from './zoom';
@@ -11,12 +9,11 @@ export class PdfSession {
   private lifetime = new AbortController();
   private queryVersion = 0;
   private release?: () => void;
-  resource?: PagedDocumentResource;
-  readonly label: string;
+  resource?: PdfResource;
+  readonly label = 'PDF';
   readonly ready: Promise<void>;
   constructor(readonly path: string, readonly viewId = 'main') {
-    this.label = pagedDocumentLabel(path);
-    this.state = { path, status: 'loading', pageCount: 0, currentPage: 1, navigation: 0, zoom: 1, dark: this.label === 'PDF', outline: [], outlineError: '',
+    this.state = { path, status: 'loading', pageCount: 0, currentPage: 1, navigation: 0, zoom: 1, dark: true, outline: [], outlineError: '',
       query: '', matches: [], matchesByPage: {}, activeMatch: -1, searchPending: false, searchedPages: 0, truncated: false, error: '' };
     this.ready = this.load();
   }

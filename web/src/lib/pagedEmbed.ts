@@ -1,6 +1,6 @@
 import { WidgetType, type EditorView } from '@codemirror/view';
-import { resolveTarget, type PagedReference } from '@shale/markdown-core';
-import { acquirePdfResource, PdfResource } from './pdf/resource';
+import { isPagedDocumentPath, resolveTarget, type PagedReference } from '@shale/markdown-core';
+import { acquirePdfResource } from './pdf/resource';
 import { drawReference } from './pdf/projection';
 import { pdfDarkPreference } from './pdf/preferences';
 import { bindDarkMedia } from './mediaFilter';
@@ -33,7 +33,7 @@ export class PagedEmbedWidget extends WidgetType {
       const local = context.localDocument && localFilePath(this.target, context.agentPageId);
       let path: string;
       let localData: Uint8Array | undefined;
-      if (local && /\.(?:pdf|pptx?)$/i.test(local)) {
+      if (local && isPagedDocumentPath(local)) {
         const document = await context.localDocument!(local);
         path = document.path; localData = document.data;
       } else {
@@ -60,11 +60,10 @@ export class PagedEmbedWidget extends WidgetType {
       try {
         if (!this.reference.object && !ratios.has(key)) {
           const { resource } = acquired;
-          const ratio = resource instanceof PdfResource
-            ? await resource.withPage(this.reference.page, async page => {
-              const box = page.getViewport({ scale: 1 });
-              return box.height / box.width;
-            }) : resource.pageRatio;
+          const ratio = await resource.withPage(this.reference.page, async page => {
+            const box = page.getViewport({ scale: 1 });
+            return box.height / box.width;
+          });
           lifetime.assertActive();
           if (ratio) {
             const rect = this.reference.rect;

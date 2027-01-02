@@ -252,8 +252,8 @@ try {
   console.log('PASS reverse split, editable selection, stale target, empty selection, blocked destination and tab middle click');
   await app.close(); app = undefined;
   await fs.writeFile(path.join(vault, 'Text.pdf'), makePdfFixture({pages:['Text layer']}));
-  await fs.copyFile(path.resolve('tests/fixtures/presentation.pptx'), path.join(vault, 'Slides.pptx'));
-  for (const name of ['Text.pdf', 'Slides.pptx']) {
+  {
+    const name = 'Text.pdf';
     await fs.writeFile(path.join(vault, 'B.md'), '甲乙');
     target = await launch({path:name});
     const layer = page.locator('.main-pane .pdf-text-layer').first();

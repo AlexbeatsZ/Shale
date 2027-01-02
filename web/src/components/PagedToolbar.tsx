@@ -56,7 +56,7 @@ export function PagedToolbar({ session, viewId, zoom, setZoom, visible, search }
       </div>
     </div>}
     {state.searchPending && <div className="pdf-message" role="status">正在搜索 {state.searchedPages}/{state.pageCount} 页…</div>}
-    {!state.searchPending && state.query && !state.matches.length && <div className="pdf-message" role="status">{label === 'PDF' ? '未找到匹配文字。扫描图像 PDF 需要先有文字层。' : '未找到匹配文字。'}</div>}
+    {!state.searchPending && state.query && !state.matches.length && <div className="pdf-message" role="status">未找到匹配文字。扫描图像 PDF 需要先有文字层。</div>}
     {state.error && <div className="pdf-message" role="alert">{state.error}</div>}
   </>;
 }

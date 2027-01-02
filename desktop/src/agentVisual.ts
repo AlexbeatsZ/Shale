@@ -2,7 +2,6 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod/v4';
 import { read, resolve, type Context } from './agentTools';
-import { convertLegacyPpt } from './agentOffice';
 import { convertMojian } from './agentMojian';
 import { viewBoard } from './agentBoard';
 
@@ -29,7 +28,7 @@ function tool(name: string, description: string, schema: z.ZodType) {
 }
 export const visualTools = [
   tool('view_image', '按需查看本机 PNG、JPEG 或 WebP 图片。', image),
-  tool('view_document', '读取 Shale 白板 .md（整板为第 1 页，read/search 读取文本块，render 查看笔迹和文字，可用 rect 放大局部）、PDF/PPT/PPTX 或 Mac 上已授权的 .mojian 墨笺笔记（通过原生导出分页；手写内容用 render）。页码从 1 开始。path 可以是仓库相对路径、当前仓库内唯一文件名，或已授权的本机绝对路径。外部路径只读，不要改写成 Vault 相对路径。info 大纲、search 按 query 搜索（可用 start_page 和 page_count）。read 按 pages 读文字（最多 20 页），render 看图（最多 3 页）。单页可用 rect=[左,上,宽,高]（0–1），或用 objects 列举单页 PDF 位图再用 object 指定图片渲染。', document),
+  tool('view_document', '读取 Shale 白板 .md（整板为第 1 页，read/search 读取文本块，render 查看笔迹和文字，可用 rect 放大局部）、PDF 或 Mac 上已授权的 .mojian 墨笺笔记（通过原生导出分页；手写内容用 render）。页码从 1 开始。path 可以是仓库相对路径、当前仓库内唯一文件名，或已授权的本机绝对路径。外部路径只读，不要改写成 Vault 相对路径。info 大纲、search 按 query 搜索（可用 start_page 和 page_count）。read 按 pages 读文字（最多 20 页），render 看图（最多 3 页）。单页可用 rect=[左,上,宽,高]（0–1），或用 objects 列举单页 PDF 位图再用 object 指定图片渲染。', document),
 ];
 
 export type DocumentRequest = z.infer<typeof document>;
@@ -47,10 +46,6 @@ export function pdfClient(contents: Electron.WebContents): PdfClient {
     let timer: ReturnType<typeof setTimeout>;
     return new Promise<object>((resolve, reject) => {
       abort = () => reject(signal.reason);
-      // Legacy .ppt parsing and embedded media can take longer on the first
-      // request. The agent turn already has an idle deadline, so this guard is
-      // deliberately generous and does not turn ordinary slow work into a
-      // false tool failure.
       timer = setTimeout(() => reject(Error('文档阅读器长时间无响应，请稍后重试。')), 300000);
       signal.addEventListener('abort', abort, { once: true });
       port1.once('message', ({ data }) => {
@@ -140,7 +135,7 @@ export async function executeVisual(name: string, args: unknown, ctx: Context & 
   }
   if (!ctx.pdf) throw Error('分页文档阅读器不可用。');
   const mojian = /\.mojian$/i.test(file);
-  if (!mojian && !/\.(?:pdf|pptx?)$/i.test(file)) throw Error('请使用 Shale 白板 .md、PDF、PPT、PPTX 或 .mojian 文件。');
+  if (!mojian && !/\.pdf$/i.test(file)) throw Error('请使用 Shale 白板 .md、PDF 或 .mojian 文件。');
   // A Mojian page can reference library-owned hidden assets. Do not bypass
   // the Vault-only permission by letting an external reader follow them.
   if (mojian && ctx.mode === 'vault') throw Error('墨笺页面包含笔记库资产，请使用本机只读或完全访问权限。');
@@ -150,15 +145,12 @@ export async function executeVisual(name: string, args: unknown, ctx: Context & 
   const inVault = !path.isAbsolute(relative) && relative.split(path.sep).every(p => !p.startsWith('.') && p !== 'node_modules');
   // Preserve PDF.js range loading for Vault documents. Outside that scope
   // pass only the authorized file's bytes, never an arbitrary file URL.
-  const converted = mojian ? await convertMojian(file, ctx.signal)
-    : /\.ppt$/i.test(file) ? await convertLegacyPpt(file, ctx.signal) : undefined;
+  const converted = mojian ? await convertMojian(file, ctx.signal) : undefined;
   const bytes = converted ?? (inVault ? (await read(ctx, file, 0, 1024)).bytes : await readBytes(ctx, file, 64 * 1024 * 1024));
   const header = Buffer.from(bytes.subarray(0, 1024));
-  const valid = converted ? header.includes(Buffer.from('%PDF-')) : /\.pdf$/i.test(file) ? header.includes(Buffer.from('%PDF-'))
-    : header.subarray(0, 2).equals(Buffer.from('504b', 'hex')) || header.subarray(0, 8).equals(Buffer.from('d0cf11e0a1b11ae1', 'hex'));
-  if (!valid) throw Error('不是有效的分页文档文件。');
+  if (!header.includes(Buffer.from('%PDF-'))) throw Error('不是有效的 PDF 文件。');
   ctx.signal.throwIfAborted();
-  const readerPath = converted ? 'document.pdf' : inVault ? relative.split(path.sep).join('/') : 'document' + path.extname(file).toLowerCase();
+  const readerPath = !converted && inVault ? relative.split(path.sep).join('/') : 'document.pdf';
   const result = await ctx.pdf({
     name: actions[action], input: { path: readerPath, ...params },
     data: converted || !inVault ? new Uint8Array(bytes) : undefined,

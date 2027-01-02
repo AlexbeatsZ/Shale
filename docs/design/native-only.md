@@ -36,7 +36,7 @@ loopback/Vault/operation guards remain authoritative.
 
 Chromium worker requests can use the session default User-Agent even when the
 native page sets its marker. Requests with `Sec-Fetch-Dest: worker` may load the
-bundled hashed PDF/PPT worker entry scripts under `/assets/`. They still pass
+bundled hashed PDF worker entry scripts under `/assets/`. They still pass
 the loopback request guard. Application HTML keeps the native marker selection.
 
 Desktop layout restore validates saved WebViewer addresses. Android ignores

@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { formatPagedReference, isPagedDocumentPath, parsePagedReference } from './pagedReferences';
 
 describe('paged references', () => {
-  it('parses pages and normalized rectangles for PDF and presentations', () => {
+  it('parses pages and normalized rectangles for PDF', () => {
     expect(parsePagedReference('paper.pdf', 'page=3')).toEqual({ page: 3 });
-    expect(parsePagedReference('deck.pptx', 'page=2&rect=0.1,0.2,0.5,0.6')).toEqual({ page: 2, rect: [0.1, 0.2, 0.5, 0.6] });
+    expect(parsePagedReference('deck.PDF', 'page=2&rect=0.1,0.2,0.5,0.6')).toEqual({ page: 2, rect: [0.1, 0.2, 0.5, 0.6] });
   });
 
   it('rejects unsafe or malformed regions', () => {
@@ -16,7 +16,8 @@ describe('paged references', () => {
 
   it('formats references without attachment-specific state', () => {
     expect(formatPagedReference({ page: 4, rect: [0.1, 0.2, 0.5, 0.6] })).toBe('page=4&rect=0.1,0.2,0.5,0.6');
-    expect(isPagedDocumentPath('slides.ppt')).toBe(true);
+    expect(isPagedDocumentPath('slides.ppt')).toBe(false);
+    expect(parsePagedReference('slides.PPTX', 'page=1')).toBeUndefined();
     expect(isPagedDocumentPath('notes.md')).toBe(false);
   });
 });

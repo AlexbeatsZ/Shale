@@ -14,13 +14,9 @@ return session ? <PdfOutlinePanel session={session} /> : null;
 Both panels accept `{ session: PdfSession }` and subscribe internally. Mount them
 in the RIGHT sidebar. They share the viewer's controller/document; they must not
 load another PDF. `PdfViewer` accepts `{ path: string; viewId?: string }` and is
-dispatched by the existing Editor adapter for PDF, PPT and PPTX paths.
-The `PagedDocumentResource` contract keeps the same controller, page renderer,
-search results and sidebar subscriptions. PDF uses `PdfResource`; PowerPoint
-uses `PptResource`. `session.label` supplies the format-specific accessible names.
-PowerPoint resources also expose the slide aspect ratio for page placeholders
-and landscape thumbnails. Both formats share `pdf:toggle-dark` and its existing
-per-path persisted state.
+dispatched by the existing Editor adapter for PDF paths. The body and sidebar
+share one `PdfResource` per Vault and path. The `pdf:toggle-dark` preference
+is saved per path. Office files remain ordinary binary attachments.
 
 `PdfSession.subscribe` and `getSnapshot` are stable methods for useSyncExternalStore.
 Snapshot: status (`loading | ready | error | destroyed`), path, pageCount,
@@ -56,4 +52,4 @@ the module does not supply obsolete options or instantiate scripting services.
   remote-link actions or fabricated headings. Vault URLs remain identity scoped.
 - Focused unit cancellation/search/resource tests, valid generated PDF browser
   fixtures and identity regression. Native packaging is verified through
-  `tests/desktop-presentations.mjs` and `tests/packaged-startup.mjs`.
+  `tests/desktop-scene-actions.mjs` and `tests/packaged-startup.mjs`.

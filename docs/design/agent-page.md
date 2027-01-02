@@ -219,7 +219,7 @@ System.md、项目 Agent.md 和 Tasks、Instructions、Tools 下的正文提示�
 | 功能 | 入口与行为 |
 | --- | --- |
 | 文件与终端 | 完全访问下保留 read_file。exec_command 启动命令，write_stdin 按本轮会话号等待、输入、发送 EOF 或取消。使用标准流，无 PTY。停止或本轮结束时回收。通过 Shell + uv 使用 Python。apply_patch 预检多文件增删改和移动，发布失败尝试回滚，断电无跨文件原子保证。 |
-| 图片与文档 | view_image 读取 PNG、JPEG、WebP。view_document 的 info、search、read 和 render 复用 PDF/PPT/PPTX 阅读器，不改变阅读位置。单页 render 可指定 rect，PDF 用 objects 列出图片后可指定 object。库内结果附可复用的原文引用。可见仓库 PDF 分段读取，其余获准的库外文档 由主进程读取后通过临时通道交给当前应用窗口，单文件最多 64 MiB。 |
+| 图片与文档 | view_image 读取 PNG、JPEG、WebP。view_document 的 info、search、read 和 render 复用 PDF 阅读器，不改变阅读位置。单页 render 可指定 rect，PDF 用 objects 列出图片后可指定 object。库内结果附可复用的原文引用。可见仓库 PDF 分段读取，其余获准的库外文档 由主进程读取后通过临时通道交给当前应用窗口，单文件最多 64 MiB。 |
 | 联网 | web_search 支持 Bing 搜索、打开、页内查找和跟随本轮打开页面里的链接。使用独立会话，不带网页登录凭据，不执行脚本。只读两档禁用，询问档逐次确认。仅公开 HTTP(S) 标准端口文本，每次 20 秒、每页 3 MiB，逐跳检查重定向。无有效页面时报告工具错误。来源按实际打开页面补上 Markdown 链接，仅返回摘要时标明搜索结果。 |
 | 人机协作 | update_plan 更新当轮清单，最多一步进行中。request_user_input 每次最多三题，用户点选或填写，响应绑定发起窗口和一次性标识。当前调用等候回答，可停止，仍受整轮十分钟时限约束。提问不是权限授权。计划和表单不写入笔记。 |
 | 成品和扩展 | save_artifact 仍发布单个成品。只有从已启用 MCP 服务实际发现工具时才出现 tool_search，搜索后将匹配的函数加入本轮清单。禁止未发现的调用。 |

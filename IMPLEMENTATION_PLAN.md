@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2027-01-02（无限白板）
+Cập nhật lần cuối: 2027-01-02（统一 PDF 阅读）
+
+- [x] PRD 1.221 统一 PDF 阅读，移除 PowerPoint 解析、转换与专用入口。
 
 - [x] PRD 1.220 无限白板、网格 Markdown 块、笔快捷键、学习助手查看与编辑、白板选区钉到 Agent、快速同步。
 
@@ -1474,6 +1476,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2027-01-02 PRD 1.221 移除 PowerPoint 阅读，分页入口统一为 PDF，验证文件分类、引用、缩放、搜索与连续阅读。
 
 - 2027-01-02 PRD 1.220 完成 Mac 与 Android 白板、同步优化及桌面学习助手白板工具。
 

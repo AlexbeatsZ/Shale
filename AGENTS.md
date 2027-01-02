@@ -23,7 +23,7 @@
   - **ROG 独立同步服务**：`sync-server-v0.6.0` / `file-sync-core v0.4.0`，端口 `18744`，`workspaceId=76fcca29-885b-4dd1-832e-cfac4f07cc09`（同一数据根/凭据/回执必须保留）。
 - **核心现状摘要**：
   - **Agent Page（0.2.63–0.2.76）**：统一格式 3（`@名称{参数}`）消息头；回答流式与保存均原样保留，不再自动套 `text` 围栏或因嵌入改写正文，阅读时仅等长恢复旧回答误加围栏；支持分批流式写入、生成中引用完整图表、`/compact`/`/rename`/`/dive`、动态 Topics 长期记忆、原生工具/MCP 与 sandbox 成品定位复制；macOS Agent/MCP 密文统一迁至固定签名 `mcp-keychain` 助手。
-  - **编辑与排版（0.2.56–0.2.68）**：`noteTypography` 统一外置粗体/斜体/高亮尾标点；行内高亮为无底色实线框；支持显式/隐式内容引用与 PDF/PPT 分页引用、HTML/SVG/Mermaid 隔离渲染与交互导出、阅读/问答共用只读 Vim 及 macOS 输入法联动、标签阅读位置持久化（`uistate.json`）。升级 CodeMirror 时须复查 `scripts/patch-codemirror-view.mjs` 的独占行图表保留补丁。
+  - **编辑与排版（0.2.56–0.2.68）**：`noteTypography` 统一外置粗体/斜体/高亮尾标点；行内高亮为无底色实线框；支持显式/隐式内容引用与 PDF 分页引用、HTML/SVG/Mermaid 隔离渲染与交互导出、阅读/问答共用只读 Vim 及 macOS 输入法联动、标签阅读位置持久化（`uistate.json`）。升级 CodeMirror 时须复查 `scripts/patch-codemirror-view.mjs` 的独占行图表保留补丁。
   - **运行时与外壳**：Electron 45.5.0（Chromium 156），保留 WebViewer/用户脚本、原生文件同步 v2（含文件夹条目）与冲突审阅。
 - **历史发版明细**：2026-11-23 至 2026-12-19 历次版本与验收记录已完整归档至 `docs/log/2026-11.md`、`docs/log/2026-12.md` 与 `tests/reports/`。
 
@@ -39,7 +39,7 @@
 - **统一学习助手 MCP（2026-12-25，Mac 0.2.84 已部署）**：移除旧原生 Context MCP（`/mcp`、stdio 与 `mcp-tunnel`），保留右侧栏「上下文（`Cmd+Shift+M`）」与「候选修改（diff 审阅）」及 `mcp-keychain`；远程学习助手 MCP 同时支持公网 OAuth HTTPS（ChatGPT/Claude 等）与本机 `127.0.0.1` 直连令牌（Codex/Claude Code），原生接入 `get_context`/`search_notes`/`read_note`/`find_targets`/`propose_changes`/`get_change_status`，移除不适合远程的 `update_plan`/`request_user_input`/`web_search`，放宽请求超时至 6 分钟，并在右侧栏与设置中提供图形化管理。见 [远程学习助手](docs/design/agent-remote-mcp.md)。
 - **Agent 后端可靠性修复（2026-12-20）**：记忆敏感片段按候选过滤并保留数学/代码事实；完全访问支持选定本机/局域网网页与模型服务，提示词预算为 128 KiB；选定学习目录、技能、记忆和 MCP 目录支持软链，MCP 指纹基于解析后的启动配置；工作成品支持本轮工作/成品目录来源，完整访问恢复目录检索工具。desktop Agent 测试 121 项通过。
 - **跨平台同步发版（2026-12-26 已同步至 0.2.87）**：Mac、Windows（OMEN 原 `0.2.52`、ROG 原 `0.2.59`）与 Android（K70 / 小米平板 6 Pro 原 `0.2.24` code 153）已统一基于 `d2be54d1` 更新部署至 `0.2.87`（Android `versionCode=154`），并公开 `v0.2.87`（桌面七资产 Latest）与 `android-v0.2.87`（预发布 APK）。ROG 独立 `sync-server` 仍运行 `0.6.0`（`73be0ac3` 对 `sync-server/backup.mjs` 的加固尚未单独重部署）。
-- **Android 遗留与待验收**：`0.2.87`（code 154）已合入锁屏 `uptimeMillis` 启动超时与嵌入式 `spawn git EACCES` 修复，小米平板 6 Pro 冷启动 6685 路径索引与 `healthz` HTTP 200 通过且启动后无 `spawn git EACCES`；K70 更新时处于息屏休眠，待亮屏后自然验证冷启动。真机触控、PPT/图表显示、系统终止恢复与真实远端同步失败仍待验收。
+- **Android 遗留与待验收**：`0.2.87`（code 154）已合入锁屏 `uptimeMillis` 启动超时与嵌入式 `spawn git EACCES` 修复，小米平板 6 Pro 冷启动 6685 路径索引与 `healthz` HTTP 200 通过且启动后无 `spawn git EACCES`；K70 更新时处于息屏休眠，待亮屏后自然验证冷启动。真机触控、PDF/图表显示、系统终止恢复与真实远端同步失败仍待验收。
 - **OMEN 同步现场（用户 2026-11-26 要求暂停仅记录）**：OMEN 同步检查点 revision 445 与部分配置基线 469 冲突，连同两份 CSS 冲突保留待手动恢复，禁止自动覆盖。
 - **未复现/待观察问题**：连续撤回白屏、实体 Fn 偶发失联、WebViewer 访客偶发卡死、ChatGPT 对话重启后偶发跳回主页（再现时用 `logs/ime.json` 或访客诊断续查，勿宣称已根治）。
 - **待做/待定事项**：全文格式化 MCP 工具（接通 `web/src/lib/writing/format.ts` 并走审阅）；关闭标签历史保留/草稿找回的产品决定；真实 MCP 客户端遵守说明笔记及真实 Agent 账号 `mcp-keychain` 首次迁移待自然场景验证；旧本地审阅候选（`cf7be789...`、`0350f09d...`、`3b29206d...`）保留待用户审阅。
@@ -51,7 +51,7 @@
 - **关键原生实包回归**（使用一次性隔离 Vault/profile，键盘/焦点实包须串行跑）：
   - 滚动/流式保存/同步重载：`node tests/desktop-agent-stream-scroll.mjs <exe>` 与 `node tests/desktop-recent-scroll.mjs <exe> <Vault> <近期文件...>`（可选 `SHALE_SCROLL_SHOTS` 到临时目录，禁提交私人内容）。
   - 网页浏览与用户脚本：`node tests/desktop-webviewer.mjs <exe>`（Mac 默认隐藏后台，`SHALE_TEST_BACKGROUND=0` 跑原生前台焦点/全屏）。
-  - PDF/PPT 分页：`node tests/desktop-presentations.mjs <exe>`。
+  - PDF 分页：`npx playwright test --project=render pdf-identity pdf-toolbar pdf-virtual-zoom virtual-documents`。
   - JS 图表：`node tests/desktop-javascript-widgets.mjs <exe>`。
 - **Mac 本机包（仅 arm64）**：`cd desktop && node scripts/build.mjs && CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dir --arm64 --publish never`（产物在 `desktop/release/<ver>/mac-arm64/Shale.app`）。
 - **Mac 发布与原位安装**：仅 arm64（勿打 x64/universal）；退出后替换 `/Applications/Shale.app`，通过 `codesign --verify --deep --strict` 后启动，用 `lsof -iTCP -sTCP:LISTEN | grep -i shale` 查端口并验证 `/healthz`。
@@ -79,6 +79,6 @@
 - 公式与引用/图表：`docs/design/native-math.md`、`native-equations.md`、`content-references.md`、`rendering-unification.md`、`native-javascript.md`、`link-navigation.md`
 - 外观、Callout 与布局：`docs/design/page-colors.md`、`material-expressive.md`、`callout-styles.md`、`callout-lists.md`、`workspace-sidebars.md`、`hotkeys.md`、`configured-menus.md`
 - 文件、同步与 MCP：`docs/design/file-sync.md`、`native-mcp.md`、`agent-remote-mcp.md`、`file-placement.md`、`text-files.md`、`attachment-cleanup.md`、`identity-migration.md`、`server-data-lifecycle.md`
-- 浏览器、分页与虚拟文档：`docs/design/web-viewer.md`、`browser-userscripts.md`、`presentation-viewer.md`、`document-navigation.md`、`document-media-theme.md`、`virtual-documents.md`
+- 浏览器、分页与虚拟文档：`docs/design/web-viewer.md`、`browser-userscripts.md`、`document-navigation.md`、`document-media-theme.md`、`virtual-documents.md`
 - 输入法与平台运行时：`docs/design/vim-input-method.md`、`android-runtime.md`、`desktop-runtime.md`、`host-lifecycle.md`
 - 按月工作日志：`docs/log/`（`2026-10.md`、`2026-11.md`、`2026-12.md`）

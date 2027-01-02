@@ -1,5 +1,5 @@
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view';
-import { equationContext, extractMetadata, footnotes, footnoteFragment, fragmentRange, isGlobalContentTarget, parseLinkTarget, parsePagedReference, resolveTarget } from '@shale/markdown-core';
+import { equationContext, extractMetadata, footnotes, footnoteFragment, fragmentRange, isGlobalContentTarget, parseLinkTarget, parsePagedReference, isPagedDocumentPath, resolveTarget } from '@shale/markdown-core';
 import { contextOf, nonExecutingContext, renderContext, type RenderContext } from './renderContext';
 import { followRenderedLink } from './fragmentNavigation';
 import { bindLinkActions } from './linkHotkeys';
@@ -74,8 +74,8 @@ export function mountLinkPreview(host: HTMLElement, context: RenderContext, targ
   const local = !isGlobalContentTarget(target) && (!destination.path || destination.path === context.sourcePath);
   // Published pages are outside the file tree. Resolve their exact path
   // before opening the same read-only preview as an indexed page.
-  if (((resolved.status === 'resolved' || resolved.status === 'missing') && /\.(pdf|pptx?)$/i.test(resolved.path)) ||
-      (localDocumentPath && /\.(pdf|pptx?)$/i.test(localDocumentPath))) {
+  if (((resolved.status === 'resolved' || resolved.status === 'missing') && isPagedDocumentPath(resolved.path)) ||
+      (localDocumentPath && isPagedDocumentPath(localDocumentPath))) {
     // A binary attachment is not a Markdown DocumentSession. Share only the
     // read-only resource, with cancellation and the same per-file appearance.
     void Promise.all([import('./pdf/resource'), import('./pdf/preferences'), import('./mediaFilter'), import('./store')]).then(async ([{ acquirePdfResource }, { pdfDarkPreference }, { bindDarkMedia }, { useStore }]) => {

@@ -11,6 +11,6 @@ export default function PdfOutlinePanel({ session }: { session: PdfSession }) {
   if (state.status !== 'ready') return <p className="pdf-panel-message" role="alert">{state.error || `${label} 已关闭`}</p>;
   if (state.outlineError) return <p className="pdf-panel-message" role="alert">{label} 目录读取失败：{state.outlineError}</p>;
   if (!state.outline.length) return <p className="pdf-panel-message">此 {label} 没有内置目录。</p>;
-  return <OutlineTree key={session.path} owner={session} className="pdf-outline" label={label === 'PDF' ? 'PDF 内置目录' : 'PPT 幻灯片大纲'}
+  return <OutlineTree key={session.path} owner={session} className="pdf-outline" label="PDF 内置目录"
     nodes={pagedOutline(state.outline, session.path, state.currentPage, page => page)} onNavigate={session.goToPage} />;
 }

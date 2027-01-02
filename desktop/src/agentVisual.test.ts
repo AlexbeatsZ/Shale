@@ -121,16 +121,16 @@ it('rejects invalid ranges, missing page images and stale results', async () => 
     { ...context(), signal: controller.signal })).rejects.toThrow('cancelled');
 });
 
-it('enforces single-page PDF object selection and keeps external slides isolated', async () => {
+it('enforces single-page PDF object selection and rejects Office attachments before rendering', async () => {
   for (const args of [{action:'objects',pages:[1,2]}, {action:'render',pages:[1],rect:[0,0,1,1],object:'image-1'},
     {action:'render',pages:[1],rect:[.6,0,.6,1]}, {action:'read',pages:[1],object:'image-1'}])
     await expect(executeVisual('view_document', {path:'sample.pdf', ...args}, context())).rejects.toThrow();
   expect(pdf).not.toHaveBeenCalled();
-  await fs.copyFile('tests/fixtures/presentation.pptx', path.join(base, 'slides.pptx'));
-  pdf.mockResolvedValueOnce({ page_count: 7 });
-  await executeVisual('view_document', { path: '../slides.pptx', action:'info' }, context('machine'));
-  expect(pdf.mock.calls[0][0].input.path).toBe('document.pptx');
-  expect(pdf.mock.calls[0][0].data).toBeInstanceOf(Uint8Array);
+  for (const name of ['slides.ppt', 'slides.PPTX', 'notes.docx']) {
+    await fs.writeFile(path.join(base, name), 'attachment');
+    await expect(executeVisual('view_document', { path: '../' + name, action: 'info' }, context('machine'))).rejects.toThrow('PDF');
+  }
+  expect(pdf).not.toHaveBeenCalled();
 });
 
 

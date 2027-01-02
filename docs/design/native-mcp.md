@@ -457,7 +457,7 @@ AI仍先查询真实ID，不猜编号作身份；候选修改仍通过本地审�
 
 Four existing read-only tools in the shared native contract retain their public names: `shale_read_pdf_pages`,
 `shale_render_pdf_pages`, `shale_get_pdf_metadata`, `shale_search_pdf_text`.
-They now support PDF, PPT and PPTX. A fifth tool, shale_list_pdf_images, lists embedded bitmap IDs on one PDF page only. The render tool accepts a normalized single-page rect or a PDF-only object ID, never both. Paths remain visible Vault-relative files and pass the normal realpath guard.
+These tools accept PDF files. A fifth tool, shale_list_pdf_images, lists embedded bitmap IDs on one PDF page only. The render tool accepts a normalized single-page rect or a PDF-only object ID, never both. Paths remain visible Vault-relative files and pass the normal realpath guard.
 A connected native workspace is required; its existing application socket runs
 PDF work without opening tabs or moving the user's selection. The resource uses
 Vault identity on raw requests, the existing PDF.js worker/assets, resource
@@ -468,7 +468,7 @@ per-page truncation. Render returns at most three bounded JPEG images as native
 MCP image content in requested order, with page/dimension metadata in text and
 structuredContent; binary data is not duplicated into structuredContent.
 Metadata reports page count, PDF information, labels, outline and a bounded
-page-size window (slide aspect ratios for PPT/PPTX). The Agent and native MCP reuse the same renderer; legacy PPT fidelity is limited to the existing native parser. Search is literal, optionally case-sensitive, with page-level
+page-size window. The Agent and native MCP share the PDF renderer. Search is literal, optionally case-sensitive, with page-level
 excerpts/counts and `next_page` for a full-document scan in bounded batches.
 Image-only pages return empty extracted text; no OCR is claimed.
 
