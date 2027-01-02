@@ -1,4 +1,6 @@
-import { agentPage, type AgentPin } from '@shale/markdown-core';
+import { boardPagePin } from './boardPin';
+import { isBoard } from './board';
+import { agentPage, agentPinLimit, type AgentPin } from '@shale/markdown-core';
 import type { EditorView } from '@codemirror/view';
 import { agentTitle } from './agentTabs';
 import { documents } from './documents';
@@ -7,6 +9,10 @@ import { captureMcpContextTarget, type CapturedMcpTarget } from './review/client
 export { agentPinLimit as pinLimit } from '@shale/markdown-core';
 export type Pin = AgentPin;
 export const isBoardPin = (pin: Pin) => pin.kind === 'board';
+export function pinError(pin: Pin) {
+  if (!pin.text.trim()) return '请选择非空内容。';
+  if (!isBoardPin(pin) && pin.text.length > agentPinLimit) return '引用超过 ' + agentPinLimit + ' 字，请缩小选区。';
+}
 export const samePin = (a: Pin, b: Pin) => a.path === b.path && a.text === b.text &&
   a.selection === b.selection && a.label === b.label && a.kind === b.kind && JSON.stringify(a.ranges) === JSON.stringify(b.ranges);
 
@@ -69,8 +75,10 @@ export function capturePin(view?: EditorView, target?: CapturedMcpTarget): Pin |
 
 function captureNotePin(target: CapturedMcpTarget): Pin | undefined {
   const doc = documents.get(target.path);
-  if (!doc || !/\.(md|markdown)$/i.test(target.path) || agentPage(doc.analysis)) return;
+  if (!doc || !/\.(md|markdown|board)$/i.test(target.path)) return;
   const { text, version } = doc.snapshot;
+  if (isBoard(text) && !target.selections.length) return boardPagePin(target.path, version);
+  if (!isBoard(text) && agentPage(doc.analysis)) return;
   const selection = target.selections.length > 0;
   let label = target.path.split('/').at(-1)!;
   if (selection) {

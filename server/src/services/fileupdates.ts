@@ -73,7 +73,7 @@ async function update(relative: string, event: Event) {
     if (prior?.stamp === 'missing' && !known) return;
     const directory = prior?.directory ?? event === 'unlinkDir';
     unindexFile(relative);
-    if (/\.(md|markdown)$/i.test(relative)) {
+    if (/\.(md|markdown|board)$/i.test(relative)) {
       qmd.remove(relative);
       updateLinkGraphFromNote(relative, undefined, true);
     }
@@ -87,14 +87,14 @@ async function update(relative: string, event: Event) {
   if (!directory && !stat.isFile()) return;
   if (directory && known) {
     unindexFile(relative);
-    if (/\.(md|markdown)$/i.test(relative)) {
+    if (/\.(md|markdown|board)$/i.test(relative)) {
       qmd.remove(relative);
       updateLinkGraphFromNote(relative, undefined, true);
     }
   }
   const stamp = `${stat.mtimeMs}:${stat.ctimeMs}:${stat.size}`;
   let revision: string | undefined;
-  const markdown = !directory && /\.(md|markdown)$/i.test(relative);
+  const markdown = !directory && /\.(md|markdown|board)$/i.test(relative);
   if (markdown) {
     // Reuse the existing concurrency revision, not a second integrity hash/read.
     const snapshot = await readFileSnapshot(relative);

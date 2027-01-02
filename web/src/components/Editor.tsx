@@ -31,6 +31,6 @@ export default function Editor({ path: suppliedPath, navigationId = 'main', ...p
   if (collection) return <VirtualDocumentView document={collection} viewId={navigationId} tabId={props.tabId} />;
   if (kind === 'paged') return <PdfViewer key={path} path={path} viewId={navigationId} tabId={props.tabId} />;
   if (kind !== 'text') return <AttachmentView key={path} path={path} />;
-  if (!/\.(md|markdown)$/i.test(path)) return <TextDocument key={path} {...props} path={path} navigationId={navigationId} />;
+  if (!/\.(md|markdown|board)$/i.test(path)) return <TextDocument key={path} {...props} path={path} navigationId={navigationId} />;
   return <MarkdownDocument key={path} {...props} path={path} navigationId={navigationId} />;
 }

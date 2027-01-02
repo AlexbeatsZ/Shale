@@ -67,8 +67,11 @@ public final class MainActivity extends Activity {
         content.setDefaultFocusHighlightEnabled(false);
         setChrome(false);
         content.setOnApplyWindowInsetsListener((view, insets) -> {
-            int types = WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime();
-            android.graphics.Insets bars = insets.getInsets(types);
+            // A swipe temporarily overlays the document. Never resize the board
+            // under an active stroke. Real cutouts, captions and the IME still own space.
+            int safe = WindowInsets.Type.displayCutout() | WindowInsets.Type.ime() | WindowInsets.Type.captionBar();
+            int types = safe | WindowInsets.Type.systemBars();
+            android.graphics.Insets bars = insets.getInsets(isInMultiWindowMode() ? types : safe);
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             // The parent shrinks the actual WebView bounds. Forward zero overlap
             // rather than applying a second inset in Chromium/CSS.
@@ -84,6 +87,7 @@ public final class MainActivity extends Activity {
                 new android.graphics.Rect(view.getWidth() - view.getPaddingRight() - edge, middle - half, view.getWidth(), middle + half)));
         });
         setContentView(content);
+        updateImmersiveMode();
         content.requestApplyInsets();
         bridge = new NativeBridge(this);
         if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -299,8 +303,27 @@ public final class MainActivity extends Activity {
         return dispatchPenKey(event) || super.dispatchKeyEvent(event);
     }
 
+    private void updateImmersiveMode() {
+        WindowInsetsController controller = getWindow().getInsetsController();
+        if (controller == null) return;
+        int bars = WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars();
+        if (isInMultiWindowMode()) {
+            controller.show(bars);
+        } else {
+            controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            controller.hide(bars);
+        }
+    }
+
+    @Override public void onMultiWindowModeChanged(boolean multi, android.content.res.Configuration config) {
+        super.onMultiWindowModeChanged(multi, config);
+        updateImmersiveMode();
+        content.requestApplyInsets();
+    }
+
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
+        if (focused) updateImmersiveMode();
         if (!focused && bridge != null) bridge.resetPenKeys();
         if (!focused && ink != null) ink.reset();
     }

@@ -18,7 +18,9 @@ import { resolveContentLink } from '../lib/contentReferences';
 import { parentFolder, agentPage, answerReadingText, forkAgentPage, answerNumbering, contentTargets, type ContentTarget, type MarkdownModel, streamingAnswer, analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
 import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
 import { type AnswerAction, conversation } from '../lib/agentConversation';
-import { capturePin, isBoardPin, pinLimit, samePin as same, type Pin } from '../lib/agentPins';
+import { isBoard } from '../lib/board';
+import { boardPagePin } from '../lib/boardPin';
+import { capturePin, isBoardPin, pinError, samePin as same, type Pin } from '../lib/agentPins';
 import { EditorView } from '@codemirror/view';
 import { bindPageNavigation, hasPendingNavigation, revealMessageRange } from '../lib/fragmentNavigation';
 import { registerTabPositionFlusher, type AgentTabPosition } from '../lib/tabPositions';
@@ -165,12 +167,13 @@ function Activity({ rows, live = false }: { rows: AgentActivity[]; live?: boolea
   }, [live]);
   const count = rows.filter(row => 'tool' in row).length;
   return <div className="agent-activity" ref={panel}>
-    <button type="button" aria-expanded={expanded} onClick={() => toggle(!expanded)}>
+    {!live && <button type="button" aria-expanded={expanded} onClick={() => toggle(!expanded)}>
       <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={14} />
       处理过程{count > 0 && <span>· {count} 次工具调用</span>}
-    </button>
-    {expanded && <ol>{rows.map((row, i) => <li key={i} className={'is-' + row.status}>
-      {'text' in row ? row.text : <>
+    </button>}
+    {expanded && rows.map((row, i) => 'text' in row
+      ? <div className={row.status === 'comment' ? 'agent-progress-text is-comment' : 'agent-notice'} key={i}>{row.text}</div>
+      : <div key={i} className={'agent-tool-call is-' + row.status}>
         <span className="agent-activity-status" title={activityStatus[row.status]}>
           {row.status === 'running' ? <LoadingIndicator size="inline" label="执行中" />
             : <Icon name={row.status === 'done' ? 'check' : 'triangle-alert'} size={13} />}
@@ -190,8 +193,7 @@ function Activity({ rows, live = false }: { rows: AgentActivity[]; live?: boolea
           {(row.status === 'failed' || row.status === 'interrupted') && <span>{activityStatus[row.status]}</span>}
           {row.error && <span className="agent-activity-error" title={row.error}>{row.error}</span>}
         </>}
-      </>}
-    </li>)}</ol>}
+    </div>)}
   </div>;
 }
 
@@ -214,7 +216,7 @@ function SentReference({ pin }: { pin: Pin }) {
         border: 0, borderBottom: open ? '1px solid var(--md-sys-color-outline-variant)' : undefined }}>
       <Icon name={pin.selection ? 'align-left' : 'file-text'} size={15} />
       <strong>{pin.label}</strong>
-      <span className="agent-preview-meta">{pin.selection ? '选段' : '全文'} · {pin.text.length.toLocaleString()} 字</span>
+      <span className="agent-preview-meta">{pin.selection ? '选段' : isBoardPin(pin) ? '白板来源' : '全文'} · {pin.text.length.toLocaleString()} 字</span>
       <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
     </button>
     {open && <div style={{ overflowWrap: 'anywhere', padding: '8px 14px 12px' }}>
@@ -511,6 +513,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
     if (focused.agentId) return;
     const note = documents.get(focused.path);
     if (!note || note.snapshot.version !== focused.version) return;
+    if (isBoard(note.snapshot.text)) return boardPagePin(focused.path, focused.version);
     return { ...focused, selection: false, ranges: undefined, text: note.snapshot.text, label: focused.path.split('/').at(-1)! };
   }, [focused, pins]);
   const selected = groups.find(g => g.account.id === account);
@@ -732,7 +735,8 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   }, [active, doc]);
 
   const pin = (p: Pin) => {
-    if (!p.text.trim() || (!isBoardPin(p) && p.text.length > pinLimit)) { update({ error: '请选择非空内容。' }); return; }
+    const error = pinError(p);
+    if (error) { update({ error }); return; }
     if (!pins.some(other => same(other, p))) update({ pins: [...pins, p], error: '' });
     show(undefined);
   };

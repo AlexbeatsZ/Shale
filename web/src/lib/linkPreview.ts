@@ -61,7 +61,8 @@ export function mountLinkPreview(host: HTMLElement, context: RenderContext, targ
       onReady: () => {
         if (lifetime.signal.aborted || render.signal.aborted || pending !== render) return;
         active?.unload(); active = render; pending = undefined;
-        fragmentHost.removeAttribute('style'); body.replaceChildren(fragmentHost); delete body.dataset.renderPending;
+        fragmentHost.removeAttribute('style');
+        for (const node of [...body.childNodes]) if (node !== fragmentHost) node.remove(); delete body.dataset.renderPending;
       },
     };
     try {
@@ -102,7 +103,7 @@ export function mountLinkPreview(host: HTMLElement, context: RenderContext, targ
       await drawReference(acquired.resource, ref, canvas, 420, lifetime.signal);
       canvas.style.height = 'auto';
     }).catch(error => { if (!lifetime.signal.aborted) body.textContent = '预览失败：' + String(error); });
-  } else if (resolved.status === 'resolved' && TEXT_EXT_RE.test(resolved.path) && !/\.(md|markdown)$/i.test(resolved.path)) {
+  } else if (resolved.status === 'resolved' && TEXT_EXT_RE.test(resolved.path) && !/\.(md|markdown|board)$/i.test(resolved.path)) {
     // A source preview is literal and non-executing, just like a fenced-code preview.
     void api.read(resolved.path, undefined, lifetime.signal).then(file => {
       if (lifetime.signal.aborted) return;
@@ -116,13 +117,18 @@ export function mountLinkPreview(host: HTMLElement, context: RenderContext, targ
   } else void context.renderEmbed(target, lifetime.signal).then(note => {
     if (lifetime.signal.aborted) return;
     if (!note) { body.textContent = '未找到笔记或链接目标'; return; }
+    let painted: { path: string; source: string; from: number; revision?: string } | undefined;
     const paint = () => {
       if (lifetime.signal.aborted) return;
       const data = note.read();
       if (!data?.mathSource) {
         pending?.unload(); pending = undefined; active?.unload(); active = undefined;
-        delete body.dataset.renderPending; body.textContent = '未找到链接目标'; return;
+        painted = undefined; delete body.dataset.renderPending; body.textContent = '未找到链接目标'; return;
       }
+      const revision = data.equations?.revision;
+      if (painted && painted.path === note.context.sourcePath && painted.source === data.source &&
+          painted.from === data.from && painted.revision === revision) return;
+      painted = { path: note.context.sourcePath, source: data.source, from: data.from, revision };
       mount(data.source, data.from, data.mathSource.model, { ...note.context, mountFragment: context.mountFragment });
     };
     lifetime.register(note.subscribe(paint)); paint();

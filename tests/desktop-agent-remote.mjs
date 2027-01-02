@@ -101,7 +101,7 @@ try {
   await fs.mkdir(vault);
   await fs.mkdir(path.join(profile, 'agent/permissions'), { recursive: true });
   await fs.writeFile(path.join(vault, 'Sample.md'), 'Temporary fixture');
-  await fs.writeFile(path.join(vault, 'Board.md'), '---\nshale-board: 1\n---\n\n');
+  await fs.writeFile(path.join(vault, 'Board.board'), '---\nshale-board: 1\n---\n\n');
   // 1,400 real delta-coded strokes, 150 pressure samples each. Keep the large
   // board open so this also exercises the live editor state check.
   const samples = Buffer.from(Array.from({length:150}, () => [2, 0, 8, 180]).flat()).toString('base64');
@@ -159,8 +159,8 @@ try {
   assert.equal((await value(t, 'get_change_status', { proposal_id: proposed.proposal_id })).status, 'awaiting_user_review');
   assert.equal((await value(t, 'view_document', { path: 'test.pdf', action: 'info' })).page_count, 6);
   assert.equal((await call(t, 'view_document', { path: 'test.pdf', action: 'render', pages: [1] })).content[1]?.type, 'image');
-  const board = { path: 'Board.md' };
-  await page.locator('.tree-row[data-path="Board.md"]').first().click({timeout:8000});
+  const board = { path: 'Board.board' };
+  await page.locator('.tree-row[data-path="Board.board"]').first().click({timeout:8000});
   const liveBoard = page.locator('.whiteboard:visible').first();
   await expect(liveBoard).toBeVisible();
   const edit = args => value(t, 'edit_board', { ...board, ...args });

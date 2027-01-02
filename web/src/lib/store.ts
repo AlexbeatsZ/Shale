@@ -3,7 +3,7 @@ import { boardHeader, isBoard } from './board';
 import { initialTasks, normalizeTaskName, refreshTaskPages, taskFiles } from './agentTasks';
 import { agentPage, newAgentPage, taskName, taskFolder, parentFolder } from '@shale/markdown-core';
 import { agentSession } from './agentTabs';
-import { isBoardPin, pinLimit, type Pin } from './agentPins';
+import { isBoardPin, pinError, type Pin } from './agentPins';
 import { flushPendingSettings } from './settingsAutosave';
 import { restorePdfDarkPreferences } from './pdf/preferences';
 import { manualSave } from './writing/format';
@@ -1089,9 +1089,8 @@ export const useStore = create<AppState>()(
       },
       openFloatingAgent: async (options = {}) => {
         const pin = options.pin;
-        if (pin && (!pin.text.trim() || (!isBoardPin(pin) && pin.text.length > pinLimit))) {
-          throw Error('请选择非空内容。');
-        }
+        const invalid = pin && pinError(pin);
+        if (invalid) throw Error(invalid);
         if (get().vaultSessionStale) throw Error('仓库已切换，请重新加载应用后再试。');
         const active = pin?.path ?? get().currentPath() ?? '';
         const kind = workspaceContent(get().tree, active);
@@ -2031,13 +2030,13 @@ export const useStore = create<AppState>()(
           return;
         }
         const sourceKey = viewKey(get(), viewId);
-        if (pin && (!pin.text.trim() || (!isBoardPin(pin) && pin.text.length > pinLimit)))
-          throw Error('请选择非空内容。');
+        const invalid = pin && pinError(pin);
+        if (invalid) throw Error(invalid);
         const kind = workspaceContent(get().tree, active);
         const source = kind === 'folder' || kind === 'virtual' ? `${active}/_` : active;
         const base = (dir ?? await newFileFolder(source, !!pageKind && !board)).replace(/\/+$/, '');
         if (pin) {
-          if (!pin.selection) {
+          if (!pin.selection && !isBoardPin(pin)) {
             const sourceDoc = documents.get(active);
             if (!sourceDoc || !pin.agentId || agentPage(sourceDoc.analysis)?.id !== pin.agentId || sourceDoc.snapshot.text !== pin.text)
               throw Error('来源对话已改变，请重新执行 /dive。');
@@ -2069,7 +2068,7 @@ export const useStore = create<AppState>()(
         if (pageKind && !board) return openNewAgent(base, undefined, async path => {
           await get().openFile(path, true, viewId);
         });
-        const path = newPath(base, board ? '新建白板' : taskFolder(base) ? 'Task 新建任务' : '新建笔记');
+        const path = newPath(base, board ? '新建白板' : taskFolder(base) ? 'Task 新建任务' : '新建笔记', board ? '.board' : '.md');
         await get().createNote(path, board ? boardHeader : '', !board, viewId);
         reveal(path);
       },

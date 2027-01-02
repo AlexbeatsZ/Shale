@@ -100,7 +100,7 @@ function WorkspacePane({ path, navigationId, tabId, active = true }: { path: str
   const hidden = active === false;
   return <div className={`pane${hidden ? '' : ` ${navigationId}-pane`}`} data-view-id={hidden ? undefined : navigationId} hidden={hidden} tabIndex={-1}
     onPointerDownCapture={() => activateNavigation(navigationId)} onFocusCapture={() => activateNavigation(navigationId)}>
-    {active && !/\.(md|markdown)$/i.test(path) && <PageTabNav viewId={navigationId} />}
+    {active && !/\.(md|markdown|board)$/i.test(path) && <PageTabNav viewId={navigationId} />}
     <button className="tool-btn pane-close" onClick={() => void close(navigationId)} title={isHomepagePath(path) && navigationId === 'split' ? '关闭分屏' : '关闭标签页'}>
       <Icon name="x" size={16} />
     </button>

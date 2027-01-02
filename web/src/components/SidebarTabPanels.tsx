@@ -54,7 +54,7 @@ export default function SidebarTabPanels({ side, open }: { side: 'left' | 'right
   const tabs = allTabs.filter(tab => (tab.side ?? 'right') === side);
   const tab = tabs.find(tab => tab.id === activeId);
   return <>
-    {open && tab && tab.type !== 'markdown' && !(tab.type === 'file' && /\.(md|markdown)$/i.test(tab.state.file))
+    {open && tab && tab.type !== 'markdown' && !(tab.type === 'file' && /\.(md|markdown|board)$/i.test(tab.state.file))
       && <PageTabNav viewId={'sidebar:' + tab.id} />}
     {/* Notes and web pages carry their own title/toolbar; the rail closes them. */}
     {tab && !['webviewer', 'markdown', 'file'].includes(tab.type) && <div className="sidebar-tab-header"><Icon name={tab.icon} size={16} /><span>{tab.title}</span>

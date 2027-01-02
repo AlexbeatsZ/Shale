@@ -474,12 +474,30 @@ class Conversation {
       checkpoint = saved.catch(e => saveFailure(e, generation));
       return saved;
     };
-    const offInteraction = host.onInteraction((key, event) => {
+    // Live public commentary never enters the answer checkpoint or Markdown.
+    // The next tool/phase snapshot includes the committed comment exactly once.
+    let publicText = '', publicTimer: number | undefined;
+    let stableActivity = this.state.activity;
+    const publishComment = () => {
+      publicTimer = undefined;
+      if (this.state.pending !== id || this.stopped || !publicText) return;
+      this.update({ activity: [...stableActivity, {status:'comment', text: publicText}], final:false });
+    };
+    const unsubscribeInteraction = host.onInteraction((key, event) => {
       if (key !== id || this.stopped) return;
       if (event.type === 'usage') snapshot = event.data;
       else if (event.type === 'accounts') currentAccounts = event.data;
       else if (event.type === 'reconnecting') this.update({ reconnecting: event.data });
-      else if (event.type === 'activity') {
+      else if (event.type === 'commentary') {
+        const first = !publicText;
+        publicText += event.delta;
+        if (first) publishComment();
+        else publicTimer ??= window.setTimeout(publishComment, 40);
+      } else if (event.type === 'activity') {
+        window.clearTimeout(publicTimer);
+        publicTimer = undefined;
+        publicText = '';
+        stableActivity = [...carried, ...event.data];
         window.clearTimeout(timer);
         timer = undefined;
         window.clearTimeout(saveTimer);
@@ -497,10 +515,14 @@ class Conversation {
           }).catch(e => this.update({ error: String(e) }));
         }
         partial = savedRaw = savedBody = prefix;
-        this.update({ partial, compacting: false, activity: [...carried, ...event.data], final: event.final });
+        this.update({ partial, compacting: false, activity: stableActivity, final: event.final });
       } else if (event.type === 'plan') this.update({ plan: event.data });
       else this.update({ inquiry: event.data && { ...event.data, replies: event.data.questions.map(() => ({ text: '' })) } });
     });
+    const offInteraction = () => {
+      window.clearTimeout(publicTimer);
+      unsubscribeInteraction();
+    };
     const off = host.onCompacting(key => { if (key === id && !this.stopped && !partial) this.update({ compacting: true }); });
     try {
       const tasks = page.tasks?.length ? await taskContext(originalPath, page.tasks) : [];

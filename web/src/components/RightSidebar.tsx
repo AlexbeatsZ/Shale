@@ -40,7 +40,7 @@ import {
   type McpSelection,
 } from '../lib/review/client';
 
-const MD_RE = /\.(md|markdown)$/i;
+const MD_RE = /\.(md|markdown|board)$/i;
 const name = (p: string) => p.split('/').pop()?.replace(MD_RE, '') ?? p;
 
 const TABS = [

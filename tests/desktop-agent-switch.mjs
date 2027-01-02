@@ -65,7 +65,11 @@ try {
     const center = rect => rect.y + rect.height / 2;
     assert.ok(box.height > 0 && left.height > 0 && right.height > 0);
     assert.ok(Math.abs(left.x - box.x) < 1 && Math.abs(right.x + right.width - box.x - box.width) < 1);
-    for (const rail of [left, right]) assert.ok(Math.abs(center(rail) - center(box)) < 1);
+    // Tabs stay aligned with normal pages even as the composer grows.
+    // Turn markers belong to the remaining scrollable log.
+    const pageBox = await scope.boundingBox();
+    assert.ok(Math.abs(center(left) - center(pageBox)) < 1);
+    assert.ok(Math.abs(center(right) - center(box)) < 1);
     return box.height;
   };
   const initialHeight = await checkRails(chat(0));

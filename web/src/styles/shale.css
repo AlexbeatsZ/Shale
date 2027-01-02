@@ -459,6 +459,7 @@ html[data-desktop-titlebar] .tab-bar .tab-ctl,
 html[data-desktop-titlebar] .tab-scroll { -webkit-app-region: no-drag; }
 html[data-desktop-platform="darwin"] .tab-bar { padding-left: 84px; padding-right: 0; }
 html[data-desktop-titlebar][data-desktop-fullscreen] .tab-bar { padding-left: 0; padding-right: 0; -webkit-app-region: no-drag; }
+html[data-desktop-platform="darwin"][data-desktop-fullscreen] .tab-bar { padding-left: 84px; }
 .titlebar-drag-space { flex: 1; min-width: 40px; }
 /* Only the tabs scroll; the toggle/new-note controls stay pinned and never get
    hidden behind a scrollbar. The scrollbar is hidden so it can't eat the row height. */
@@ -803,6 +804,10 @@ body.wo-row-resizing { cursor: row-resize; user-select: none; }
 /* Transclusions share the document layout without a frame, duplicate title or scroll cap. */
 .cm-note-embed { position: relative; border: 0; padding: 0; margin: 4px 0; white-space: normal; width: fit-content; min-width: 100%; max-width: none; }
 .cm-html-block, .cm-mermaid { white-space: normal; }
+.cm-note-embed:not(.cm-table-embed,.cm-visual-embed) {
+  box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0;
+  font: 400 var(--font-text-size)/var(--line-height-normal) var(--font-text);
+}
 .cm-note-embed .markdown-embed-content { padding: 0; max-height: none; overflow: visible; }
 .cm-note-fragment:not(.cm-typed-heading-fragment) > div > .markdown-embedded-view > .cm-editor > .cm-scroller > .cm-content > .cm-leading-heading { display: none; }
 /* Embed corner group, hover only: pencil (edit content), copy embed/link of the original, open link, `</>`. */

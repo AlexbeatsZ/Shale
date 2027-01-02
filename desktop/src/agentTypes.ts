@@ -51,7 +51,7 @@ export interface UsageSnapshot {
   reports: number;
   incomplete?: boolean;
 }
-export type AgentEvent = { type: 'usage'; data: UsageSnapshot } | { type: 'accounts'; data: string[] } | { type: 'reconnecting'; data?: string } | { type: 'activity'; data: AgentActivity[]; final: boolean } | { type: 'plan'; data: AgentChecklist } | { type: 'questions'; data?: AgentInquiry };
+export type AgentEvent = { type: 'commentary'; delta: string } | { type: 'usage'; data: UsageSnapshot } | { type: 'accounts'; data: string[] } | { type: 'reconnecting'; data?: string } | { type: 'activity'; data: AgentActivity[]; final: boolean } | { type: 'plan'; data: AgentChecklist } | { type: 'questions'; data?: AgentInquiry };
 export interface AgentBridge {
   onPdf?(handle: (request: { name: string; input: {path: string}; data?: Uint8Array }) => Promise<object>): void;
   onInteraction(listener: (id: string, event: AgentEvent) => void): () => void;

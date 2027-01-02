@@ -86,7 +86,7 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
     bindEditor: registerEditor, openLink: (target, sourcePath, intent) => { void openLink(target, sourcePath ?? path ?? undefined, intent); }, openMenu, reportError: notify,
     files: () => [...files],
   }), navigationId, recordNavigation: useStore.getState().recordNavigation,
-    renameTitle: !configuration && !embedded && !fragment && session && !snapshot.locked && /\.(md|markdown)$/i.test(session.id)
+    renameTitle: !configuration && !embedded && !fragment && session && !snapshot.locked && /\.(md|markdown|board)$/i.test(session.id)
       ? renameTitle ?? (async (value: string) => {
         const title = value.trim();
         if (!title || title === '.' || title === '..' || /[\/#<>:"\\|?*\u0000-\u001f]/.test(title) || /[. ]$/.test(title))
@@ -118,7 +118,7 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
     return <AgentPage doc={session} context={numberedContext} page={agent} active={active} tabId={tabId} source={() => setMode('source')} />;
   const navigation = active !== false && !aggregate && !embedded && !fragment;
   const view = <MarkdownView snapshot={displayed} documentSession={session} analysis={range ? fragmentAnalysis(analysis, range.from, range.to) : analysis} mode={reading ? 'reading' : mode} context={numberedContext}
-    footer={!aggregate && !embedded && !fragment && /\.(md|markdown)$/i.test(session.id)
+    footer={!aggregate && !embedded && !fragment && /\.(md|markdown|board)$/i.test(session.id)
       ? <div className="note-footer-body"><BacklinksPanel path={session.id} /><OutgoingPanel path={session.id} /></div> : undefined}
     extensions={editorExtensions}
     autoFocus={!aggregate && active === undefined && !reading} showTitle={!embedded && !configuration} layout={embedded || transient ? 'embedded' : 'page'}

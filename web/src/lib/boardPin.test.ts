@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { boardPin } from './boardPin';
+import { boardPagePin, boardPin } from './boardPin';
 
 describe('boardPin', () => {
+  it.each(['Mojian/练习.md','练习.board'])('pins a saved board by source without copying ink: %s', path => {
+    const pin = boardPagePin(path, 9);
+    expect(pin).toMatchObject({path, label:'白板 · 练习', kind:'board', version:9, selection:false});
+    expect(pin.text).toContain('view_document');
+    expect(pin.text).toContain(path);
+  });
   it('keeps only selected text and ink objects in the Agent reference', () => {
     const pin = boardPin('复习/白板.md', 7, [
       { kind: 'text', id: 'text-1', x: 32, y: 48, right: 160, bottom: 80, width: 128, start: 0, from: 0, to: 0, source: '# 重点' },

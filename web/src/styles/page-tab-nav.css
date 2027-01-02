@@ -84,21 +84,18 @@
 }
 @media (pointer: coarse) {
   .page-tab-nav { --dot-hit: 40px; }
+  .markdown-source-view { --rail-clearance: 40px; }
   .page-tab-nav button { height: 44px; }
   .agent-page:has(.page-tab-nav) .agent-log-inner { padding-left: max(40px, 4.5cqi); }
 }
 .page-tab-nav [data-group]:not([data-group=ungrouped]) button[aria-current=false]:not(:hover)::after { opacity: .62; }
 .page-tab-nav button:focus-visible::after { outline: 1px solid currentColor; outline-offset: 2px; }
 .editor-area > .empty-state, .sidebar-note { position: relative; }
-.page-tab-nav:not(.agent-tab-nav) { --dot-hit: 24px; }
-@media (pointer: coarse) {
-  .page-tab-nav:not(.agent-tab-nav) { --dot-hit: 30px; }
-}
 /* Leave the fold controls and line numbers a separate hit area on narrow pages. */
 .sidebar-note { container-type: inline-size; }
 @container (width < 800px) {
   .markdown-source-view:has(~ .page-tab-nav) > .cm-editor > .cm-scroller {
-    padding-inline-start: 25px;
+    padding-inline-start: var(--rail-clearance, 32px);
     --file-margins: 32px;
   }
   .sidebar-note > .markdown-source-view:has(~ .heading-nav) > .cm-editor > .cm-scroller > .cm-content {

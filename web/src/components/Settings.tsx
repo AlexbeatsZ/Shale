@@ -48,7 +48,7 @@ import { useDialogEscape } from '../lib/useDialogEscape';
 import { pagePalette } from '../lib/pageColors';
 import { pageDefaults, documentAppearance, typingPointerGuardDelay, UiSettingsSchema, type UiSettings } from '../../../server/src/contracts/uiSettings';
 import { FilePlacementSchema, type FilePlacement } from '../../../server/src/contracts/filePlacement';
-import { useBoardToolbarPosition, useHeadingNavigation, useLineNumbers, type LineNumberStyle } from '../lib/documentViewSettings';
+import { useHeadingNavigation, useLineNumbers, type LineNumberStyle } from '../lib/documentViewSettings';
 import { saveMarkdownSyntax, MARKDOWN_SYNTAX_PATH, type MarkdownSyntaxState } from '../lib/markdownSyntax';
 import { formatUserError } from '../lib/userError';
 import type { MarkdownSyntaxOptions } from '@shale/markdown-core';
@@ -896,24 +896,12 @@ function EditorSettings() {
   const viewMode = useStore(state => state.defaultViewMode);
   const lineNumbers = useLineNumbers();
   const [error, setError] = useState('');
-  const toolbarPosition = useBoardToolbarPosition();
-  const [toolbarError, setToolbarError] = useState('');
   const headingNavigation = useHeadingNavigation();
   const [headingError, setHeadingError] = useState('');
   return <div>
     <h2>编辑器</h2>
     <NativeVimSettings />
     <SettingGroup title="文档视图">
-      <Row name="白板工具栏位置" desc="选择白板工具栏靠近哪一边。" error={toolbarError}>
-        <select className="text-input" aria-label="白板工具栏位置" value={toolbarPosition} onChange={event => {
-          setToolbarError('');
-          void api.putSettings({ ui: { boardToolbarPosition: event.target.value } })
-            .catch(cause => setToolbarError(`保存失败：${formatUserError(cause)}`));
-        }}>
-          <option value="bottom">底部</option><option value="top">顶部</option>
-          <option value="left">左侧</option><option value="right">右侧</option>
-        </select>
-      </Row>
       <Row name="右侧标题导航" desc="按正文顺序排列。标题层级越深，刻度越短。" error={headingError}>
         <select className="text-input" aria-label="右侧标题导航" value={headingNavigation} onChange={event => {
           setHeadingError('');

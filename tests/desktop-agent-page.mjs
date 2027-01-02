@@ -608,7 +608,7 @@ try {
   await newPage.press('Enter');
   await expect.poll(() => typeof finishLookup).toBe('function');
   const activity = follow.locator('.agent-turn-live .agent-activity');
-  await expect(activity.locator('button')).toHaveAttribute('aria-expanded', 'true');
+  await expect(activity.locator('button')).toHaveCount(0);
   await expect(activity).toContainText('我先在笔记里搜索谱线。');
   await expect(activity.locator('.is-failed')).toContainText('read_file');
   await expect(activity.locator('.is-done').last()).toContainText('讲义.md');

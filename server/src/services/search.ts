@@ -119,7 +119,7 @@ export class QmdEngine {
   }
 
   async upsert(rel: string): Promise<void> {
-    if (!/\.(md|markdown)$/i.test(rel)) return;
+    if (!/\.(md|markdown|board)$/i.test(rel)) return;
     try {
       this.upsertNote(rel, parseNote(rel, await readFileText(rel)));
     } catch {

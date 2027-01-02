@@ -66,7 +66,7 @@ export class VaultCatalog {
         title: path
           .split('/')
           .at(-1)!
-          .replace(/\.(md|markdown)$/i, ''),
+          .replace(/\.(md|markdown|board)$/i, ''),
         aliases: [],
         tags: [],
         headings: [],
@@ -136,7 +136,7 @@ export class VaultCatalog {
     return this.targets.resolve(
       target,
       source,
-      scope === 'markdown' ? (p) => /\.(md|markdown)$/i.test(p) : undefined,
+      scope === 'markdown' ? (p) => /\.(md|markdown|board)$/i.test(p) : undefined,
     );
   }
   // Apply scope and priority before either catalog budget can discard the source note.

@@ -94,7 +94,7 @@ function prepareTarget(raw: string, sourcePath: string) {
   const normalized = normalizePath(explicitRelative ? `${folder}/${decoded}` : decoded);
   if (normalized === null) return { terminal: result('denied') };
   const extension = /\.[^/]+$/.test(normalized);
-  const names = extension ? [normalized] : [normalized + '.md', normalized + '.markdown'];
+  const names = extension ? [normalized] : [normalized + '.md', normalized + '.markdown', normalized + '.board'];
   return { target, normalized, names, localNames: names.map((name) => folder ? `${folder}/${name}` : name),
     fallback: !explicitRelative && !target.path.startsWith('/'), result };
 }

@@ -1,6 +1,17 @@
 import type { Pin } from './agentPins';
 import type { BoardItem } from './board';
 
+/** A whole-board reference points at the saved board. Including encoded
+ * outlines here would copy megabytes into every subsequent model request. */
+export function boardPagePin(path: string, version: number): Pin {
+  const title = path.split('/').at(-1)!.replace(/\.(?:board|md|markdown)$/i, '');
+  return {
+    path, version, kind: 'board', selection: false, label: '白板 · ' + title,
+    text: '白板引用：' + JSON.stringify(path) +
+      '\n请用 view_document 查看这份白板的已保存内容。手写笔迹请用 render，pages=[1]，需要时用 rect 放大局部。文本块可用 read 或 search。'
+  };
+}
+
 /**
  * Create an Agent pin containing only the currently selected board objects.
  * The board path remains available to the Agent's board tools, while this

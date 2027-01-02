@@ -9,7 +9,7 @@ import { useDocumentSession } from '../lib/useDocumentSession';
 import { useLinkPreview } from '../lib/useLinkPreview';
 import Icon from './Icon';
 
-const MD_RE = /\.(md|markdown)$/i;
+const MD_RE = /\.(md|markdown|board)$/i;
 const name = (path: string) => path.split('/').pop()?.replace(MD_RE, '') ?? path;
 
 export function NoteLinkSection({

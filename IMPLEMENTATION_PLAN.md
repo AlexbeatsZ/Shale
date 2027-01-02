@@ -4,7 +4,10 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2027-01-02（白板工具栏）
+Cập nhật lần cuối: 2027-01-02（白板、对话和沉浸阅读）
+
+- [x] PRD 1.237 减少长回答公式表格滚动时创建的编辑器。
+- [x] PRD 1.236 白板交互与文件、图钉、对话过程、引用、导航和原生全屏。
 
 - [x] PRD 1.235 平铺三色笔，工具栏默认底部并支持四边切换。
 
@@ -1504,6 +1507,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2027-01-02 PRD 1.236 核对墨笺手势与双端窗口行为。
 
 - 2027-01-02 PRD 1.235 验证三色笔、四边工具栏、阅读手势和右下角紧凑状态栏。
 - 2027-01-02 PRD 1.234 白板按已提交内容向右和向下扩页，验证阈值、预览、重开及单页 PDF。

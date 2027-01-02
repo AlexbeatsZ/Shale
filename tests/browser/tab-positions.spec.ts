@@ -394,7 +394,7 @@ test('editing keeps statistics current and reserves stable space only animating 
   expect(await position()).toBe(initial);
 });
 
-test('whiteboard reading pans with one finger, anchors pinch zoom and prevents edits', async ({page}) => {
+test('whiteboard reading pans with one or two fingers, rebases pinch zoom and prevents edits', async ({page}) => {
   const content = '---\nshale-board: 1\n---\n\n';
   await page.route('**/api/**', route => {
     const url = new URL(route.request().url());
@@ -422,11 +422,15 @@ test('whiteboard reading pans with one finger, anchors pinch zoom and prevents e
   await touch('touchMove',400,600);
   await expect(sheet).toHaveCSS('left','60px');
   const width = await sheet.evaluate(node => node.getBoundingClientRect().width);
-  await touch('touchMove',350,650);
+  await touch('touchMove',420,620);
+  await expect(sheet).toHaveCSS('left','80px');
+  await touch('touchMove',400,640);
+  await page.evaluate(()=>new Promise(requestAnimationFrame));
+  await touch('touchMove',340,700);
   await expect.poll(() => sheet.evaluate(node => node.getBoundingClientRect().width)).toBeCloseTo(width*1.5,0);
   await expect(sheet).toHaveCSS('left','-140px');
-  await touch('touchEnd',350);
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:690,y:300,id:1}]});
+  await touch('touchEnd',340);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:740,y:300,id:1}]});
   await expect(sheet).toHaveCSS('left','-100px');
   await touch('touchEnd');
   await page.mouse.click(430,300);

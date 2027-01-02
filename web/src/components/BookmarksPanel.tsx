@@ -13,7 +13,7 @@ export default function BookmarksPanel() {
   const setMovePath = useStore((s) => s.setMovePath);
   const openContextMenu = useStore((s) => s.openContextMenu);
 
-  const name = (p: string) => p.split('/').pop()?.replace(/\.(md|markdown)$/, '') ?? p;
+  const name = (p: string) => p.split('/').pop()?.replace(/\.(md|markdown|board)$/, '') ?? p;
 
   const showMenu = (e: React.MouseEvent, path: string, kind: 'bookmark' | 'recent') => {
     e.preventDefault();

@@ -156,7 +156,7 @@ export function fileCandidates(query: string, source: readonly CatalogEntry[] = 
   const { filterText: _filterText, text: _text, ...rest } = filters;
   const pool = text ? narrowedSource(source, JSON.stringify(rest), text) : source;
   const found = pool
-    .filter((e) => e.kind === 'file' && (settings.attachments || isVirtualDocument(e.path) || /\.(md|markdown)$/i.test(e.path)))
+    .filter((e) => e.kind === 'file' && (settings.attachments || isVirtualDocument(e.path) || /\.(md|markdown|board)$/i.test(e.path)))
     .flatMap((entry) => {
       if (!matchesTagFilters(entry.tags, filters) || filters.fields.includes('body')) return [];
       const names = [
@@ -165,7 +165,7 @@ export function fileCandidates(query: string, source: readonly CatalogEntry[] = 
           entry.path
             .split('/')
             .at(-1)!
-            .replace(/\.(md|markdown)$/i, ''),
+            .replace(/\.(md|markdown|board)$/i, ''),
           ...entry.aliases,
         ]),
       ];

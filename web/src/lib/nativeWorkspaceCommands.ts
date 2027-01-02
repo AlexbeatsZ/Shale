@@ -108,7 +108,7 @@ export const nativeWorkspaceCommands: NativeCommand[] = [
     const folder = pin?.agentId ? pin.path.split('/').slice(0, -1).join('/') : undefined;
     void useStore.getState().openFloatingAgent({
       dir: folder,
-      pin: pin?.selection && pin.text.trim() ? pin : undefined,
+      pin: pin && (pin.selection || pin.kind === 'board') && pin.text.trim() ? pin : undefined,
     }).catch(error => useStore.getState().notify(String(error)));
   } },
   { id: 'workspace:float-tab', title: '将当前标签页转为浮窗', run: () => {
@@ -156,12 +156,12 @@ export const nativeWorkspaceCommands: NativeCommand[] = [
   { id: 'editor:focus-right', title: '聚焦右侧窗格', run: () => focusAdjacentWorkspaceView(1) },
   { id: 'editor:focus-left', title: '聚焦左侧窗格', run: () => focusAdjacentWorkspaceView(-1) },
   { id: 'workspace:edit-file-title', title: '重命名当前文件', run: () => { const path = activePath(); if (path) { useStore.getState().revealInTree(path); useStore.getState().setRenamingPath(path); } } },
-  { id: 'workspace:delete-file', title: '删除当前笔记', available: context => /\.(?:md|markdown)$/i.test(context.path), run: async () => {
-    const { path } = currentWorkspaceTarget(); if (path && /\.(?:md|markdown)$/i.test(path)) await deleteWorkspaceFile(path);
+  { id: 'workspace:delete-file', title: '删除当前笔记', available: context => /\.(?:md|markdown|board)$/i.test(context.path), run: async () => {
+    const { path } = currentWorkspaceTarget(); if (path && /\.(?:md|markdown|board)$/i.test(path)) await deleteWorkspaceFile(path);
   } },
-  { id: 'workspace:export-pdf', title: '导出当前文档为 PDF…', available: context => /\.(?:md|markdown)$/i.test(context.path), run: async () => {
+  { id: 'workspace:export-pdf', title: '导出当前文档为 PDF…', available: context => /\.(?:md|markdown|board)$/i.test(context.path), run: async () => {
     const { path } = currentWorkspaceTarget();
-    if (!path || !/\.(?:md|markdown)$/i.test(path)) {
+    if (!path || !/\.(?:md|markdown|board)$/i.test(path)) {
       useStore.getState().notify('请先打开要导出的笔记、白板或学习对话');
       return;
     }

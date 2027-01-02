@@ -65,7 +65,7 @@ const board = [
   '<!-- ink b 1 red onenote:14:50:0:25 gOYBgCQAv4BaAMgBvw== -->',
   '<!-- block d 944 176 288 -->', '多行文本', '', 'BoardEnd', '<!-- end d -->', '',
 ].join('\n');
-await fs.writeFile(path.join(vault, '整张白板.md'), board);
+await fs.writeFile(path.join(vault, '整张白板.board'), board);
 await fs.mkdir(path.join(vault, '资料'), { recursive: true });
 await fs.writeFile(path.join(vault, '资料', '微积分基础.md'), '# 微积分基础\n\n定积分与原函数。');
 await fs.writeFile(path.join(vault, '学习对话.md'), agentNote);
@@ -149,7 +149,7 @@ try {
   await page.locator('.palette-input').fill('导出当前文档为 PDF');
   await page.locator('.palette-item').filter({ hasText: '导出当前文档为 PDF' }).first().click();
   await expect(page.locator('.toast')).toContainText('已导出 PDF：board.pdf', { timeout: 30000 });
-  assert.equal(await fs.readFile(path.join(vault, '整张白板.md'), 'utf8'), board);
+  assert.equal(await fs.readFile(path.join(vault, '整张白板.board'), 'utf8'), board);
 
   const stats = {};
   for (const file of [darkAgentPdf, lightAgentPdf, darkNotePdf, boardPdf]) {

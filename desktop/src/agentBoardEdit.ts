@@ -24,7 +24,7 @@ export const boardEditSchema = z.strictObject({
 type Input = z.infer<typeof boardEditSchema>;
 
 export const boardEditDescription = [
-  '直接编辑当前仓库已有的白板 .md，path 用完整仓库相对路径。先 state 读取 revision 和对象（用 next 作 offset 翻页）。写入必传 base_revision，成功后用新 revision。',
+  '直接编辑当前仓库已有的白板 .board 或 .md，path 用完整仓库相对路径。先 state 读取 revision 和对象（用 next 作 offset 翻页）。写入必传 base_revision，成功后用新 revision。',
   '坐标单位为格，右下为正，1 格 = 16 世界单位。文本和图形自动吸附。insert 传左上角 x,y 和 markdown，width 默认 24 格、最小 5 格。update 传 id 和完整 markdown，可改 width。move 传 id 和目标左上角 x,y。',
   'draw 传 shape 和 points=[[x,y],...]。line/arrow 用起点和终点，rectangle/ellipse 用外框对角，circle 用圆心和圆周一点，stroke 为自由笔迹（可用小数格）。color 可选 red 或 default。例：红箭头用 shape="arrow",points=[[0,2],[6,2]],color="red"。erase 只擦除 ids 数组指定的整笔或图形，不擦文本。',
 ].join('');
@@ -119,7 +119,7 @@ export async function editBoard(ctx: Context, input: Input, authorize: (detail: 
   if (!vaultId || !operationsUrl || !/^http:\/\/127\.0\.0\.1:\d+\/api\/operations\/call$/.test(operationsUrl))
     throw Error('白板编辑需要当前仓库的本地服务。');
   const file = input.path.replaceAll('\\', '/');
-  if (!/\.md$/i.test(file) || file.split('/').some(part => !part || part.startsWith('.') || /[\x00-\x1f:*?"<>|]|[. ]$/.test(part)))
+  if (!/\.(?:md|board)$/i.test(file) || file.split('/').some(part => !part || part.startsWith('.') || /[\x00-\x1f:*?"<>|]|[. ]$/.test(part)))
     throw Error('请使用当前仓库中可见白板的相对路径。');
   const absolute = path.join(ctx.root, file);
   if (await fs.realpath(absolute) !== absolute || (await fs.stat(absolute)).nlink !== 1)

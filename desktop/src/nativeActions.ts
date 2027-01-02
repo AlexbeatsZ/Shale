@@ -14,7 +14,12 @@ export function performDesktopAction(window: BrowserWindow, requested: unknown):
     case 'app:zoom-in': contents.setZoomLevel(contents.getZoomLevel() + 0.5); break;
     case 'app:zoom-out': contents.setZoomLevel(contents.getZoomLevel() - 0.5); break;
     case 'app:toggle-fullscreen': window.setFullScreen(!window.isFullScreen()); break;
-    case 'app:minimize': window.minimize(); break;
+    case 'app:minimize':
+      if (process.platform === 'darwin' && window.isFullScreen()) {
+        window.once('leave-full-screen', () => { if (!window.isDestroyed()) window.minimize(); });
+        window.setFullScreen(false);
+      } else window.minimize();
+      break;
     case 'app:zoom-window': if (window.isMaximized()) window.unmaximize(); else window.maximize(); break;
     case 'workspace:close-window': window.close(); break;
     case 'app:quit': app.quit(); break;

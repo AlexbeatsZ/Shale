@@ -384,7 +384,7 @@ test('default names distinguish boards and folders, with numbered collisions', a
     await get().newNote('Notes', 'main', 'board');
   });
   expect(await fs.readdir(path.join(vault, 'Notes'))).toEqual(expect.arrayContaining([
-    '新建文件夹', '新建文件夹 1', '新建白板.md', '新建白板 1.md',
+    '新建文件夹', '新建文件夹 1', '新建白板.board', '新建白板 1.board',
   ]));
 });
 

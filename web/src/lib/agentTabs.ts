@@ -11,4 +11,4 @@ export function agentExcerpt(text: string) {
     .replace(/!?\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\s+/g, ' ').trim();
 }
 
-export const agentTitle = (path: string) => path.split('/').at(-1)!.replace(/\.(md|markdown)$/i, '');
+export const agentTitle = (path: string) => path.split('/').at(-1)!.replace(/\.(md|markdown|board)$/i, '');

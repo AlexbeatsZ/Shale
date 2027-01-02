@@ -17,6 +17,7 @@
 
 ## Current State
 - **仓库与身份**：远程 `AlexbeatsZ/Shale`；Mac 主检出 `/Users/meta/Developer/Shale`，OMEN 主检出 `C:\Users\Meta\source\repos\Shale`。原生 `identifier/applicationId=io.github.alexbeatsz.shale`，profile=`<appData>/Shale`，Vault 配置=`.shale/`，同步路径=`/shale-sync/v1/`。
+- **0.2.110 构建（PRD 1.236–1.237）** 新建白板扩展名为 `.board`，已有 `.md` 白板继续按标记识别。两者共用读写和钉选。详见 [白板](docs/design/whiteboard.md)、[对话](docs/design/agent-page.md)。
 - **各端当前版本（截至 2027-01-02）**：
   - **Mac arm64**：`0.2.109`（至 PRD 1.235，支持 Android 原生轮廓、混排缓存、自动扩页、三色笔与白板只读浏览）。**Windows（OMEN / ROG）**：`0.2.89`（PRD 1.206，学习对话前缀缓存架构优化：`developer` 静态系统前缀、动态记忆/技能增量分离、跨轮内存工具历史与内联视觉图片顺序、稳定工具排序、逐请求脱敏缓存诊断及 `codex-plus 0.3.68+` `developerInput`/`orderedInput`/`turnState` 接入）。
   - **Android（小米平板 6 Pro）**：`0.2.109` / `versionCode=159`（至 PRD 1.235，原签名非调试 release，arm64，16KB 对齐，1792MiB 老生代上限），含分片检索、AndroidX 完成轮廓、分块绘制与擦除索引。K70 本次未更新，原签名密钥在 OMEN。

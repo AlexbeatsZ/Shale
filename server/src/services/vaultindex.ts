@@ -9,7 +9,7 @@ import { QmdEngine, qmd, replaceSearch, supportsSearchCache } from './search.js'
 import { parseNote } from './markdown.js';
 import { rebuildGraphFromCatalog } from './links.js';
 
-const MARKDOWN = /\.(md|markdown)$/i;
+const MARKDOWN = /\.(md|markdown|board)$/i;
 /** Serializing the cache blocks the event loop for seconds; keep it off the boot path. */
 const SAVE_DELAY_MS = 30_000;
 // JSON.parse and MiniSearch hydration briefly coexist with the raw string.

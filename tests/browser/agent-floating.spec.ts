@@ -17,6 +17,8 @@ test.beforeEach(async ({ page }) => {
     'Agent/化学/_Task/_Task 本周.md': '# 本周',
     'Agent/化学/_Task/Task 练习.md': '# 练习',
     'Agent/_Task/_Task 学期.md': '# 学期',
+    'Mojian/练习.md': '---\nshale-board: 1\n---\n\n' + ' '.repeat(70000),
+    '练习.board': '---\nshale-board: 1\n---\n\n' + ' '.repeat(70000),
     'note.md': '# 研究笔记\n\n这里有一段需要向 Agent 追问的核心推导内容。',
     'other.md': '# 参考笔记\n\n另一份文档内容。',
   };
@@ -136,6 +138,39 @@ test('modified top and note plus buttons open home over the split without moving
   await expect(page.locator('.tab-bar .tab')).toHaveCount(2);
   await win.getByRole('button', { name: /收起到标签栏/ }).click();
   await expect(page.locator('.tab[data-tab-path^="home://"]')).toHaveAttribute('data-tab-group', 'blue');
+});
+
+for (const path of ['Mojian/练习.md','练习.board']) {
+  test('pins large boards by source in an existing chat ' + path, async ({page}) => {
+    await newFloatingChat(page);
+    await page.evaluate(path => (window as any).floatFixture.store.getState().openFile(path,true,'main'),path);
+    const board = page.locator('.main-pane .whiteboard');
+    await expect(board).toBeVisible();
+    await board.click({position:{x:180,y:160}});
+    const win = page.locator('.floating-window .agent-page');
+    const chip = win.locator('.agent-chip:not(.fixed)').filter({hasText:'白板 · 练习'});
+    await chip.getByTitle('固定到上下文').click({timeout:5000});
+    const fixed = win.locator('.agent-chip.fixed').filter({hasText:'白板 · 练习'});
+    await fixed.getByTitle(path).click();
+    await expect(win.locator('.agent-raw')).toContainText('view_document');
+    expect((await win.locator('.agent-raw').innerText()).length).toBeLessThan(300);
+  });
+}
+
+test('same group uses identical rail coordinates for agent and note', async ({page}) => {
+  await page.evaluate(async () => {
+    const s = (window as any).floatFixture.store.getState();
+    await s.newNote('Agent/化学','main','agent');
+    s.setTabGroup(['Agent/化学/新建对话.md','note.md'],'red');
+  });
+  const rail = page.locator('.main-pane .page-tab-nav');
+  await expect(rail.locator('[data-group=red]')).toBeVisible();
+  const chat = (await rail.boundingBox())!;
+  await page.evaluate(()=> (window as any).floatFixture.store.getState().showTab('note.md'));
+  await expect(page.locator('.main-pane .agent-page')).toHaveCount(0);
+  const note = (await rail.boundingBox())!;
+  expect(chat.x+chat.width/2).toBeCloseTo(note.x+note.width/2,0);
+  expect(chat.y+chat.height/2).toBeCloseTo(note.y+note.height/2,0);
 });
 
 test('modified Agent plus creates a temporary chat in its folder with only the local pinned task', async ({ page }) => {

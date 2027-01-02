@@ -17,7 +17,7 @@ function groupFor(state: Parameters<typeof tabStrip>[0], key: string) {
   const color = visibleGroup(current.tab);
   const next = colors.length > 1 ? colors[(colors.indexOf(color) + 1) % colors.length] : undefined;
   const members = color ? groupMembers(tabs, color.id) : tabs.filter(tab => !tab.groups);
-  const names = members.map(tab => tab.title.replace(/\.(md|markdown)$/i, ''));
+  const names = members.map(tab => tab.title.replace(/\.(md|markdown|board)$/i, ''));
   const counts = new Map<string, number>();
   for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
   const items = members.map((tab, i) => {

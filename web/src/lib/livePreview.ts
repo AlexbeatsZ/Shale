@@ -709,7 +709,7 @@ function embedNotFound(el: HTMLElement, target: string) {
 }
 
 function sourceName(path: string) {
-  return path.split(/[\\/]/).pop()!.replace(/\.(?:md|markdown)$/i, '');
+  return path.split(/[\\/]/).pop()!.replace(/\.(?:md|markdown|board)$/i, '');
 }
 
 const sameInstances = (a: readonly EquationOccurrence[], b: readonly EquationOccurrence[]) =>
@@ -941,7 +941,7 @@ class NoteEmbedWidget extends WidgetType {
         }
         if (editing && active && box.dataset.embedEditing === 'true' && previous !== undefined) return;
         const equations = fragment.equations && embedEquationContext(fragment.equations, instances, destination.fragment);
-        if (fragment.source === previous && (equations?.revision === revision || /^\^(?:svg|mermaid)-/.test(destination.fragment))) return;
+        if (fragment.source === previous && (equations?.revision === revision || /^\^(?:svg|mermaid|html)-/.test(destination.fragment))) return;
         previous = fragment.source; revision = equations?.revision; pending?.unload();
         const render = new RenderLifetime(); void render.load(); pending = render;
         box.dataset.renderPending = 'true';
@@ -1608,6 +1608,35 @@ class TableWidget extends WidgetType {
     }
     const rowMounts: RowMount[] = [];
 
+    // No editor per cell for simple read-only answer tables. Use the same
+    // formula regions, MathWidget and copy ranges as the surrounding message.
+    // Anything that can carry Markdown syntax still goes through the fragment.
+    const inlineCell = (host: HTMLElement, raw: string, offset: number, life: RenderLifetime) => {
+      if (!ro || !context.answerMode || view.state.sliceDoc(offset, offset + raw.length) !== raw) return false;
+      const end = offset + raw.length;
+      const regions = editorMathRegions(view.state).filter(r => r.from >= offset && r.to <= end);
+      const plain = (text: string) => /^[\p{L}\p{N} ,，。！？、：；（）()]*$/u.test(text);
+      let at = offset;
+      for (const region of regions) {
+        if (!region.closed || region.display || region.kind !== 'dollar' ||
+            !plain(raw.slice(at-offset,region.from-offset))) return false;
+        at = region.to;
+      }
+      if (!plain(raw.slice(at-offset))) return false;
+      at = offset;
+      host.className = 'cm-answer-cell';
+      host.dataset.sourceFrom = String(offset);
+      for (const region of regions) {
+        const math = numberedMath(view.state, region.tex, false, region);
+        const span = math.toDOM(view);
+        host.append(raw.slice(at-offset,region.from-offset), span);
+        life.register(() => math.destroy(span));
+        at = region.to;
+      }
+      host.append(raw.slice(at-offset));
+      return true;
+    };
+
     const createCell = (ri: number, col: number, row: TableBlock['rows'][number]): CellMount => {
       const cell = document.createElement(ri === 0 ? 'th' : 'td');
       cell.className = 'cm-cell-edit';
@@ -1636,6 +1665,10 @@ class TableWidget extends WidgetType {
         content.appendChild(host);
         const source = sourceOf(view.state);
         const offset = token?.from ?? rowTo;
+        if (mode === 'reading' && inlineCell(host,raw,offset,rendering)) {
+          releaseMinHeight();
+          return;
+        }
         const stop = context.mountFragment?.(host, raw, {
           context: { ...context, cellNumbers: projectedNumbers(view.state) } as ProjectionContext,
           id: context.sourcePath + ':cell:' + ri + ':' + col,
@@ -1769,7 +1802,8 @@ class TableWidget extends WidgetType {
           info.from = nextBlock.from;
           info.to = nextBlock.to;
           info.offset = nextOffset;
-          if (nextRaw !== raw) {
+          if (nextRaw !== raw || (hostEl?.classList.contains('cm-answer-cell') &&
+              hostEl.dataset.sourceFrom !== String(nextOffset))) {
             raw = nextRaw;
             if (!editing) {
               if (controller) {
@@ -2108,8 +2142,9 @@ function attachmentUrl(target: string, view: EditorView): string {
   return contextOf(view).rawUrl(target);
 }
 
-// Retain only standalone diagram references already resolved in this view.
-// Their normal lifetimes still end on removal, source mode or editor teardown.
+// Standalone page references can themselves host tables and interactive
+// diagrams. Keep the most recently resolved pages across viewport changes,
+// without mounting unseen notes or retaining every page of a large index.
 const diagramLines = StateField.define<readonly number[]>({
   create: () => [],
   update(lines, tr) {
@@ -2118,11 +2153,12 @@ const diagramLines = StateField.define<readonly number[]>({
     if (!tr.docChanged && resolved === tr.startState.field(embeddedFormulasField) &&
         tr.startState.field(livePreviewState)) return lines;
     const positions: number[] = [];
+    const recent = new Set([...resolved.keys()].slice(-6));
     for (const link of tr.state.field(documentMetadata).linkOccurrences) {
       if (!link.embed) continue;
       const isDiagramRef = /^\^(?:svg|mermaid|html)-/.test(link.target) && resolved.has(link.target);
       const isHtmlFile = /\.html?(?:[|#?]|$)/i.test(link.target);
-      if (!isDiagramRef && !isHtmlFile) continue;
+      if (!isDiagramRef && !isHtmlFile && !recent.has(wikiDestination(link.target))) continue;
       const line = tr.state.doc.lineAt(link.from);
       if (line.from === link.from && line.to === link.to) positions.push(line.from);
     }
@@ -2689,7 +2725,7 @@ function buildDecorations(view: EditorView, previous?: DecorationSet, changes?: 
         } else if (isEmbed && /\.html?$/i.test(href.split('#')[0]) && contextOf(view).allowHtmlExecution) {
           const widget = htmlWidget(href, s, e);
           if (widget) { hasRenderedImage = true; visualReplace(s, e, widget); }
-        } else if (isEmbed && (/\.(?:md|markdown)$/i.test(href.split('#')[0]) || !/\.[a-z0-9]{1,5}$/i.test(href.split('#')[0]))) {
+        } else if (isEmbed && (/\.(?:md|markdown|board)$/i.test(href.split('#')[0]) || !/\.[a-z0-9]{1,5}$/i.test(href.split('#')[0]))) {
           if (/^\^(?:svg|mermaid|html|fig)-/.test(destination.fragment)) hasRenderedImage = true;
           // `![[note]]` (no binary extension) → real transclusion like Shale.
           const formulas = projectedNumbers(view.state).equations;

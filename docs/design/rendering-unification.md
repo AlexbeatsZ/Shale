@@ -1,5 +1,11 @@
 # Rendering unification
 
+## 引用和内嵌 HTML（PRD 1.236）
+
+引用与预览使用正文字体。预览只在实际来源、源范围或公式版本变化时替换内容，挂载就绪后原位显示，避免移除再插入 iframe。视口仅保留最近解析的六个独立页面目标及既有图表引用。长页随正文排版，学习对话中的宽内容在引用内部横向滚动。
+
+回答 HTML 的外层中继、iframe 与根画布使用透明背景和 normal 配色，表单控件由 body 接收明暗主题。保留作者指定的图表内部配色与隔离策略。切换主题时验证滑块状态和空白像素。
+
 ## Hidden diagram labels (PRD 1.185)
 
 A hidden draft or transclusion may have no layout box when MathJax finishes. If the output has no client rect, move only the invisible measurement probe to the same document body with the inherited font. Remove it after measurement. Keep the diagram in its original editor. Test with a hidden draft, a font change and reactivation. Review the target project’s rendering and isolation rules in docs/design/ before reuse.

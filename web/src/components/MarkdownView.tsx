@@ -1,3 +1,4 @@
+import { isAndroid } from '../lib/platform';
 import { linkActionItems } from '../lib/linkHotkeys';
 import { blockActions } from '../lib/pointerActions';
 import { excerptItems, selectedText } from '../lib/splitExcerpt';
@@ -100,7 +101,7 @@ export interface MarkdownViewProps {
 const externalUpdate = Annotation.define<boolean>();
 const readonlyExt = (reading: boolean) => reading
   ? [EditorView.editable.of(false), EditorState.readOnly.of(true), EditorView.contentAttributes.of({ tabindex: '-1' })] : [];
-const titleOf = (path: string) => (path.split('/').pop() ?? path).replace(/\.(md|markdown)$/i, '');
+const titleOf = (path: string) => (path.split('/').pop() ?? path).replace(/\.(md|markdown|board)$/i, '');
 
 export default function MarkdownView(props: MarkdownViewProps) {
   const { snapshot, mode, context, showTitle = true, layout = 'page' } = props;
@@ -390,7 +391,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
     if (!host.current) return;
     const p = latest.current;
     version.current = p.snapshot.version;
-    const isMd = /\.(md|markdown)$/i.test(p.snapshot.id) || layout === 'embedded';
+    const isMd = /\.(md|markdown|board)$/i.test(p.snapshot.id) || layout === 'embedded';
     const fm = p.snapshot.text.match(/^---\n[\s\S]*?\n---[ \t]*\n?/);
     const initPos = Math.min(fm?.[0].length ?? 0, p.snapshot.text.length);
     const historyAction = (redo: boolean) => {
@@ -411,7 +412,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
         nativeVimExtensions({ undo: () => historyAction(false), redo: () => historyAction(true), save: () => latest.current.onSave?.() }),
         indentUnit.of('    '), EditorState.tabSize.of(4), editorPhrases, navigationExtensions, linkPreview, footnoteEditor, autoBracketExtensions,
         calloutReferenceEditing(() => latest.current.documentSession, documents, error => context.reportError?.(String(error))),
-        editorSelection, editorDebugging, softKeyboardScroll, syntaxModel.init(() => p.analysis ?? analyzeMarkdown(p.snapshot.text, p.context.sourcePath, p.snapshot.version)), documentMetadata, embeddedFormulasField, blockModel,
+        editorSelection, editorDebugging, isAndroid() ? softKeyboardScroll : [], syntaxModel.init(() => p.analysis ?? analyzeMarkdown(p.snapshot.text, p.context.sourcePath, p.snapshot.version)), documentMetadata, embeddedFormulasField, blockModel,
         contextComp.of(renderContext.of(scopedContext)),
         clipboard.extension,
         ...(p.layout !== 'embedded' ? [editorLineNumbers(isMd)] : []),
@@ -496,7 +497,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
   }, [props.documentSession, snapshot.id, !!props.footer]);
   useEffect(() => { view.current?.dispatch({ effects: extraComp.reconfigure(props.extensions ?? []) }); }, [props.extensions]);
   useEffect(() => {
-    const isMd = /\.(md|markdown)$/i.test(snapshot.id) || layout === 'embedded';
+    const isMd = /\.(md|markdown|board)$/i.test(snapshot.id) || layout === 'embedded';
     view.current?.dispatch({ effects: [
       contextComp.reconfigure(renderContext.of(scopedContext)),
       setLivePreviewEnabled.of(isMd && mode !== 'source'),

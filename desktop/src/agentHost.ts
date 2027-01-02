@@ -467,7 +467,9 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
     };
     const delta = (s: string) => {
       answer += s;
-      if (!commentary && !win.isDestroyed() && !signal.aborted) win.webContents.send('agent:delta', turn.id, s, meter.topP);
+      if (win.isDestroyed() || signal.aborted) return;
+      if (commentary) win.webContents.send('agent:interaction', turn.id, { type: 'commentary', delta: s });
+      else win.webContents.send('agent:delta', turn.id, s, meter.topP);
     };
     try {
       const connection = shared(turn.account) ? await connectPlus(fetch, signal) : undefined;

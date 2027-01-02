@@ -439,6 +439,9 @@ try {
       await page.waitForFunction(enabled => document.documentElement.hasAttribute('data-desktop-fullscreen') === enabled, fullscreen);
     };
     await setFullScreen(true);
+    await expect(page.locator('.desktop-fullscreen-controls button')).toHaveCount(3);
+    await expect(page.locator('.desktop-fullscreen-controls')).toBeVisible();
+    await expect(page.locator('.tab-bar').first()).toHaveCSS('padding-left', '84px');
     await checkSidebarExpansion();
     await setFullScreen(false);
   }

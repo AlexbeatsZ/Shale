@@ -13,7 +13,7 @@ function wrapAnswer(doc: Document, html: string, enforcement: HTMLMetaElement, r
   child.referrerPolicy = 'no-referrer';
   child.srcdoc = html;
   return '<!doctype html>' + enforcement.outerHTML +
-    '<style>html,body,iframe{display:block;margin:0;padding:0;border:0;width:100%;height:100%;overflow:hidden}</style>' +
+    '<style>html,body,iframe{display:block;margin:0;padding:0;border:0;width:100%;height:100%;overflow:hidden;background:transparent;color-scheme:normal}</style>' +
     relay.outerHTML + child.outerHTML;
 }
 
@@ -32,7 +32,7 @@ export function mountHtmlAttachment(host: HTMLElement, url: string, title: strin
   const frame = doc.createElement('iframe'); frame.className = 'html-attachment-frame'; frame.title = title;
   frame.setAttribute('sandbox', 'allow-scripts'); frame.referrerPolicy = 'same-origin';
   frame.setAttribute('allow', "camera 'none'; microphone 'none'; geolocation 'none'");
-  frame.style.cssText = `display:block;width:100%;height:${initialHeight}px;border:0;background:transparent`;
+  frame.style.cssText = `display:block;width:100%;height:${initialHeight}px;border:0;background:transparent;color-scheme:normal`;
   const token = crypto.randomUUID();
   let naturalHeight = initialHeight + 'px';
   const syncHeight = () => {
@@ -59,6 +59,11 @@ export function mountHtmlAttachment(host: HTMLElement, url: string, title: strin
       : `default-src 'none'; script-src ${runtime} 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`;
     if (agent) {
       frame.referrerPolicy = 'no-referrer';
+      // Opaque nested documents with mismatched root color schemes can
+      // paint the browser's Canvas color even with transparent CSS.
+      const surface = parsed.createElement('style');
+      surface.textContent = 'html,body{background:transparent!important}html{color-scheme:normal!important}';
+      parsed.head.append(surface);
       // Answers run in an opaque, sandboxed child frame without a host bridge.
       // Strip controls that could create nested contexts or replace our bootstrap.
       parsed.querySelectorAll('base, iframe, object, embed, #shale-html-frame-bootstrap')

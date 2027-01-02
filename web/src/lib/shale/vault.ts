@@ -175,7 +175,7 @@ export class Vault extends Events {
     );
   }
   getMarkdownFiles() {
-    return this.getFiles().filter((f) => /^(md|markdown)$/i.test(f.extension));
+    return this.getFiles().filter((f) => /^(md|markdown|board)$/i.test(f.extension));
   }
   /** Preserve getFiles().find precedence while avoiding a vault scan per link. */
   findLinkCandidate(target: string): TFile | null {
@@ -493,12 +493,12 @@ export class MetadataCache extends Events {
     }
     for (const path of paths) {
       const file = this.vault.getFileByPath(path);
-      if (file && /^(md|markdown)$/i.test(file.extension)) await this.refresh(file).catch(console.error);
+      if (file && /^(md|markdown|board)$/i.test(file.extension)) await this.refresh(file).catch(console.error);
       else { this.cache.delete(path); this.revisions.delete(path); this.removeFileLinks(path); }
     }
     for (const path of affected) {
       const file = this.vault.getFileByPath(path);
-      if (file && /^(md|markdown)$/i.test(file.extension)) this.updateFileLinks(file);
+      if (file && /^(md|markdown|board)$/i.test(file.extension)) this.updateFileLinks(file);
     }
     this.trigger('resolved');
   }

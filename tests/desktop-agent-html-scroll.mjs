@@ -15,7 +15,9 @@ const original = ['---\nshale-page: agent\nagent-format: 3\nagent-id: ' + crypto
   '~~~mermaid\nflowchart TD\nA-->B\n~~~', '流程图后',
   '~~~svg\n<svg xmlns="http://www.w3.org/2000/svg" width="360" height="120"><text x="10" y="20">S</text></svg>\n~~~',
   '| 列 |\n| --- |\n| $x$ |', '图表后正文',
-  preview(1600), '下一幅图', preview(1280),
+  // Keep these outside one another's initial CodeMirror viewport so the
+  // two independent anchor corrections cannot coalesce in one resize.
+  preview(1600), ...Array.from({ length: 32 }, (_, i) => '图间说明 ' + i), '下一幅图', preview(1280),
   ...Array.from({ length: 30 }, (_, i) => '图后说明 ' + i)].join('\n\n') + '\n';
 let app;
 try {
@@ -51,7 +53,7 @@ try {
   const box = await log.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   for (const direction of [-1, 1, -1]) {
-    for (let i = 0; i < 85; i++) {
+    for (let i = 0; i < 115; i++) {
       await page.mouse.wheel(0, direction * 80);
       await page.waitForTimeout(45);
       if (await log.evaluate((el, d) => d < 0 ? el.scrollTop === 0 : el.scrollHeight - el.clientHeight - el.scrollTop <= 1, direction)) break;

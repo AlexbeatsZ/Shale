@@ -12,6 +12,8 @@ import { extractMetadata, type DocumentSession, type SourceChange } from '@shale
 import type { RenderContext } from '../lib/renderContext';
 import { nativeVimDisabled } from '../lib/nativeVim';
 import { boardBlocks, boardReader, blockLine, cell, editBlock, fragment, inkLine, inside, enclosesInk, moved, snap, type BoardItem, type Block, pointerAction, rectangle } from '../lib/board';
+import { boardTransform } from '../lib/boardTransform';
+import { api } from '../lib/api';
 import { BoardScene } from '../lib/boardScene';
 import { boardContact } from '../lib/boardContact';
 import { BoardEraser } from '../lib/boardEraser';
@@ -43,7 +45,7 @@ function endNative(m: Gesture | null, commit = false) {
 const extensions = [nativeVimDisabled.of(true)];
 const distance = (a: Point, b: Point) => Math.hypot(a.x-b.x, a.y-b.y);
 function zoom(c: Camera, z: number, x: number, y: number) {
-  z = Math.min(6, Math.max(0.15,z));
+  z = Math.min(64, Math.max(0.5,z));
   return { x: x - (x-c.x)*z/c.z, y: y - (y-c.y)*z/c.z, z };
 }
 function fitCanvas(canvas: HTMLCanvasElement, c: Camera) {
@@ -84,12 +86,41 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   const { tools: prefs, update, error: toolError, flush } = useBoardTools();
   const settingsOpen = useStore(state => state.settingsOpen);
   const [options, setOptions] = useState<OptionTool>();
-  const edge = useBoardToolbarPosition();
+  const savedEdge = useBoardToolbarPosition();
+  const [dock, setDock] = useState<typeof savedEdge>();
+  const edge = dock ?? savedEdge;
+  const [collapsed, setCollapsed] = useState(false);
+  const drag = useRef<{id:number; x:number; y:number; edge?:typeof savedEdge}>();
+  const dockRevision = useRef(0);
+  function dragTools(e: ReactPointer) {
+    const start = drag.current;
+    if (!start || e.pointerId !== start.id) return;
+    if (!start.edge && Math.hypot(e.clientX-start.x,e.clientY-start.y)<6) return;
+    const rect = root.current!.getBoundingClientRect();
+    const distances = { left:e.clientX-rect.left, right:rect.right-e.clientX, top:e.clientY-rect.top, bottom:rect.bottom-e.clientY };
+    const edges = Object.keys(distances) as (typeof savedEdge)[];
+    start.edge = edges.reduce((a,b)=>distances[a]<=distances[b]?a:b);
+    setDock(start.edge);
+  }
+  function dropTools(e: ReactPointer, cancel = false) {
+    const start = drag.current;
+    if (!start || start.id !== e.pointerId) return;
+    drag.current = undefined;
+    if (cancel || !start.edge || start.edge === savedEdge) {
+      setDock(undefined);
+      if (!cancel && !start.edge) setCollapsed(value => !value);
+      return;
+    }
+    const revision = ++dockRevision.current;
+    void api.putSettings({ui:{boardToolbarPosition:start.edge}})
+      .catch(error => context.reportError?.(String(error)))
+      .finally(() => { if (!drag.current && revision === dockRevision.current) setDock(undefined); });
+  }
   const horizontal = edge === 'bottom' || edge === 'top';
   const [hover, setHover] = useState<number>();
   const armed = useRef(false), pressureTimer = useRef<number>();
   const [zoomLocked,setLocked] = useState(false);
-  const locked = zoomLocked && !readOnly;
+  const locked = zoomLocked;
   const [wheeling,setWheeling] = useState(false);
   const [cam,setCamera] = useState<Camera>({x:0,y:0,z:1});
   const outline = useRef<Point[]>([]);
@@ -110,7 +141,25 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   const touches = useRef(new Map<number,Point>());
   const timer = useRef<number>(), frame = useRef<number>();
   const eraseFrame = useRef<number>();
-  const pinch = useRef<{a:Point;b:Point;camera: Camera}>();
+  const pinch = useRef<ReturnType<typeof boardTransform>>();
+  const transformFrame = useRef<number>();
+  function cancelTransform() {
+    if (transformFrame.current !== undefined) cancelAnimationFrame(transformFrame.current);
+    transformFrame.current = undefined;
+    pinch.current = undefined;
+  }
+  function applyTransform() {
+    transformFrame.current = undefined;
+    if (!pinch.current || touches.current.size < 2) return;
+    const [a,b] = touches.current.values();
+    const delta = pinch.current(a,b,!locked);
+    if (!delta) return;
+    const {from,to,factor} = delta;
+    setCamera(camera => {
+      const next = zoom(camera,camera.z*factor,from.x,from.y);
+      return {...next,x:next.x+to.x-from.x,y:next.y+to.y-from.y};
+    });
+  }
   const disabled = !!(snapshot.locked || readOnly || model.error);
   const current = disabled ? 'hand' : gesture.current?.action === 'eraser' ? 'eraser' : tool;
   const ctx = useMemo(() => ({ ...context, sourceFragment:true, renameTitle:undefined }),[context]);
@@ -134,7 +183,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     clearTimeout(timer.current); clearTimeout(pressureTimer.current); gesture.current = null; refresh();
   }
   function reset() {
-    setHover(undefined); setOptions(undefined); spaceKey.current=false; cancel(); touches.current.clear(); pinch.current = undefined;
+    setHover(undefined); setOptions(undefined); spaceKey.current=false; cancel(); touches.current.clear(); cancelTransform();
   }
   useEffect(() => {
     if (active === false) { reset(); clearEdit(); return; }
@@ -149,6 +198,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     return () => {
       flushInk(true);
       scene.clear();
+      cancelTransform();
       stopEraseFrame();
       if (gesture.current) boardContact.delete(gesture.current);
       endNative(gesture.current);
@@ -184,7 +234,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       const rect = host.getBoundingClientRect();
       const unit = e.deltaMode === 1 ? 16 : 1;
       if (e.ctrlKey || e.metaKey) {
-        if (!locked) setCamera(c => zoom(c, c.z*Math.exp(-e.deltaY*unit*0.01),e.clientX-rect.left,e.clientY-rect.top));
+        setCamera(c => zoom(c, c.z*Math.exp(-e.deltaY*unit*0.01),e.clientX-rect.left,e.clientY-rect.top));
       } else if (e.shiftKey && !e.deltaX) setCamera(c=>({...c,x:c.x-e.deltaY*unit}));
       else setCamera(c => ({...c,x:c.x-e.deltaX*unit,y:c.y-e.deltaY*unit}));
     };
@@ -197,7 +247,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       canvas.removeEventListener('contextrestored',restore);
       clearTimeout(settle);
     };
-  },[locked,scene]);
+  },[scene]);
 
   const c = {...cam,z:cam.z * size.font/cell};
   const sheet = useBoardPaper(snapshot.id, items, content, g?.action==='resize');
@@ -393,7 +443,11 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       if (touches.current.size>=2) {
         e.preventDefault(); cancel(); clearEdit(); select(new Set());
         for (const id of touches.current.keys()) if (host.hasPointerCapture(id)===false) host.setPointerCapture(id);
-        const [a,b]=touches.current.values(); pinch.current={a,b,camera:cam}; return;
+        if (touches.current.size===2) {
+          const [a,b]=touches.current.values();
+          pinch.current=boardTransform(a,b);
+        }
+        return;
       }
     }
     if (!readOnly && target.closest('.cm-host') && e.button!==1 && (e.pointerType!=='pen' || current==='type') &&
@@ -471,12 +525,11 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     }
     if (touches.current.has(e.pointerId)) {
       touches.current.set(e.pointerId,pos);
-      const pin=pinch.current;
-      if (pin && touches.current.size>=2) {
-        const [a,b]=touches.current.values(), x=(pin.a.x+pin.b.x)/2, y=(pin.a.y+pin.b.y)/2;
-        const next=zoom(pin.camera,locked ? pin.camera.z : pin.camera.z*distance(a,b)/Math.max(1,distance(pin.a,pin.b)),x,y);
-        // Reading uses the initial pinch centre as a fixed anchor.
-        setCamera(readOnly ? next : {...next,x:next.x+(a.x+b.x)/2-x,y:next.y+(a.y+b.y)/2-y}); return;
+      if (pinch.current && touches.current.size>=2) {
+        // Browsers deliver one pointer at a time. Sample both together like
+        // Android MotionEvent, or a parallel drag briefly looks like a pinch.
+        transformFrame.current ??= requestAnimationFrame(applyTransform);
+        return;
       }
     }
     const m=gesture.current;
@@ -487,7 +540,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     }
     if (m.action==='hand') {
       if (e.ctrlKey || e.metaKey) {
-        if (!locked) setCamera(zoom(m.camera,m.camera.z*Math.exp((pos.x+pos.y-m.origin.x-m.origin.y)*0.005),m.origin.x,m.origin.y));
+        setCamera(zoom(m.camera,m.camera.z*Math.exp((pos.x+pos.y-m.origin.x-m.origin.y)*0.005),m.origin.x,m.origin.y));
         return;
       }
       const k = disabled || e.pointerType==='touch' ? 1 : m.tools.panSpeed/100;
@@ -533,8 +586,16 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   }
   function up(e:ReactPointer) {
     if (e.target instanceof Element && e.target.closest('.board-tools,.board-options,.board-delete,.board-pin')) return;
-    if (touches.current.delete(e.pointerId) && touches.current.size<2 && pinch.current) {
-      pinch.current=undefined;
+    if (touches.current.has(e.pointerId) && transformFrame.current !== undefined) {
+      cancelAnimationFrame(transformFrame.current);
+      applyTransform();
+    }
+    if (touches.current.delete(e.pointerId) && pinch.current) {
+      cancelTransform();
+      if (touches.current.size>=2) {
+        const [a,b]=touches.current.values();
+        pinch.current=boardTransform(a,b);
+      }
       if (readOnly && touches.current.size===1) {
         const [[pointer,origin]]=touches.current;
         beginGesture(pointer,origin,'hand',new Set());
@@ -647,12 +708,12 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     setLocation(identity(mark));
   };
   return <><div ref={root} tabIndex={0} className="whiteboard" data-tool={current}
-    data-reading={readOnly} data-toolbar={edge} data-compact-tools={(horizontal ? size.w : size.h) < 620}
+    data-reading={readOnly} data-toolbar={edge} data-compact-tools={!collapsed && (horizontal ? size.w : size.h) < 670}
     onPointerDownCapture={down} onPointerMove={move} onPointerUpCapture={up}
     onPointerLeave={()=>setHover(undefined)}
     onContextMenu={e=>{if (!(e.target as Element).closest('.cm-host')) e.preventDefault();}}
     onKeyUp={e=>{if(e.code==='Space') spaceKey.current=false;}}
-    onPointerCancel={reset} onLostPointerCapture={e=>{ if (gesture.current?.pointer===e.pointerId) reset(); }}
+    onPointerCancel={e=>{if (touches.current.has(e.pointerId) || gesture.current?.pointer===e.pointerId) reset();}} onLostPointerCapture={e=>{ if (gesture.current?.pointer===e.pointerId) reset(); }}
     onKeyDown={e=>{
       if (e.key==='Escape') { changeTool(tool); return; }
       if ((e.target as Element).closest('.cm-host,.board-options')) return;
@@ -713,6 +774,21 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     {model.error && <div role="alert" className="editor-error">{model.error}，请切到源码模式检查。</div>}
     {toolError && <div role="alert" className="editor-error">{toolError} <button onClick={()=>void flush()}>重试</button></div>}
     {!readOnly && <div className="board-tools" role="toolbar" aria-label="白板工具" aria-orientation={horizontal ? 'horizontal' : 'vertical'}>
+      <button type="button" className="board-handle" aria-expanded={!collapsed}
+        title={collapsed?'展开工具栏（拖动停靠）':'收起工具栏（拖动停靠）'}
+        aria-label={collapsed?'展开工具栏':'收起工具栏'}
+        onPointerDown={e=>{
+          if (e.button || drag.current) return;
+          setOptions(undefined);
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current={id:e.pointerId,x:e.clientX,y:e.clientY};
+        }}
+        onPointerMove={dragTools} onPointerUp={e=>{dragTools(e);dropTools(e);}}
+        onPointerCancel={e=>dropTools(e,true)} onLostPointerCapture={e=>dropTools(e,true)}
+        onClick={e=>{if(!e.detail){setOptions(undefined);setCollapsed(value=>!value);}}}>
+        {collapsed ? <Icon name={current} size={20}/> : <span/>}
+      </button>
+      {!collapsed && <>
       {(['auto','red','blue'] as const).map(color => {
         const label = { auto: '钢笔', red: '红色钢笔', blue: '蓝色钢笔' }[color];
         return <button key={color} type="button" className="board-pen" title={label}
@@ -725,10 +801,11 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       {button('undo','撤销',()=>history(false),undefined,disabled)}
       {button('redo','重做',()=>history(true),undefined,disabled)}
       <hr/>
-      {button('plus','放大',()=>step(cam.z*1.2),undefined,locked)}
-      <button className="board-scale" title="恢复原始大小" disabled={locked} onClick={()=>step(1)}>{Math.round(cam.z*100)}%</button>
-      {button('minus','缩小',()=>step(cam.z/1.2),undefined,locked)}
+      {button('plus','放大',()=>step(cam.z+0.25))}
+      <button className="board-scale" title="恢复原始大小" onClick={()=>step(1)}>{Math.round(cam.z*100)}%</button>
+      {button('minus','缩小',()=>step(cam.z-0.25))}
       {button(locked?'lock':'unlock',locked?'解锁缩放':'锁定缩放',()=>setLocked(!locked),locked)}
+      </>}
     </div>}
     {options && !disabled && <BoardToolOptions tool={options} tools={prefs} update={update} close={()=>setOptions(undefined)}/>}
   </div>

@@ -98,7 +98,7 @@ const FloatingWindowCard = memo(function FloatingWindowCard({
     gestureCleanup.current?.();
   }, []);
 
-  const displayTitle = win.title.replace(/\.(md|markdown)$/i, '');
+  const displayTitle = win.title.replace(/\.(md|markdown|board)$/i, '');
   const bounds = liveBounds ?? { x: win.x, y: win.y, width: win.width, height: win.height };
   const iconName = isAgent
     ? 'sparkles'
@@ -493,7 +493,7 @@ export default function FloatingLayer() {
         >
           <div className="floating-drop-preview-badge">
             <Icon name="sparkles" size={15} />
-            <span>松手将「{preview.title.replace(/\.(md|markdown)$/i, '')}」转为浮窗</span>
+            <span>松手将「{preview.title.replace(/\.(md|markdown|board)$/i, '')}」转为浮窗</span>
           </div>
         </div>
       )}

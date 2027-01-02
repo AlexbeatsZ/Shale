@@ -80,7 +80,7 @@ export function parseNote(rel: string, input: string): ParsedNote {
   const headings = metadata.headings.map((heading) => heading.text);
 
   const fmTitle = typeof frontmatter.title === 'string' ? frontmatter.title : undefined;
-  const title = fmTitle || path.basename(rel).replace(/\.(md|markdown)$/i, '');
+  const title = fmTitle || path.basename(rel).replace(/\.(md|markdown|board)$/i, '');
 
   let targets = contentTargets(model);
   if (sourceAt) {
@@ -106,5 +106,5 @@ export function linkKey(target: string): string {
   const parsed = parseLinkTarget(target);
   if (isGlobalContentTarget(target)) return parsed.fragment;
   const base = parsed.path;
-  return base.replace(/\.(md|markdown)$/i, '').toLowerCase();
+  return base.replace(/\.(md|markdown|board)$/i, '').toLowerCase();
 }

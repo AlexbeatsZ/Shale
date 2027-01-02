@@ -48,7 +48,7 @@ export default function WorkspaceTabs() {
   const focusedKey = viewId === 'split' ? splitPath : viewId === 'main' ? activePath : null;
   const focusedTitle = floatingTitle ?? tabs.find(tab => tabKey(tab) === focusedKey)?.title ?? focusedPath?.split('/').pop();
   useEffect(() => {
-    const label = focusedTitle?.replace(/\.(md|markdown)$/i, '');
+    const label = focusedTitle?.replace(/\.(md|markdown|board)$/i, '');
     document.title = label ? label + ' - Shale' : 'Shale';
   }, [focusedTitle]);
   const splitDirection = useStore((s) => s.splitDirection);
@@ -330,7 +330,7 @@ export default function WorkspaceTabs() {
         title={isWebViewerPath(tab.path) ? tab.webUrl || tab.title : tab.path}>
         {(tab.path === GRAPH_PATH || isHomepagePath(tab.path)) && <Icon name={tab.path === GRAPH_PATH ? 'graph' : 'home'} size={13} />}
         {isWebViewerPath(tab.path) && <Icon name="globe" size={13} />}
-        <span className="title">{tab.title.replace(/\.(md|markdown)$/, '')}</span>
+        <span className="title">{tab.title.replace(/\.(md|markdown|board)$/, '')}</span>
         <DocumentTabIndicator path={tab.path} />
         <button type="button" className="close" title="关闭标签页" aria-label={`关闭 ${tab.title}`}
           onClick={(event) => { event.stopPropagation(); close(); }}>

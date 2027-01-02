@@ -56,7 +56,7 @@ function DocumentStatus() {
   if (!current) return null;
   return <>
     <SaveActivity key={current} path={current} />
-    {/\.(md|markdown|txt)$/i.test(current) && <TextStats path={current} />}
+    {/\.(md|markdown|board|txt)$/i.test(current) && <TextStats path={current} />}
   </>;
 }
 

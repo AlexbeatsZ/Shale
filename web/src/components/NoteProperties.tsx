@@ -7,7 +7,7 @@ import { useStore } from '../lib/store';
 import { formatUserError } from '../lib/userError';
 
 export default function NoteProperties({ path }: { path: string | null }) {
-  const target = path && /\.(md|markdown)$/i.test(path) ? path : null;
+  const target = path && /\.(md|markdown|board)$/i.test(path) ? path : null;
   const { session, snapshot, error } = useDocumentSession(target);
   const types = useSyncExternalStore(subscribePropertyTypes, propertyTypesSnapshot);
   const stale = useStore(state => state.vaultSessionStale);

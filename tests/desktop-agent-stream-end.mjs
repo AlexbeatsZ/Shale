@@ -23,7 +23,7 @@ const progress = '找到了六张图。';
 const update = '正在检查标签。';
 const commands = ["echo '<svg>sample</svg>'\necho second", 'echo check', 'exit 7'];
 const turns = [];
-let finishTools, finishAnswer;
+let finishProgress, finishTools, finishAnswer;
 let compactRequests, localRequests;
 const server = createServer(async (req, res) => {
   if (req.url === '/shale/v1/models') {
@@ -80,7 +80,12 @@ const server = createServer(async (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream' });
   const delta = text => res.write('data: ' + JSON.stringify({ type: 'response.output_text.delta', delta: text }) + '\n\n');
   if (next <= commands.length) {
-    if (next === 1) delta(progress);
+    if (next === 1) {
+      res.write('data: {"type":"response.output_item.added","item":{"type":"message","phase":"commentary"}}\n\n');
+      delta(progress.slice(0, 2));
+      delta(progress.slice(2));
+      await new Promise(resolve => { finishProgress = resolve; });
+    }
     if (next === 3) delta(update);
     const item = { type: 'function_call', call_id: 'step-' + next, name: 'exec_command',
       arguments: JSON.stringify({ cmd: commands[next - 1], ...(next === 2 && { workdir: '.' }), yield_time_ms: 5000 }) };
@@ -139,6 +144,10 @@ try {
     await window.shaleDesktop.agent.access(vault, 'choose');
   });
   await draft.fill('第一讲'); await draft.press('Enter');
+  await expect(page.locator('.agent-turn-live .agent-progress-text')).toHaveText(progress, {timeout: 15000});
+  await expect(page.locator('.agent-turn-live .agent-tool-call')).toHaveCount(0);
+  assert.ok(!(await read()).includes(progress));
+  finishProgress();
   await expect(page.getByText(/HTTP 502，自动重连/)).toBeVisible({ timeout: 15000 });
   await expect.poll(() => typeof finishTools, { timeout: 15000 }).toBe('function');
   assert.match(JSON.stringify(turns[0].input), /第一份清单/);
@@ -159,7 +168,8 @@ try {
     if (index) assert.match(pairs[1].output, /second/);
   }
   const live = page.locator('.agent-turn-live .agent-activity');
-  await expect(live.locator('.is-comment')).toHaveText([progress, update]);
+  await expect(live.locator('button, .agent-tool-call .is-comment')).toHaveCount(0);
+  await expect(live.locator(':scope > .is-comment')).toHaveText([progress, update]);
   await expect(live.locator('.agent-command')).toHaveCount(3);
   await expect(live.locator('.is-failed')).toContainText('exit 7');
   const first = live.locator('.agent-command').first();
@@ -172,6 +182,7 @@ try {
   finishTools();
   const liveInfo = page.locator('.agent-turn-live .agent-answer-details');
   await expect(liveInfo).toHaveAttribute('aria-label', /top_p 0\.98/);
+  await expect(live.locator('button')).toHaveAttribute('aria-expanded','false');
   await expect(liveInfo.locator('.is-warn')).toHaveText('top_p 0.98');
   await liveInfo.locator('.is-warn').hover();
   await expect(page.locator('.agent-answer-details-tooltip')).toContainText('top_p0.98（异常）');
@@ -304,6 +315,7 @@ try {
   assert.match(localRequests[1].toolItems.at(-1).output, /公式锚点的值为三/);
   console.log('PASS long lecture index with no summary request, exact history');
 } finally {
+  finishProgress?.();
   finishTools?.();
   finishAnswer?.();
   await app?.close().catch(() => {});

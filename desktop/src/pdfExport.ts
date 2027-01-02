@@ -21,7 +21,7 @@ let lastExportDir: string | undefined;
 export function sanitizePdfFilename(raw: string): string {
   const leaf = raw.split(/[\\/]/).pop() ?? '';
   const stem = leaf
-    .replace(/\.(?:md|markdown|pdf)$/i, '')
+    .replace(/\.(?:md|markdown|board|pdf)$/i, '')
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()

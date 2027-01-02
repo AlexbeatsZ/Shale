@@ -4,7 +4,13 @@
   color: var(--text-normal); background: var(--md-sys-color-surface-container-high, var(--background-primary, var(--bg-primary)));
   border: 1px solid var(--background-modifier-border); border-radius: var(--md-sys-shape-corner-medium, 12px); box-shadow: var(--shadow); font-family: var(--font-text);
 }
-.cm-link-preview-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font: var(--ui-type-body); }
+.cm-link-preview-body {
+  font: 400 var(--font-text-size)/var(--line-height-normal) var(--font-text);
+  overflow-wrap: anywhere;
+}
+.cm-link-preview-body > div { min-width: 0; }
+.cm-link-preview-body .cm-scroller { font-family: var(--font-text); }
+.cm-link-preview-header { overflow-wrap: anywhere; display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font: var(--ui-type-body); }
 .cm-footnote-entry { display: flex; gap: .5em; margin-top: .6em; font-size: var(--footnote-size, .9em); }
 .cm-footnote-entry.is-first { margin-top: 1.5em; padding-top: .8em; border-top: 1px solid var(--background-modifier-border); }
 .cm-footnote-body { min-width: 0; flex: 1; }

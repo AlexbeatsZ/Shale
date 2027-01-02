@@ -126,7 +126,7 @@ test('restores only real block extents and ignores zoom, resize and negative ove
   await expect(sheet).toHaveCSS('width','1260px');
   await page.setViewportSize({width:1720,height:960});
   await board.getByTitle('缩小',{exact:true}).click();
-  await expect(sheet).toHaveCSS('width','1050px');
+  await expect(sheet).toHaveCSS('width','945px');
   await board.getByTitle('放大',{exact:true}).click();
   await expect(sheet).toHaveCSS('width','1260px');
   await expect(sheet).toHaveCSS('height','2382px');
@@ -495,7 +495,16 @@ test('three direct pen choices and four toolbar edges keep options on the canvas
   }
   await page.setViewportSize({width:390,height:560});
   for (const edge of ['top','left','right','bottom']) {
-    await page.evaluate(boardToolbarPosition=>window.dispatchEvent(new CustomEvent('settings-changed',{detail:{ui:{boardToolbarPosition}}})),edge);
+    const handle = tools.locator('.board-handle');
+    await handle.click();
+    await expect(tools.locator('.board-pen')).toHaveCount(0);
+    const grip = (await handle.boundingBox())!;
+    await page.mouse.move(grip.x+12,grip.y+12);
+    await page.mouse.down();
+    await page.mouse.move(edge==='left'?10:edge==='right'?380:195,edge==='top'?10:edge==='bottom'?550:280,{steps:6});
+    await page.mouse.up();
+    await expect(handle).toHaveAttribute('aria-expanded','false');
+    await handle.click();
     await expect(board).toHaveAttribute('data-toolbar',edge);
     await expect(board).toHaveAttribute('data-compact-tools','true');
     await tools.getByTitle('钢笔',{exact:true}).click();

@@ -43,6 +43,26 @@ test('typing below a same-note formula embed does not scroll the page', async ({
   await expect(embed.locator('mjx-container')).toHaveCount(1);
 });
 
+test('a page reference keeps its reader and shows the final line after scrolling', async ({page}) => {
+  await page.goto('/__render-test');
+  await page.waitForFunction(()=>!!window.renderHarness);
+  await page.evaluate(()=>{
+    window.renderHarness.notes({'page.md':'开头\n\n'+'正文\n\n'.repeat(60)+'引用最后一行'});
+    window.renderHarness.reset('intro\n\n![[page]]\n\n'+'ordinary line\n\n'.repeat(260));
+  });
+  const slot=page.locator('[data-slot="0"]');
+  const child=slot.locator('.cm-note-embed .cm-editor').first();
+  await expect(child).toBeVisible();
+  const initial=await child.elementHandle();
+  await page.evaluate(()=>window.renderHarness.scroll(0,12000));
+  await expect.poll(()=>page.evaluate(()=>window.renderHarness.view(0)!.viewport.from)).toBeGreaterThan(0);
+  expect(await initial!.evaluate(node=>node.isConnected)).toBe(true);
+  await page.evaluate(()=>window.renderHarness.scroll(0,0));
+  await child.evaluate(el=>el.scrollIntoView({block:'end'}));
+  await expect(child.getByText('引用最后一行')).toBeInViewport();
+  await expect(child.locator('.cm-content').first()).toHaveCSS('font-family',await slot.locator('.cm-content').first().evaluate(el=>getComputedStyle(el).fontFamily));
+});
+
 test('scrolling back up keeps referenced diagrams mounted', async ({ page }) => {
   await page.goto('/__render-test');
   await page.waitForFunction(() => !!window.renderHarness);

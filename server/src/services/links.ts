@@ -111,7 +111,7 @@ export function backlinksFor(relative: string): string[] {
   const incoming = new Set(graph.incoming.get(relative));
   // Attachments use the existing dependency graph, whose source metadata already
   // includes image embeds. Recheck only candidates affected by this path.
-  if (!/\.(?:md|markdown)$/i.test(relative)) {
+  if (!/\.(?:md|markdown|board)$/i.test(relative)) {
     const candidates = new Set<string>();
     for (const key of catalog.targets.keysFor(relative))
       for (const source of graph.dependencies.get(key) ?? []) candidates.add(source);
@@ -169,7 +169,7 @@ export function graphData(): GraphData {
   for (const rel of catalog.notes.keys()) {
     addNode({
       id: rel,
-      label: path.basename(rel).replace(/\.(md|markdown)$/i, ''),
+      label: path.basename(rel).replace(/\.(md|markdown|board)$/i, ''),
       kind: 'note',
       tags: catalog.notes.get(rel)?.tags ?? [],
     });

@@ -102,7 +102,7 @@ filesRouter.put(
     const { path: rel, baseRevision, createOnly, boardChanges } = req.body ?? {};
     let content = req.body?.content;
     if (boardChanges !== undefined) {
-      if (typeof rel !== 'string' || !/\.md$/i.test(rel) || typeof baseRevision !== 'string' ||
+      if (typeof rel !== 'string' || !/\.(?:md|board)$/i.test(rel) || typeof baseRevision !== 'string' ||
           createOnly || content !== undefined) throw Object.assign(new Error('无效白板修改'), { status: 400 });
       const changes = boardPatch.parse(boardChanges);
       const disk = await readFileSnapshot(rel);

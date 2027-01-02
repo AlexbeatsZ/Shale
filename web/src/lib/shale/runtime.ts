@@ -779,7 +779,7 @@ export async function loadPlugins(): Promise<void> {
     };
     const queueMetadata = (file: files.TAbstractFile, structural: boolean, oldPath?: string) => {
       if (!(file instanceof files.TFile)) return;
-      if (!structural && !/^(md|markdown)$/i.test(file.extension)) return;
+      if (!structural && !/^(md|markdown|board)$/i.test(file.extension)) return;
       pendingFiles.add(file.path);
       if (structural) structuralFiles.add(file.path);
       if (oldPath) {

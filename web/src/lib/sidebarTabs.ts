@@ -11,7 +11,7 @@ export interface SidebarTab extends TabProperties {
   side?: 'left' | 'right';
 }
 
-export const sidebarFileType = (path: string) => /\.(md|markdown)$/i.test(path) ? 'markdown' : 'file';
+export const sidebarFileType = (path: string) => /\.(md|markdown|board)$/i.test(path) ? 'markdown' : 'file';
 
 export function sidebarTab(type: string, state: Record<string, any> = {}, id: string = crypto.randomUUID()): SidebarTab {
   const path = typeof state.file === 'string' ? state.file : '';
@@ -19,7 +19,7 @@ export function sidebarTab(type: string, state: Record<string, any> = {}, id: st
   if (type === 'graph') return { id, type, state, title: '关系图谱', icon: 'graph' };
   if (type === 'file') return { id, type, state, title: path.split('/').pop() || '文件', icon: 'file' };
   return { id, type, state,
-    title: type === 'markdown' ? path.split('/').pop()?.replace(/\.(md|markdown)$/i, '') || '笔记'
+    title: type === 'markdown' ? path.split('/').pop()?.replace(/\.(md|markdown|board)$/i, '') || '笔记'
       : type === 'bookmarks' ? '书签与最近文件' : type === 'empty' ? '主页' : type,
     icon: type === 'bookmarks' ? 'bookmark' : type === 'empty' ? 'home' : 'file-text' };
 }
@@ -29,7 +29,7 @@ export function restoreSidebarTabs(value: unknown, webViewer = false): SidebarTa
   return (Array.isArray(value) ? value : []).flatMap(item => {
     if (!item || typeof item.id !== 'string' || !item.id || seen.has(item.id) || typeof item.type !== 'string'
       || !/^[\w:-]{1,160}$/.test(item.type) || !item.state || typeof item.state !== 'object' || Array.isArray(item.state)) return [];
-    if (item.type === 'markdown' && (typeof item.state.file !== 'string' || !/\.(md|markdown)$/i.test(item.state.file))) return [];
+    if (item.type === 'markdown' && (typeof item.state.file !== 'string' || !/\.(md|markdown|board)$/i.test(item.state.file))) return [];
     if (item.type === 'file' && (typeof item.state.file !== 'string' || !item.state.file)) return [];
     if (item.type === 'webviewer' && (!webViewer || (item.state.url !== '' && !parseWebViewerUrl(item.state.url)))) return [];
     seen.add(item.id);

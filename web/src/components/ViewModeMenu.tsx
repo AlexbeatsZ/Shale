@@ -43,7 +43,7 @@ export default function ViewModeMenu() {
   const trigger = useRef<HTMLButtonElement>(null);
   const menuId = useId();
   const isMarkdown = reading ? !reading.configuration && !!reader?.document.streams.find(stream => stream.title === reading.stream)?.files.some(file => file.kind === 'markdown')
-    : !!activePath && /\.(md|markdown)$/i.test(activePath);
+    : !!activePath && /\.(md|markdown|board)$/i.test(activePath);
   const choices = board ? modes.map(item => ({...item, label:
     item.mode === 'reading' ? '阅读模式' : item.mode === 'live' ? '编辑白板' : item.label
   })) : chat ? modes.map(item => item.mode === 'live' ? { ...item, label: '对话视图', icon: 'sparkles' } : item) : modes;

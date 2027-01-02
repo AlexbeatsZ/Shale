@@ -7,7 +7,7 @@ import Icon from './Icon';
 function entryIcon(n: TreeNode): string {
   if (n.type === 'folder') return 'folder';
   const ext = n.ext ?? '';
-  if (/\.(md|markdown)$/i.test(ext)) return 'file-text';
+  if (/\.(md|markdown|board)$/i.test(ext)) return 'file-text';
   if (/\.(png|jpe?g|gif|svg|webp)$/i.test(ext)) return 'image';
   if (ext === '.pdf') return 'file-pdf';
   if (/^\.pptx?$/.test(ext)) return 'presentation';
@@ -31,7 +31,7 @@ export default function FolderView({ path, navigationId }: { path: string; navig
   const ordered = [...folders, ...files].sort((a, b) =>
     a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'folder' ? -1 : 1,
   );
-  const label = (n: TreeNode) => (n.type === 'file' ? n.name.replace(/\.(md|markdown)$/, '') : n.name);
+  const label = (n: TreeNode) => (n.type === 'file' ? n.name.replace(/\.(md|markdown|board)$/, '') : n.name);
 
   return (
     <div className="markdown-preview">

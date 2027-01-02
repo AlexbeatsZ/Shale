@@ -97,7 +97,7 @@ export default function CommandPalette() {
         ? entries.filter(
             (e) =>
               e.path.startsWith(templateFolder.replace(/\/$/, '') + '/') &&
-              /\.(md|markdown)$/i.test(e.path),
+              /\.(md|markdown|board)$/i.test(e.path),
           )
         : entries;
     const fileItems: Cmd[] = (mode === 'commands' || q.startsWith('>') ? [] : fileCandidates(query, source, recent))

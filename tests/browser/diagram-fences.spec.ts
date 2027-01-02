@@ -1,5 +1,8 @@
 import { expect, test } from './test';
 import type { Page } from '@playwright/test';
+import path from 'node:path';
+
+const { PNG } = require(path.join(path.dirname(require.resolve('playwright-core/package.json')), 'lib/utilsBundle.js'));
 
 const fence = (language: string, body: string) => ['```' + language, body, '```'].join('\n');
 const interactive = fence('html', `<div style="height:140px"><input type="range" min="0" max="10" value="0" oninput="document.querySelector('output').value=this.value">
@@ -25,11 +28,21 @@ async function mount(page: Page, source: string, mode: 'answer' | 'note' | 'draf
     const context = mode === 'note' ? original : { ...nonExecutingContext({ ...original, renderEmbed: async () => ({
       path: 'nested.md', context: { ...original, agentHtmlPreview: true, sourcePath: 'nested.md' },
       read: () => ({ source: interactive, from: 0 }), subscribe: () => () => {},
-    }) }), agentHtmlPreview: mode !== 'question' };
+    }) }), agentHtmlPreview: mode !== 'question', answerMode: mode === 'answer' ? 'saved' : undefined };
     mountMarkdownFragment(host, source, { id: 'diagram.md', mode: mode === 'draft' ? 'live' : 'reading', context });
   }, { source: 'intro\n\n' + source, mode, interactive });
   await expect(page.locator('#diagram-fixture .cm-editor').first()).toBeVisible();
 }
+
+test('answer tables share the parent editor for text and formulas without losing rich cells', async ({page}) => {
+  const rows = Array.from({length:7}, (_,i) => '| ' + i + ' | \\(d^' + (i+2) + '\\) | 轨道 |');
+  await mount(page, ['| 数 | 电子排布 | 说明 |','|---|---|---|',...rows,'| 9 | $x$ | **加粗** |'].join('\n'));
+  const table = page.locator('#diagram-fixture .cm-table');
+  await expect(table.locator('.cm-answer-cell mjx-container')).toHaveCount(8);
+  await expect(table.locator('.cm-editor')).toHaveCount(1);
+  await expect(table.locator('.cm-strong')).toHaveText('加粗');
+  await expect(table.locator('.cm-answer-cell [data-render-pending]')).toHaveCount(0);
+});
 
 test('SVG stays an inert image, preserves local gradients and tracks the document surface', async ({ page }) => {
   const requests: string[] = [];
@@ -72,6 +85,13 @@ test('only closed HTML answer fences run offline, without the widget bridge', as
   await expect(frame.locator('output')).toHaveText('10');
   await page.locator('#diagram-fixture').evaluate(host => { host.className = 'theme-dark'; });
   await expect(frame.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(frame.locator('html')).toHaveCSS('color-scheme','normal');
+  await expect(frame.locator('body')).toHaveCSS('color-scheme','dark');
+  await page.locator(outer).evaluate(el => { el.parentElement!.style.background = 'rgb(9, 12, 19)'; });
+  const { data, width, height } = PNG.sync.read(await page.locator(outer).screenshot());
+  const offset = ((height - 12) * width + width - 12) * 4;
+  expect([...data.subarray(offset, offset + 3)]).toEqual([9, 12, 19]);
+  await expect(frame.locator('output')).toHaveText('10');
   expect(await frame.locator('body').evaluate(() => [window.origin, typeof window.shaleDesktop, typeof RTCPeerConnection])).toEqual(['null', 'undefined', 'undefined']);
 });
 

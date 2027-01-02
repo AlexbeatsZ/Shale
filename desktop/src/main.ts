@@ -406,11 +406,18 @@ function createWindow(starting = false): void {
     return { action: 'deny' };
   });
 
-  const syncFullscreen = () => mainWindow?.webContents.send('desktop:fullscreen', mainWindow.isFullScreen());
+  const syncFullscreen = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const fullscreen = mainWindow.isFullScreen();
+    // AppKit normally moves these buttons into a separate hover title bar.
+    // In full screen the tab row supplies the controls, including after reload.
+    if (process.platform === 'darwin') mainWindow.setWindowButtonVisibility(!fullscreen);
+    mainWindow.webContents.send('desktop:fullscreen', fullscreen);
+  };
   mainWindow.on('enter-full-screen', syncFullscreen);
   mainWindow.on('leave-full-screen', syncFullscreen);
   mainWindow.webContents.on('did-finish-load', syncFullscreen);
-  mainWindow.on('maximize', () => mainWindow?.webContents.send('desktop:fullscreen', mainWindow.isFullScreen()));
+  mainWindow.on('maximize', syncFullscreen);
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
