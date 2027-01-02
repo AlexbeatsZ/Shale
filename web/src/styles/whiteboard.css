@@ -3,6 +3,16 @@
   font-size:var(--font-text-size); color:var(--text-normal); outline:none; user-select:none;
   touch-action:none; overscroll-behavior:none; background-color:var(--background-primary);
   --grid-line:color-mix(in srgb,var(--text-normal) 8%,transparent);
+}
+.whiteboard:not(.print-board)::before {
+  content:''; position:absolute; inset:0; pointer-events:none;
+  background:var(--md-sys-color-surface-container, var(--background-secondary));
+}
+.board-paper {
+  position:absolute; pointer-events:none; background-color:var(--background-primary);
+  box-shadow:0 0 0 1px var(--grid-line),0 2px 8px #0002;
+}
+.board-paper,.whiteboard.print-board {
   background-image:linear-gradient(to right,var(--grid-line) 1px,transparent 1px),
     linear-gradient(to bottom,var(--grid-line) 1px,transparent 1px);
 }

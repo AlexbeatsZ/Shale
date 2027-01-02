@@ -253,6 +253,22 @@ describe('workspace persistence acknowledgements', () => {
     expect(groupMembers(workspace.useStore.getState().tabs, 'blue').map(tab => tab.path)).toEqual(['C.md', 'A.md', 'D.md']);
   });
 
+  it('keeps the largest paper per board across views and workspace reloads', async () => {
+    await workspace.useStore.getState().loadUiState();
+    const { rememberBoardPaper, loadUiState } = workspace.useStore.getState();
+    rememberBoardPaper('A.md', { width: 1860, height: 1782 });
+    rememberBoardPaper('A.md', { width: 1260, height: 2382 });
+    rememberBoardPaper('B.md', { width: 1260, height: 1782 });
+    await workspace.flushWorkspaceState();
+    const saved = host.putUiState.mock.calls.at(-1)?.[0];
+    expect(saved.boardPapers).toEqual({ 'A.md': { width: 1860, height: 2382 } });
+    host.getUiState.mockResolvedValue(saved);
+    workspace.useStore.setState({ boardPapers: {} });
+    await loadUiState();
+    expect(workspace.useStore.getState().boardPapers).toEqual(saved.boardPapers);
+    expect(host.write).not.toHaveBeenCalled();
+  });
+
   it('restores PDF dark properties and persists subsequent changes through the shared workspace state', async () => {
     host.getUiState.mockResolvedValue({ pdfDarkOverrides: { 'paper.pdf': true, broken: 42 } });
     await workspace.useStore.getState().loadUiState();

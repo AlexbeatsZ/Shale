@@ -34,6 +34,7 @@
 - **模型指纹测试、Astra 快测与账户管理（2026-12-25）**：桌面 Agent Page 底部保留「额度」浮窗（内含「管理账户」入口），并并列「账户管理」与「测试」入口；设置 → 学习对话同样提供账户管理入口。账户管理页按 Shale MD3 令牌实现，通过 `agent:account-manage` 桥接 `codex-plus 0.3.67+` `/shale/v1/accounts`，完整覆盖账户池顺位、小组、模型分配、保留额度、临时加入、重置卡、Astra 快测与 `auth.json` 批量导入（显式屏蔽重启 Codex 的切号/登录）。模型测试允许 1–2 条有效样本输出 `PARTIAL` 排序与原始分。实包回归 `node tests/desktop-agent-model-test.mjs <Shale 可执行文件> <调试版 codex-plus>`，仅使用临时账号和本机模拟服务。
 - **桌面恢复（2027-01-01）** 服务退出时保留原编辑器。渲染进程退出才从已保存状态恢复，勿重放学习请求。隔离实包运行 `node tests/desktop-renderer-recovery.mjs <exe>`，加 `SHALE_TEST_TRUSTED=1` 复查可信模式。
 - **白板手写（PRD 1.226、1.229）** Android 原生层只预览，预测不得进入文档。抬笔等 WebView 绘制就绪再撤原生笔迹。 再点已选工具调参数，小米笔绑定在「设置 → 快捷键」。新笔迹行可带蓝色与笔触参数。旧端无法解析这些标记，跨端使用新笔迹前需更新读写端。详见 [白板](docs/design/whiteboard.md)，回归见 tests/browser/whiteboard.spec.ts。
+- **白板纸面（PRD 1.234）** 复用墨笺按内容向右下扩页的规则，纸面历史宽高记在本机工作区，保持单页 PDF 独立定界。见 [白板](docs/design/whiteboard.md)。
 - **无限白板与 Agent 选区引用（2027-01-02）** 白板选区框新增“钉到 AI 对话”，只固定用户选中的文本块和笔迹，保留原 Markdown、坐标、压力、直线和颜色，不把整板自动上传。桌面实包 `tests/desktop-whiteboard.mjs` 已覆盖点击钉住、固定项展开和引用内容核对。
 - **Android 大库（PRD 1.232）** 超过 16 MiB Markdown 时按页保存搜索词频，热启动只检查分片头。变更分词或字段时同步更新分片格式版本。详见 [中文搜索](docs/design/chinese-search.md)。
 - **大库验收（2026-12-22）**：首次 healthz 成功后仍可能因延迟序列化耗尽内存。索引改动应在实包大库中等到 search index loaded，再跨过 30 秒缓存写入窗口，复核同一进程、实际笔记读取和全文搜索。

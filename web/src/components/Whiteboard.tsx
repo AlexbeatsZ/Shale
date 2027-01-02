@@ -18,6 +18,7 @@ import { isAndroid } from '../lib/platform';
 import { watchCanvasColor } from '../lib/mediaFilter';
 import { boardPin } from '../lib/boardPin';
 import { useStore } from '../lib/store';
+import { useBoardPaper } from '../lib/useBoardPaper';
 import MarkdownView from './MarkdownView';
 import Icon from './Icon';
 import '../styles/whiteboard.css';
@@ -67,6 +68,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
 }) {
   const snapshot = doc.snapshot;
   const root = useRef<HTMLDivElement>(null), paper = useRef<HTMLCanvasElement>(null), overlay = useRef<HTMLCanvasElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const reader = useMemo(boardReader,[doc]);
   const model = useMemo(() => {
     try { return { items:reader(snapshot.text) }; }
@@ -162,6 +164,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   },[locked]);
 
   const c = {...cam,z:cam.z * size.font/cell};
+  const sheet = useBoardPaper(snapshot.id, items, content, g?.action==='resize');
   const baseline = g?.action === 'space' ? snap(g.points[0].y)
     : current === 'space' && !g && hover !== undefined ? snap((hover-c.y)/c.z) : undefined;
   const rectLasso = (m: Gesture) => m.action==='direct' || m.action==='lasso' && !m.secondary && m.tools.rectangle;
@@ -516,7 +519,6 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     setLocation(identity(mark));
   };
   return <><div ref={root} tabIndex={0} className="whiteboard" data-tool={current}
-    style={{backgroundPosition:c.x+'px '+c.y+'px',backgroundSize:cell*c.z+'px '+cell*c.z+'px'}}
     onPointerDownCapture={down} onPointerMove={move} onPointerUpCapture={up}
     onPointerLeave={()=>setHover(undefined)}
     onContextMenu={e=>{if (!(e.target as Element).closest('.cm-host')) e.preventDefault();}}
@@ -530,7 +532,9 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       if (!disabled && selected.size && ['Backspace','Delete'].includes(e.key)) { e.preventDefault(); remove(selected); }
     }}>
     <i className="board-em"/>
-    <div className="board-content" style={{transform:'translate('+c.x+'px,'+c.y+'px) scale('+c.z+')'}}>
+    <div className="board-paper" style={{left:c.x,top:c.y,width:sheet.width*c.z,height:sheet.height*c.z,
+      backgroundSize:cell*c.z+'px '+cell*c.z+'px'}}/>
+    <div ref={content} className="board-content" style={{transform:'translate('+c.x+'px,'+c.y+'px) scale('+c.z+')'}}>
       {textItems.map(({block:i,display})=>{
         const {dx,dy}=offset(i), resize=g?.action==='resize' && g.ids.has(i.id) ? g.dx : 0;
         const edit=editing===i.id && !disabled;

@@ -54,6 +54,86 @@ async function openBoard(page: Page, body = '') {
   return { board, pen, content:()=>content, ui:()=>ui };
 }
 
+test('paper grows only on committed ink, without moving the origin or shrinking on undo', async ({page}) => {
+  const {board,pen,content} = await openBoard(page);
+  const sheet = board.locator('.board-paper');
+  await expect(sheet).toHaveCSS('width','1260px');
+  await expect(sheet).toHaveCSS('height','1782px');
+  const initial = content();
+  const pixels = PNG.sync.read(await board.screenshot());
+  const pixel = (x:number) => pixels.data.readUInt32BE((250*pixels.width+x)*4);
+  expect(pixel(1200)).not.toBe(pixel(1208));
+  expect(pixel(1360)).toBe(pixel(1368));
+  await page.mouse.click(1150,240);
+  await expect(board.locator('.board-block')).toHaveCount(1);
+  await expect(sheet).toHaveCSS('width','1260px');
+  await page.keyboard.press('Escape');
+  await pen('mousePressed',450,300);
+  await pen('mouseMoved',1150,300);
+  await expect(sheet).toHaveCSS('width','1260px');
+  expect(content()).toBe(initial);
+  await pen('mouseReleased',1150,300);
+  await expect(sheet).toHaveCSS('width','1860px');
+  await expect(sheet).toHaveCSS('height','1782px');
+  await expect(sheet).toHaveCSS('left','0px');
+  await expect(sheet).toHaveCSS('top','0px');
+  await expect.poll(content).toContain('<!-- ink');
+  await board.getByTitle('撤销').click();
+  await expect.poll(content).toBe(initial);
+  await expect(sheet).toHaveCSS('width','1860px');
+  await page.mouse.move(500,350);
+  await page.mouse.wheel(0,1300);
+  await expect(sheet).toHaveCSS('top','-1300px');
+  await expect(sheet).toHaveCSS('height','1782px');
+  await pen('mousePressed',460,365);
+  await pen('mouseReleased',460,365);
+  await expect(sheet).toHaveCSS('height','2382px');
+  await expect(sheet).toHaveCSS('width','1860px');
+  await expect(sheet).toHaveCSS('top','-1300px');
+});
+
+test('block resizing and inserting space expand the paper on release only', async ({page}) => {
+  const {board} = await openBoard(page, '<!-- block a 800 160 160 -->\ntext\n<!-- end a -->\n'
+    + '<!-- block b 320 1584 160 -->\ntext\n<!-- end b -->\n');
+  const sheet = board.locator('.board-paper');
+  await page.mouse.click(820,175);
+  const grip = board.locator('[data-grip=width]');
+  await grip.hover();
+  await page.mouse.down();
+  await page.mouse.move(1190,192);
+  await expect(board.locator('[data-block=a]')).toHaveCSS('width','384px');
+  await expect(sheet).toHaveCSS('width','1260px');
+  await page.mouse.up();
+  await expect(sheet).toHaveCSS('width','1860px');
+  await board.getByTitle('插入空白空间').click();
+  await page.mouse.move(400,300);
+  await page.mouse.down();
+  await page.mouse.move(400,380);
+  await expect(board.locator('[data-block=b]')).toHaveCSS('top','1664px');
+  await expect(sheet).toHaveCSS('height','1782px');
+  await page.mouse.up();
+  await expect(sheet).toHaveCSS('height','2382px');
+});
+
+test('restores only real block extents and ignores zoom, resize and negative overflow', async ({page}) => {
+  const {board,content} = await openBoard(page,
+    '<!-- block a -320 5008 160 -->\nleft\n<!-- end a -->\n' +
+    '<!-- block b 6000 -160 160 -->\nabove\n<!-- end b -->\n' +
+    '<!-- block c 144 1584 320 -->\nfirst\nsecond\nthird\n<!-- end c -->\n');
+  const sheet = board.locator('.board-paper');
+  const before = content();
+  await expect(sheet).toHaveCSS('height','2382px');
+  await expect(sheet).toHaveCSS('width','1260px');
+  await page.setViewportSize({width:1720,height:960});
+  await board.getByTitle('缩小',{exact:true}).click();
+  await expect(sheet).toHaveCSS('width','1050px');
+  await board.getByTitle('放大',{exact:true}).click();
+  await expect(sheet).toHaveCSS('width','1260px');
+  await expect(sheet).toHaveCSS('height','2382px');
+  await expect(board.locator('[data-block=a]')).toHaveCSS('left','-320px');
+  expect(content()).toBe(before);
+});
+
 test('ink remains identical after lasso shading and pressure erases only until lift', async ({page})=>{
   const {board,pen,content,ui}=await openBoard(page);
   const click=(title:string)=>board.getByTitle(title,{exact:true}).click();

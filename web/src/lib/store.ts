@@ -1,3 +1,4 @@
+import { initialPaper, restoreBoardPapers, type BoardPaper } from './boardPaper';
 import { boardHeader, isBoard } from './board';
 import { initialTasks, normalizeTaskName, refreshTaskPages, taskFiles } from './agentTasks';
 import { agentPage, newAgentPage, taskName, taskFolder, parentFolder } from '@shale/markdown-core';
@@ -257,6 +258,8 @@ interface AppState {
   setViewMode: (mode: ViewMode, viewId?: string, key?: string) => void;
   setPdfToolbarOpen: (open: boolean, viewId?: string, key?: string) => void;
   togglePdfToolbar: (viewId?: string) => void;
+  boardPapers: Record<string, BoardPaper>;
+  rememberBoardPaper: (path: string, paper: BoardPaper) => void;
   pdfDarkOverrides: Record<string, boolean>;
   setPdfDark: (path: string, dark: boolean) => void;
 
@@ -512,6 +515,10 @@ function remapWorkspacePaths(state: AppState, changes: readonly { from: string; 
     rightActiveId: rightTabs.some(tab => tab.id === state.rightActiveId) ? state.rightActiveId : null,
     leftActiveId: rightTabs.some(tab => tab.id === state.leftActiveId) ? state.leftActiveId : null,
     recent: list(state.recent), bookmarks: list(state.bookmarks), expanded: list(state.expanded), selected: list(state.selected),
+    boardPapers: Object.fromEntries(Object.entries(state.boardPapers).flatMap(([path, paper]) => {
+      const next = map(path);
+      return next === null ? [] : [[next, paper]];
+    })),
     pdfDarkOverrides: Object.fromEntries(Object.entries(state.pdfDarkOverrides).flatMap(([path, dark]) => { const next = map(path); return next === null ? [] : [[next, dark]]; })),
     sidebarHistories: Object.fromEntries(Object.entries(state.sidebarHistories).map(([id, stack]) => [id, remapHistory(stack)])),
     renamingPath: map(state.renamingPath), selectAnchor: map(state.selectAnchor), versionHistoryPath: map(state.versionHistoryPath),
@@ -589,7 +596,7 @@ function visibleSplit(s: AppState): [string, string] | null {
 const PERSIST_KEYS = [
   'tabs', 'floatingWindows', 'defaultViewMode', 'viewOptions', 'tabPositions', 'expanded', 'splitDirection', 'parkedSplits',
   'recent', 'bookmarks', 'leftPanel', 'rightPanel', 'leftOpen', 'rightOpen', 'graphSettings',
-  'treeSort', 'pdfDarkOverrides',
+  'treeSort', 'pdfDarkOverrides', 'boardPapers',
   'rightTabs', 'rightActiveId', 'leftActiveId',
 ] as const;
 
@@ -677,6 +684,7 @@ function applyPersisted(s: any, set: (p: any) => void): void {
   set({
     tabs, floatingWindows, panes, viewOptions, tabPositions, selectedTabs: [],
     defaultViewMode: ['live', 'source', 'reading'].includes(s.viewMode) ? s.viewMode : 'live',
+    boardPapers: restoreBoardPapers(s.boardPapers),
     pdfDarkOverrides: restorePdfDarkPreferences(s),
     expanded: Array.isArray(s.expanded) ? s.expanded : [],
     treeSort: TREE_SORTS.includes(s.treeSort) ? s.treeSort : 'name-asc',
@@ -1518,6 +1526,13 @@ export const useStore = create<AppState>()(
         return key ? { viewOptions: { ...s.viewOptions, [key]: { ...s.viewOptions[key], toolbarOpen } } } : {};
       }),
       togglePdfToolbar: (viewId = get().currentViewId()) => get().setPdfToolbarOpen(!toolbarOpenFor(get(), viewId), viewId),
+      boardPapers: {},
+      rememberBoardPaper: (path, paper) => set(state => {
+        const old = state.boardPapers[path] ?? initialPaper;
+        if (old.width >= paper.width && old.height >= paper.height) return state;
+        const width = Math.max(old.width, paper.width), height = Math.max(old.height, paper.height);
+        return { boardPapers: { ...state.boardPapers, [path]: { width, height } } };
+      }),
       pdfDarkOverrides: {},
       setPdfDark: (path, dark) => set(state => Object.hasOwn(state.pdfDarkOverrides, path) && state.pdfDarkOverrides[path] === dark ? state
         : { pdfDarkOverrides: { ...state.pdfDarkOverrides, [path]: dark } }),
