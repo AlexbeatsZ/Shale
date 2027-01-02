@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2027-01-02（临时对话与默认命名）
+Cập nhật lần cuối: 2027-01-02（单组显示）
+
+- [x] PRD 1.224 左侧切换当前分组，统一「新建」按钮名称。
 
 - [x] PRD 1.223 临时对话按需写入，统一新建名称。
 

@@ -28,7 +28,7 @@ import { claimPanes, emptyHistory, emptyPane, isPaneId, otherPane, paneIds, type
 import { canOpenWorkspaceContent, GRAPH_PATH, isHomepagePath, isWebViewerPath, workspaceContent } from './workspaceContent';
 export { GRAPH_PATH, isHomepagePath, isWebViewerPath } from './workspaceContent';
 export type { ViewMode } from './workspacePane';
-import { groupNeighbor, groupTabs, moveGroupMember, restoreTabGrouping, type TabGroupColor } from './tabGroups';
+import { groupNeighbor, groupTabs, moveGroupMember, restoreTabGrouping, visibleGroup, type TabGroupColor } from './tabGroups';
 import { flushTabPositions, remapTabPosition, restoreTabPositions, sanitizeTabPosition, tabPositionsEqual, type TabReadingPosition } from './tabPositions';
 import {
   clampFloatingBounds,
@@ -238,7 +238,8 @@ interface AppState {
   selectedTabs: string[];
   setSelectedTabs: (keys: string[]) => void;
   setTabGroup: (keys: string[], color: TabGroupColor, remove?: boolean) => void;
-  showGroupMember: (view: string, key: string) => Promise<void>;
+  selectTabGroup: (key: string, color: TabGroupColor) => void;
+  showGroupMember: (view: string, key: string, color?: TabGroupColor) => Promise<void>;
   swapGroupedTab: (direction: -1 | 1) => Promise<void>;
   duplicateTab: (key: string) => Promise<void>;
   /** Back/forward navigation stack of visited paths (incl. GRAPH_PATH). */
@@ -1369,6 +1370,13 @@ export const useStore = create<AppState>()(
         tabs: groupTabs(s.tabs, keys, tabKey, color, remove),
         rightTabs: (['left', 'right'] as const).flatMap(side => groupTabs(s.rightTabs.filter(tab => (tab.side ?? 'right') === side), keys, tab => 'sidebar:' + tab.id, color, remove)),
       })),
+      selectTabGroup: (key, color) => set(s => {
+        const strip = tabStripFor(s, key);
+        const tab: TabProperties | undefined = tabStrip(s, strip).find(entry => entry.key === key)?.tab;
+        if (tab?.groups?.[color] === undefined || visibleGroup(tab)?.id === color) return s;
+        const select = <T extends TabProperties>(item: T) => item === tab ? { ...item, activeGroup: color } : item;
+        return strip === 'center' ? { tabs: s.tabs.map(select) } : { rightTabs: s.rightTabs.map(select) };
+      }),
       swapGroupedTab: async direction => {
         const state = get(), view = state.currentViewId();
         const key = viewKey(state, view);
@@ -1377,14 +1385,15 @@ export const useStore = create<AppState>()(
         const current = strip.find(entry => entry.key === key);
         const target = groupNeighbor(strip.map(entry => entry.tab), current?.tab, direction);
         const entry = strip.find(item => item.tab === target);
-        if (!entry) return;
-        await state.showGroupMember(view, entry.key);
+        if (!entry || !current) return;
+        await state.showGroupMember(view, entry.key, visibleGroup(current.tab)?.id);
       },
-      showGroupMember: async (view, key) => {
+      showGroupMember: async (view, key, color) => {
         const state = get();
         if (viewKey(state, view) === key) return;
         if (isPaneId(view) && state.panes.split.path) await state.replacePane(view, key);
         else await state.showTab(key);
+        if (color) state.selectTabGroup(key, color);
       },
       duplicateTab: async key => {
         if (key.startsWith('sidebar:')) {

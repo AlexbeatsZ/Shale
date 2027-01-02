@@ -709,6 +709,28 @@ describe('shared page navigation', () => {
     expect(groupMembers(get().tabs, 'green').map(t => t.path)).toEqual(['A.md','C.md']);
   });
 
+  it('keeps the visible group across navigation, shortcuts and a workspace reload', async () => {
+    const get = workspace.useStore.getState, s = get();
+    await s.loadUiState();
+    for (const path of ['A.md','B.md','C.md']) await s.openFile(path);
+    s.setTabGroup(['C.md','A.md'], 'blue');
+    s.setTabGroup(['C.md','B.md'], 'red');
+    s.selectTabGroup('C.md', 'red');
+    await s.swapGroupedTab(1);
+    expect(get().panes.main.path).toBe('B.md');
+    s.selectTabGroup('C.md', 'blue');
+    await s.swapGroupedTab(1);
+    expect(get().panes.main.path).toBe('C.md');
+    expect(get().tabs.find(t => t.path === 'C.md')?.activeGroup).toBe('red');
+    await workspace.flushWorkspaceState();
+    host.getUiState.mockResolvedValue(host.putUiState.mock.calls.at(-1)![0]);
+    await s.loadUiState();
+    expect(get().tabs.find(t => t.path === 'C.md')?.activeGroup).toBe('red');
+    s.setTabGroup(['C.md'], 'red', true);
+    await s.swapGroupedTab(1);
+    expect(get().panes.main.path).toBe('A.md');
+  });
+
   it('adds a homepage to just the selected colour in the same pane, retaining it on launch', async () => {
     const get = workspace.useStore.getState, s = get();
     await s.openFile('A.md');

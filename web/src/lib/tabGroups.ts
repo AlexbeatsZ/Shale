@@ -9,7 +9,7 @@ export const TAB_GROUP_COLORS = [
 ] as const;
 export type TabGroupColor = typeof TAB_GROUP_COLORS[number]['id'];
 type Orders = Partial<Record<TabGroupColor, number>>;
-export interface TabGrouping { groups?: Orders }
+export interface TabGrouping { groups?: Orders; activeGroup?: TabGroupColor }
 
 export function restoreTabGrouping(value: TabGrouping & { groupColor?: string; groupOrder?: number }): TabGrouping {
   // Migrate single-colour workspace records at the persistence boundary.
@@ -19,10 +19,17 @@ export function restoreTabGrouping(value: TabGrouping & { groupColor?: string; g
     const order = saved[id];
     if (order !== undefined && Number.isSafeInteger(order) && order >= 0) groups[id] = order;
   }
+  const activeGroup = value.activeGroup;
+  if (activeGroup && Object.hasOwn(groups, activeGroup)) return { groups, activeGroup };
   return Object.keys(groups).length ? { groups } : {};
 }
 
 export const tabColors = (tab: TabGrouping) => TAB_GROUP_COLORS.filter(({ id }) => tab.groups?.[id] !== undefined);
+
+export function visibleGroup(tab: TabGrouping) {
+  const colors = tabColors(tab);
+  return colors.find(color => color.id === tab.activeGroup) ?? colors[0];
+}
 
 export function groupMembers<T extends TabGrouping>(tabs: T[], color: TabGroupColor) {
   return tabs.filter(tab => tab.groups?.[color] !== undefined)
@@ -41,6 +48,8 @@ export function groupTabs<T extends TabGrouping>(tabs: T[], keys: string[], key:
     if (remove) delete groups[color];
     else groups[color] = position;
     const next = { ...tab };
+    if (remove && next.activeGroup === color) delete next.activeGroup;
+    if (!remove && tab.groups) next.activeGroup = visibleGroup(tab)?.id;
     if (Object.keys(groups).length) next.groups = groups;
     else delete next.groups;
     return next;
@@ -49,10 +58,10 @@ export function groupTabs<T extends TabGrouping>(tabs: T[], keys: string[], key:
 
 export function groupNeighbor<T extends TabGrouping>(tabs: T[], current: T | undefined, direction: -1 | 1): T | undefined {
   if (!current) return;
-  for (const { id } of tabColors(current)) {
-    const members = groupMembers(tabs, id);
-    if (members.length > 1) return members[(members.indexOf(current) + direction + members.length) % members.length];
-  }
+  const color = visibleGroup(current);
+  if (!color) return;
+  const members = groupMembers(tabs, color.id);
+  if (members.length > 1) return members[(members.indexOf(current) + direction + members.length) % members.length];
 }
 
 export function groupBorder(tab: TabGrouping) {

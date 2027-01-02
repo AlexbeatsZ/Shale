@@ -48,7 +48,9 @@ try {
   await expect(dots).toHaveCount(3,{timeout:60000});
   assert.deepEqual(await labels(),names);
   await expect(chat(0).locator('.agent-page-path')).toHaveText(names[0]);
-  await expect(chat(0).locator('.agent-tab-nav button').last()).toHaveAttribute('aria-label','新建对话');
+  const newButton = chat(0).locator('.agent-tab-new');
+  await expect(newButton).toHaveAttribute('aria-label','新建');
+  await expect(newButton).toHaveText('新建');
   const original = draftEditor(chat(0));
   const log = chat(0).locator('.agent-log');
   const checkRails = async scope => {

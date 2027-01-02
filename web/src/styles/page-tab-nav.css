@@ -32,14 +32,14 @@
   touch-action: pan-y;
   cursor: pointer;
 }
-.page-tab-nav .agent-tab-new svg {
+.page-tab-nav :is(.agent-tab-new, .page-tab-switch) svg {
   flex: none;
   margin-inline: calc((var(--dot-hit) - 18px) / 2);
   color: var(--dot-color, currentColor);
   opacity: .8;
 }
-.page-tab-nav .agent-tab-new:is(:hover, :focus-visible) svg { opacity: 1; }
-.page-tab-nav .agent-tab-new:disabled { cursor: default; opacity: .38; }
+.page-tab-nav :is(.agent-tab-new, .page-tab-switch):is(:hover, :focus-visible) svg { opacity: 1; }
+.page-tab-nav :is(.agent-tab-new, .page-tab-switch):disabled { cursor: default; opacity: .38; }
 .page-tab-nav button[aria-current]::after {
   content: '';
   flex: none;
@@ -87,7 +87,6 @@
   .page-tab-nav button { height: 44px; }
   .agent-page:has(.page-tab-nav) .agent-log-inner { padding-left: max(40px, 4.5cqi); }
 }
-.page-tab-nav [role=group] + [role=group] { margin-top: 12px; }
 .page-tab-nav [data-group]:not([data-group=ungrouped]) button[aria-current=false]:not(:hover)::after { opacity: .62; }
 .page-tab-nav button:focus-visible::after { outline: 1px solid currentColor; outline-offset: 2px; }
 .editor-area > .empty-state, .sidebar-note { position: relative; }

@@ -589,23 +589,33 @@ test('configured central shortcuts follow visible units even with sidebar focus 
   })).toEqual(['left', 'right', true, true, ['left', 'right']]);
 });
 
-test('page dots separate colours, add a homepage to just one group, and preserve it on launch', async ({ page }) => {
+test('page dots show a single switchable group and create a homepage in that group', async ({ page }) => {
   await page.evaluate(async () => {
     const s = (window as any).groupFixture.store.getState();
     s.setTabGroup(['a.md','c.md'], 'blue');
     s.setTabGroup(['b.md','c.md'], 'red');
   });
   const rail = page.locator('.workspace .page-tab-nav');
-  await expect(rail.locator('[aria-current=true]')).toHaveCount(2);
-  await expect(rail.locator('[data-group=red] [aria-current]')).toHaveText(['b','c']);
+  const cycle = rail.getByRole('button', { name: '切换分组', exact: true });
+  const create = rail.getByRole('button', { name: '新建', exact: true });
+  await expect(rail.locator('[aria-current=true]')).toHaveCount(1);
   await expect(rail.locator('[data-group=blue] [aria-current]')).toHaveText(['a','c']);
-  await rail.locator('[data-group=red] .agent-tab-new').click();
+  await expect(rail.locator('[data-group=red]')).toHaveCount(0);
+  await cycle.click();
+  await expect(rail.locator('[data-group=red] [aria-current]')).toHaveText(['b','c']);
+  await expect(rail.locator('[data-group=blue]')).toHaveCount(0);
+  await create.hover();
+  await expect(create.locator('span')).toHaveText('新建');
+  await create.click();
+  await expect(cycle).toHaveCount(0);
   await expect(page.locator('.workspace-launcher')).toBeVisible();
   await expect(rail.locator('[data-group=red] [aria-current]')).toHaveCount(3);
   await expect(rail.locator('[data-group=blue]')).toHaveCount(0);
   await page.evaluate(() => (window as any).groupFixture.store.getState().openFile('long-a.md'));
   await expect(rail.locator('[data-group=red] [aria-current=true]')).toHaveText('long-a');
   await rail.locator('[aria-label=c]').click();
+  await expect(rail.locator('[data-group=red] [aria-current=true]')).toHaveText('c');
+  await cycle.click();
   await expect(rail.locator('[data-group=blue]')).toHaveCount(1);
   await rail.locator('[data-group=blue] [aria-label=a]').click();
   await expect(page.locator('.main-pane .cm-content')).toContainText('Draft A');
@@ -662,9 +672,14 @@ test('sidebar dots stay in their own strip and a second colour can be toggled in
   };
   await toggle();
   await expect(tab).toHaveAttribute('data-tab-group', 'red green');
-  await expect(central.locator('[aria-current=true]')).toHaveCount(2);
+  await expect(central.locator('[aria-current=true]')).toHaveCount(1);
+  await central.getByRole('button', { name: '切换分组' }).click();
+  await expect(central.locator('[data-group=red]')).toHaveCount(1);
+  await expect(side.locator('[data-group=green]')).toHaveCount(1);
   await toggle();
   await expect(tab).toHaveAttribute('data-tab-group', 'green');
+  await expect(central.locator('[data-group=green]')).toHaveCount(1);
+  await expect(central.locator('.page-tab-switch')).toHaveCount(0);
 });
 
 test('board headings move the camera to the text without editing the board', async ({ page }) => {
