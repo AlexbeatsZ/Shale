@@ -141,6 +141,27 @@ for (const scope of ['~', 'target.md', '']) test(`number search includes unident
   if (scope === '~') expect(source).toMatch(/\$\$x=27\$\$ \^eq-/);
 });
 
+test('unrelated streaming appends keep the referenced table mounted at board zoom',async({page})=>{
+  const src='| 名称 | 结果 |\n|---|---|\n| 电子 | $S_0$ |\n\n^table-test-stream';
+  await page.evaluate(raw=>{
+    window.renderHarness.notes({'t.md':raw});
+    window.renderHarness.reset('intro\n\n![[^table-test-stream]]\n\nnext');
+  },src);
+  const table=page.locator('[data-slot="0"] .cm-table-embed table').first();
+  await expect(table.locator('mjx-container')).toBeVisible();
+  const first=await table.elementHandle();
+  await table.evaluate(t=>{(t.closest('.cm-table-embed') as HTMLElement).style.transform='scale(2)'});
+  const width=await table.evaluate(t=>t.offsetWidth);
+  for(let i=0;i<10;i++) await page.evaluate(({src,i})=>{
+    window.renderHarness.changeNote('t.md',src+'\n\nnew paragraph '+i);
+    return new Promise(requestAnimationFrame);
+  },{src,i});
+  expect(await first!.evaluate(t=>t.isConnected)).toBe(true);
+  expect(await table.evaluate(t=>t.offsetWidth)).toBeLessThanOrEqual(width+2);
+  await page.evaluate(raw=>window.renderHarness.changeNote('t.md',raw.replace('电子','质子')),src);
+  await expect(table).toContainText('质子');
+});
+
 test('a table transclusion occupies only its table, retaining its caption and source anchor',async({page})=>{
   const source = '| 符号 | 物理意义 |\n|---|---|\n| $S_0$ | 基态 |\n\n^table-state-notation';
   await page.evaluate(raw=>{

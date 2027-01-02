@@ -71,10 +71,25 @@ export default function App() {
       const next = { ...defaultUiSettings, ...settings.ui };
       configureMarkdownWheelZoom(next); setUi(next);
     };
-    const update = (event: Event) => { changed = true; apply((event as CustomEvent<{ ui: UiSettings }>).detail); };
+    let revision = 0;
+    const update = (event: Event) => {
+      changed = true;
+      revision++;
+      apply((event as CustomEvent<{ ui: UiSettings }>).detail);
+    };
+    const reload = (event: Event) => {
+      if ((event as CustomEvent).detail?.path !== '.shale/ui.jsonc') return;
+      const request = ++revision;
+      void api.getSettings().then(settings => {
+        if (!active || request !== revision || useStore.getState().vaultSessionStale) return;
+        window.dispatchEvent(new CustomEvent('settings-changed', {detail:settings}));
+        if (settings.ui.defaultView) useStore.setState({defaultViewMode:settings.ui.defaultView});
+      }).catch(error => { if (active && request === revision) useStore.getState().notify(formatUserError(error)); });
+    };
+    window.addEventListener('vault-configuration-changed', reload);
     window.addEventListener('settings-changed', update);
     void api.getSettings().then(settings => { if (active && !changed) apply(settings); }).catch(() => {});
-    return () => { active = false; window.removeEventListener('settings-changed', update); };
+    return () => { active = false; window.removeEventListener('settings-changed', update); window.removeEventListener('vault-configuration-changed', reload); };
   }, []);
 
   useEffect(() => {

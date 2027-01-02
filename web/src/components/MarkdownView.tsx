@@ -39,6 +39,7 @@ import { mathClipboardText } from '../lib/mathClipboard';
 import { editorLineNumbers } from '../lib/editorLineNumbers';
 import { contentClipboard } from '../lib/contentClipboard';
 import { adoptTouchSelection, softKeyboardScroll } from '../lib/touchEditing';
+import { copyActionText, excerptId } from '../lib/contextActions';
 import { documents } from '../lib/documents';
 import { defaultKeymap, indentWithTab } from '@codemirror/commands';
 import { search, searchKeymap } from '@codemirror/search';
@@ -224,6 +225,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
       if (!menuFocus.current && v.hasFocus) v.contentDOM.blur();
     }
     const captured = v?.state;
+    const menuSession = documents.get(context.sourcePath);
     const selection = captured?.selection.main;
     const mcpTarget = captureMcpContextTarget(v, context.sourcePath);
     const pin = v && window.shaleDesktop?.agent && capturePin(v, mcpTarget);
@@ -287,6 +289,13 @@ export default function MarkdownView(props: MarkdownViewProps) {
     const protect = (items: RenderMenuItem[]): RenderMenuItem[] => items.map(item => ({ ...item,
       submenu: item.submenu && protect(item.submenu),
       onClick: item.onClick && (() => {
+        if (captured?.readOnly && menuSession && documents.get(context.sourcePath) === menuSession) {
+          // Keep the text the user actually selected even if menu focus
+          // collapsed the DOM range or the answer grew in the meantime.
+          if (item.id === 'editor:copy' && sel) return copyActionText(sel);
+          if (item.id === excerptId || item.id === 'editor:ask-agent' || item.id === 'editor:ask-agent-floating')
+            return item.onClick?.();
+        }
         const fixedTarget = item.id === 'file:show-in-folder' || item.id?.startsWith('link:');
         // Fixed targets survive preview effects; edit actions retain their document and selection.
         const current = view.current?.state;

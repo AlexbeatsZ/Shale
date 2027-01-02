@@ -2041,8 +2041,13 @@ export const useStore = create<AppState>()(
             if (!sourceDoc || !pin.agentId || agentPage(sourceDoc.analysis)?.id !== pin.agentId || sourceDoc.snapshot.text !== pin.text)
               throw Error('来源对话已改变，请重新执行 /dive。');
           }
-          const current = () => !get().vaultSessionStale && get().currentPath(viewId) === pin.path
-            && viewKey(get(), viewId) === sourceKey && documents.get(pin.path)?.snapshot.version === pin.version;
+          const current = () => {
+            const source = documents.get(pin.path);
+            if (!source || get().vaultSessionStale || get().currentPath(viewId) !== pin.path ||
+                viewKey(get(), viewId) !== sourceKey) return false;
+            return pin.selection && pin.agentId ? agentPage(source.analysis)?.id === pin.agentId
+              : source.snapshot.version === pin.version;
+          };
           await saveLeavingDocument(get().tree, active);
           if (!sourceKey || active !== pin.path || !current()) throw Error('来源页面已改变，请重新选择。');
           return openNewAgent(base, pin, async path => {

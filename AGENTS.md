@@ -17,10 +17,10 @@
 
 ## Current State
 - **仓库与身份**：远程 `AlexbeatsZ/Shale`；Mac 主检出 `/Users/meta/Developer/Shale`，OMEN 主检出 `C:\Users\Meta\source\repos\Shale`。原生 `identifier/applicationId=io.github.alexbeatsz.shale`，profile=`<appData>/Shale`，Vault 配置=`.shale/`，同步路径=`/shale-sync/v1/`。
-- **0.2.110 构建（PRD 1.236–1.237）** 新建白板扩展名为 `.board`，已有 `.md` 白板继续按标记识别。两者共用读写和钉选。详见 [白板](docs/design/whiteboard.md)、[对话](docs/design/agent-page.md)。
+- **0.2.111（PRD 1.236–1.238）** 外观、编辑器和白板偏好通过 `.shale/ui.jsonc` 随库同步。 新建白板扩展名为 `.board`，已有 `.md` 白板继续按标记识别。两者共用读写和钉选。详见 [白板](docs/design/whiteboard.md)、[对话](docs/design/agent-page.md)。
 - **各端当前版本（截至 2027-01-02）**：
-  - **Mac arm64**：`0.2.109`（至 PRD 1.235，支持 Android 原生轮廓、混排缓存、自动扩页、三色笔与白板只读浏览）。**Windows（OMEN / ROG）**：`0.2.89`（PRD 1.206，学习对话前缀缓存架构优化：`developer` 静态系统前缀、动态记忆/技能增量分离、跨轮内存工具历史与内联视觉图片顺序、稳定工具排序、逐请求脱敏缓存诊断及 `codex-plus 0.3.68+` `developerInput`/`orderedInput`/`turnState` 接入）。
-  - **Android（小米平板 6 Pro）**：`0.2.109` / `versionCode=159`（至 PRD 1.235，原签名非调试 release，arm64，16KB 对齐，1792MiB 老生代上限），含分片检索、AndroidX 完成轮廓、分块绘制与擦除索引。K70 本次未更新，原签名密钥在 OMEN。
+  - **Mac arm64**：`0.2.111`（至 PRD 1.238，含全屏窗口控件、流式选区、稳定引用和跨端外观）。**Windows（OMEN / ROG）**：`0.2.89`（PRD 1.206，学习对话前缀缓存架构优化：`developer` 静态系统前缀、动态记忆/技能增量分离、跨轮内存工具历史与内联视觉图片顺序、稳定工具排序、逐请求脱敏缓存诊断及 `codex-plus 0.3.68+` `developerInput`/`orderedInput`/`turnState` 接入）。
+  - **Android（小米平板 6 Pro）**：`0.2.111` / `versionCode=161`（至 PRD 1.238，原签名非调试 release，arm64，16KB 对齐，1792MiB 老生代上限），含分片检索、AndroidX 完成轮廓、分块绘制与擦除索引。K70 本次未更新，原签名密钥在 OMEN。
   - **ROG 独立同步服务**：`sync-server-v0.6.0` / `file-sync-core v0.4.0`，端口 `18744`，`workspaceId=76fcca29-885b-4dd1-832e-cfac4f07cc09`（同一数据根/凭据/回执必须保留）。
 - **核心现状摘要**：
   - **Agent Page（0.2.63–0.2.76）**：统一格式 3（`@名称{参数}`）消息头；回答流式与保存均原样保留，不再自动套 `text` 围栏或因嵌入改写正文，阅读时仅等长恢复旧回答误加围栏；支持分批流式写入、生成中引用完整图表、`/compact`/`/rename`/`/dive`、动态 Topics 长期记忆、原生工具/MCP 与 sandbox 成品定位复制；macOS Agent/MCP 密文统一迁至固定签名 `mcp-keychain` 助手。

@@ -92,6 +92,18 @@ test('paper grows only on committed ink, without moving the origin or shrinking 
   await expect(sheet).toHaveCSS('top','-1300px');
 });
 
+test('a short text block leaves its unused wrapping width free even in edit mode', async ({page}) => {
+  const {board}=await openBoard(page, '<!-- block a 160 160 720 -->\n几个字\n<!-- end a -->\n');
+  await page.mouse.click(175,175);
+  await page.mouse.click(175,175);
+  await expect(board.locator('[data-block=a]')).toHaveAttribute('data-active','true');
+  await page.mouse.click(360,175);
+  await expect(board.locator('.board-block')).toHaveCount(2);
+  await page.keyboard.type('next');
+  await expect(board.locator('[data-block=a]')).toHaveCSS('width','720px');
+  await expect(board.locator('.board-block').last()).toContainText('next');
+});
+
 test('block resizing and inserting space expand the paper on release only', async ({page}) => {
   const {board} = await openBoard(page, '<!-- block a 800 160 160 -->\ntext\n<!-- end a -->\n'
     + '<!-- block b 320 1584 160 -->\ntext\n<!-- end b -->\n');

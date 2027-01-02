@@ -17,12 +17,14 @@ export function initializeNativeMenus(): () => void {
   const contextCurrent = (context: MenuContext) => {
     if (context.documentVersion === undefined) return true;
     const path = context.activePath;
-    if (!path || documents.get(path)?.snapshot.version !== context.documentVersion) return false;
-    // Read-only message fragments have no entry in the active note editor registry.
+    if (!path || !documents.get(path)) return false;
+    // Message commands own snapshots, not live offsets into the whole chat.
+    // A streaming save or focus moving to the menu is not a tab change.
     if (context.messageViewId) {
       const state = useStore.getState();
-      return state.currentViewId() === context.messageViewId && state.currentPath() === path;
+      return !state.vaultSessionStale && state.currentPath(context.messageViewId) === path;
     }
+    if (documents.get(path)?.snapshot.version !== context.documentVersion) return false;
     const view = getEditorForPath(path), selection = context.selection;
     if (!view || getActiveEditor() !== view) return false;
     return !selection || selection.from === undefined || (view.state.selection.main.from === selection.from &&

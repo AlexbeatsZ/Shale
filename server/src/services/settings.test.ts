@@ -135,3 +135,19 @@ describe('document appearance in existing UI settings', () => {
     expect(UiSettingsSchema.safeParse({ lineNumbers: 'hybrid' }).success).toBe(false);
   });
 });
+
+it('shares document and board settings across profiles without overwriting local diagnostics or other changes', async () => {
+  const { effectiveUi, patchVaultUi } = await import('./vaultUi');
+  const settingsA = (await settings.getSettings()).ui;
+  await fs.mkdir(path.join(fixture.directory,'vault'), {recursive:true});
+  const settingsB = UiSettingsSchema.parse({theme:'shale-light',debugRecording:true,vimEnglishSource:'B'});
+  await patchVaultUi(settingsA, {theme:'shale-dark', pageColorDark:'#090912', fontTextSize:21, boardToolbarPosition:'right', vimEnglishSource:'A'});
+  expect(await effectiveUi(settingsB)).toMatchObject({theme:'shale-dark',fontTextSize:21,debugRecording:true,vimEnglishSource:'B',boardToolbarPosition:'right'});
+  await patchVaultUi(settingsB, {lineNumbers:'relative'});
+  expect(await effectiveUi(settingsA)).toMatchObject({lineNumbers:'relative',fontTextSize:21,theme:'shale-dark',vimEnglishSource:'A'});
+  const file = path.join(fixture.directory,'vault/.shale/ui.jsonc');
+  expect(await fs.readFile(file,'utf8')).not.toMatch(/debug|vimEnglishSource/);
+  await fs.writeFile(file, '{broken');
+  await expect(patchVaultUi(settingsB,{fontTextSize:18})).rejects.toThrow();
+  expect(await fs.readFile(file,'utf8')).toBe('{broken');
+});

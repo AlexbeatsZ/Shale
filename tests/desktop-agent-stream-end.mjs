@@ -187,9 +187,24 @@ try {
   await liveInfo.locator('.is-warn').hover();
   await expect(page.locator('.agent-answer-details-tooltip')).toContainText('top_p0.98（异常）');
   await page.mouse.move(10, 10);
+  // The menu owns the selection even if its live message is replaced by the
+  // final saved one before the user gets to the Copy command.
+  const firstLine = page.locator('.agent-turn-live .agent-md .cm-line').filter({hasText:'光穿过溶液'}).first();
+  await firstLine.evaluate(line => {
+    navigator.clipboard.writeText = async text => { window.menuCopy = text; };
+    const range = document.createRange();
+    range.selectNodeContents(line);
+    const selection = getSelection();
+    selection.removeAllRanges(); selection.addRange(range);
+    line.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true,cancelable:true,clientX:320,clientY:240}));
+  });
+  const copy = page.locator('.context-menu').getByText('复制', {exact:true});
+  await expect(copy).toBeVisible();
   finishAnswer();
   await expect.poll(async () => (await read()).split(lesson).length, { timeout: 20000 }).toBe(2);
   await expect(page.locator('.agent-message.assistant')).toHaveCount(1);
+  await copy.click();
+  await expect.poll(() => page.evaluate(() => window.menuCopy)).toBe(lesson.slice(0,12));
   await expect(page.locator('.agent-log')).toBeFocused();
   const saved = page.locator('.agent-message.assistant .agent-activity');
   await expect(saved.locator('button')).toHaveAttribute('aria-expanded', 'false');

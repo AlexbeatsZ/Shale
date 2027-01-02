@@ -718,7 +718,7 @@ const sameInstances = (a: readonly EquationOccurrence[], b: readonly EquationOcc
 const heldHeights = new WeakMap<HTMLElement, object>();
 /** Keeps `element` at its current height until `host` has no pending nested render (or a timeout). */
 function holdHeight(element: HTMLElement, host: HTMLElement, signal: AbortSignal, released: () => void, timeout = 2000) {
-  const height = element.getBoundingClientRect().height;
+  const height = element.offsetHeight;
   if (!height) return;
   // A newer hold on the same element (the next re-render) owns min-height from here on.
   const token = {}; heldHeights.set(element, token);
@@ -941,8 +941,18 @@ class NoteEmbedWidget extends WidgetType {
         }
         if (editing && active && box.dataset.embedEditing === 'true' && previous !== undefined) return;
         const equations = fragment.equations && embedEquationContext(fragment.equations, instances, destination.fragment);
-        if (fragment.source === previous && (equations?.revision === revision || /^\^(?:svg|mermaid|html)-/.test(destination.fragment))) return;
-        previous = fragment.source; revision = equations?.revision; pending?.unload();
+        // An Agent appending another paragraph changes the whole document's
+        // revision. Only the table's own projection belongs to this reader.
+        let keyRevision = equations?.revision;
+        if (!editing && destination.fragment.startsWith('^table-') && fragment.mathSource) {
+          const target = contentTargets(fragment.mathSource.model).targets.find(t => t.id === destination.fragment.slice(1));
+          keyRevision = JSON.stringify([fragment.from, target?.number, target?.caption,
+            instances.map(i => [i.source, i.number]), equations?.equations
+              .filter(e => e.from >= fragment.from && e.to <= fragment.from + fragment.source.length)
+              .map(e => [e.from, e.number])]);
+        }
+        if (fragment.source === previous && (keyRevision === revision || /^\^(?:svg|mermaid|html)-/.test(destination.fragment))) return;
+        previous = fragment.source; revision = keyRevision; pending?.unload();
         const render = new RenderLifetime(); void render.load(); pending = render;
         box.dataset.renderPending = 'true';
         const host = document.createElement('div'); host.className = 'cm-note-fragment';
@@ -1437,15 +1447,18 @@ function scheduleTableCaptionMeasure(view: EditorView) {
   view.requestMeasure({ key: tableCaptionMeasureKey, read: () => {
     const scroll = view.scrollDOM, content = view.contentDOM;
     const padding = parseFloat(getComputedStyle(content).paddingRight) || 0;
-    const right = Math.min(scroll.getBoundingClientRect().left + scroll.clientWidth,
-      content.getBoundingClientRect().right + scroll.scrollLeft - padding);
+    // clientWidth and CSS constraints are in layout pixels. Never feed a
+    // transformed board width into the next caption measurement.
+    const scale = view.scaleX || 1;
+    const right = Math.min(scroll.getBoundingClientRect().left / scale + scroll.clientWidth,
+      content.getBoundingClientRect().right / scale + scroll.scrollLeft - padding);
     return [...view.contentDOM.querySelectorAll<HTMLElement>('caption.cm-table-caption')]
       .filter(caption => caption.closest('.cm-content') === view.contentDOM)
       .map(caption => {
-        const width = Math.max(1, Math.floor(right - caption.getBoundingClientRect().left - scroll.scrollLeft));
+        const width = Math.max(1, Math.floor(right - caption.getBoundingClientRect().left / scale - scroll.scrollLeft));
         const table = caption.closest('table')!, frame = table.parentElement!;
         const firstRow = table.tHead?.rows[0] ?? table.rows[0];
-        return { caption, width, minimum: Math.min(width, table.getBoundingClientRect().width), frame,
+        return { caption, width, minimum: Math.min(width, table.offsetWidth), frame,
           offset: firstRow ? (firstRow.getBoundingClientRect().top - frame.getBoundingClientRect().top) / view.scaleY : 0 };
       });
   }, write: captions => {
@@ -1478,7 +1491,7 @@ class TableWidget extends WidgetType {
     const mount = tableMounts.get(dom);
     tableMounts.delete(dom);
     if (mount && !dom.querySelector('[data-render-pending]')) {
-      rememberTableHeight(mount.block.key, dom.getBoundingClientRect().height);
+      rememberTableHeight(mount.block.key, dom.offsetHeight);
     }
     mount?.lifetime.unload();
   }
@@ -1591,7 +1604,7 @@ class TableWidget extends WidgetType {
     if (typeof ResizeObserver !== 'undefined') {
       const observer = new ResizeObserver(() => {
         if (lifetime.signal.aborted || wrap.querySelector('[data-render-pending]')) return;
-        rememberTableHeight(currentBlock.key, wrap.getBoundingClientRect().height);
+        rememberTableHeight(currentBlock.key, wrap.offsetHeight);
       });
       observer.observe(wrap);
       lifetime.register(() => observer.disconnect());

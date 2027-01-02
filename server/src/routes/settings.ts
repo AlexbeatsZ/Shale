@@ -16,6 +16,7 @@ import { MCP_CONFIGURATION_PATH, readMcpPreferences, saveMcpPreferences } from '
 import { readHotkeys, patchHotkeys, HOTKEY_CONFIGURATION_PATH } from '../services/hotkeySettings.js';
 import { readMarkdownSyntax, saveMarkdownSyntax, MARKDOWN_SYNTAX_FILE, MARKDOWN_SYNTAX_PATH } from '../services/markdownSyntax.js';
 import { DebugLog } from '../services/debugLog.js';
+import { effectiveUi, patchVaultUi } from '../services/vaultUi.js';
 import { UiSettingsSchema } from '../contracts/uiSettings.js';
 import { FilePlacementSchema } from '../contracts/filePlacement.js';
 import { readVaultConfiguration } from '../services/vaultConfiguration.js';
@@ -85,7 +86,8 @@ settingsRouter.put('/hotkeys', asyncHandler(async (req, res) => {
 settingsRouter.get(
   '/',
   asyncHandler(async (_req, res) => {
-    res.json({ ...redactSettings(await getSettings()), git: redactGitPreferences(await gitPreferences()) });
+    const settings = await getSettings();
+    res.json({ ...redactSettings(settings), ui: await effectiveUi(settings.ui), git: redactGitPreferences(await gitPreferences()) });
   }),
 );
 
@@ -98,6 +100,8 @@ settingsRouter.put(
       throw Object.assign(new Error('请先切换 Vault，再修改该 Vault 的 Git 配置'), { status: 400 });
     const ui = body.ui === undefined ? undefined : UiSettingsSchema.partial().strict().safeParse(body.ui);
     if (ui && !ui.success) throw Object.assign(new Error(ui.error.message), { status: 400 });
+    if (body.vault?.path !== undefined && ui?.success && Object.keys(ui.data).length)
+      throw Object.assign(new Error('请先切换笔记库，再修改外观'), {status: 400});
     const placement = FilePlacementSchema.partial().safeParse(body.vault ?? {});
     if (!placement.success) throw Object.assign(new Error(placement.error.message), { status: 400 });
     let previous = await getSettings();
@@ -110,7 +114,7 @@ settingsRouter.put(
       await assertVaultPathAllowed(body.vault);
     }
     let updated = previous;
-    const commit = async () => { updated = await updateSettings((d) => {
+    const commit = async () => { updated = await updateSettings(async (d) => {
       if (body.vault) {
         Object.assign(d.vault, sanitizeVault(body.vault));
         ensureVaultBrowsable(d);
@@ -120,7 +124,7 @@ settingsRouter.put(
         Object.assign(d.search, rest);
         if (chinese) Object.assign(d.search.chinese, chinese);
       }
-      if (ui?.success) Object.assign(d.ui, ui.data);
+      if (ui?.success) await patchVaultUi(d.ui, ui.data);
     }); };
     if (typeof body.vault?.path === 'string') {
       await withVaultMaintenance(drainFileUpdates, async () => {
@@ -148,7 +152,7 @@ settingsRouter.put(
       // A Git-only edit belongs entirely to the Vault; avoid a second app-data write.
       if (Object.keys(body).some(key => key !== 'git')) await commit();
     }
-    res.json({ ...redactSettings(updated), git: redactGitPreferences(await gitPreferences()) });
+    res.json({ ...redactSettings(updated), ui: await effectiveUi(updated.ui), git: redactGitPreferences(await gitPreferences()) });
   }),
 );
 

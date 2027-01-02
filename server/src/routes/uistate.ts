@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler } from '../middleware/error.js';
+import { readVaultUi } from '../services/vaultUi.js';
 import { readUiState, writeUiState } from '../services/uistate.js';
 import { broadcast } from '../services/realtime.js';
 
@@ -8,7 +9,9 @@ export const uiStateRouter = Router();
 uiStateRouter.get(
   '/',
   asyncHandler(async (_req, res) => {
-    res.json(await readUiState());
+    const state = await readUiState();
+    const {ui} = await readVaultUi();
+    res.json(ui.defaultView ? {...state, viewMode: ui.defaultView} : state);
   }),
 );
 

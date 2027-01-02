@@ -369,12 +369,31 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     const el=root.current?.querySelector<HTMLElement>('[data-block="'+i.id+'"]');
     return i.y + (el?.offsetHeight || cell*2);
   }
+  // A block's stored width is a wrapping limit. Measure the rendered text
+  // only on hit testing, including any wider atomic content (tables/images).
+  function textRight(block:Block) {
+    const el=root.current?.querySelector<HTMLElement>('[data-block="'+block.id+'"]');
+    const body=el?.querySelector<HTMLElement>('.cm-content');
+    if (!el || !body) return block.right;
+    const left=el.getBoundingClientRect().left;
+    let right=left;
+    const range=el.ownerDocument.createRange();
+    const walker=el.ownerDocument.createTreeWalker(body,NodeFilter.SHOW_TEXT);
+    for (let node=walker.nextNode(); node; node=walker.nextNode()) {
+      if (!node.textContent?.trim() || node.parentElement?.closest('button,.cm-block-controls,table,svg,mjx-container,style,script')) continue;
+      range.selectNodeContents(node);
+      right=Math.max(right,range.getBoundingClientRect().right);
+    }
+    for (const atom of body.querySelectorAll('table,img,iframe,video,mjx-container,.cm-svg-diagram svg,.cm-mermaid svg'))
+      right=Math.max(right,atom.getBoundingClientRect().right);
+    return right>left ? block.x+(right-left+5)/c.z : block.right;
+  }
   function hit(p:Point) {
     const r=4/c.z;
     let found: BoardItem | undefined;
     for (let i=blocks.length-1; i>=0; i--) {
       const block=blocks[i];
-      if (p.x>=block.x && p.x<=block.right && p.y>=block.y && p.y<=bottom(block)) {
+      if (p.x>=block.x && p.y>=block.y && p.y<=bottom(block) && p.x<=textRight(block)) {
         found=block;
         break;
       }
@@ -404,7 +423,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
         select(new Set()); setEditing(item.id); setCaret({x:e.clientX,y:e.clientY}); return;
       }
       const r=5/c.z;
-      outline.current=rectangle({...p,x:item.x-r,y:item.y-r},{...p,x:item.right+r,y:(item.kind==='text'?bottom(item):item.bottom)+r});
+      outline.current=rectangle({...p,x:item.x-r,y:item.y-r},{...p,x:(item.kind==='text'?textRight(item):item.right)+r,y:(item.kind==='text'?bottom(item):item.bottom)+r});
       select(new Set([item.id])); return;
     }
     select(new Set());
@@ -450,8 +469,10 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
         return;
       }
     }
+    const activeBlock = target.closest<HTMLElement>('[data-active=true][data-block]');
+    const activeText = activeBlock && blocks.find(block => block.id === activeBlock.dataset.block);
     if (!readOnly && target.closest('.cm-host') && e.button!==1 && (e.pointerType!=='pen' || current==='type') &&
-        (target.closest('[data-active=true]') || target.closest('a,iframe,.cm-hmd-internal-link,.cm-link'))) return;
+        ((activeBlock && (!activeText || p.x<=textRight(activeText))) || target.closest('a,iframe,.cm-hmd-internal-link,.cm-link'))) return;
     if (gesture.current) {
       if (e.pointerType!=='pen') return;
       reset();
@@ -647,8 +668,10 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
           box.top=Math.min(box.top,q.y); box.bottom=Math.max(box.bottom,q.y);
         }
         for (const i of blocks) {
-          if (i.x<box.left || i.right>box.right || i.y<box.top || i.y>box.bottom) continue;
-          const path=rectangle({...first,x:i.x,y:i.y},{...first,x:i.right,y:bottom(i)});
+          if (i.x<box.left || i.x>box.right || i.y<box.top || i.y>box.bottom) continue;
+          const right=textRight(i);
+          if (right>box.right) continue;
+          const path=rectangle({...first,x:i.x,y:i.y},{...first,x:right,y:bottom(i)});
           if (path.every(q=>inside(q.x,q.y,ring))) m.ids.add(i.id);
         }
         scene.grid.candidates(box,({stroke})=>{

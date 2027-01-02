@@ -1,5 +1,5 @@
 /** Runs inside the existing opaque frame. Keep self-contained: HTML responses serialize this function. */
-export function installFramePresentation(token: string, measureImmediately = false) {
+export function installFramePresentation(token: string, measureImmediately = false, firstPaint?: () => void) {
   const doc = document, win = window;
   const style = doc.createElement('style'); doc.head.append(style);
   const sizing = doc.createElement('style'); doc.head.append(sizing);
@@ -208,6 +208,9 @@ export function installFramePresentation(token: string, measureImmediately = fal
       presentation = next;
       // Existing SVG currentColor follows the same foreground as native text.
       doc.documentElement.style.color = foreground;
+      const start = firstPaint;
+      firstPaint = undefined;
+      start?.();
       // An offscreen sandbox can have rAF suspended until it intersects the viewport.
       // Measure drawings and answer HTML before scrolling, including their formula labels.
       if (measureImmediately) scan();

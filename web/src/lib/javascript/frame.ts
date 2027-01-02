@@ -162,10 +162,21 @@ if (relay) {
     // Peer connections are not governed by the connect-src directive.
     if (agent) for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection'])
       Object.defineProperty(window, name, { value: undefined, configurable: false, writable: false });
-    installFramePresentation(token, agent === true);
-    // Runs only in this opaque frame, like the existing chart compiler.
-    (0, eval)(scripts.join('\n;\n'));
-    for (const { index, type, source } of handlers) elements[index]?.addEventListener(type, new Function('event', source) as EventListener);
+    // A canvas snapshots getComputedStyle() on its first draw. Wait until
+    // the parent supplies the actual document foreground. Never replay JS.
+    const run = () => {
+      try {
+        (0, eval)(scripts.join('\n;\n'));
+        for (const { index, type, source } of handlers) elements[index]?.addEventListener(type, new Function('event', source) as EventListener);
+      } catch (error) {
+        const message = document.createElement('pre');
+        message.className = 'interactive-js-error';
+        message.textContent = String(error);
+        document.body.append(message);
+      }
+    };
+    installFramePresentation(token, agent === true, agent ? run : undefined);
+    if (!agent) run();
   } catch (error) {
     const message = document.createElement('pre'); message.className = 'interactive-js-error'; message.textContent = String(error); document.body.append(message);
   }

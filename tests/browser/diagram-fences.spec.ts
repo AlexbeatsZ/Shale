@@ -10,14 +10,14 @@ const interactive = fence('html', `<div style="height:140px"><input type="range"
 const outer = '#diagram-fixture .cm-html-preview.is-rendered iframe.html-attachment-frame';
 const content = (page: Page) => page.frameLocator(outer).frameLocator('iframe.agent-html-content');
 
-async function mount(page: Page, source: string, mode: 'answer' | 'note' | 'draft' | 'question' = 'answer') {
+async function mount(page: Page, source: string, mode: 'answer' | 'note' | 'draft' | 'question' = 'answer', dark = false) {
   await page.goto('/__render-test');
   await page.waitForFunction(() => !!window.renderHarness);
-  await page.evaluate(async ({ source, mode, interactive }) => {
+  await page.evaluate(async ({ source, mode, interactive, dark }) => {
     const { mountMarkdownFragment } = await import('/src/components/MarkdownFragment.tsx');
     const { nonExecutingContext } = await import('/src/lib/renderContext.ts');
     const host = document.createElement('section');
-    host.id = 'diagram-fixture'; host.className = 'theme-light'; host.style.cssText = 'width:600px;background:white';
+    host.id = 'diagram-fixture'; host.className = dark ? 'theme-dark' : 'theme-light'; host.style.cssText = 'width:600px;background:var(--background-primary)';
     document.body.prepend(host);
     const original = {
       sourcePath: 'diagram.md', allowScriptExecution: true, allowHtmlExecution: true,
@@ -30,7 +30,7 @@ async function mount(page: Page, source: string, mode: 'answer' | 'note' | 'draf
       read: () => ({ source: interactive, from: 0 }), subscribe: () => () => {},
     }) }), agentHtmlPreview: mode !== 'question', answerMode: mode === 'answer' ? 'saved' : undefined };
     mountMarkdownFragment(host, source, { id: 'diagram.md', mode: mode === 'draft' ? 'live' : 'reading', context });
-  }, { source: 'intro\n\n' + source, mode, interactive });
+  }, { source: 'intro\n\n' + source, mode, interactive, dark });
   await expect(page.locator('#diagram-fixture .cm-editor').first()).toBeVisible();
 }
 
@@ -66,6 +66,19 @@ test('SVG stays an inert image, preserves local gradients and tracks the documen
   });
   await expect(image).not.toHaveCSS('filter', 'none');
   expect(requests).toEqual([]);
+});
+
+test('canvas snapshots the document foreground before its first draw', async ({page})=>{
+  await mount(page, fence('html', `<canvas width="1" height="1"></canvas><script>
+    const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
+    canvas.dataset.first=getComputedStyle(canvas).color;
+    ctx.fillStyle=canvas.dataset.first;ctx.fillRect(0,0,1,1);
+    </script>`), 'answer', true);
+  const canvas=content(page).locator('canvas');
+  await expect(content(page).locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(canvas).toHaveAttribute('data-first', /rgb/);
+  expect(Number((await canvas.getAttribute('data-first'))!.match(/\d+/)![0])).toBeGreaterThan(140);
+  expect(await canvas.getAttribute('data-first')).toBe(await canvas.evaluate(el=>getComputedStyle(el).color));
 });
 
 test('only closed HTML answer fences run offline, without the widget bridge', async ({ page }) => {

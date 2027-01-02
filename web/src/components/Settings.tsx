@@ -922,7 +922,11 @@ function EditorSettings() {
           <option value="off">关闭</option><option value="absolute">绝对行号（1、2、3…）</option><option value="relative">混合行号（−1、当前行号、+1）</option>
         </select>
       </Row>
-      <Row name="默认编辑视图" desc="新打开文档时使用的模式，可在文档右下角单独切换。"><select className="text-input" value={viewMode} onChange={event => useStore.setState({ defaultViewMode: event.target.value as typeof viewMode })}>
+      <Row name="默认编辑视图" desc="新打开文档时使用的模式，可在文档右下角单独切换。"><select className="text-input" value={viewMode} onChange={event => {
+        const defaultView = event.target.value as typeof viewMode;
+        void api.putSettings({ui:{defaultView}}).then(() => useStore.setState({defaultViewMode:defaultView}))
+          .catch(error => useStore.getState().notify(formatUserError(error)));
+      }}>
         <option value="live">实时预览</option><option value="source">源码模式</option><option value="reading">阅读视图</option>
       </select></Row>
     </SettingGroup>
