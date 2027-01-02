@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2027-01-02（按住修饰键新建浮窗）
+Cập nhật lần cuối: 2027-01-02（单页 PDF）
+
+- [x] PRD 1.228 白板自动定界和网格、笔记与学习对话全文单页导出。
 
 - [x] PRD 1.227 顶部和页面侧边按住修饰键新建浮窗。
 
@@ -1488,6 +1490,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2027-01-02 PRD 1.228 完成单页 PDF 导出，Mac 0.2.106 验证长笔记、学习对话和整张白板。
 
 - 2027-01-02 PRD 1.227 完成加号新建浮窗，Mac 0.2.105 验证同目录任务绑定、分屏、草稿与空对话关闭。
 

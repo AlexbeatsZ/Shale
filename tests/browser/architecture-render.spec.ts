@@ -348,3 +348,32 @@ test.describe('controlled fragment failure', () => {
     expect(result).toBe('controlled-fragment-failure:false');
   });
 });
+
+test('print measures a long whiteboard block and keeps vector ink and the grid independent of the viewport', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { preparePrintDocument } = await import('/src/lib/printDocument.ts');
+    const { boardHeader, blockLine, inkLine } = await import('/src/lib/board.ts');
+    const { renderContext } = await import('/src/lib/renderContext.ts');
+    const { EditorView } = await import('/node_modules/.vite/deps/@codemirror_view.js');
+    const context = EditorView.findFromDOM(document.querySelector('[data-slot="0"] .cm-editor')).state.facet(renderContext);
+    const ink = inkLine('a', [{ x: -928, y: -12000, pressure: 0.6, time: 0 }], false, 'blue');
+    const block = blockLine('b', 128, 10400, 320, 'line\n'.repeat(120) + 'BoardEnd');
+    const inspect = async (text: string) => {
+      const prepared = await preparePrintDocument({ id: 'board.md', text } as any, context, { timeoutMs: 7500 });
+      try {
+        const root = prepared.frame.contentDocument!.querySelector<HTMLElement>('.print-board')!;
+        return {
+          size: [root.offsetWidth, root.offsetHeight], grid: getComputedStyle(root).backgroundSize,
+          ink: root.querySelector(':scope > svg path')?.getAttribute('fill'),
+          last: root.textContent!.includes('BoardEnd'), gaps: root.querySelectorAll('.cm-gap').length,
+          scaled: root.style.transform !== 'scale(1)',
+        };
+      } finally { prepared.dispose(); }
+    };
+    return { blank: await inspect(boardHeader), dot: await inspect(boardHeader + ink), full: await inspect(boardHeader + ink + block) };
+  });
+  expect(result.blank.size).toEqual([576, 448]);
+  expect(result.dot).toMatchObject({ size: [96, 96], grid: '16px 16px', ink: '#185abd', scaled: false });
+  expect(result.full).toMatchObject({ grid: '16px 16px', ink: '#185abd', last: true, gaps: 0, scaled: true });
+  expect(result.full.size[1]).toBeGreaterThan(26000);
+});

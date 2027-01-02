@@ -729,3 +729,7 @@ scroll anchor compensated only the regrow, pushing the page down ~37 px per keys
 no `[data-render-pending]` descendant (checked after a frame; 2 s cap); a newer hold on
 the same element owns `min-height`. Regression: `tests/browser/embed-scroll-anchor.spec.ts`
 (unfixed: 280 px drift over 8 keys; fixed: 0). The per-edit re-render itself remains.
+
+## Single-page PDF export (2027-01-02)
+
+Notes, conversations and whiteboards share the export command and frozen print host. Measure a fixed reading column after fonts, media and the last virtualized line are ready. Include horizontal overflow for wide content. Whiteboards use the [full board bounds](whiteboard.md). Set CSS page size from the final dimensions with zero printer margins and keep the content in a single positioned layer. Scale both axes together for very large documents. Never truncate to the first page. Verify the resulting PDF with `tests/desktop-export-pdf.mjs`.

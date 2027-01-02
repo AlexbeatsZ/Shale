@@ -135,7 +135,6 @@ export async function exportHtmlToPdf(options: {
     const pdf = await contents.printToPDF({
       printBackground: true,
       preferCSSPageSize: true,
-      pageSize: 'A4',
       margins: { top: 0, bottom: 0, left: 0, right: 0 },
     });
     await fs.writeFile(outputPath, pdf);

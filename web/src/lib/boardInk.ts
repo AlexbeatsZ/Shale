@@ -63,15 +63,15 @@ function addSegment(ctx: CanvasRenderingContext2D, x: number, y: number, u: numb
   ctx.closePath();
 }
 
-export function drawInk(ctx: CanvasRenderingContext2D, points: Point[], straight: boolean, brush?: Brush): void {
+type InkSegment = (x: number, y: number, u: number, v: number, radius: number) => void;
+
+// Canvas and vector output must use the same pressure, taper and smoothing.
+export function forEachInkSegment(points: Point[], straight: boolean, brush: Brush | undefined, segment: InkSegment): void {
   if (!points.length) return;
   const width = penWidth(brush);
   const first = points[0], last = points[points.length - 1];
-  ctx.beginPath();
-  if (points.length === 1) {
-    ctx.arc(first.x, first.y, width / 2, 0, Math.PI * 2);
-  } else if (straight) {
-    addSegment(ctx, first.x, first.y, last.x, last.y, width / 2);
+  if (points.length === 1 || straight) {
+    segment(first.x, first.y, last.x, last.y, width / 2);
   } else {
     let x = first.x, y = first.y, factor = 1;
     for (let i = 1; i < points.length; i++) {
@@ -86,11 +86,18 @@ export function drawInk(ctx: CanvasRenderingContext2D, points: Point[], straight
         factor += (target - factor) * (i === 1 ? 1 : 1 - Math.exp(-Math.max(1, b.time-a.time) / 25));
         size = width * 1.4 * a.pressure ** (brush.pressure / 100) * factor;
       }
-      addSegment(ctx, x, y, tip.x, tip.y, Math.max(.35, size) / 2);
+      segment(x, y, tip.x, tip.y, Math.max(.35, size) / 2);
       x = tip.x;
       y = tip.y;
     }
   }
+}
+
+export function drawInk(ctx: CanvasRenderingContext2D, points: Point[], straight: boolean, brush?: Brush): void {
+  if (!points.length) return;
+  ctx.beginPath();
+  if (points.length === 1) ctx.arc(points[0].x, points[0].y, penWidth(brush) / 2, 0, Math.PI * 2);
+  else forEachInkSegment(points, straight, brush, (x, y, u, v, radius) => addSegment(ctx, x, y, u, v, radius));
   ctx.fill();
 }
 

@@ -242,10 +242,11 @@ test('wide blocks keep intrinsic width and print retains image presentation', as
   expect((await host.locator('.cm-table-wrap').first().boundingBox())!.width).toBeGreaterThan(content!.width);
   expect((await host.locator('.md-callout').boundingBox())!.width).toBeGreaterThan(content!.width);
   const highlighted = host.locator('.math-inline');
-  await expect(highlighted).toHaveCSS('background-color', 'rgb(224, 224, 224)');
+  await expect(highlighted).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(highlighted).toHaveCSS('border-top-style', 'solid');
   await page.evaluate(() => window.renderHarness.preparePrint());
   const printed = page.frameLocator('.note-print-frame');
-  await expect(printed.locator('[data-image-caption="图1-1 打印说明"]')).toHaveCount(1);
+  await expect(printed.locator('[data-image-caption="Fig. 0-1 打印说明"]')).toHaveCount(1);
   await expect(printed.locator('.cm-image-resize')).toHaveCount(0);
   await expect(printed.locator('.cm-content').first()).toContainText('end');
   expect(await page.evaluate(() => window.renderHarness.source(0))).toBe(source);

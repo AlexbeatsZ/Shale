@@ -2,6 +2,8 @@ import { agentPage, analyzeMarkdown, type DocumentSnapshot, type MarkdownModel }
 import { mountAgentPrintDocument } from '../components/AgentPrintDocument';
 import { mountMarkdownFragment } from '../components/MarkdownFragment';
 import { nonExecutingContext, type RenderContext } from './renderContext';
+import { isBoard } from './board';
+import { mountPrintBoard } from './printBoard';
 import { RenderLifetime } from './shale/renderLifetime';
 
 type PrintOptions = {
@@ -28,7 +30,7 @@ function rgbToHex(color: string, fallback: string): string {
 
 function resolvePageBackground(win: Window, host: HTMLElement, isDark: boolean): string {
   const fallback = isDark ? '#1e1e1e' : '#ffffff';
-  const target = host.querySelector<HTMLElement>('.agent-page, .markdown-source-view') ?? host;
+  const target = host.classList.contains('print-board') ? host : host.querySelector<HTMLElement>('.agent-page, .markdown-source-view') ?? host;
   const direct = rgbToHex(win.getComputedStyle(target).backgroundColor, '');
   if (direct) return direct;
   const probe = target.ownerDocument.createElement('div');
@@ -56,6 +58,8 @@ async function blobUrlToDataUrl(url: string): Promise<string | null> {
 }
 
 async function freezeDynamicMedia(liveRoot: HTMLElement, frozenRoot: HTMLElement): Promise<void> {
+  // Match the image lists before replacing canvases with additional images.
+  const frozenImages = [...frozenRoot.querySelectorAll<HTMLImageElement>('img')];
   const liveCanvases = [...liveRoot.querySelectorAll('canvas')];
   const frozenCanvases = [...frozenRoot.querySelectorAll('canvas')];
   for (let i = 0; i < liveCanvases.length && i < frozenCanvases.length; i++) {
@@ -79,7 +83,6 @@ async function freezeDynamicMedia(liveRoot: HTMLElement, frozenRoot: HTMLElement
   }
 
   const liveImages = [...liveRoot.querySelectorAll<HTMLImageElement>('img')];
-  const frozenImages = [...frozenRoot.querySelectorAll<HTMLImageElement>('img')];
   for (let i = 0; i < liveImages.length && i < frozenImages.length; i++) {
     const src = liveImages[i].currentSrc || liveImages[i].getAttribute('src') || '';
     if (!src.startsWith('blob:')) continue;
@@ -91,12 +94,14 @@ async function freezeDynamicMedia(liveRoot: HTMLElement, frozenRoot: HTMLElement
 function buildPrintStyles(backgroundColor: string, isDark: boolean): string {
   const refBlue = isDark ? '#58a6ff' : '#086ddd';
   return [
-    `@page { size: A4; margin: 14mm; background: ${backgroundColor}; }`,
+    `.print-board { overflow: visible; }`,
+    `.print-board .board-block > div > .cm-host { background: transparent; }`,
+    `.print-board .board-block > div > .cm-host > .cm-editor > .cm-scroller > .cm-content { margin: 0; line-height: 2; }`,
+    `.print-board .board-block > div > .cm-host > .cm-editor > .cm-scroller > .cm-content > .cm-line { padding-inline: 0; }`,
     `html, body { margin: 0 !important; padding: 0 !important; height: auto !important; min-height: 0 !important; overflow: visible !important; background: ${backgroundColor} !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }`,
     `* { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }`,
     `.cm-host, .cm-editor, .cm-scroller, .cm-content { height: auto !important; overflow: visible !important; max-height: none !important; min-height: 0 !important; }`,
     `.cm-content { padding: 0 !important; }`,
-    `.cm-line, pre, .md-callout, .cm-image-wrap, .cm-mermaid, table tr { break-inside: avoid; }`,
     `html[data-export-theme] { --print-ref-blue: ${refBlue}; }`,
     `html[data-export-theme] .internal-link, html[data-export-theme] .cm-wikilink, html[data-export-theme] .cm-hmd-internal-link, html[data-export-theme] .cm-md-link, html[data-export-theme] .external-link, html[data-export-theme] .cm-footref, html[data-export-theme] a { color: var(--print-ref-blue) !important; text-decoration: underline !important; text-underline-offset: 2px; text-decoration-thickness: 1px; cursor: default; }`,
     `html[data-export-theme] .agent-print-page { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; container-type: normal !important; background: ${backgroundColor} !important; }`,
@@ -117,6 +122,25 @@ function buildPrintStyles(backgroundColor: string, isDark: boolean): string {
     `html[data-export-theme] .agent-print-ref-meta { color: var(--text-muted); font-size: 0.9em; }`,
     `html[data-export-theme] .agent-print-empty { color: var(--text-muted); font: var(--ui-type-body); }`,
   ].join('\n');
+}
+
+// Keep the reading column fixed while paper dimensions change. A single
+// positioned layer prevents Chromium from fragmenting a tall, scaled element.
+function fitSinglePage(host: HTMLElement, size: { width: number; height: number }, padding: number) {
+  const width = size.width + 2 * padding, height = size.height + 2 * padding;
+  // Stay below 14,400 PDF points on either side for conventional PDF readers.
+  const scale = Math.min(1, 19000 / Math.max(width, height));
+  const paper = (n: number) => Math.ceil(n * scale / 4) * 4;
+  const doc = host.ownerDocument;
+  const style = doc.createElement('style');
+  style.textContent = `@page { size: ${paper(width)}px ${paper(height)}px; margin: 0; }
+    html[data-export-theme], html[data-export-theme] body { overflow: clip !important; }
+    html[data-export-theme] body { position: relative; width: ${paper(width)}px; height: ${paper(height)}px !important; }`;
+  doc.head.append(style);
+  Object.assign(host.style, {
+    position: 'absolute', top: padding * scale + 'px', left: padding * scale + 'px',
+    transformOrigin: '0 0', transform: 'scale(' + scale + ')',
+  });
 }
 
 /** A dedicated output host gives the shared engine a viewport for every line. */
@@ -192,9 +216,15 @@ export async function preparePrintDocument(
     host.className = themeClass;
     doc.body.appendChild(host);
 
-    const model = options.analysis ?? analyzeMarkdown(snapshot.text, snapshot.id, snapshot.version);
-    const page = agentPage(model);
-    if (page && !page.error) {
+    const board = isBoard(snapshot.text);
+    const model = board ? undefined : options.analysis ?? analyzeMarkdown(snapshot.text, snapshot.id, snapshot.version);
+    const page = model && agentPage(model);
+    let layoutBoard: ReturnType<typeof mountPrintBoard> | undefined;
+    host.style.width = '720px';
+    host.style.height = 'auto';
+    if (board) {
+      layoutBoard = mountPrintBoard(host, snapshot.text, context, lifetime);
+    } else if (model && page && !page.error) {
       await wait(new Promise<void>((resolve, reject) => {
         stop = mountAgentPrintDocument(host, snapshot, model, page, context, { onReady: resolve, onError: reject });
       }));
@@ -214,7 +244,7 @@ export async function preparePrintDocument(
     let stable = 0;
     while (stable < 3) {
       lifetime.assertActive();
-      const height = Math.ceil(Math.max(doc.body.scrollHeight + 2000, 2000));
+      const height = Math.ceil(doc.body.scrollHeight + 2000);
       if (host.querySelector('.cm-gap') && height > parseFloat(frame.style.height)) {
         frame.style.height = height + 'px';
         frame.contentWindow!.dispatchEvent(new Event('resize'));
@@ -242,7 +272,7 @@ export async function preparePrintDocument(
 
     const frozen = host.cloneNode(true) as HTMLElement;
     await wait(freezeDynamicMedia(host, frozen));
-    frozen.querySelectorAll('.cm-cursorLayer,.cm-selectionLayer,.cm-panels,.cm-tooltip,.cm-source-toggle,.cm-image-resize,.cm-block-controls,script').forEach(el => el.remove());
+    frozen.querySelectorAll('.cm-cursorLayer,.cm-selectionLayer,.cm-panels,.cm-tooltip,.cm-source-toggle,.cm-image-resize,.cm-block-controls,.cm-heading-controls,script').forEach(el => el.remove());
     frozen.querySelectorAll('[contenteditable]').forEach(el => el.setAttribute('contenteditable', 'false'));
     frozen.querySelectorAll<HTMLAnchorElement>('a').forEach(anchor => {
       const href = anchor.getAttribute('href') ?? '';
@@ -256,6 +286,8 @@ export async function preparePrintDocument(
     doc.body.appendChild(frozen);
     doc.querySelectorAll('script').forEach(el => el.remove());
 
+    const size = layoutBoard?.(frozen) ?? { width: frozen.scrollWidth, height: frozen.scrollHeight };
+    fitSinglePage(frozen, size, layoutBoard ? 0 : 40);
     const html = '<!doctype html>\n' + doc.documentElement.outerHTML;
     frame.style.height = '600px';
     win.clearTimeout(timeout);

@@ -162,7 +162,7 @@ export const nativeWorkspaceCommands: NativeCommand[] = [
   { id: 'workspace:export-pdf', title: '导出当前文档为 PDF…', available: context => /\.(?:md|markdown)$/i.test(context.path), run: async () => {
     const { path } = currentWorkspaceTarget();
     if (!path || !/\.(?:md|markdown)$/i.test(path)) {
-      useStore.getState().notify('请先打开要导出的 Markdown 笔记或对话页面');
+      useStore.getState().notify('请先打开要导出的笔记、白板或学习对话');
       return;
     }
     try { await exportMarkdownToPdf(path); }
