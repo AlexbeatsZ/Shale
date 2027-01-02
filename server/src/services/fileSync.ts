@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { config } from '../config.js';
-import { FileSyncPreferencesSchema } from '../contracts/fileSync.js';
+import { FileSyncPreferencesSchema, type FileSyncStatus } from '../contracts/fileSync.js';
 import { gitPreferences } from './gitPreferences.js';
 import { getVaultRoot, vaultPathKey } from './vaultFile.js';
 import { FileSyncEngine } from './fileSyncEngine.js';
@@ -11,11 +11,23 @@ import { queueFileUpdate, drainFileUpdates, setFileSyncNotifier } from './fileup
 import { withVaultMaintenance } from './vaultMaintenance.js';
 import { broadcast } from './realtime.js';
 
+const CHANGE_DELAY_MS = 350;
+const MAX_CHANGE_WAIT_MS = 1200;
+const BOARD_INTERVAL_MS = 2000;
+const BOARD_LEASE_MS = 7000;
+
 let current: { root: string; signature: string; engine: FileSyncEngine } | undefined;
 let engineInitializing: Promise<FileSyncEngine> | undefined;
 let recovering = false;
 let timer: NodeJS.Timeout | undefined;
 let debounce: NodeJS.Timeout | undefined;
+let firstChange = 0;
+let boardTimer: NodeJS.Timeout | undefined;
+let boardUntil = 0;
+let lastCheck = 0;
+type SyncRequest = { rescan?: boolean; probe?: boolean };
+let queued: { options: SyncRequest; result: Promise<FileSyncStatus> } | undefined;
+let tail: Promise<void> = Promise.resolve();
 let deferredRetry: NodeJS.Timeout | undefined;
 let deferredAttempts = 0;
 let lastAttempt = 0;
@@ -80,14 +92,40 @@ export async function saveFileSyncPreferences(value: unknown): Promise<void> {
   clearDeferredRetry();
   deferredAttempts = 0;
   current = undefined;
+  lastAttempt = 0;
 }
 
-/** `rescan` walks the whole Vault first; only the explicit sync button asks for it. */
-export async function runFileSync(options: { rescan?: boolean } = {}) {
+/** One active pass and at most one successor. A manual scan or local change takes priority over a probe. */
+export function runFileSync(options: SyncRequest = {}): Promise<FileSyncStatus> {
+  if (queued) {
+    queued.options.rescan ||= options.rescan;
+    queued.options.probe &&= options.probe;
+    return queued.result;
+  }
+  const request = { ...options };
+  const result = tail.then(() => performSync(request)).finally(() => {
+    if (queued?.options === request) queued = undefined;
+  });
+  queued = { options: request, result };
+  tail = result.then(() => {}, () => {});
+  return result;
+}
+
+async function performSync(options: SyncRequest): Promise<FileSyncStatus> {
+  let engine = await fileSyncEngine();
+  while (!stopping && engine.busy) {
+    await engine.waitForIdle();
+    engine = await fileSyncEngine();
+  }
+  queued = undefined;
+  if (stopping || recovering || (options.probe && (!engine.preferences.enabled || Date.now() >= boardUntil))) return engine.status();
   clearDeferredRetry();
-  const engine = await fileSyncEngine(); lastAttempt = Date.now();
+  clearTimeout(debounce);
+  debounce = undefined;
+  lastCheck = Date.now();
+  if (!options.probe || options.rescan) lastAttempt = lastCheck;
   if (options.rescan) engine.requestFullScan();
-  const status = await engine.run();
+  const status = await engine.run({ probe: options.probe && !options.rescan });
   const transientDeferred = !options.rescan && !stopping && status.phase === 'idle' && !!status.deferredPaths?.length && deferredAttempts === 0;
   broadcast({ type: 'file-sync', ...status, ...(transientDeferred ? { transientDeferred: true } : {}) });
   if (!stopping && status.phase === 'idle' && status.deferredPaths?.length) {
@@ -96,7 +134,7 @@ export async function runFileSync(options: { rescan?: boolean } = {}) {
       deferredAttempts += 1;
       deferredRetry = setTimeout(() => {
         deferredRetry = undefined;
-        void runFileSync().catch(error => console.warn('[file-sync]', error.message));
+        scheduleSync();
       }, delay);
       deferredRetry.unref();
     }
@@ -108,24 +146,59 @@ export async function runFileSync(options: { rescan?: boolean } = {}) {
 
 export async function recoverFileSync(): Promise<void> {
   recovering = true;
+  clearBoardLease();
   try { if ((await fileSyncPreferences()).enabled) await (await fileSyncEngine()).recover(); }
   catch (error) { console.warn('[file-sync] recovery paused:', (error as Error).message); }
   finally { recovering = false; }
 }
 
+function scheduleSync(options?: SyncRequest) {
+  if (!stopping) void runFileSync(options).catch(error => console.warn('[file-sync]', error.message));
+}
+
 export function noteFileSyncChange(relative: string): void {
-  if (!current) return;
-  current.engine.noteChanged(relative);
-  if (stopping) return;
-  if (!current.engine.preferences.enabled) return;
+  current?.engine.noteChanged(relative);
+  if (stopping || !current?.engine.preferences.enabled) return;
   clearDeferredRetry();
   deferredAttempts = 0;
-  if (debounce) clearTimeout(debounce);
+  const now = Date.now();
+  if (!debounce) firstChange = now;
+  else clearTimeout(debounce);
+  // A continuous stream of saves cannot postpone the first pending edit indefinitely.
   debounce = setTimeout(() => {
     debounce = undefined;
-    void runFileSync().catch(error => console.warn('[file-sync]', error.message));
-  }, 1500);
+    scheduleSync();
+  }, Math.max(0, Math.min(CHANGE_DELAY_MS, firstChange + MAX_CHANGE_WAIT_MS - now)));
   debounce.unref();
+}
+
+function clearBoardLease() {
+  clearTimeout(boardTimer);
+  boardTimer = undefined;
+  boardUntil = 0;
+}
+
+// One short lease shared by all windows. Renewals never restart the two-second clock.
+export function noteBoardActive(): void {
+  if (stopping || recovering) return;
+  boardUntil = Date.now() + BOARD_LEASE_MS;
+  if (!boardTimer) scheduleBoardCheck();
+}
+
+function scheduleBoardCheck() {
+  const now = Date.now();
+  const delay = Math.max(0, lastCheck + BOARD_INTERVAL_MS - now);
+  if (stopping || now + delay >= boardUntil) return;
+  boardTimer = setTimeout(() => {
+    boardTimer = undefined;
+    if (stopping || Date.now() >= boardUntil) return;
+    if (Date.now() - lastCheck >= BOARD_INTERVAL_MS && !recovering) {
+      lastCheck = Date.now();
+      scheduleSync({ probe: true });
+    }
+    scheduleBoardCheck();
+  }, delay);
+  boardTimer.unref();
 }
 
 export function startFileSync(): void {
@@ -144,6 +217,7 @@ export function startFileSync(): void {
 export async function stopFileSync(): Promise<void> {
   stopping = true;
   clearInterval(timer);
+  clearBoardLease();
   clearDeferredRetry();
   deferredAttempts = 0;
   clearTimeout(debounce);
@@ -152,7 +226,7 @@ export async function stopFileSync(): Promise<void> {
   // a brand-new network pass that could stall shutdown past the exit deadline.
   if (current?.engine.busy) {
     await Promise.race([
-      current.engine.run().catch(() => undefined),
+      current.engine.waitForIdle(),
       new Promise<void>(resolve => setTimeout(resolve, 5000).unref()),
     ]);
   }

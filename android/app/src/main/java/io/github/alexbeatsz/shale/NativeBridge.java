@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.content.res.Resources;
 import android.util.Base64;
+import android.view.KeyEvent;
 import android.webkit.WebMessage;
 import android.webkit.WebMessagePort;
 import android.webkit.WebView;
@@ -19,6 +20,7 @@ import org.json.JSONObject;
 final class NativeBridge {
     private final MainActivity activity;
     private WebMessagePort port;
+    private int penSession;
     private byte[] exportBytes;
     private int exportId;
     NativeBridge(MainActivity activity) { this.activity = activity; }
@@ -29,6 +31,7 @@ final class NativeBridge {
         port = ports[0];
         port.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
             @Override public void onMessage(WebMessagePort source, WebMessage message) {
+                if (source != port) return;
                 int id = 0;
                 try {
                     JSONObject request = new JSONObject(message.getData());
@@ -37,6 +40,16 @@ final class NativeBridge {
                     if (action.equals("set-chrome")) {
                         activity.setChrome(request.getJSONObject("input").getBoolean("dark"));
                         reply(source, id, true, null);
+                    } else if (action.equals("pen-keys")) {
+                        penSession = request.getInt("input");
+                        reply(source, id, true, null);
+                    } else if (action.equals("pen-settings")) {
+                        android.content.SharedPreferences prefs = activity.getPreferences(Context.MODE_PRIVATE);
+                        JSONObject settings = request.optJSONObject("input");
+                        if (settings != null) {
+                            prefs.edit().putString("boardPenKeys", settings.toString()).apply();
+                        }
+                        reply(source, id, new JSONObject(prefs.getString("boardPenKeys", "{}")), null);
                     } else if (action.equals("theme-colors")) {
                         reply(source, id, systemThemeColors(), null);
                     } else if (action.equals("clipboard-read")) {
@@ -64,6 +77,26 @@ final class NativeBridge {
             }
         });
         view.postWebMessage(new WebMessage("shale-host", new WebMessagePort[] { ports[1] }), Uri.parse(origin));
+    }
+
+    boolean penKey(KeyEvent event, String key) {
+        if (port == null || penSession == 0) return false;
+        if (event.isCanceled()) resetPenKeys();
+        else if (event.getAction() != KeyEvent.ACTION_DOWN || event.getRepeatCount() == 0) {
+            sendPenKey(key, event.getAction() == KeyEvent.ACTION_DOWN, event.getEventTime());
+        }
+        return true;
+    }
+
+    void resetPenKeys() {
+        if (port != null && penSession != 0) sendPenKey("reset", false, 0);
+    }
+
+    private void sendPenKey(String key, boolean down, long time) {
+        try {
+            port.postMessage(new WebMessage(new JSONObject().put("penSession", penSession)
+                .put("key", key).put("down", down).put("time", time).toString()));
+        } catch (Exception ignored) { penSession = 0; }
     }
 
     /** Android 12+ publishes its wallpaper/style palettes; no wallpaper permission is needed. */
@@ -112,6 +145,7 @@ final class NativeBridge {
     }
 
     void close() {
+        penSession = 0;
         if (port != null) port.close();
         port = null;
         exportBytes = null;

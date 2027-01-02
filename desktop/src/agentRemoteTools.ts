@@ -256,7 +256,7 @@ export function remoteTools(env: RemoteEnvironment) {
     const catalog: Tool[] = tools.map(({ name, description, parameters }) => {
       const read = readOnly.has(name) || /^mcp__codex_plus__(?:(?:mac|rog|omen)_)?(?:machine_info|workspace_info|list_files|read_file|read_image|search_text|git_status|git_diff|codex_instructions|list_codex_skills|load_codex_skill|read_codex_skill_resource)$/.test(name);
       const isNoteTool = name in noteOperationMap;
-      const dangerous = /(?:apply_patch|exec_command|write_stdin|run_command)$/.test(name) || (!read && routes.has(name));
+      const dangerous = /(?:edit_board|apply_patch|exec_command|write_stdin|run_command)$/.test(name) || (!read && routes.has(name));
       return {
         name,
         description,
@@ -265,13 +265,14 @@ export function remoteTools(env: RemoteEnvironment) {
           readOnlyHint: read,
           destructiveHint: dangerous,
           ...(name === 'get_context' ? { idempotentHint: false } : {}),
-          openWorldHint: !isNoteTool && name !== 'tool_search',
+          openWorldHint: !isNoteTool && name !== 'tool_search' && name !== 'edit_board',
         },
         _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['shale'] }] },
       };
     });
     const ctx = {
       root: vault.root,
+      vaultId: env.vault, check,
       pageId: id,
       mode,
       approve,

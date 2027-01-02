@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { _electron as electron, expect } from '@playwright/test';
+
+const parent = path.join(os.tmpdir(), '.agents');
+await fs.mkdir(parent,{recursive:true});
+const fixture = await fs.mkdtemp(path.join(parent,'shale-board-test-'));
+const vault = path.join(fixture,'vault'), profile = path.join(fixture,'profile');
+await fs.mkdir(vault); await fs.mkdir(profile);
+await fs.writeFile(path.join(profile,'desktop-config.json'),JSON.stringify({vaultPath:vault,trustedPlugins:false}));
+const [executablePath,...launchArgs] = process.argv.slice(2);
+const env = {...process.env};
+delete env.ELECTRON_RUN_AS_NODE;
+let app, page;
+try {
+  app = await electron.launch({executablePath,args:[`--user-data-dir=${profile}`,'--use-mock-keychain','--shale-test-background',...launchArgs],cwd:fixture,env,timeout:90000});
+  page = await app.firstWindow();
+  const errors=[];
+  page.on('pageerror',e=>{errors.push(String(e)); console.log(String(e));});
+  await page.waitForURL(/^http:\/\/127\.0\.0\.1:/,{timeout:90000});
+  await page.locator('.launch-action').filter({hasText:'新建白板'}).first().click({timeout:20000});
+  await expect(page.locator('.whiteboard:visible [title="钢笔"]').first()).toBeVisible();
+  await page.locator('.whiteboard:visible [title="钢笔"]').first().click({timeout:4000});
+  for (const side of ['左','右']) {
+    const toggle=page.locator('[aria-label="折叠/展开'+side+'侧边栏"][aria-expanded=true]');
+    if (await toggle.count()) await toggle.first().click();
+  }
+  await page.waitForTimeout(350);
+  const board=page.locator('.whiteboard:visible').first();
+  await expect(board).toBeVisible();
+  const box=await board.boundingBox();
+  console.log('board',box);
+  const click=title=>board.locator('[title="'+title+'"]').first().click();
+  const cdp=await page.context().newCDPSession(page);
+  const pen=async (points,hold=0)=>{
+    const event=(type,[x,y])=>cdp.send('Input.dispatchMouseEvent',{type,x:box.x+x,y:box.y+y,
+      pointerType:'pen',button:'left',buttons:type==='mouseReleased'?0:1,force:0.55,clickCount:1});
+    await event('mousePressed',points[0]);
+    for(const p of points.slice(1)) await event('mouseMoved',p);
+    if(hold) await page.waitForTimeout(hold);
+    await event('mouseReleased',points.at(-1));
+  };
+  const draw=async (points,hold=0)=>{
+    const move=([x,y])=>page.mouse.move(box.x+x,box.y+y);
+    await move(points[0]); await page.mouse.down();
+    for(const p of points.slice(1)) await move(p);
+    if(hold) await page.waitForTimeout(hold);
+    await page.mouse.up();
+  };
+  const file=path.join(vault,'白板.md');
+  const raw=()=>fs.readFile(file,'utf8');
+  const count=async n=>expect.poll(async()=>((await raw()).match(/<!-- ink /g)??[]).length).toBe(n);
+  await draw([[310,85],[390,120]]);
+  await page.mouse.click(box.x+290,box.y+160);
+  await expect(board.locator('.board-block')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(board.locator('.board-block')).toHaveCount(0);
+  await pen([[110,85],[130,100],[190,120],[230,160]],1200);
+  await count(1);
+  assert.match(await raw(),/<!-- ink [0-9a-f-]+ 1 /);
+  await pen([[130,200],[190,230],[200,240],[220,210],[250,230]]);
+  await count(2);
+  await click('橡皮'); await draw([[164,200],[164,260]]);
+  await page.waitForTimeout(550); await count(2);
+  await pen([[164,200],[164,260]]);
+  await count(1);
+  await click('撤销'); await count(2);
+  await click('重做'); await count(1);
+  await click('套索');
+  await pen([[90,84],[104,62],[254,153],[232,178],[90,84]]);
+  await expect(board.locator('.board-selection')).toBeVisible();
+  await draw([[150,100],[182,132]]);
+  await click('钢笔'); await draw([[153,272]]);
+  const content=board.locator('.board-block .cm-content');
+  await expect(content).toHaveCount(1);
+  await page.keyboard.insertText('**复习要点** 和 [[笔记]]');
+  await expect.poll(raw).toContain('**复习要点** 和 [[笔记]]');
+  await click('钢笔');
+  await draw([[162,285]]);
+  await expect(board.locator('.board-selection')).toBeVisible();
+  await board.getByTitle('钉到 AI 对话').click();
+  await expect(page.locator('.agent-page:visible')).toBeVisible({timeout:15000});
+  await expect(page.locator('.agent-chip.fixed:visible').filter({hasText:'白板选区'})).toBeVisible({timeout:15000});
+  await page.locator('.agent-chip.fixed:visible').filter({hasText:'白板选区'}).locator('button').first().click();
+  await expect(page.locator('.agent-raw:visible')).toContainText('shale-board-selection-v1');
+  await draw([[162,285]]);
+  await expect(content).toHaveAttribute('contenteditable','true');
+  const left=await board.locator('.board-block').evaluate(el=>el.offsetLeft);
+  assert.equal(left%16,0);
+  const grip=await board.locator('[data-grip=move]').boundingBox();
+  await page.mouse.move(grip.x+8,grip.y+8); await page.mouse.down();
+  await page.mouse.move(grip.x+28,grip.y+8); await page.mouse.up();
+  await expect.poll(()=>board.locator('.board-block').evaluate(el=>el.offsetLeft)).toBe(left+16);
+  await click('插入空白空间');
+  const top=()=>board.locator('.board-block').evaluate(el=>el.offsetTop);
+  const before=await top();
+  await draw([[170,220],[170,260]]);
+  await expect.poll(top).toBeGreaterThan(before);
+  await click('放大'); await click('锁定缩放');
+  await expect(board.getByTitle('缩小')).toBeDisabled();
+  await click('抓手');
+  const touch=(type,xy)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:xy.map(([x,y],id)=>({x:box.x+x,y:box.y+y,id}))});
+  await touch('touchStart',[[470,320],[520,320]]);
+  await touch('touchMove',[[450,300],[560,320]]);
+  await touch('touchEnd',[]);
+  await expect(board.locator('.board-scale')).toHaveText('120%');
+  await click('解锁缩放');
+  await touch('touchStart',[[470,320],[520,320]]);
+  await touch('touchMove',[[450,300],[560,320]]);
+  await touch('touchEnd',[]);
+  await expect(board.locator('.board-scale')).not.toHaveText('120%');
+  await expect.poll(raw).toContain('复习要点');
+  await page.waitForTimeout(700);
+  await page.reload();
+  await expect(page.locator('.board-block:visible').first()).toContainText('复习要点',{timeout:15000});
+  await expect(page.getByText('1 个文本块',{exact:true}).first()).toBeVisible();
+  await page.waitForTimeout(400);
+  if(process.env.BOARD_SHOT) await page.screenshot({path:process.env.BOARD_SHOT,scale:'css'});
+  assert.deepEqual(errors,[]);
+  console.log('Whiteboard OK');
+} catch(e) {
+  if (page && !page.isClosed()) {
+    if(process.env.BOARD_SHOT) await page.screenshot({path:process.env.BOARD_SHOT,scale:'css'});
+    console.log((await page.locator('body').innerText()).slice(-700));
+  }
+  throw e;
+} finally {
+  await app?.close();
+  await fs.rm(fixture,{recursive:true,force:true});
+}

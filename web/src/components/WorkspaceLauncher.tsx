@@ -21,6 +21,7 @@ export default function WorkspaceLauncher({ viewId = 'main' }: { viewId?: string
   return <div className={`workspace-launcher${compact ? ' is-compact' : ''}`}>
     <div className="launch-actions">
       <button type="button" className="launch-action" onClick={() => launch(useStore.getState().newNote(undefined, viewId))}><Icon name="square-pen" size={20} /><span>新建笔记</span><kbd>{modifier} + N</kbd></button>
+      <button type="button" className="launch-action" onClick={() => launch(useStore.getState().newNote(undefined, viewId, 'board'))}><Icon name="board" size={20} /><span>新建白板</span></button>
       <button type="button" className="launch-action" onClick={() => sidebarId ? useStore.getState().pickRightNote(sidebarId) : useStore.getState().setPalette(true, 'files')}><Icon name="folder-open" size={20} /><span>打开文件</span><kbd>{modifier} + O</kbd></button>
       <button type="button" className="launch-action" onClick={() => launch(useStore.getState().newNote(undefined, viewId, 'agent'))}><Icon name="sparkles" size={20} /><span>新建 Agent Page</span></button>
       {hasWebViewer() && <button type="button" className="launch-action" aria-label="打开网页浏览器" onClick={() => launch(openWebViewer(viewId))}><Icon name="globe" size={20} /><span>网页浏览器</span></button>}

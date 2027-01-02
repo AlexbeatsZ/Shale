@@ -32,6 +32,10 @@ it('gates codex-plus on the approved tool fingerprint and rechecks grants, mode 
     await setVault(root);
     await setMode('full');
     const session = await tools.open(id, 'fixture');
+    expect(session.catalog.find(tool => tool.name === 'edit_board')?.annotations).toMatchObject({
+      readOnlyHint: false, destructiveHint: true, openWorldHint: false,
+    });
+    expect(session.instructions).toContain('edit_board');
     expect(session.catalog.some(tool => tool.name === 'codex_plus_ask')).toBe(false);
     await expect(session.call('codex_plus_ask', { account: 'codex-plus', model: 'test', effort: 'high', prompt: 'one question' })).rejects.toThrow();
     expect(approve).not.toHaveBeenCalled();

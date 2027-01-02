@@ -174,6 +174,58 @@ describe('native file synchronization', { timeout: 30000 }, () => {
     await expect(fs.access(path.join(receiver.root, 'link.md'))).rejects.toThrow();
   });
 
+  it('checks a quiet board by delta without rewriting the checkpoint, then receives changes through the edit gate', async () => {
+    const writer = await client('writer');
+    const publish = vi.fn();
+    const reader = await client('reader', {}, async work => { publish(); return work(); });
+    await writer.write('board.md', 'first');
+    await writer.engine.run();
+    expect((await reader.engine.run()).phase).toBe('idle');
+    const checkpoint = path.join(reader.state, 'checkpoint.json');
+    const before = await fs.stat(checkpoint);
+    const requests = vi.spyOn(globalThis, 'fetch');
+    expect((await reader.engine.run({ probe: true })).phase).toBe('idle');
+    expect(requests.mock.calls.map(([url]) => String(url))).toEqual([endpoint + 'changes?since=1&limit=256']);
+    expect(await fs.stat(checkpoint)).toMatchObject({ ino: before.ino, mtimeMs: before.mtimeMs });
+    expect(publish).toHaveBeenCalledTimes(1);
+    await writer.write('board.md', 'second');
+    await writer.engine.run();
+    expect((await reader.engine.run({ probe: true })).phase).toBe('idle');
+    expect(publish).toHaveBeenCalledTimes(2);
+    expect(await fs.readFile(path.join(reader.root, 'board.md'), 'utf8')).toBe('second');
+    await reader.write('board.md', 'local save');
+    await reader.engine.run({ probe: true });
+    await writer.engine.run();
+    expect(await fs.readFile(path.join(writer.root, 'board.md'), 'utf8')).toBe('local save');
+  });
+
+  it('bounds distinct uploads, drains in-flight streams on failure and retries the durable operation', async () => {
+    const sender = await client('parallel');
+    for (let i = 0; i < 8; i++) await sender.write(i + '.md', String(i % 7));
+    const commit = vi.spyOn(OrderedSyncTransport.prototype, 'commit');
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const upload = vi.spyOn(OrderedSyncTransport.prototype, 'upload').mockImplementation(async () => {
+      if (upload.mock.calls.length === 1) throw new Error('fixture failed stream');
+      await gate;
+    });
+    const pending = sender.engine.run();
+    try {
+      await expect.poll(() => upload.mock.calls.length).toBe(4);
+      expect(sender.engine.busy).toBe(true);
+      expect(commit).not.toHaveBeenCalled();
+    } finally { release(); }
+    expect(await pending).toMatchObject({ phase: 'error', message: 'fixture failed stream', pendingOutgoing: 8 });
+    expect(upload).toHaveBeenCalledTimes(4);
+    expect(commit).not.toHaveBeenCalled();
+    const { outbox } = JSON.parse(await fs.readFile(path.join(sender.state, 'checkpoint.json'), 'utf8'));
+    upload.mockRestore();
+    const retry = vi.spyOn(OrderedSyncTransport.prototype, 'upload');
+    expect(await sender.engine.run()).toMatchObject({ phase: 'idle', pendingOutgoing: 0 });
+    expect(retry).toHaveBeenCalledTimes(7);
+    expect(commit).toHaveBeenCalledExactlyOnceWith(outbox);
+  });
+
   it('uploads a large change set in server-sized batches without asking the user to split it', async () => {
     const root = path.join(directory, 'batch'); await fs.mkdir(root);
     for (let i = 0; i < 7; i++) await fs.writeFile(path.join(root, `note-${i}.md`), `body ${i}`);
@@ -609,6 +661,24 @@ describe('native file synchronization', { timeout: 30000 }, () => {
       expect.objectContaining({ path: 'gone.js', action: 'delete', hasBase: false }),
     ]));
     expect((await new OrderedSyncTransport([endpoint], token).select()).files['gone.js'].hash).toBeNull();
+  });
+
+  it('preserves simultaneous pen and Agent additions and reviews same-object edits', async () => {
+    const a = await client('mac'), b = await client('pad');
+    const board = '复习.md', header = '---\nshale-board: 1\n---\n\n';
+    const note = '<!-- block 1 0 0 160 -->\n原文\n<!-- end 1 -->\n';
+    const pen = '<!-- ink a 0 AAAA/w== -->\n', red = '<!-- ink b 0 red AAAC/w== -->\n';
+    await a.write(board, header + note); await a.engine.run(); await b.engine.run();
+    await a.write(board, header + note + red); await a.engine.run();
+    await b.write(board, header + note + pen);
+    expect((await b.engine.run()).phase).toBe('idle');
+    expect((await a.engine.run()).phase).toBe('idle');
+    const both = header + note + pen + red;
+    for (const c of [a,b]) expect(await fs.readFile(path.join(c.root, board), 'utf8')).toBe(both);
+    await a.write(board, both.replace('原文', '一')); await a.engine.run();
+    await b.write(board, both.replace('原文', '二'));
+    expect((await b.engine.run()).phase).toBe('conflict');
+    expect(await fs.readFile(path.join(b.root, board), 'utf8')).toBe(both.replace('原文', '二'));
   });
 
   it('merges edits to different paragraphs and keeps overlapping edits as a reviewable conflict', async () => {

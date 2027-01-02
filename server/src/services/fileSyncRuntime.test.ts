@@ -139,6 +139,14 @@ describe('real application integration', () => {
       }, { timeout: 15000, interval: 250 }).toEqual([0, 254, 253]);
       expect((await request('file-sync', 'PUT', { ...preferences, token: '••••••••' })).status).toBe(200);
       expect((await request('file-sync', 'PUT', { ...preferences, endpoints: ['http://8.8.8.8'] })).status).toBe(400);
+      // A pulse should keep checking for peer edits without waiting for the configured one-hour interval.
+      socket.send(JSON.stringify({ type: 'shale-board-active' }));
+      await fs.writeFile(path.join(peerRoot, 'board.md'), 'remote sketch');
+      peer.noteChanged('board.md');
+      expect((await peer.run()).phase).toBe('idle');
+      await expect.poll(() => fs.readFile(path.join(vault, 'board.md'), 'utf8').catch(() => ''),
+        { timeout: 6500, interval: 100 }).toBe('remote sketch');
+      expect(JSON.parse(await fs.readFile(configuration, 'utf8')).intervalSec).toBe(3600);
       expect(await fs.readFile(path.join(data, 'settings.json'), 'utf8').catch(() => '')).not.toContain(token);
       await expect(fs.access(path.join(vault, '.git'))).rejects.toThrow();
     } finally {

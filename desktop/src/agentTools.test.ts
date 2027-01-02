@@ -25,11 +25,11 @@ beforeEach(async () => {
 afterEach(async () => { await fs.rm(base, { recursive: true, force: true }); });
 
 it('gates tools at discovery and at dispatch, validates input independently', async () => {
-  expect(toolsFor('ask')).toHaveLength(7);
-  expect(toolsFor('full').map(t => t.name).sort()).toEqual(['apply_patch', 'exec_command', 'list_dir', 'read_file', 'save_artifact', 'search_files', 'write_stdin']);
+  expect(toolsFor('ask')).toHaveLength(8);
+  expect(toolsFor('full').map(t => t.name).sort()).toEqual(['apply_patch', 'edit_board', 'exec_command', 'list_dir', 'read_file', 'save_artifact', 'search_files', 'write_stdin']);
   for (const mode of ['vault', 'machine'] as const) {
     expect(toolsFor(mode).map(t => t.name)).toEqual(['list_dir', 'search_files', 'read_file']);
-    for (const name of ['apply_patch', 'exec_command', 'write_stdin', 'save_artifact', 'unknown'])
+    for (const name of ['apply_patch', 'edit_board', 'exec_command', 'write_stdin', 'save_artifact', 'unknown'])
       await expect(executeTool(name, {}, ctx(mode))).rejects.toThrow('权限');
   }
   await expect(executeTool('read_file', { path: outside, mode: 'full' }, ctx('vault'))).rejects.toThrow('参数');

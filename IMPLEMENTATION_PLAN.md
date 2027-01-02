@@ -4,7 +4,9 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2027-01-01（桌面空窗恢复）
+Cập nhật lần cuối: 2027-01-02（无限白板）
+
+- [x] PRD 1.220 无限白板、网格 Markdown 块、笔快捷键、学习助手查看与编辑、白板选区钉到 Agent、快速同步。
 
 - [x] PRD 1.219 桌面渲染进程恢复、加载失败重试与流式撤销内存控制。
 
@@ -1472,6 +1474,8 @@ boundary requested by the owner. Loaded plugins are not a claim of complete pari
       `desktop/release`.
 
 ### Nhật ký tiến độ
+
+- 2027-01-02 PRD 1.220 完成 Mac 与 Android 白板、同步优化及桌面学习助手白板工具。
 
 - 2027-01-01 PRD 1.219 验证桌面进程恢复及撤销内存优化，完整主分支原位部署至 Mac 0.2.100。
 

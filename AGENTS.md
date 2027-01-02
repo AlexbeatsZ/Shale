@@ -17,9 +17,9 @@
 
 ## Current State
 - **仓库与身份**：远程 `AlexbeatsZ/Shale`；Mac 主检出 `/Users/meta/Developer/Shale`，OMEN 主检出 `C:\Users\Meta\source\repos\Shale`。原生 `identifier/applicationId=io.github.alexbeatsz.shale`，profile=`<appData>/Shale`，Vault 配置=`.shale/`，同步路径=`/shale-sync/v1/`。
-- **各端当前版本（截至 2027-01-01）**：
-  - **Mac arm64**：`0.2.100`（完整主分支，含账户自动保存、标签拖动、编辑性能、对话、同步和插件改动。PRD 1.219 修复渲染进程退出后的空窗和流式撤销内存占用，见 docs/log/2027-01.md）。**Windows（OMEN / ROG）**：`0.2.89`（PRD 1.206，学习对话前缀缓存架构优化：`developer` 静态系统前缀、动态记忆/技能增量分离、跨轮内存工具历史与内联视觉图片顺序、稳定工具排序、逐请求脱敏缓存诊断及 `codex-plus 0.3.68+` `developerInput`/`orderedInput`/`turnState` 接入）。
-  - **Android（K70 / 小米平板 6 Pro）**：`android-v0.2.87` / `versionCode=154`（非调试 `release`，arm64，16KB 对齐，1024MiB 堆，跳过全文 JSON 缓存；合并 PRD 1.203 锁屏 `uptimeMillis` 与嵌入式 `spawn git EACCES` 修复；原签名密钥在 OMEN）。
+- **各端当前版本（截至 2027-01-02）**：
+  - **Mac arm64**：`0.2.102`（含 PRD 1.220 无限白板、网格 Markdown 块、笔快捷键、Agent 白板查看编辑、白板选区钉到 Agent 与快速同步）。**Windows（OMEN / ROG）**：`0.2.89`（PRD 1.206，学习对话前缀缓存架构优化：`developer` 静态系统前缀、动态记忆/技能增量分离、跨轮内存工具历史与内联视觉图片顺序、稳定工具排序、逐请求脱敏缓存诊断及 `codex-plus 0.3.68+` `developerInput`/`orderedInput`/`turnState` 接入）。
+  - **Android（K70 / 小米平板 6 Pro）**：`android-v0.2.102` / `versionCode=156`（非调试 `release`，arm64，16KB 对齐，1024MiB 堆，包含白板选区钉到 Agent 的共享前端能力；已原位安装至可达的小米平板 6 Pro，原签名密钥在 OMEN）。
   - **ROG 独立同步服务**：`sync-server-v0.6.0` / `file-sync-core v0.4.0`，端口 `18744`，`workspaceId=76fcca29-885b-4dd1-832e-cfac4f07cc09`（同一数据根/凭据/回执必须保留）。
 - **核心现状摘要**：
   - **Agent Page（0.2.63–0.2.76）**：统一格式 3（`@名称{参数}`）消息头；回答流式与保存均原样保留，不再自动套 `text` 围栏或因嵌入改写正文，阅读时仅等长恢复旧回答误加围栏；支持分批流式写入、生成中引用完整图表、`/compact`/`/rename`/`/dive`、动态 Topics 长期记忆、原生工具/MCP 与 sandbox 成品定位复制；macOS Agent/MCP 密文统一迁至固定签名 `mcp-keychain` 助手。
@@ -31,6 +31,7 @@
 - **学习任务与回查（2026-12-31）** 同一仓库多页输入 `/任务 名称` 关联，`/任务 -` 退出。成员本机加密保存。长历史优先本地索引，`read_history` 按序号回查。新增实包验收见 tests/desktop-agent-stream-end.mjs。
 - **模型指纹测试、Astra 快测与账户管理（2026-12-25）**：桌面 Agent Page 底部保留「额度」浮窗（内含「管理账户」入口），并并列「账户管理」与「测试」入口；设置 → 学习对话同样提供账户管理入口。账户管理页按 Shale MD3 令牌实现，通过 `agent:account-manage` 桥接 `codex-plus 0.3.67+` `/shale/v1/accounts`，完整覆盖账户池顺位、小组、模型分配、保留额度、临时加入、重置卡、Astra 快测与 `auth.json` 批量导入（显式屏蔽重启 Codex 的切号/登录）。模型测试允许 1–2 条有效样本输出 `PARTIAL` 排序与原始分。实包回归 `node tests/desktop-agent-model-test.mjs <Shale 可执行文件> <调试版 codex-plus>`，仅使用临时账号和本机模拟服务。
 - **桌面恢复（2027-01-01）** 服务退出时保留原编辑器。渲染进程退出才从已保存状态恢复，勿重放学习请求。隔离实包运行 `node tests/desktop-renderer-recovery.mjs <exe>`，加 `SHALE_TEST_TRUSTED=1` 复查可信模式。
+- **无限白板与 Agent 选区引用（2027-01-02）** 白板选区框新增“钉到 AI 对话”，只固定用户选中的文本块和笔迹，保留原 Markdown、坐标、压力、直线和颜色，不把整板自动上传。桌面实包 `tests/desktop-whiteboard.mjs` 已覆盖点击钉住、固定项展开和引用内容核对。
 - **大库验收（2026-12-22）**：首次 healthz 成功后仍可能因延迟序列化耗尽内存。索引改动应在实包大库中等到 search index loaded，再跨过 30 秒缓存写入窗口，复核同一进程、实际笔记读取和全文搜索。
 - **学习请求自动恢复（2026-12-22）**：每次模型推理单独管理请求失败和断流重连，禁止外层重跑工具，替换片段须等新流成功结束。实包回归 `node tests/desktop-agent-stream-end.mjs <exe>`。主页替换、图表显式引用和剪贴板图片重放已通过隔离回归。联调时等待文档落盘及工作区允许重载，不能跳过未保存保护。
 - **对话中断与记忆（2026-12-22）**：插话保留本页公开处理过程，失败后重试或续写恢复图钉。跨项目移动后按来源问题 ID 跳过旧范围记忆，不自动搬迁。实包回归 `node tests/desktop-agent-interrupt.mjs <exe>`。

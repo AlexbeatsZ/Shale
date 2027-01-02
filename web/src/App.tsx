@@ -228,6 +228,15 @@ export default function App() {
       notifyIndexChanged();
       void refreshSyncConflicts().catch(() => {});
     };
+    let boardPulseUntil = 0;
+    const sendBoardPulse = () => {
+      if (!document.hidden && ws.readyState === WebSocket.OPEN && Date.now() < boardPulseUntil)
+        ws.send(JSON.stringify({ type: 'shale-board-active' }));
+    };
+    const boardActive = () => {
+      boardPulseUntil = Date.now() + 5000;
+      sendBoardPulse();
+    };
     const connect = () => {
       window.clearTimeout(retryTimer); retryTimer = undefined;
       unbindSocket();
@@ -236,7 +245,7 @@ export default function App() {
       const stopOperations = bindOperationWorkspace(socket);
       unbindSocket = () => { stopMaintenance(); stopOperations(); unbindSocket = () => {}; };
       socket.onmessage = receive;
-      socket.onopen = () => { retryDelay = 500; if (opened) resynchronize(); opened = true; };
+      socket.onopen = () => { retryDelay = 500; if (opened) resynchronize(); opened = true; sendBoardPulse(); };
       socket.onclose = () => {
         if (disposed || ws !== socket) return;
         unbindSocket();
@@ -259,12 +268,14 @@ export default function App() {
       if (ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) { retryDelay = 500; connect(); }
     };
     connect();
+    window.addEventListener('shale-board-active', boardActive);
     document.addEventListener('visibilitychange', revive);
     window.addEventListener('online', revive);
     window.addEventListener('pageshow', revive);
     return () => {
       disposed = true;
       window.clearTimeout(retryTimer);
+      window.removeEventListener('shale-board-active', boardActive);
       document.removeEventListener('visibilitychange', revive);
       window.removeEventListener('online', revive);
       window.removeEventListener('pageshow', revive);

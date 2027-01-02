@@ -18,7 +18,7 @@ import { resolveContentLink } from '../lib/contentReferences';
 import { agentPage, answerReadingText, forkAgentPage, answerNumbering, contentTargets, type ContentTarget, type MarkdownModel, streamingAnswer, analyzeMarkdown, blockContainers, fragmentRange, equationContext, type AgentPage as Page, type AgentMessage, type DocumentSession } from '@shale/markdown-core';
 import { nonExecutingContext, type RenderContext } from '../lib/renderContext';
 import { type AnswerAction, conversation } from '../lib/agentConversation';
-import { capturePin, pinLimit, samePin as same, type Pin } from '../lib/agentPins';
+import { capturePin, isBoardPin, pinLimit, samePin as same, type Pin } from '../lib/agentPins';
 import { EditorView } from '@codemirror/view';
 import { bindPageNavigation, hasPendingNavigation, revealMessageRange } from '../lib/fragmentNavigation';
 import { registerTabPositionFlusher, type AgentTabPosition } from '../lib/tabPositions';
@@ -732,7 +732,7 @@ export default function AgentPage({ doc, page, context, source, active = true, t
   }, [active, doc]);
 
   const pin = (p: Pin) => {
-    if (!p.text.trim() || p.text.length > pinLimit) { update({ error: '请选择非空且不超过 60000 字符的内容。' }); return; }
+    if (!p.text.trim() || (!isBoardPin(p) && p.text.length > pinLimit)) { update({ error: '请选择非空内容。' }); return; }
     if (!pins.some(other => same(other, p))) update({ pins: [...pins, p], error: '' });
     show(undefined);
   };

@@ -168,7 +168,10 @@ export function bindOperationWorkspace(socket: WebSocket): () => void {
       const workspace = useStore.getState();
       if (workspace.vaultSessionStale) throw new Error('仓库已切换，请重新加载工作区');
       let result: unknown;
-      if (msg.kind === 'capture') {
+      if (msg.kind === 'board-clean') {
+        const snapshot = documents.get(msg.args.path)?.snapshot;
+        result = !snapshot || !(snapshot.dirty || snapshot.saving || snapshot.locked || snapshot.conflict);
+      } else if (msg.kind === 'capture') {
         const active = getActiveEditor(), activePath = active ? contextOf(active).sourcePath : workspace.currentPath();
         const view = active && !contextOf(active).sourceFragment && active.state.doc.toString() === documents.get(activePath!)?.snapshot.text ? active : null;
         const target = msg.args?.path ?? activePath, session = target ? documents.get(target) : undefined;

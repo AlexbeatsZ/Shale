@@ -1,6 +1,7 @@
 import { useMemo, useEffect, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../lib/store';
 import { useActivePage } from '../lib/useActivePage';
+import { isBoard } from '../lib/board';
 import { countWords } from '../lib/wordCount';
 import { useExistingDocumentValue } from '../lib/useDocumentSession';
 import { useVirtualReading } from '../lib/virtualReading';
@@ -20,8 +21,14 @@ const noSubscribe = () => () => {};
 
 function TextStats({ path }: { path: string }) {
   const content = useExistingDocumentValue(path, doc => doc?.snapshot.raw ?? '', 200);
-  const words = useMemo(() => countWords(content), [content]);
-  return <><span>{words} 词</span><span>{content.length} 字符</span></>;
+  return useMemo(() => {
+    if (isBoard(content)) {
+      const strokes = content.match(/^<!-- ink /gm)?.length ?? 0;
+      const blocks = content.match(/^<!-- block /gm)?.length ?? 0;
+      return <><span>{strokes} 笔</span><span>{blocks} 个文本块</span></>;
+    }
+    return <><span>{countWords(content)} 词</span><span>{content.length} 字符</span></>;
+  }, [content]);
 }
 
 function SaveActivity({ path }: { path: string }) {

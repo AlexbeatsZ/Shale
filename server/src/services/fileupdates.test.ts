@@ -62,6 +62,19 @@ it('skips agent scratch events and sends published artifacts only to file sync',
   } finally { setFileSyncNotifier(() => {}); }
 });
 
+it('reports a local edit immediately after receiving the same file from sync', async () => {
+  const notify = vi.fn();
+  setFileSyncNotifier(notify);
+  try {
+    await fs.writeFile(path.join(state.root, 'board.md'), 'remote');
+    await queueFileUpdate('board.md', 'change', { fromSync: true });
+    expect(notify).not.toHaveBeenCalled();
+    await fs.writeFile(path.join(state.root, 'board.md'), 'local');
+    await queueFileUpdate('board.md', 'change');
+    expect(notify).toHaveBeenCalledExactlyOnceWith('board.md');
+  } finally { setFileSyncNotifier(() => {}); }
+});
+
 it('reruns the latest disk state after an in-flight event and deduplicates unchanged revisions', async () => {
   const gate = new Promise<void>(resolve => { releaseReads = resolve; });
   let captured!: () => void;

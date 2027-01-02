@@ -1,7 +1,8 @@
+import { boardHeader } from './board';
 import { needsAgentTitle } from './agentTitle';
 import { agentPage, newAgentPage, unusedAgentPage, type DocumentSession } from '@shale/markdown-core';
 import { agentSession, markdownOrder, moveAgent } from './agentTabs';
-import { pinLimit, type Pin } from './agentPins';
+import { isBoardPin, pinLimit, type Pin } from './agentPins';
 import { flushPendingSettings } from './settingsAutosave';
 import { restorePdfDarkPreferences } from './pdf/preferences';
 import { manualSave } from './writing/format';
@@ -400,7 +401,7 @@ interface AppState {
   save: (cause?: 'manual' | 'background') => Promise<void>;
   createNote: (path: string, body?: string, applyTemplate?: boolean, viewId?: string) => Promise<void>;
   /** Shale-style: create & open a fresh "Untitled" note (no prompt). `dir` = target folder, '' = vault root. */
-  newNote: (dir?: string, viewId?: string, kind?: 'agent' | { ask: Pin }) => Promise<void>;
+  newNote: (dir?: string, viewId?: string, kind?: 'agent' | 'board' | { ask: Pin }) => Promise<void>;
   /** Shale-style: create a fresh "Untitled" folder (no prompt) and start inline-renaming it. */
   newFolder: (dir?: string) => Promise<void>;
   /** Tree path currently being inline-renamed (null = none); FileTree shows an input for it. */
@@ -1105,8 +1106,8 @@ export const useStore = create<AppState>()(
       },
       openFloatingAgent: async (options = {}) => {
         const pin = options.pin;
-        if (pin && (!pin.text.trim() || pin.text.length > pinLimit)) {
-          throw Error('请选择非空且不超过 60000 字符的内容。');
+        if (pin && (!pin.text.trim() || (!isBoardPin(pin) && pin.text.length > pinLimit))) {
+          throw Error('请选择非空内容。');
         }
         if (get().vaultSessionStale) throw Error('仓库已切换，请重新加载应用后再试。');
         const active = pin?.path ?? get().currentPath() ?? '';
@@ -2002,7 +2003,8 @@ export const useStore = create<AppState>()(
       },
 
       newNote: async (dir, viewId = get().currentViewId(), pageKind) => {
-        if (isFloatingViewId(viewId) && pageKind) {
+        const board = pageKind === 'board';
+        if (isFloatingViewId(viewId) && pageKind && !board) {
           await get().openFloatingAgent({
             dir,
             pin: typeof pageKind === 'object' ? pageKind.ask : undefined,
@@ -2012,11 +2014,11 @@ export const useStore = create<AppState>()(
         const active = get().currentPath(viewId) ?? '';
         const pin = typeof pageKind === 'object' ? pageKind.ask : undefined;
         const sourceKey = viewKey(get(), viewId);
-        if (pin && (!pin.text.trim() || pin.text.length > pinLimit))
-          throw Error('请选择非空且不超过 60000 字符的内容。');
+        if (pin && (!pin.text.trim() || (!isBoardPin(pin) && pin.text.length > pinLimit)))
+          throw Error('请选择非空内容。');
         const kind = workspaceContent(get().tree, active);
         const source = kind === 'folder' || kind === 'virtual' ? `${active}/_` : active;
-        const base = (dir ?? await newFileFolder(source, !!pageKind)).replace(/\/+$/, '');
+        const base = (dir ?? await newFileFolder(source, !!pageKind && !board)).replace(/\/+$/, '');
         if (pin) {
           if (!pin.selection) {
             const sourceDoc = documents.get(active);
@@ -2047,16 +2049,17 @@ export const useStore = create<AppState>()(
           if (base && !viewId.startsWith('sidebar:') && state.leftOpen && !state.leftActiveId && state.leftPanel === 'files')
             state.revealInTree(path);
         };
-        if (pageKind) return openNewAgent(base, undefined, async path => {
+        if (pageKind && !board) return openNewAgent(base, undefined, async path => {
           await get().openFile(path, true, viewId);
           reveal(path);
         });
         const folder = base ? findNode(get().tree, base) : get().tree;
         const taken = new Set((folder?.children ?? []).map(c => c.name.toLowerCase()));
-        let name = 'Untitled.md';
-        for (let i = 1; taken.has(name.toLowerCase()); i++) name = `Untitled ${i}.md`;
+        const title = board ? '白板' : 'Untitled';
+        let name = title + '.md';
+        for (let i = 1; taken.has(name.toLowerCase()); i++) name = `${title} ${i}.md`;
         const path = base ? `${base}/${name}` : name;
-        await get().createNote(path, '', true, viewId);
+        await get().createNote(path, board ? boardHeader : '', !board, viewId);
         reveal(path);
       },
 

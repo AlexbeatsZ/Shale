@@ -1,3 +1,6 @@
+import Whiteboard from './Whiteboard';
+import { isBoard } from '../lib/board';
+import { useSyncConflict } from '../lib/syncConflicts';
 import { agentPage } from '@shale/markdown-core';
 import AgentPage from './AgentPage';
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -48,6 +51,9 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
   const files = useStore((s) => s.filePaths);
   const propertyTypes = useSyncExternalStore(subscribePropertyTypes, propertyTypesSnapshot);
   const { session, snapshot, error } = useDocumentSession(path, transient);
+  const syncConflict = useSyncConflict(path);
+  const board = !aggregate && !embedded && !fragment && !snapshot.conflict && !syncConflict
+    && (explicit ?? modeOverride) !== 'source' && isBoard(snapshot.text);
   const editorExtensions = useMemo(() => [
     ...(extensions ?? []),
     ...(!configuration && !embedded && !fragment ? [nativeReviewExtension(path), reviewExtension(path, syncReviewSource)] : []),
@@ -91,15 +97,16 @@ export function MarkdownDocument({ path, reading = false, embedded = false, frag
   // Fade the editor in once when it replaces the loader (opacity only).
   const loader = useLoaderReveal();
   const numberedContext = useMemo(() => {
-    const model = session?.analysis;
+    const model = board ? undefined : session?.analysis;
     if (!model) return context;
     const from = fragment ? fragmentRange(model, fragment)?.from ?? 0 : 0;
     return { ...context, sourceFragment: !!fragment, equations: equationContext(model, from), mathSource: { model, from } };
-  }, [context, session, snapshot.version, fragment]);
+  }, [context, session, snapshot.version, fragment, board]);
   if (error) return <div className="editor-error" role="alert">{error.message}</div>;
   if (!session) return <div className="editor-loading" role="status" data-virtual-loading={aggregate || undefined}>
     <LoadingIndicator label="正在打开笔记" onShown={loader.onShown} />
   </div>;
+  if (board) return <Whiteboard doc={session} context={context} active={active} readOnly={reading || (explicit ?? modeOverride) === 'reading'} />;
   const analysis = session.analysis;
   const range = fragment ? fragmentRange(analysis, fragment) : null;
   if (fragment && !range) return <div className="editor-error">未找到章节或块</div>;

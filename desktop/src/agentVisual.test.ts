@@ -2,6 +2,8 @@ import { makePdfFixture } from '../../tests/browser/fixtures/pdf';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
+import { runInNewContext } from 'node:vm';
+import { boardHeader, blockLine, inkLine } from '../../web/src/lib/board';
 import path from 'node:path';
 import { makeVisualPdf, samplePng } from '../../tests/browser/fixtures/agentVisual';
 import { executeVisual, visualTools, type PdfClient } from './agentVisual';
@@ -161,4 +163,87 @@ it('routes authorized Mojian notes through native PDF conversion without adding 
   await expect(executeVisual('view_document', {path: 'handwriting.mojian', action:'info'}, context()))
     .rejects.toThrow('本机只读');
   expect(convert).toHaveBeenCalledTimes(4);
+});
+
+const canvas = {
+  fillRect: vi.fn(), setTransform: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), arc: vi.fn(),
+  closePath: vi.fn(), fill: vi.fn(), fillText: vi.fn(), fillStyle: '',
+};
+const closeView = vi.fn();
+vi.mock('electron', () => ({
+  WebContentsView: class {
+    webContents = {
+      loadURL: vi.fn(), close: closeView, isDestroyed: () => false,
+      executeJavaScriptInIsolatedWorld: async (_world: number, [{ code }]: { code: string }[]) =>
+        runInNewContext(code, { document: { querySelector: () => ({
+          getContext: () => canvas, toDataURL: () => 'data:image/jpeg;base64,/9j/AA==',
+        }) } }),
+    };
+  },
+}));
+
+it('reads a single whiteboard in spatial order and gives reusable grid coordinates and search crops', async () => {
+  const file = 'board.md', call = async (params: object) =>
+    JSON.parse((await executeVisual('view_document', { path: file, ...params }, context())).text);
+  const source = boardHeader + blockLine('b', 0, 64, 160, 'needle ' + '文'.repeat(120))
+    + blockLine('a', -32, -16, 160, 'Needle\n第一行');
+  await fs.writeFile(path.join(root, file), '\uFEFF' + source.replaceAll('\n', '\r\n'));
+  const info = await call({ action: 'info' });
+  expect(info).toMatchObject({ format: 'shale-board', page_count: 1, text_blocks: 2, strokes: 0, ocr: false });
+  expect(info.outline[0]).toMatchObject({ id: 'a', x: -2, y: -1, width: 10, title: 'Needle' });
+  const read = await call({ action: 'read', pages: [1], max_chars_per_page: 100 });
+  expect(read.pages[0].text).toHaveLength(100);
+  expect(read.pages[0].text).toMatch(/^Needle\n第一行\n\nneedle 文/);
+  expect(read.pages[0].truncated).toBe(true);
+  const search = await call({ action: 'search', query: 'needle' });
+  expect(search.matches[0]).toMatchObject({ page: 1, count: 2 });
+  expect(search.matches[0].blocks[0].rect).toEqual(info.outline[0].rect);
+  expect((await call({ action: 'search', query: 'needle', case_sensitive: true })).matches[0].count).toBe(1);
+  expect((await call({ action: 'search', query: 'block' })).matches).toEqual([]);
+  expect(pdf).not.toHaveBeenCalled();
+});
+
+it('paints literal Markdown and red/black strokes in place, with a normalized zoom and no PDF bridge', async () => {
+  const file = 'board.md', script = '</canvas><script>throw 42</script>';
+  const p = (x: number, y: number) => ({ x, y, time: x, pressure: 0.6 });
+  const source = boardHeader + blockLine('a', -16, -16, 320, script)
+    + inkLine('b', [p(-16, 48), p(48, 32), p(96, 48)], false)
+    + inkLine('c', [p(16, 64), p(80, 64)], true, 'red');
+  await fs.writeFile(path.join(root, file), source);
+  const colors: string[] = [];
+  canvas.fill.mockImplementation(() => colors.push(canvas.fillStyle));
+  const args = { action: 'render', path: file, pages: [1], width: 704 };
+  const ctx = { ...context(), pdf: undefined };
+  const full = await executeVisual('view_document', args, ctx);
+  expect(full.images).toEqual(['data:image/jpeg;base64,/9j/AA==']);
+  expect(full.text).not.toContain('base64');
+  expect(JSON.parse(full.text).pages[0]).toMatchObject({ width: 704, height: 224 });
+  expect(canvas.fillText).toHaveBeenCalledWith(script, -16, 0, 320);
+  expect(colors).toEqual(['#202124', '#df3846']);
+  expect(canvas.arc).toHaveBeenCalledTimes(6);
+  expect(canvas.setTransform).toHaveBeenLastCalledWith(2, 0, 0, 2, 64, 64);
+  const rect = [0, 0.5, 0.5, 0.5];
+  const crop = await executeVisual('view_document', { ...args, rect }, ctx);
+  expect(JSON.parse(crop.text).pages[0].rect).toEqual(rect);
+  expect(canvas.setTransform).toHaveBeenLastCalledWith(4, 0, 0, 4, 128, -96);
+  expect(canvas.fillText).toHaveBeenCalledTimes(1);
+  expect(closeView).toHaveBeenCalledTimes(2);
+  expect(await fs.readFile(path.join(root, file), 'utf8')).toBe(source);
+});
+
+it('enforces board permissions and rejects ordinary Markdown, broken blocks and unsupported page operations', async () => {
+  const file = 'board.md';
+  await fs.writeFile(path.join(root, file), boardHeader);
+  await fs.writeFile(path.join(base, file), boardHeader);
+  await fs.writeFile(path.join(root, 'note.md'), 'ordinary Markdown');
+  await fs.writeFile(path.join(root, 'broken.md'), boardHeader + '<!-- block a 0 0 160 -->\n');
+  await fs.symlink(base, path.join(root, 'linked'), 'junction');
+  for (const params of [{ path: '../board.md' }, { path: 'linked/board.md' }, { path: 'note.md' }, { path: 'broken.md' },
+    { action: 'read', pages: [2] }, { start_page: 2 }, { action: 'objects', pages: [1] },
+    { action: 'render', pages: [1], object: 'image-1' }]) {
+    await expect(executeVisual('view_document', { action: 'info', path: file, ...params }, context())).rejects.toThrow();
+  }
+  const external = await executeVisual('view_document', { action: 'info', path: '../board.md' }, context('machine'));
+  expect(JSON.parse(external.text)).toMatchObject({ text_blocks: 0, strokes: 0, page_count: 1 });
+  expect(pdf).not.toHaveBeenCalled();
 });

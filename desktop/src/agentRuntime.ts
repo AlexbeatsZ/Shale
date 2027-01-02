@@ -36,6 +36,7 @@ interface Environment {
   pdf?: PdfClient;
   canSee?: boolean;
   operationsUrl?: string;
+  vaultId?: string;
   toolPrompts?: Record<string, string>;
   pinnedBytes?: number;
   priorCallIds?: Iterable<string>;
@@ -135,7 +136,7 @@ export async function openRuntime(env: Environment, native: boolean) {
       const started = performance.now();
       let args;
       try { args = JSON.parse(item.arguments); } catch { /* Report as a tool error below. */ }
-      const target = ['read_file', 'view_image', 'view_document'].includes(item.name) ? args?.path
+      const target = ['read_file', 'view_image', 'view_document', 'edit_board'].includes(item.name) ? args?.path
         : item.name === 'save_artifact' ? args?.name : undefined;
       const file = typeof target === 'string' ? target.split(/[\\/]/).pop()?.slice(0, 120) : undefined;
       const row = { tool: item.name, file, command: item.name === 'exec_command' ? commandPreview(args) : undefined };

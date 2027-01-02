@@ -1,3 +1,4 @@
+import { isBoard } from './board';
 import { isCalloutTypeEditing } from './calloutReferenceTransactions';
 import { DocumentSession, type DocumentSnapshot } from '@shale/markdown-core';
 import { api } from './api';
@@ -18,6 +19,7 @@ export class DocumentRegistry {
   private deferredRefreshes = new Set<string>();
   private listeners = new Set<(snapshot: DocumentSnapshot) => void>();
   private pathListeners = new Map<string, Set<() => void>>();
+  private boardSince = new WeakMap<DocumentSession,number>();
   private timers = new Map<DocumentSession, ReturnType<typeof setTimeout>>();
   private stops = new Map<DocumentSession, () => void>();
   private pathQueue: Promise<unknown> = Promise.resolve();
@@ -421,8 +423,14 @@ export class DocumentRegistry {
             this.notifyDraft();
           }
         } else {
-          if (!snapshot.dirty || snapshot.locked) this.cancelSave(session);
-          else if (changed || !previous.dirty || previous.locked || previous.conflict) this.scheduleSave(session, 900);
+          if (!snapshot.dirty || snapshot.locked) { this.cancelSave(session); this.boardSince.delete(session); }
+          else if (changed || !previous.dirty || previous.locked || previous.conflict) {
+            if (isBoard(snapshot.text)) {
+              const now = performance.now(), since = this.boardSince.get(session) ?? now;
+              this.boardSince.set(session,since);
+              this.scheduleSave(session, Math.max(0, Math.min(350, 1500 - (now - since))));
+            } else this.scheduleSave(session, 900);
+          }
           this.setDisk(session.id, undefined);
           if (!snapshot.dirty && (previous.dirty || previous.conflict)) this.clearSavedDraft(session);
         }
@@ -639,6 +647,7 @@ export class DocumentRegistry {
     this.cancelSave(session);
     this.timers.set(session, setTimeout(() => {
       this.timers.delete(session);
+      this.boardSince.delete(session);
       if (isCalloutTypeEditing(session)) { this.scheduleSave(session, 900); return; }
       void session.save().then(() => {
         if (!session.snapshot.dirty && this.saveFailures.delete(session)) this.onNotice(`${session.id} 已保存`);

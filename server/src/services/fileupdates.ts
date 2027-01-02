@@ -127,7 +127,6 @@ async function update(relative: string, event: Event) {
 let fileSyncNotifier: (relative: string) => void = () => {};
 export function setFileSyncNotifier(notify: (relative: string) => void): void { fileSyncNotifier = notify; }
 
-const syncEchoSuppress = new Map<string, number>();
 const isTempOrJunkPath = (relative: string) => {
   const parts = relative.split('/');
   const base = parts[parts.length - 1]?.toLowerCase() ?? '';
@@ -145,18 +144,9 @@ export function queueFileUpdate(relative: string, event: Event = 'change', optio
   relative = path.posix.normalize(relative.replace(/\\/g, '/')).replace(/^\/+/, '');
   if (isAgentScratchPath(relative) || isTempOrJunkPath(relative)) return Promise.resolve({ status: 'skipped', path: relative, reason: 'ignored' });
   noteVaultMutation();
-  const now = Date.now();
-  if (options.fromSync) {
-    syncEchoSuppress.set(relative, now + 2500);
-  } else {
-    const suppressedUntil = syncEchoSuppress.get(relative);
-    if (suppressedUntil && suppressedUntil > now) {
-      // Suppress delayed chokidar echo of a file sync just wrote.
-    } else {
-      if (suppressedUntil) syncEchoSuppress.delete(relative);
-      fileSyncNotifier(relative);
-    }
-  }
+  // Only the publication itself is an echo. A real save can follow immediately on the same path.
+  // The incremental scanner reuses staged hashes for unchanged watcher notifications.
+  if (!options.fromSync) fileSyncNotifier(relative);
   // Finished artifacts participate in sync but never act as notes or virtual document manifests.
   if (/^\.shale-agent(?:\/|$)/i.test(relative)) return Promise.resolve({ status: 'skipped', path: relative, reason: 'ignored' });
   if (path.posix.basename(relative) === '.virtual-document.json') {

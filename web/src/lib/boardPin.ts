@@ -1,0 +1,49 @@
+import type { Pin } from './agentPins';
+import type { BoardItem } from './board';
+
+/**
+ * Create an Agent pin containing only the currently selected board objects.
+ * The board path remains available to the Agent's board tools, while this
+ * payload gives the model the exact selected text and ink geometry without
+ * attaching the whole board or creating an extra vault file.
+ */
+export function boardPin(path: string, version: number, items: BoardItem[]): Pin {
+  const objects = items.map(item => item.kind === 'text'
+    ? { id: item.id, kind: item.kind, x: item.x, y: item.y, width: item.width, markdown: item.source }
+    : {
+      id: item.id,
+      kind: item.kind,
+      x: item.x,
+      y: item.y,
+      right: item.right,
+      bottom: item.bottom,
+      straight: item.straight,
+      ...(item.color ? { color: item.color } : {}),
+      points: item.points.map(point => ({
+        x: point.x,
+        y: point.y,
+        pressure: point.pressure,
+        time: point.time,
+      })),
+    });
+  const payload = {
+    schema: 'shale-board-selection-v1',
+    file: path,
+    version,
+    grid: 16,
+    objects,
+  };
+  const text = [
+    '白板选区引用。下面的 JSON 只包含用户选中的对象。',
+    '需要完整上下文时，请使用 view_document 读取 file，需要修改时请使用 edit_board，并保留未选中的对象。',
+    JSON.stringify(payload),
+  ].join('\n');
+  return {
+    path,
+    label: '白板选区 · ' + items.length + ' 个对象',
+    text,
+    selection: true,
+    version,
+    kind: 'board',
+  };
+}

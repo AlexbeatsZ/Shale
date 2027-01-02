@@ -1,3 +1,4 @@
+import { isBoard } from '../board';
 import './linter/register';
 import { hotkeyCommandId } from '@shale/search-core';
 import moment from 'moment';
@@ -272,7 +273,7 @@ export function manualSave(path: string) {
       const session = documents.get(path) ?? (await documents.open(path));
       while (current.requested) {
         current.requested = false;
-        if (formatterSettings().lintOnSave) {
+        if (!isBoard(session.snapshot.text) && formatterSettings().lintOnSave) {
           // Formatting is a convenience: its failure must never keep the user's text from being saved.
           try { await formatSession(session); }
           catch (error) {

@@ -54,6 +54,13 @@ export async function readPdfInWorkspace(name: string, args: object): Promise<ob
   if (!clientId) throw failure('文档工具需要打开 Shale 工作区');
   return z.record(z.unknown()).parse(await ask(clientId, 'pdf', { name, input: args }, 305000));
 }
+// A whiteboard may hold hours of ink. Query only editor state, never the draft body.
+export async function checkBoardEditors(path: string): Promise<void> {
+  await Promise.all([...clients.keys()].map(async id => {
+    if (await ask(id, 'board-clean', { path }) !== true)
+      throw failure('白板有未保存的编辑或冲突，请保存后重新读取 state。');
+  }));
+}
 export async function captureWorkspaces(path?: string): Promise<WorkspaceCapture[]> {
   const ids = [...clients.keys()];
   // Any nonresponding client may own a divergent draft. Do not silently ignore it.

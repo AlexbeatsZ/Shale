@@ -51,6 +51,28 @@ and license/notices ship inside each server package; Node 22+ needs no runtime i
 or sibling source checkout. `core-source.json` and `BUILD-INFO.json` record provenance.
 Server releases never change desktop/mobile versions or the client's latest Release.
 
+## Scheduling and active whiteboards
+
+The watcher and direct writes share a 350 ms trailing delay, capped at 1.2 s from the
+first pending change. An event during a running pass schedules one successor. Further
+requests join that successor, with a manual full scan taking priority. A conflict review
+also holds the engine busy. Shutdown cancels timers and never starts queued transfers.
+Only the publication notification itself is suppressed. A local edit immediately after
+a download must still be scanned, even if it arrives alongside a delayed watcher echo.
+
+A visible active whiteboard sends `shale-board-active` over the existing window socket
+every five seconds. All windows renew one seven-second lease. During the lease the
+same scheduler checks for changes at two-second intervals, subject to work already
+in flight. No pulse enables sync, changes the configured interval or requests a Vault
+walk. The normal configured checks continue independently and a lost connection
+naturally expires the lease. Vault recovery and shutdown clear it.
+
+When caught up with no local or journal work, an extra check asks for a delta against
+the known snapshot with the usual address order, workspace and rollback checks.
+An empty delta at the same revision leaves the checkpoint and completion timestamps
+untouched. This read-only observation never authorizes a write. Work goes through
+the normal lock, checkpoint reload, discovery, conflict handling and editor gate.
+
 ## Discovery and interrupted transfers
 
 With file-sync-core 0.2.0, the server exposes paged snapshots, changes and
@@ -68,8 +90,10 @@ group can publish through the existing edit gate once its ready flags are durabl
 The first complete group and worker drain points handle a short queue, while
 larger queues batch readiness in checkpoints. Each publish updates baselines and
 retires applied journal entries together. Unfinished streams retain partial bytes. Resumed downloads verify the complete
-digest. Uploads use server offsets in 8 MiB chunks and the existing operation
-receipt still guards manifest publication. Held paths and their ancestors are
+digest. Uploads deduplicate digests per operation and use at most four workers.
+Each digest retains sequential 8 MiB chunks with server offsets. On failure, dispatch
+stops and active uploads drain before releasing the lock. The durable outbox remains
+available for retry. Only a successful batch proceeds to commit and receipt validation. Held paths and their ancestors are
 indexed once per pass. The status bar shows completion only after the first full
 pass, with no pending items and a caught-up discovery watermark. A folder/file shape change remains grouped across case
 aliases without blocking unrelated siblings.
@@ -118,8 +142,7 @@ request/identity guards retain their existing behavior.
 Restart recovery replays
 the local journal before opening an editable library when enabled. Disabling sync keeps
 the journal but does not replay it. Recovery errors remain visible without preventing
-the application from opening. This is per-file crash recovery,
-not an all-files filesystem transaction or simultaneous handwriting merge.
+the application from opening. Crash recovery works per file. Whiteboard reconciliation runs when the client finds two versions with a shared base.
 
 On Android, the sole embedded runtime owns its private sync-state directory.
 A process-local lock keyed by that directory serializes recovery, sync and
@@ -185,7 +208,15 @@ version is first copied to `<state>/recovery/<date>/<path>` and logged in `resol
 - On first connection, identical local and remote bytes acknowledge the path directly. Differing
   local content, including content for a remotely deleted path, enters review when the client has
   no acknowledged ancestor for that path. V1's global blob inventory cannot establish lineage.
-- Both sides edited a text file (`syncMerge.textExtension`, UTF-8, ≤ 8 MiB) and the line-hunk
+- A Shale whiteboard uses the stable-ID three-way merge from Mojian's NativeSyncMerge
+  design. The client compares the raw record of each stroke or Markdown block against
+  the last acknowledged version. Independent additions and changes survive. A deletion
+  wins over an unchanged object. A deletion versus an edit or incompatible edits to
+  one ID require review. Remote stacking order is retained, with local additions after
+  their nearest surviving predecessor. Ambiguous boundaries, duplicate IDs and format
+  changes require review. A board bypasses the ordinary line-diff size threshold.
+  Transfers still use the existing file blobs and revision journal.
+- Both sides edited an ordinary text file (`syncMerge.textExtension`, UTF-8, ≤ 8 MiB) and the line-hunk
   three-way merge `mergeReview` from `markdown-core/review.ts` (the same core MCP review recovery
   uses) finds no touching hunks. The merge result is published locally on top of the remote base
   (incoming `content`), and the follow-up pass uploads it.

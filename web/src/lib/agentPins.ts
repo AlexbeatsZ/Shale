@@ -6,8 +6,9 @@ import { captureMcpContextTarget, type CapturedMcpTarget } from './review/client
 
 export { agentPinLimit as pinLimit } from '@shale/markdown-core';
 export type Pin = AgentPin;
+export const isBoardPin = (pin: Pin) => pin.kind === 'board';
 export const samePin = (a: Pin, b: Pin) => a.path === b.path && a.text === b.text &&
-  a.selection === b.selection && a.label === b.label && JSON.stringify(a.ranges) === JSON.stringify(b.ranges);
+  a.selection === b.selection && a.label === b.label && a.kind === b.kind && JSON.stringify(a.ranges) === JSON.stringify(b.ranges);
 
 // MathJax draws glyphs as paths. Preserve the TeX of selected equations without
 // including copy buttons, equation numbers or the rest of the message source.

@@ -1,6 +1,8 @@
 import { promises as fs } from 'node:fs';
 import { Router } from 'express';
-import { installFramePresentation } from '@shale/markdown-core';
+import { checkBoardEditors } from '../services/operationWorkspace.js';
+import { z } from 'zod';
+import { SourceDocument, installFramePresentation } from '@shale/markdown-core';
 import multer from 'multer';
 import path from 'node:path';
 import { asyncHandler } from '../middleware/error.js';
@@ -80,6 +82,7 @@ filesRouter.get(
       const sizing = '<script>(' + installFramePresentation.toString() + ')(' + JSON.stringify(token) + ');</script>';
       res.type('html').send(/<\/body\s*>/i.test(html) ? html.replace(/<\/body\s*>/i, () => sizing + '</body>') : html + sizing);
     } else if (isTextFile(rel) && req.query.raw !== '1') {
+      if (req.query.board === '1') await checkBoardEditors(rel);
       res.json({ path: rel, ...(await readFileSnapshot(rel)), encoding: 'utf8', vault: (await vaultConfigurationIdentity()).vault });
     } else {
       // Stream with Range support so embedded <video>/<audio> can seek.
@@ -89,10 +92,29 @@ filesRouter.get(
   }),
 );
 
+const boardPatch = z.array(z.object({
+  from: z.number().int().nonnegative(), to: z.number().int().nonnegative(), insert: z.string(),
+})).min(1);
+
 filesRouter.put(
   '/content',
   asyncHandler(async (req, res) => {
-    const { path: rel, content, baseRevision, createOnly } = req.body ?? {};
+    const { path: rel, baseRevision, createOnly, boardChanges } = req.body ?? {};
+    let content = req.body?.content;
+    if (boardChanges !== undefined) {
+      if (typeof rel !== 'string' || !/\.md$/i.test(rel) || typeof baseRevision !== 'string' ||
+          createOnly || content !== undefined) throw Object.assign(new Error('无效白板修改'), { status: 400 });
+      const changes = boardPatch.parse(boardChanges);
+      const disk = await readFileSnapshot(rel);
+      if (disk.revision !== baseRevision)
+        throw Object.assign(new Error('白板已更改，请重新读取 state'), { status: 409, code: 'REVISION_CONFLICT' });
+      const doc = new SourceDocument(disk.content);
+      doc.apply(changes);
+      content = doc.raw;
+      // Approval may have taken time. Check the live windows immediately before
+      // the standard revision-checked write, which also catches a racing save.
+      await checkBoardEditors(rel);
+    }
     if (typeof rel !== 'string' || typeof content !== 'string') {
       res.status(400).json({ error: 'path and content required' });
       return;

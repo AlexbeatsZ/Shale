@@ -1,6 +1,9 @@
 import { isAndroid } from './platform';
 
 let androidPort: MessagePort | undefined;
+export type PenSignal = { key: 'upper' | 'lower' | 'reset'; down: boolean; time: number };
+let penSession = 0;
+let onPenSignal: ((event: PenSignal) => void) | undefined;
 let sequence = 0;
 const requests = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
 let portReady: (() => void) | undefined;
@@ -10,7 +13,11 @@ if (typeof window !== 'undefined') window.addEventListener('message', event => {
   if (event.data !== 'shale-host' || !event.ports[0] || !isAndroid() || androidPort) return;
   androidPort = event.ports[0];
   androidPort.onmessage = event => {
-    const message = JSON.parse(event.data) as { id: number; value?: unknown; error?: string };
+    const message = JSON.parse(event.data) as { id: number; value?: unknown; error?: string } | (PenSignal & { penSession: number });
+    if ('penSession' in message) {
+      if (message.penSession === penSession) onPenSignal?.(message);
+      return;
+    }
     const pending = requests.get(message.id);
     requests.delete(message.id);
     if (message.error) pending?.reject(new Error(message.error)); else pending?.resolve(message.value);
@@ -28,6 +35,17 @@ async function androidRequest(action: string, input?: unknown): Promise<unknown>
 }
 
 export const host = {
+  penSettings(input?: object) { return androidRequest('pen-settings', input); },
+  listenPenKeys(listener: (signal: PenSignal) => void): () => void {
+    const session = ++penSession;
+    onPenSignal = listener;
+    void androidRequest('pen-keys', session).catch(() => {});
+    return () => {
+      if (session !== penSession) return;
+      onPenSignal = undefined;
+      void androidRequest('pen-keys', 0).catch(() => {});
+    };
+  },
   async themeColors(): Promise<import('./materialTheme').SystemThemeColors> {
     if (isAndroid()) return await androidRequest('theme-colors') as import('./materialTheme').SystemThemeColors;
     if (window.shaleDesktop?.themeColors) return window.shaleDesktop.themeColors();

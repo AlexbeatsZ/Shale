@@ -9,6 +9,8 @@ import { resolveVaultPath, vaultPathKey } from './vaultFile.js';
 import { hashFile, writeFileFromSource } from './textFile.js';
 import { atomicSyncJson, errorAtPath, fileSignature, stageLocalFile, stageSyncBlob, SyncFileBusyError, withSyncLock } from './syncStorage.js';
 import { OrderedSyncTransport, SyncHttpError } from './syncTransport.js';
+import { decodeMergeSource, mergeBoard } from './boardMerge.js';
+import { isBoard } from '../contracts/board.js';
 import { mergeReview } from '@shale/markdown-core';
 import { decodeText, describeChange, textExtension, type DiffBlock } from './syncMerge.js';
 import { DIRECTORY, groupIncoming, identityOf, planSyncPath, indexRelatedPaths } from './fileSyncGroups.js';
@@ -161,14 +163,38 @@ export class FileSyncEngine {
     });
   }
 
-  run(): Promise<FileSyncStatus> {
+  /** A conflict review also owns the lock. Scheduled work must wait for it, even if the review fails. */
+  async waitForIdle(): Promise<void> {
+    await this.running?.catch(() => undefined);
+  }
+
+  run(options: { probe?: boolean } = {}): Promise<FileSyncStatus> {
     if (this.running) return this.running;
-    this.running = withSyncLock(this.directory, () => this.pass()).catch(error => {
+    this.running = this.checkAndRun(options.probe).catch(error => {
       this.snapshot.phase = this.state?.incoming?.length ? 'recovery' : 'error';
       this.snapshot.message = error instanceof Error ? error.message : '同步失败，本机文件已保留';
       return this.status();
     }).finally(() => { this.running = null; });
     return this.running;
+  }
+
+  private async checkAndRun(probe = false): Promise<FileSyncStatus> {
+    const state = this.state;
+    // An empty delta is read-only. Never mutate from this unlocked observation: on any work,
+    // reacquire the normal lock and rediscover against the latest durable checkpoint.
+    if (probe && this.preferences.enabled && this.scanned && !this.fullScanRequested && !this.dirty.size &&
+      (this.snapshot.phase === 'idle' || this.snapshot.phase === 'conflict') && !this.deferred.size && state.workspaceId &&
+      state.remoteSnapshot?.revision === state.revision && state.queuedThrough === state.revision &&
+      !state.discovery && !state.incoming?.length && !state.outbox) {
+      await this.validateRoot();
+      const transport = new OrderedSyncTransport(this.preferences.endpoints, this.preferences.token);
+      const page = await selectDiscovery(transport, { workspaceId: state.workspaceId, revision: state.revision }, state.revision, undefined);
+      if (page.since === state.revision && page.revision === state.revision && !page.nextCursor && !Object.keys(page.files).length) {
+        this.snapshot.activeEndpoint = transport.selected;
+        return this.status();
+      }
+    }
+    return withSyncLock(this.directory, () => this.pass());
   }
 
   private async pass(followUp = 0): Promise<FileSyncStatus> {
@@ -387,7 +413,7 @@ export class FileSyncEngine {
   private async blobText(transport: OrderedSyncTransport, digest: string | null): Promise<string | null> {
     if (!digest) return '';
     await this.download(transport, digest);
-    return decodeText(await fs.readFile(path.join(this.blobs, digest)));
+    return decodeMergeSource(await fs.readFile(path.join(this.blobs, digest)));
   }
 
   /**
@@ -407,8 +433,9 @@ export class FileSyncEngine {
       }
       const [ours, theirs] = [await this.blobText(transport, local), await this.blobText(transport, remote)];
       if (ancestor === null || ours === null || theirs === null) return null;
-      // Same line-hunk three-way merge that MCP review recovery uses.
-      const merged = mergeReview(ancestor, ours, theirs);
+      // Never fall through to a line diff on an ambiguous or damaged board.
+      const merged = [ancestor, ours, theirs].some(isBoard)
+        ? mergeBoard(ancestor, ours, theirs) : mergeReview(ancestor, ours, theirs);
       if (merged === null) return null;
       const bytes = Buffer.from(merged, 'utf8');
       content = await stageSyncBlob(Readable.from([bytes]), this.blobs, createHash('sha256').update(bytes).digest('hex'));
@@ -458,9 +485,20 @@ export class FileSyncEngine {
 
   private async submit(transport: OrderedSyncTransport): Promise<boolean> {
     const operation = this.state.outbox!;
+    const digests = new Set(operation.changes.map(item => item.hash).filter((value): value is string => !!value));
+    const work = digests.values();
+    let failure: { error: unknown } | undefined;
+    // Stop dispatch on the first failure, but hold the lock until every active stream has settled.
+    await Promise.all(Array.from({ length: Math.min(4, digests.size) }, async () => {
+      while (!failure) {
+        const next = work.next();
+        if (next.done) return;
+        try { await uploadSyncBlob(transport, next.value, path.join(this.blobs, next.value)); }
+        catch (error) { failure ??= { error }; }
+      }
+    }));
+    if (failure) throw failure.error;
     try {
-      for (const value of new Set(operation.changes.map(item => item.hash).filter((value): value is string => !!value)))
-        await uploadSyncBlob(transport, value, path.join(this.blobs, value));
       const receipt = await transport.commit(operation);
       Object.assign(this.state.base, receipt.files);
       this.state.revision = Math.max(this.state.revision, receipt.revision);

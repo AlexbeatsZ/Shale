@@ -686,7 +686,7 @@ export function installAgentHost(owner: (event: IpcMainInvokeEvent) => BrowserWi
         } : undefined,
         // desktopWindow admitted only the main frame of this instance.
         historySource: turn.messages.slice(0, -1),
-        operationsUrl: new URL('/api/operations/call', win.webContents.getURL()).href,
+        vaultId: vault, operationsUrl: new URL('/api/operations/call', win.webContents.getURL()).href,
         toolPrompts: await runtimeTemplates(location, turn.messages.at(-1)!, question, turn, notice,
           (question, tail) => { resumeParts = { question, tail }; }),
         ...policy, mode, pageId: page.split('.')[1], packs: packs ?? '', enabled: packs ? policy.enabled : [], root: location.root, signal, check,

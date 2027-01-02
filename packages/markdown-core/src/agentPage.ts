@@ -14,6 +14,7 @@ export interface AgentPin {
   text: string;
   version: number;
   agentId?: string;
+  kind?: 'board';
   ranges?: { from: Point; to: Point; length: number }[];
 }
 
@@ -122,7 +123,8 @@ function validPin(pin: AgentPin) {
   if (!pin || typeof pin.path !== 'string' || !pin.path || typeof pin.label !== 'string' ||
       typeof pin.selection !== 'boolean' || !Number.isSafeInteger(pin.version) ||
       (pin.agentId !== undefined && typeof pin.agentId !== 'string') ||
-      typeof pin.text !== 'string' || !pin.text.trim() || pin.text.length > agentPinLimit) return false;
+      (pin.kind !== undefined && pin.kind !== 'board') ||
+      typeof pin.text !== 'string' || !pin.text.trim() || (pin.kind !== 'board' && pin.text.length > agentPinLimit)) return false;
   if (pin.ranges === undefined) return true;
   if (!pin.selection || !Array.isArray(pin.ranges) || !pin.ranges.length) return false;
   let offset = 0;

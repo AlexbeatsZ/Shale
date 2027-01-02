@@ -44,7 +44,13 @@ public final class MainActivity extends Activity {
         window.setNavigationBarColor(Color.TRANSPARENT);
         window.setStatusBarContrastEnforced(false);
         window.setNavigationBarContrastEnforced(false);
-        content = new FrameLayout(this);
+        content = new FrameLayout(this) {
+            @Override public boolean dispatchKeyEventPreIme(KeyEvent event) {
+                return dispatchPenKey(event) || super.dispatchKeyEventPreIme(event);
+            }
+        };
+        content.setFocusable(true);
+        content.setDefaultFocusHighlightEnabled(false);
         setChrome(false);
         content.setOnApplyWindowInsetsListener((view, insets) -> {
             int types = WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime();
@@ -260,7 +266,27 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private boolean dispatchPenKey(KeyEvent event) {
+        if (bridge == null || !hasWindowFocus()) return false;
+        int code = event.getKeyCode(), action = event.getAction();
+        if (code != KeyEvent.KEYCODE_PAGE_UP && code != KeyEvent.KEYCODE_PAGE_DOWN) return false;
+        if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) return false;
+        InputDevice device = event.getDevice();
+        if (device == null || !"Xiaomi Smart Pen Keyboard".equals(device.getName())) return false;
+        return bridge.penKey(event, code == KeyEvent.KEYCODE_PAGE_UP ? "upper" : "lower");
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        return dispatchPenKey(event) || super.dispatchKeyEvent(event);
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused && bridge != null) bridge.resetPenKeys();
+    }
+
     @Override protected void onPause() {
+        if (bridge != null) bridge.resetPenKeys();
         if (web != null) {
             web.evaluateJavascript("window.dispatchEvent(new Event('shale-background'))", null);
             web.onPause();

@@ -1,3 +1,4 @@
+import { isBoard } from './board';
 import type { CatalogEntry } from '@shale/search-core';
 import { TEXT_EXT_RE } from './media';
 import { isReadOnlyAdapterOperation, isVaultMaintenanceRequest } from '../../../server/src/contracts';
@@ -118,6 +119,8 @@ export class ApiError extends Error {
   }
 }
 
+const boardHeaders = (raw: string) => isBoard(raw)
+  ? { 'Content-Type': 'application/vnd.shale.board+json' } : undefined;
 const fileContentUrl = (path: string) => `/api/files/content?path=${encodeURIComponent(path)}`;
 const rawFileUrl = (path: string) => `${fileContentUrl(path)}&raw=1&vault=${encodeURIComponent(vaultIdentity ?? 'unbound')}`;
 
@@ -141,12 +144,13 @@ export const api = {
   write: (path: string, content: string, baseRevision?: string, vault?: string) =>
     req<{ ok: true; revision?: string }>('/api/files/content', {
       method: 'PUT',
+      headers: boardHeaders(content),
       body: JSON.stringify({ path, content, baseRevision }),
       vault,
     }),
   /** Unsaved-text safety copy in application data; `disk` keeps the other version before it is replaced. */
   saveDraft: (path: string, content: string, kind: 'draft' | 'disk' = 'draft', vault?: string) =>
-    req<{ ok: true }>('/api/drafts', { method: 'POST', body: JSON.stringify({ path, content, kind }), vault }, false),
+    req<{ ok: true }>('/api/drafts', { method: 'POST', headers: boardHeaders(content), body: JSON.stringify({ path, content, kind }), vault }, false),
   clearDraft: (path: string, vault?: string) => req<{ ok: true }>(`/api/drafts?path=${encodeURIComponent(path)}`, { method: 'DELETE', vault }, false),
   createFolder: (path: string) =>
     req<{ ok: true }>('/api/files/folder', { method: 'POST', body: JSON.stringify({ path }) }),
@@ -157,7 +161,7 @@ export const api = {
     method: 'DELETE', body: JSON.stringify({ folder, revision }),
   }),
   createText: (path: string, content: string) => req<{ ok: true; revision: string }>('/api/files/content', {
-    method: 'PUT', body: JSON.stringify({ path, content, createOnly: true }),
+    method: 'PUT', headers: boardHeaders(content), body: JSON.stringify({ path, content, createOnly: true }),
   }),
   rename: (from: string, to: string, baseRevision?: string, virtualDocument?: { path: string; revision: string }) =>
     req<{ ok: true }>('/api/files/rename', { method: 'PATCH', body: JSON.stringify({ from, to, baseRevision, virtualDocument }) }),

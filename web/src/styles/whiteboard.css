@@ -1,0 +1,57 @@
+.whiteboard {
+  position:relative; flex:1 1 auto; min-height:0; width:100%; height:100%; overflow:clip; isolation:isolate;
+  font-size:var(--font-text-size); color:var(--text-normal); outline:none; user-select:none;
+  touch-action:none; overscroll-behavior:none; background-color:var(--document-surface);
+  --grid-line:color-mix(in srgb,var(--text-normal) 8%,transparent);
+  background-image:linear-gradient(to right,var(--grid-line) 1px,transparent 1px),
+    linear-gradient(to bottom,var(--grid-line) 1px,transparent 1px);
+}
+.board-em { position:absolute; width:1em; visibility:hidden; }
+.whiteboard { cursor:default; }
+.whiteboard[data-tool=space] { cursor:ns-resize; }
+.whiteboard > canvas,.board-content { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.board-content { transform-origin:0 0; --font-text-size:16px; }
+.board-block { position:absolute; min-height:2em; font-size:16px; }
+.board-block > .cm-host { height:auto; min-height:2em; background:transparent; user-select:text; }
+.board-block > .cm-host > .cm-editor > .cm-scroller > .cm-content { padding:0; margin:0; line-height:2; min-height:2em; }
+.board-block > .cm-host > .cm-editor > .cm-scroller > .cm-content > .cm-line { padding-inline:0; }
+.whiteboard .board-block[data-active=true] { pointer-events:auto; cursor:text; }
+.whiteboard .board-block :is(a,iframe,.cm-hmd-internal-link,.cm-link) { pointer-events:auto; cursor:pointer; }
+.whiteboard .board-block[data-active=true] { outline:1.5px solid var(--interactive-accent); }
+.board-block [data-grip],.whiteboard .board-delete,.whiteboard .board-pin {
+  position:absolute; display:grid; place-items:center; width:26px; height:26px; padding:0; border:none;
+  background:var(--background-primary); color:var(--text-normal); border-radius:8px; box-shadow:0 1px 5px #0002;
+  touch-action:none; pointer-events:auto; cursor:pointer;
+}
+.board-block [data-grip=move] { left:-1px; top:-27px; cursor:move; font-size:20px; }
+.board-block [data-grip=width] { right:-13px; bottom:-13px; cursor:ew-resize; }
+.board-block [data-grip=width]::after { content:''; width:10px; height:10px; border-right:2px solid; border-bottom:2px solid; }
+.whiteboard .board-delete { right:0; top:-27px; }
+.whiteboard .board-pin { right:31px; top:-27px; }
+.board-selection { position:absolute; pointer-events:none;  }
+.whiteboard .board-tools {
+  position:absolute; left:10px; top:50%; transform:translateY(-50%); padding:5px; display:flex; flex-direction:column;
+  max-height:calc(100% - 20px); overflow:auto; scrollbar-width:none; gap:2px;
+  color:var(--text-normal); background:var(--md-sys-color-surface-container, var(--background-primary));
+  border-radius:24px; box-shadow:0 2px 9px #0002,0 0 0 1px var(--grid-line);
+  cursor:default; touch-action:pan-y;
+}
+.whiteboard .board-tools button {
+  display:grid; place-items:center; flex:none; width:38px; height:38px; border:0; border-radius:50%;
+  background:transparent; color:inherit; padding:0; box-shadow:none; cursor:pointer;
+}
+.whiteboard .board-tools button:hover { background:var(--background-modifier-hover); }
+.whiteboard .board-tools button:disabled { opacity:.36; cursor:default; }
+.whiteboard .board-tools button[aria-pressed=true] { color:var(--md-sys-color-on-primary,white); background:var(--md-sys-color-primary,var(--interactive-accent)); }
+.whiteboard .board-tools .board-scale { font-size:11px; font-weight:600; height:22px; font-variant-numeric:tabular-nums; }
+.board-tools hr { width:24px; border:0; border-top:1px solid var(--background-modifier-border); margin:4px auto; }
+@media (max-height:540px) {
+  .whiteboard .board-tools { display:grid; grid-template-columns:repeat(2,36px); border-radius:18px; }
+  .whiteboard .board-tools hr { grid-column:span 2; width:55px; }
+  .whiteboard .board-tools button { width:36px; height:36px; }
+}
+.app:not(.mobile):has(> .dock-left.is-open) > .workspace :is(.main-pane,.split-down .split-pane) .board-tools {
+  left:min(calc(var(--sidebar-width) + var(--ribbon-width) + 10px),100% - 62px);
+}
+
+.whiteboard .board-overlay { color:var(--md-sys-color-primary,var(--interactive-accent)); }

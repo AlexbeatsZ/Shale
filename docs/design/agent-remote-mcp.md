@@ -28,8 +28,16 @@ node desktop/scripts/setup-agent-remote.mjs \
 每次调用复核连接、仓库与本机学习助手权限；空闲 30 分钟释放会话与终端。HTTP 服务端 `requestTimeout` 为 360 秒，以兼容 `.ppt`/`.mojian` 首次导出、命令执行和委托模型推理。
 
 - **原生笔记与审阅工具（绑定当前 Vault）**：`get_context`（读取 `Cmd+Shift+M` 上下文队列、当前活动笔记与 `.shale/mcp.jsonc` 常驻说明笔记）、`search_notes`（原生全文与拼音索引）、`read_note`（优先读未保存编辑器草稿并返回 `revision`）、`find_targets`（全局公式/图表/Callout `^id`）、`propose_changes`（提交单篇编辑/新建/重命名到右侧栏「候选修改」供人工逐块审阅，绝不直接写盘）、`get_change_status`。
-- **通用文件、视觉与执行工具**：按当前四档权限提供 `read_file`、`view_image`、`view_document`（PDF/PPT/PPTX 及 Mac 本机只读以上的 `.mojian`）、`list_dir`、`search_files`、`apply_patch`、`exec_command`、`write_stdin`、`save_artifact`、`tool_search`、已批准扩展，以及选配的 `codex_plus_models` / `codex_plus_ask`。
+- **通用文件、视觉与执行工具**：按当前四档权限提供 `read_file`、`view_image`、`view_document`（Shale 白板、PDF/PPT/PPTX 及 Mac 本机只读以上的 `.mojian`）、`list_dir`、`search_files`、`apply_patch`、`exec_command`、`write_stdin`、`save_artifact`、`tool_search`、已批准扩展，以及选配的 `codex_plus_models` / `codex_plus_ask`。
 - **已为远程客户端裁剪**：移除只适合本地界面的 `update_plan`、`request_user_input` 以及容易与远程客户端内置联网冲突的 `web_search`。
+
+### Shale 白板（0.2.101）
+
+桌面原生学习助手和学习助手 MCP 共用工具。查看现有 [白板](whiteboard.md) 用 `view_document`，整板作为第 1 页。用 `info` 查询包围范围、块编号与格坐标，`read`、`search` 读取 Markdown 或定位文字，`render` 查看笔迹和文字布局。可按返回的归一化 `rect` 放大局部。预览在独立沙箱中绘制已保存的笔迹及 Markdown 源文，不执行 HTML 或外部引用，也不做手写 OCR。打开白板后由 Shale 的 MarkdownView 渲染各块。
+
+询问与完全访问模式提供 `edit_board`。只操作当前仓库内已有白板。先按仓库相对路径调用 `action=state`，用返回的 `revision` 作为下一次写入的 `base_revision`。坐标、宽度以网格为单位，负值可用。用 `insert` 在指定格插入 Markdown，`update` 按编号修改，`move` 移动对象。用 `draw` 画自由笔、直线、矩形、圆、椭圆或箭头，`color=red` 表示红笔批注。用 `erase` 只擦除指定笔迹。每个预设保存为一笔。
+
+写入沿用现有权限、窗口草稿核对和磁盘版本校验。遇到草稿不一致或版本改变，应等保存后重新读取。白板直接编辑使用 board-clean 请求，只查询各窗口是否有待保存、锁定或冲突的内容。客户端读取磁盘版本并生成范围修改，授权后提交 boardChanges。服务端按同一版本应用修改，写入前再查各窗口状态，保存时再次核对磁盘版本。整板无需通过候选审阅的草稿快照，也不作为本次写入请求的正文。候选审阅请求仍走原审阅流程。
 
 ### 墨笺笔记阅读（Mac）
 

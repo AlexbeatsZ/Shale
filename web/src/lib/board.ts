@@ -1,0 +1,166 @@
+import type { DocumentSession, DocumentSnapshot, SourceChange } from '@shale/markdown-core';
+import type { Point } from './boardInk';
+
+export const boardHeader = '---\nshale-board: 1\n---\n\n';
+export const cell = 16;
+export const snap = (v: number) => Math.round(v / cell) * cell;
+export { isBoard } from '../../../server/src/contracts/board';
+interface Item { id: string; from: number; to: number; x: number; y: number; right: number; bottom: number }
+export interface Block extends Item { kind: 'text'; width: number; start: number; source: string }
+export interface Stroke extends Item { kind: 'ink'; points: Point[]; straight: boolean; color?: 'red' }
+export type BoardItem = Block | Stroke;
+
+// Delta-encoded coordinates in 1/16 px, quantized pressure, elapsed milliseconds.
+// One line per stroke keeps unrelated objects independent in the Markdown diff.
+export function inkLine(id: string, points: Point[], straight: boolean, color?: 'red') {
+  const bytes: string[] = [];
+  let x = 0, y = 0, time = 0;
+  function write(value: number) {
+    if (!Number.isSafeInteger(2 * value)) throw Error('笔迹坐标超出可表示范围');
+    let n = value < 0 ? -2 * value - 1 : 2 * value;
+    while (n >= 128) { bytes.push(String.fromCharCode(128 + n % 128)); n = Math.floor(n / 128); }
+    bytes.push(String.fromCharCode(n));
+  }
+  for (const p of points) {
+    const a = Math.round(p.x * 16), b = Math.round(p.y * 16), t = Math.round(p.time - points[0].time);
+    write(a - x); write(b - y); write(t - time);
+    bytes.push(String.fromCharCode(Math.round(p.pressure * 255)));
+    x = a; y = b; time = t;
+  }
+  return '<!-- ink ' + id + ' ' + Number(straight) + (color === 'red' ? ' red ' : ' ') + btoa(bytes.join('')) + ' -->\n';
+}
+
+function decode(data: string) {
+  const raw = atob(data), points: Point[] = [];
+  let i = 0, x = 0, y = 0, time = 0;
+  function read() {
+    let n = 0, scale = 1;
+    while (i < raw.length && scale <= Number.MAX_SAFE_INTEGER) {
+      const v = raw.charCodeAt(i++);
+      n += (v & 127) * scale;
+      if (v < 128) return n % 2 ? -(n + 1) / 2 : n / 2;
+      scale *= 128;
+    }
+    throw Error('笔迹数据不完整');
+  }
+  while (i < raw.length) {
+    x += read(); y += read(); time += read();
+    if (i >= raw.length) throw Error('缺少压感');
+    points.push({ x: x / 16, y: y / 16, pressure: raw.charCodeAt(i++) / 255, time });
+  }
+  return points;
+}
+export function blockLine(id: string, x: number, y: number, width: number, source: string) {
+  return '<!-- block ' + id + ' ' + [snap(x), snap(y), snap(width)].join(' ') + ' -->\n' + source + '\n<!-- end ' + id + ' -->\n';
+}
+
+export function boardReader() {
+  let previous = new Map<string, Stroke>();
+  return (text: string) => {
+    const next = new Map<string, Stroke>(), items: BoardItem[] = [], seen = new Set<string>();
+    const marker = /^<!-- (ink|block) ([\da-f-]+) (.+) -->\n/gm;
+    marker.lastIndex = text.indexOf('\n---\n', 4) + 5;
+    for (let match; (match = marker.exec(text));) {
+      const [line, kind, id, data] = match, from = match.index, start = marker.lastIndex;
+      if (seen.has(id)) throw Error('白板对象编号重复');
+      seen.add(id);
+      if (kind === 'block') {
+        const [x, y, width] = data.split(' ').map(Number);
+        const close = '\n<!-- end ' + id + ' -->\n', end = text.indexOf(close, start);
+        if (end < 0 || ![x,y,width].every(n => Number.isSafeInteger(n) && n % cell === 0) || width < cell)
+          throw Error('文本块数据不完整');
+        marker.lastIndex = end + close.length;
+        items.push({ kind: 'text', id, x, y, width, right: x + width, bottom: y + cell * 2, from, start,
+          source: text.slice(start, end), to: marker.lastIndex });
+      } else {
+        let stroke = previous.get(line);
+        if (!stroke) {
+          if (!/^[01] (?:red )?[\w+/=]+$/.test(data)) throw Error('笔迹数据不完整');
+          const red = data.startsWith('red ',2);
+          const points = decode(data.slice(red ? 6 : 2));
+          let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity;
+          for (const p of points) {
+            x = Math.min(x,p.x); y = Math.min(y,p.y); right = Math.max(right,p.x); bottom = Math.max(bottom,p.y);
+          }
+          stroke = { kind:'ink', id, points, color: red ? 'red' : undefined, straight: data[0] === '1', from, to: start, x, y, right, bottom };
+        }
+        if (stroke.from !== from) stroke = { ...stroke, from, to: start };
+        next.set(line, stroke); items.push(stroke);
+      }
+    }
+    previous = next;
+    return items;
+  };
+}
+export function moved(item: BoardItem, dx: number, dy: number, dw = 0) {
+  return item.kind === 'text'
+    ? blockLine(item.id, item.x + dx, item.y + dy, Math.max(5 * cell, item.width + dw), item.source)
+    : inkLine(item.id, item.points.map(p => ({ ...p, x:p.x + dx, y:p.y + dy })), item.straight, item.color);
+}
+
+export function inside(x: number, y: number, polygon: Point[]) {
+  let result = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i], b = polygon[j];
+    if (x >= Math.min(a.x,b.x) && x <= Math.max(a.x,b.x) && y >= Math.min(a.y,b.y) && y <= Math.max(a.y,b.y)
+        && Math.abs((x-a.x)*(b.y-a.y)-(y-a.y)*(b.x-a.x)) < 1e-7) return true;
+    if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) result = !result;
+  }
+  return result;
+}
+
+export function fragment(snapshot: DocumentSnapshot, source: string) {
+  return { ...snapshot, raw: source, text: source, historyState: undefined };
+}
+export function editBlock(doc: DocumentSession, block: Block, changes: SourceChange[], version: number, origin: string) {
+  if (doc.snapshot.conflict || doc.snapshot.version !== version) throw Error('白板内容已更新，请重新编辑');
+  const mapped = changes.map(({from,to,insert}) => {
+    if (from < 0 || to > block.source.length || from > to) throw Error('编辑超出文本块范围');
+    return {from: block.start + from, to: block.start + to, insert: insert.replace(/\r\n?/g,'\n')};
+  });
+  doc.edit(version, mapped, origin + ':' + block.id);
+  const end = doc.snapshot.text.indexOf('\n<!-- end ' + block.id + ' -->', block.start);
+  return fragment(doc.snapshot, doc.snapshot.text.slice(block.start, end));
+}
+
+// Test the rendered centreline. Check the intervals between intersections too:
+// even a two-point straight line can leave a concave lasso and come back in.
+export function enclosesInk(points: Point[], polygon: Point[]) {
+  if (!points.length || polygon.length < 3) return false;
+  let prev = points[0];
+  if (!inside(prev.x,prev.y,polygon)) return false;
+  for (let k=1; k<points.length; k++) {
+    const p=points[k], a=points[k-1], b=points[k+1];
+    const current=b ? { ...p,x:a.x*.2+p.x*.6+b.x*.2, y:a.y*.2+p.y*.6+b.y*.2 } : p;
+    if (!inside(current.x,current.y,polygon)) return false;
+    const dx=current.x-prev.x, dy=current.y-prev.y;
+    const cuts=[0,1];
+    for (let i=0, j=polygon.length-1; i<polygon.length; j=i++) {
+      const u=polygon[j], v=polygon[i], ex=v.x-u.x, ey=v.y-u.y;
+      const cross=dx*ey-dy*ex;
+      if (!cross) continue;
+      const x=u.x-prev.x, y=u.y-prev.y;
+      const t=(x*ey-y*ex)/cross, s=(x*dy-y*dx)/cross;
+      if (t>0 && t<1 && s>=0 && s<=1) cuts.push(t);
+    }
+    cuts.sort((a,b)=>a-b);
+    for (let j=1;j<cuts.length;j++) {
+      const t=(cuts[j-1]+cuts[j])/2;
+      if (!inside(prev.x+t*dx,prev.y+t*dy,polygon)) return false;
+    }
+    prev=current;
+  }
+  return true;
+}
+
+export type PenTool = 'pencil'|'hand'|'type'|'eraser'|'lasso'|'space';
+export function pointerAction(pointer:string, button:number, buttons:number, pen:PenTool, readOnly:boolean, pan:boolean) {
+  if (readOnly || button===1 || pan && pointer==='mouse') return 'hand';
+  if (button===2) return 'lasso';
+  if (pointer==='pen') return button===5 || buttons & 32 ? 'eraser' : pen;
+  return pen==='space' ? 'space' : 'direct';
+}
+
+export function rectangle(a:Point,b:Point) {
+  return [a,{...a,x:b.x},b,{...b,x:a.x}];
+}

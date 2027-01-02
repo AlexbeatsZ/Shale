@@ -101,6 +101,14 @@ try {
   await fs.mkdir(vault);
   await fs.mkdir(path.join(profile, 'agent/permissions'), { recursive: true });
   await fs.writeFile(path.join(vault, 'Sample.md'), 'Temporary fixture');
+  await fs.writeFile(path.join(vault, 'Board.md'), '---\nshale-board: 1\n---\n\n');
+  // 1,400 real delta-coded strokes, 150 pressure samples each. Keep the large
+  // board open so this also exercises the live editor state check.
+  const samples = Buffer.from(Array.from({length:150}, () => [2, 0, 8, 180]).flat()).toString('base64');
+  const large = '---\nshale-board: 1\n---\n\n' + Array.from({length:1400},
+    (_, i) => '<!-- ink ' + i.toString(16) + ' 0 ' + samples + ' -->\n').join('');
+  assert(large.length > 1024 * 1024);
+  await fs.writeFile(path.join(vault, 'Large.md'), large);
   await fs.writeFile(path.join(vault, 'test.pdf'), makePdfFixture());
   await fs.writeFile(path.join(profile, 'desktop-config.json'), JSON.stringify({ vaultPath: vault, trustedPlugins: false }));
   const settings = await setupRemote({ profile, vault, origin, port, plus: process.env.SHALE_TEST_PLUS, root: vault });
@@ -151,6 +159,49 @@ try {
   assert.equal((await value(t, 'get_change_status', { proposal_id: proposed.proposal_id })).status, 'awaiting_user_review');
   assert.equal((await value(t, 'view_document', { path: 'test.pdf', action: 'info' })).page_count, 6);
   assert.equal((await call(t, 'view_document', { path: 'test.pdf', action: 'render', pages: [1] })).content[1]?.type, 'image');
+  const board = { path: 'Board.md' };
+  await page.locator('.tree-row[data-path="Board.md"]').first().click({timeout:8000});
+  const liveBoard = page.locator('.whiteboard:visible').first();
+  await expect(liveBoard).toBeVisible();
+  const edit = args => value(t, 'edit_board', { ...board, ...args });
+  const state = await edit({ action: 'state' });
+  assert.equal(state.total, 0);
+  const note = await edit({ action: 'insert', base_revision: state.revision, x: 5.2, y: 3, markdown: '**复习**' });
+  assert.equal(note.object.x, 5);
+  await expect(liveBoard.locator('.board-block')).toContainText('复习');
+  const mark = await edit({ action: 'draw', base_revision: note.revision, shape: 'arrow', color: 'red', points: [[3, 3], [5, 4]] });
+  assert.equal(mark.object.color, 'red');
+  const redInk = () => liveBoard.locator('canvas').first().evaluate(canvas => {
+    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] > 190 && data[i + 1] < 100 && data[i + 3] > 160) return true;
+    }
+    return false;
+  });
+  await expect.poll(redInk).toBe(true);
+  const read = await value(t, 'view_document', { ...board, action: 'read', pages: [1] });
+  assert.equal(read.pages[0].text, '**复习**');
+  assert.equal(read.strokes, 1);
+  const image = await call(t, 'view_document', { ...board, action: 'render', pages: [1] });
+  assert.equal(image.content[1]?.type, 'image', image.content[0]?.text);
+  const erase = { ...board, action: 'erase', ids: [mark.object.id] };
+  assert((await call(t, 'edit_board', { ...erase, base_revision: note.revision })).isError);
+  await edit({ ...erase, base_revision: mark.revision });
+  assert.equal((await edit({ action: 'state' })).total, 1);
+  await expect.poll(redInk).toBe(false);
+  await page.locator('.tree-row[data-path="Large.md"]').first().click({ timeout: 8000 });
+  await expect(page.getByText('1400 笔', { exact: true }).first()).toBeVisible();
+  const big = { path: 'Large.md' };
+  const before = await edit({ ...big, action: 'state' });
+  assert.equal(before.total, 1400);
+  const after = await edit({ ...big, action: 'insert', x: 8, y: 5, base_revision: before.revision, markdown: '**大白板**' });
+  await expect(liveBoard.locator('.board-block')).toContainText('大白板');
+  assert.equal((await value(t, 'view_document', { ...big, action: 'info' })).strokes, 1400);
+  await edit({ ...big, action: 'update', base_revision: after.revision, id: after.object.id, markdown: '继续书写' });
+  await expect(liveBoard.locator('.board-block')).toContainText('继续书写');
+  assert((await fs.readFile(path.join(vault, big.path), 'utf8')).startsWith(large));
+  console.log('Large board live edits passed:', large.length, 'UTF-16 units');
+
   await value(t, 'apply_patch', { patch: '*** Begin Patch\n*** Add File: patch.md\n+ok\n*** End Patch' });
   assert.equal((await fs.readFile(path.join(vault, 'patch.md'), 'utf8')).trim(), 'ok');
   await value(t, 'save_artifact', { name: 'artifact.txt', content: 'data' });
@@ -169,6 +220,7 @@ try {
   assert.equal((await send('/token', refresh, null, true)).status, 400);
   assert.equal((await send('/mcp', {}, t)).status, 401);
   await change('vault');
+  assert(!(await names(fresh.access_token)).includes('edit_board'));
   assert(!(await names(fresh.access_token)).includes('exec_command'));
   assert((await call(fresh.access_token, 'exec_command', { cmd: 'echo no' })).isError);
   await menu('撤销 First');

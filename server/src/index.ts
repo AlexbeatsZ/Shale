@@ -46,7 +46,7 @@ import { asyncHandler } from './middleware/error.js';
 import { enableFileUpdates, queueFileUpdate, drainFileUpdates, rebuildFileIndexes, isAgentScratchPath } from './services/fileupdates.js';
 import { startAutoSync, stopAutoSync } from './services/autosync.js';
 import { fileSyncRouter } from './routes/fileSync.js';
-import { startFileSync, stopFileSync, recoverFileSync, noteFileSyncChange } from './services/fileSync.js';
+import { startFileSync, stopFileSync, recoverFileSync, noteFileSyncChange, noteBoardActive } from './services/fileSync.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -126,6 +126,9 @@ async function main() {
 
   const app = express();
   app.use(requireLocal);
+  // Board content and recovery drafts can grow with every stroke. Leave
+  // unrelated API request limits unchanged.
+  app.use(['/api/files/content', '/api/drafts'], express.json({ type: 'application/vnd.shale.board+json', limit: Infinity }));
   app.use(express.json({ limit: '32mb' }));
   app.use(guardVaultMutations);
 
@@ -320,6 +323,7 @@ function setupWebsocket(server: http.Server) {
       if (!Buffer.isBuffer(data) || data.length > 8 * 1024 * 1024) return;
       try {
         const message = JSON.parse(data.toString());
+        if (data.length <= 128 && message?.type === 'shale-board-active') { noteBoardActive(); return; }
         if (data.length <= 16384) maintenanceClientMessage(ws, message);
         operationWorkspaceMessage(ws, message);
       } catch { /* invalid or unrelated client message */ }

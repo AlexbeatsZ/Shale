@@ -1,0 +1,23 @@
+.board-pen-settings {
+  width:min(400px, calc(100vw - 28px)); max-height:calc(100dvh - 32px); box-sizing:border-box;
+  margin:auto; padding:20px; border:0; border-radius:24px; color:var(--text-normal);
+  background:var(--md-sys-color-surface-container-high, var(--background-primary)); overflow:hidden;
+}
+.board-pen-settings[open] { display:flex; flex-direction:column; gap:14px; }
+.board-pen-settings::backdrop { background:#0006; }
+.board-pen-settings h2 { margin:0; font-size:20px; font-weight:500; }
+.board-pen-settings .pen-bindings { overflow:auto; overscroll-behavior:contain; touch-action:pan-y; }
+.board-pen-settings fieldset { border:0; margin:0 0 10px; padding:0; min-width:0; }
+.board-pen-settings legend { color:var(--interactive-accent); font-weight:600; padding:0; }
+.board-pen-settings label { display:flex; align-items:center; justify-content:space-between; min-height:44px; }
+.board-pen-settings select {
+  width:64%; min-height:38px; padding-inline:12px; border-radius:12px; color:inherit;
+  border:1px solid var(--background-modifier-border); background:var(--background-primary); appearance:auto;
+}
+.board-pen-settings p { font-size:13px; color:var(--text-muted); margin:6px 0 12px; line-height:1.5; }
+.board-pen-settings p[role=alert] { color:var(--text-error); }
+.board-pen-settings .pen-delay { flex-wrap:wrap; }
+.board-pen-settings input[type=range] { width:100%; height:32px; margin:0; accent-color:var(--interactive-accent); }
+.board-pen-settings footer { display:flex; gap:6px; }
+.board-pen-settings button { border-radius:22px; min-height:40px; padding-inline:14px; }
+.board-pen-settings button:first-child { margin-right:auto; }

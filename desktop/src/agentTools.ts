@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod/v4';
 import { prepareFolder, saveArtifact, workspacePaths } from './agentWorkspace';
 import { runTerminal, continueTerminal } from './agentTerminal';
+import { boardEditSchema, boardEditDescription, editBoard } from './agentBoardEdit';
 import { applyPatch, parsePatch } from './agentPatch';
 export { closeTerminals } from './agentTerminal';
 
@@ -12,6 +13,8 @@ type Mode = 'vault' | 'machine' | 'ask' | 'full';
 export interface Context {
   mode: Mode;
   operationsUrl?: string;
+  vaultId?: string;
+  check?(): Promise<void>;
   root: string;
   pageId: string;
   signal: AbortSignal;
@@ -30,6 +33,7 @@ const schemas = {
   read_file: z.strictObject({ path: filePath, offset, limit: z.int().min(4).max(32768).optional(),
     encoding: z.enum(['utf8', 'base64']).optional() }),
   save_artifact: z.strictObject({ name: filePath, content: body.optional(), source: filePath.optional() }),
+  edit_board: boardEditSchema,
   apply_patch: z.strictObject({ patch: body.min(1) }),
   exec_command: z.strictObject({ cmd: z.string().min(1).max(32768).regex(/^[^\0]+$/), workdir: filePath.optional(),
     timeout_ms: z.int().min(1).max(86400000).optional(), ...wait }),
@@ -44,6 +48,7 @@ const descriptions: Record<keyof typeof schemas, string> = {
   search_files: '在目录中递归搜索文件名和 UTF-8 正文，不区分大小写，返回每个文件的首处命中。超过 4 MiB 的文件只搜索文件名。用 next 作为 offset 翻页。',
   read_file: '读取文件，默认 UTF-8，二进制指定 base64。offset 与 limit 单位为字节，用 next 作为 offset 续读。',
   save_artifact: '保存独立成品到本对话生成文件夹，交给笔记库同步和备份。name 为单个文件名，提供 content 文本或 source 相对工作目录的文件路径，二选一。返回实际路径。同名另存新版本。',
+  edit_board: boardEditDescription,
   apply_patch: '用 patch 字符串修改一个或多个 UTF-8 文件。首尾行 *** Begin Patch 和 *** End Patch。*** Add File: 路径 后每行以 + 开头。*** Update File: 路径 可紧接 *** Move to: 新路径，@@ 分段，空格保留上下文，- 删除，+ 插入。删除文件用 *** Delete File: 路径。默认相对仓库，支持 _work/文件名。',
   exec_command: '在本机' + (windows ? ' PowerShell' : ' shell') + ' 执行 cmd，默认工作目录为本轮对话的 _work，workdir 为 . 时使用仓库根。yield_time_ms 只控制等待时间，默认 1000。未完成时返回 session_id，可用 write_stdin 继续。timeout_ms 可选，超时终止进程。',
   write_stdin: '向本轮 session_id 写入 chars 并等待新输出。空字符串仅等待，换行提交输入，单个 Ctrl+C (U+0003) 停止，Ctrl+D (U+0004) 关闭输入。',
@@ -191,6 +196,7 @@ export async function executeTool(name: string, args: unknown, ctx: Context): Pr
         (artifact.source === undefined ? artifact.content : '工作目录文件 ' + artifact.source));
       return saveArtifact(ctx, artifact, ctx.signal);
     }
+    case 'edit_board': return editBoard(ctx, parse(schemas.edit_board, args), detail => authorize(ctx, detail));
     case 'apply_patch': {
       const { patch } = parse(schemas.apply_patch, args);
       let work = false;

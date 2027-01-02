@@ -1,5 +1,11 @@
 // One Lucide path catalog for React UI and Shale-compatible DOM controls.
 export const iconPaths: Record<string, string> = {
+  board: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 9v12M15 9v12M3 15h18"/>',
+  lasso: '<path d="M5 16C-1 10 4 3 12 3c13 0 13 14 0 14H9M7 19c0 3 4 3 5 1"/><circle cx="7" cy="17" r="2"/>',
+  hand: '<path d="M6 13V6a1.6 1.6 0 0 1 3.2 0v5-7a1.7 1.7 0 0 1 3.4 0v7-6a1.6 1.6 0 0 1 3.2 0v7-4a1.6 1.6 0 0 1 3.2 0v7a7 7 0 0 1-12.5 4l-4-6a1.6 1.6 0 0 1 2.5-2z"/>',
+  space: '<path d="M3 3h18M3 21h18M12 6v12M8 10l4-4 4 4M8 14l4 4 4-4"/>',
+  lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
+  unlock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0M12 14v3"/>',
   'file-code': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M10 13l-2 2 2 2m4-4 2 2-2 2"/>',
   laptop: '<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>',
   'cloud-download': '<path d="M12 13v8l-4-4"/><path d="m12 21 4-4"/><path d="M4.393 15.269A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.436 8.284"/>',
