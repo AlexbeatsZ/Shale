@@ -13,7 +13,7 @@ export interface NoteRecord extends CatalogEntry {
 }
 export const CORE_LIST_PROPS = new Set(['tags', 'aliases', 'cssclasses']);
 /** Metadata normalization is part of persisted cache compatibility. */
-export const CATALOG_SCHEMA_VERSION = 13;
+export const CATALOG_SCHEMA_VERSION = 14;
 function propertyType(key: string, value: unknown): string {
   if (CORE_LIST_PROPS.has(key) || Array.isArray(value)) return 'list';
   if (typeof value === 'number') return 'number';
@@ -81,7 +81,7 @@ export class VaultCatalog {
       .flatMap(([, raw]) => Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : [])
       .filter((value): value is string => typeof value === 'string'))];
     const tasks = note.frontmatter['shale-page'] === 'agent' ? taskPaths(note.frontmatter['agent-tasks']) : [];
-    const record: NoteRecord = {
+    const fields: NoteRecord = {
       ...(tasks.length ? { agentTasks: tasks } : {}),
       path,
       kind: 'file',
@@ -98,6 +98,8 @@ export class VaultCatalog {
       ),
       snippet: note.body.replace(/\s+/g, ' ').trim().slice(0, 280),
     };
+    // Detach V8 string slices in snippets and metadata from full parser buffers.
+    const record = structuredClone(fields);
     this.notes.set(path, record);
     this.entries.set(path, record);
     for (const id of this.contentIdsFor(path)) {

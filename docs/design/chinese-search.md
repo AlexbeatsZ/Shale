@@ -28,6 +28,11 @@ drive body contexts. Arbitrary custom fuzzy-sound rules use the Han candidate
 token as a conservative fallback; these queries can inspect many Chinese notes.
 No second search library, persistent phonetic database or watcher is introduced.
 
+For shale-board v1, extract only the header and Markdown blocks before parsing.
+Keep a per-block offset delta to convert targets, equations and search ranges
+to normalized editor positions. Never include encoded ink in snippets or terms.
+Clone the final catalog record to detach V8 slices from full parser buffers.
+
 Parse notes with explicit options to bypass gray-matter's global cache of
 source strings and original buffers. Retain the exact indexed fields of at
 most 32 recently edited paths and 2,000,000 UTF-16 units in total, excluding

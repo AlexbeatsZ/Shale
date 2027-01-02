@@ -14,7 +14,7 @@ import {
   parseSearchQuery,
   type SearchOptions,
 } from '@shale/search-core';
-import { parseNote, type ParsedNote } from './markdown.js';
+import { noteText, parseNote, type ParsedNote } from './markdown.js';
 import { SourceDocument, markdownSyntaxSignature } from '@shale/markdown-core';
 import type { SearchHit, MatchContext, NoteMatches } from '../contracts.js';
 import type { SearchCache } from './vaultindex.js';
@@ -224,7 +224,7 @@ export class QmdEngine {
         };
         for (const field of selected) {
           if (field === 'body') {
-            try { values.body = parseNote(record.path, await readFileText(record.path)).body.slice(0, MAX_BODY); }
+            try { values.body = noteText(await readFileText(record.path)).body.slice(0, MAX_BODY); }
             catch { continue; }
           }
           const value = values[field] ?? '';
@@ -276,7 +276,7 @@ export class QmdEngine {
             for (const field of selected) {
               if (field === 'body') {
                 try {
-                  values.body = parseNote(record.path, await readFileText(record.path)).body.slice(
+                  values.body = noteText(await readFileText(record.path)).body.slice(
                     0,
                     MAX_BODY,
                   );
@@ -333,11 +333,14 @@ export class QmdEngine {
     const needles = terms.map((t) => (opts.caseSensitive ? t : t.toLowerCase())).filter(Boolean);
     if (!needles.length && !opts.pinyinQuery) return { path: rel, count: 0, contexts: [] };
 
-    let body = '', bodyFrom = 0;
+    let body = '', sourceAt: (pos: number) => number;
     try {
       const source = new SourceDocument(await readFileText(rel)).text;
-      body = parseNote(rel, source).body;
-      bodyFrom = source.endsWith(body) ? source.length - body.length : 0;
+      const note = noteText(source);
+      body = note.body;
+      const base = note.raw.endsWith(body) ? note.raw.length - body.length : 0;
+      const offset = note.sourceAt;
+      sourceAt = offset ? pos => offset(base + pos) : pos => base + pos;
       if (opts.pinyin) body = body.slice(0, MAX_BODY);
     } catch {
       return { path: rel, count: 0, contexts: [] };
@@ -389,7 +392,7 @@ export class QmdEngine {
       const ranges = group.map((o) => [o.start - winStart, o.len] as [number, number]);
       contexts.push({
         text: text.trim(),
-        source: { from: bodyFrom + group[0].start, to: bodyFrom + group[0].start + group[0].len,
+        source: { from: sourceAt(group[0].start), to: sourceAt(group[0].start) + group[0].len,
           text: body.slice(group[0].start, group[0].start + group[0].len) },
         ranges: shiftRanges(text, ranges),
         pre: winStart > 0,
@@ -410,7 +413,7 @@ export class QmdEngine {
     flush();
 
     return { path: rel, count: occ.length, contexts,
-      sourceRanges: occ.map(match => ({ from: bodyFrom + match.start, to: bodyFrom + match.start + match.len,
+      sourceRanges: occ.map(match => ({ from: sourceAt(match.start), to: sourceAt(match.start) + match.len,
         text: body.slice(match.start, match.start + match.len) })) };
   }
 

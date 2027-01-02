@@ -247,7 +247,7 @@ async function main() {
   });
   await drainFileUpdates();
   console.log(`[boot] index ready after ${Date.now() - indexStarted}ms`);
-  void qmd.loaded().then(() => console.log(`[boot] search index loaded after ${Date.now() - indexStarted}ms`));
+  void qmd.loaded().then(() => console.log(`[boot] search index loaded after ${Date.now() - indexStarted}ms, heap ${Math.round(process.memoryUsage().heapUsed / 1048576)} MiB`));
 
   configureVaultSwitch(async commit => {
     const previousWatcher = vaultWatcher;

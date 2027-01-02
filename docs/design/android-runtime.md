@@ -22,12 +22,10 @@ Node starts only after explicit Vault selection, once per app process, and survi
 window/backgrounding does not attempt to restart Node in-process. Android may
 kill a background app; the next process starts the same persistent Vault and
 indexes. No background foreground-service or permanent wake lock is added.
-The embedded Node heap is bounded at1024MiB. A real STEM cold index exceeds the
-old384MiB limit. Android rebuilds its derived full-text index on process start
-instead of loading or serializing MiniSearch's disposable desktop JSON cache:
-exporting that entire index duplicates it and can exceed even1536MiB. Saved
-notes, catalog semantics, search behavior and desktop caching remain unchanged.
-Cold Android startup therefore waits for the ordinary complete index build.
+The embedded Node old-space limit is 1792 MiB. On the tablet, the STEM
+index exhausted the previous 1024 MiB limit after the initial readiness check.
+Android skips MiniSearch's whole-index JSON cache to avoid duplicating postings.
+Check search readiness, process lifetime and file reads after cold start.
 Versioned immutable bundled assets are copied under `files/runtime-<code>` only
 until their completion marker exists. User Vault/configuration are never part
 of the asset extraction. Native stdout/stderr go to `files/logs/server.log`.
