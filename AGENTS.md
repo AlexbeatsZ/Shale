@@ -18,7 +18,7 @@
 ## Current State
 - **仓库与身份**：远程 `AlexbeatsZ/Shale`；Mac 主检出 `/Users/meta/Developer/Shale`，OMEN 主检出 `C:\Users\Meta\source\repos\Shale`。原生 `identifier/applicationId=io.github.alexbeatsz.shale`，profile=`<appData>/Shale`，Vault 配置=`.shale/`，同步路径=`/shale-sync/v1/`。
 - **各端当前版本（截至 2027-01-02）**：
-  - **Mac arm64**：`0.2.102`（含 PRD 1.220 无限白板、网格 Markdown 块、笔快捷键、Agent 白板查看编辑、白板选区钉到 Agent 与快速同步）。**Windows（OMEN / ROG）**：`0.2.89`（PRD 1.206，学习对话前缀缓存架构优化：`developer` 静态系统前缀、动态记忆/技能增量分离、跨轮内存工具历史与内联视觉图片顺序、稳定工具排序、逐请求脱敏缓存诊断及 `codex-plus 0.3.68+` `developerInput`/`orderedInput`/`turnState` 接入）。
+  - **Mac arm64**：`0.2.103`（PRD 1.224，含无限白板、统一 PDF 阅读、临时对话、中文新建名称和单组页面导航）。**Windows（OMEN / ROG）**：`0.2.89`（PRD 1.206，学习对话前缀缓存架构优化：`developer` 静态系统前缀、动态记忆/技能增量分离、跨轮内存工具历史与内联视觉图片顺序、稳定工具排序、逐请求脱敏缓存诊断及 `codex-plus 0.3.68+` `developerInput`/`orderedInput`/`turnState` 接入）。
   - **Android（K70 / 小米平板 6 Pro）**：`android-v0.2.102` / `versionCode=156`（非调试 `release`，arm64，16KB 对齐，1024MiB 堆，包含白板选区钉到 Agent 的共享前端能力；已原位安装至可达的小米平板 6 Pro，原签名密钥在 OMEN）。
   - **ROG 独立同步服务**：`sync-server-v0.6.0` / `file-sync-core v0.4.0`，端口 `18744`，`workspaceId=76fcca29-885b-4dd1-832e-cfac4f07cc09`（同一数据根/凭据/回执必须保留）。
 - **核心现状摘要**：
@@ -28,6 +28,7 @@
 - **历史发版明细**：2026-11-23 至 2026-12-19 历次版本与验收记录已完整归档至 `docs/log/2026-11.md`、`docs/log/2026-12.md` 与 `tests/reports/`。
 
 ## Active Work
+- **临时对话（PRD 1.223）** 新建只建立内存会话，首次提问或主动保存、命名、加入任务才写盘。初始化推理强度和其他默认值不能触发空文件保存。见 `docs/design/agent-page.md` 和 `tests/browser/file-defaults.spec.ts`。
 - **页面导航（PRD 1.224）** 同一标签可加入多个颜色组，左侧一次只显示当前组和一个「新建」。Agent Page 只按普通分组切换，组内加号在实际同目录新建对话，其他页面新开主页。改动新建流程时保留 `store.addGroupMember` 的组和栏位，回归 `tests/desktop-agent-switch.mjs` 与 `tests/browser/tab-groups.spec.ts`。见 [工作区](docs/design/workspace-sidebars.md) 和 [标题导航](docs/design/document-navigation.md)。
 - **学习任务与回查（2026-12-31）** 同一仓库多页输入 `/任务 名称` 关联，`/任务 -` 退出。成员本机加密保存。长历史优先本地索引，`read_history` 按序号回查。新增实包验收见 tests/desktop-agent-stream-end.mjs。
 - **模型指纹测试、Astra 快测与账户管理（2026-12-25）**：桌面 Agent Page 底部保留「额度」浮窗（内含「管理账户」入口），并并列「账户管理」与「测试」入口；设置 → 学习对话同样提供账户管理入口。账户管理页按 Shale MD3 令牌实现，通过 `agent:account-manage` 桥接 `codex-plus 0.3.67+` `/shale/v1/accounts`，完整覆盖账户池顺位、小组、模型分配、保留额度、临时加入、重置卡、Astra 快测与 `auth.json` 批量导入（显式屏蔽重启 Codex 的切号/登录）。模型测试允许 1–2 条有效样本输出 `PARTIAL` 排序与原始分。实包回归 `node tests/desktop-agent-model-test.mjs <Shale 可执行文件> <调试版 codex-plus>`，仅使用临时账号和本机模拟服务。
