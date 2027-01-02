@@ -37,6 +37,7 @@ async function openBoard(page: Page, body = '') {
     const context = {
       sourcePath: 'board.md', tags: async () => [], properties: async () => [],
       files: () => ['board-image.png'], rawUrl: () => '/board-image.png',
+      openMenu(menu:{items:{label:string}[]}) { Reflect.set(window,'boardMenu',menu.items.map(i=>i.label)); },
       reportError(message:string) { throw Error(message); },
     };
     function Board() {
@@ -242,7 +243,7 @@ test('pen keys live in Android hotkey settings and held lasso keeps the selectio
     };
     Object.assign(window,{
       connectPen:()=>window.postMessage('shale-host','*',[channel.port2]),
-      pressed:(down:boolean)=>channel.port1.postMessage(JSON.stringify({key:'upper',down,time:performance.now(),penSession})),
+      pressed:(down:boolean)=>channel.port1.postMessage(JSON.stringify({key:'upper',down,time:down?0:500,penSession})),
       listening:()=>!!penSession,
     });
   });
@@ -276,6 +277,9 @@ test('pen keys live in Android hotkey settings and held lasso keeps the selectio
   });
   await page.getByText('小米触控笔快捷键').click();
   const settings=page.locator('.board-pen-settings');
+  const single=settings.locator('fieldset').first().locator('select').first();
+  await expect(single).toHaveValue('contextLasso');
+  await single.selectOption('lasso');
   const hold=settings.locator('fieldset').first().getByLabel('按住');
   await expect(hold).toHaveValue('lasso');
   await hold.selectOption('eraser');
@@ -531,4 +535,146 @@ test('three direct pen choices and four toolbar edges keep options on the canvas
       left:bar.x+bar.width<=box.x,right:bar.x>=box.x+box.width}[edge]).toBe(true);
     await board.getByLabel('关闭工具设置').click();
   }
+});
+
+async function tablet(page:Page) {
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'userAgent',{value:'ShaleAndroid Tablet'});
+    const channel=new MessageChannel(), pending:number[]=[];
+    const post=(value:unknown)=>channel.port1.postMessage(JSON.stringify(value));
+    channel.port1.onmessage=event=>{
+      const {id,action,input}=JSON.parse(event.data);
+      if (action==='pen-keys') Reflect.set(window,'penSession',input);
+      if (action==='board-ink' && input.commit===undefined) pending.push(id);
+      else post({id,value:action==='pen-settings'?{}:true});
+    };
+    Object.assign(window,{connectInk:()=>window.postMessage('shale-host','*',[channel.port2]),
+      finish:()=>{for(const id of pending.splice(0)) post({id,value:'BAD/BYCMAQAAgAz/iwEA'});},
+      penKey:(down:boolean,time:number)=>post({penSession:Reflect.get(window,'penSession'),key:'upper',down,time}),pending});
+  });
+  const result=await openBoard(page);
+  await page.evaluate(()=>Reflect.get(window,'connectInk')());
+  const key=async(down:boolean,time:number)=>{
+    await page.waitForFunction(()=>Reflect.get(window,'penSession'));
+    await page.evaluate(([down,time])=>Reflect.get(window,'penKey')(down,time),[down,time]);
+  };
+  return {...result,key};
+}
+
+test('delayed Android stroke completion during pressure erase keeps the gesture and undo',async({page})=>{
+  const errors:string[]=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const {pen,board,content}=await tablet(page);
+  for(const y of [240,350]){
+    await pen('mousePressed',400,y); await pen('mouseMoved',540,y); await pen('mouseReleased',540,y);
+    await page.waitForFunction(()=>Reflect.get(window,'pending').length>0);
+    if(y===240) {
+      await page.evaluate(()=>Reflect.get(window,'finish')());
+      await expect.poll(content).toContain('outline:');
+    }
+  }
+  await pen('mousePressed',460,240,.95);
+  await expect(board).toHaveAttribute('data-tool','eraser');
+  await page.evaluate(()=>Reflect.get(window,'finish')());
+  await page.waitForTimeout(80);
+  await pen('mouseReleased',460,240);
+  await page.waitForTimeout(500);
+  expect(errors).toEqual([]);
+  expect(content().match(/<!-- ink /g)).toHaveLength(1);
+  await board.getByTitle('撤销').click();
+  await expect.poll(()=>content().match(/<!-- ink /g)?.length).toBe(2);
+});
+
+test('Xiaomi short press opens the right-click menu, long press lassos and the pen moves that selection',async({page})=>{
+  const {pen,key,board,content}=await tablet(page);
+  const menu=()=>page.evaluate(()=>Reflect.get(window,'boardMenu'));
+  await pen('mousePressed',400,250); await pen('mouseMoved',540,250); await pen('mouseReleased',540,250);
+  await page.waitForFunction(()=>Reflect.get(window,'pending').length>0);
+  await page.evaluate(()=>Reflect.get(window,'finish')());
+  await expect.poll(content).toContain('outline:');
+  const written=content();
+  const circle=async()=>{
+    await pen('mousePressed',360,210);
+    await pen('mouseMoved',570,210);
+    await pen('mouseMoved',570,300);
+    await pen('mouseMoved',360,300);
+    await pen('mouseReleased',360,210);
+  };
+  await key(true,0); await circle(); await key(false,200);
+  await expect.poll(menu).toContain('插入文本块');
+  await expect(board.locator('.board-selection')).toHaveCount(0);
+  await page.evaluate(()=>Reflect.deleteProperty(window,'boardMenu'));
+  await key(true,300); await circle(); await key(false,750);
+  const selection=board.locator('.board-selection');
+  await expect(selection).toHaveCount(1);
+  expect(await menu()).toBeUndefined();
+  await expect(board).toHaveAttribute('data-tool','pencil');
+  const old=(await selection.boundingBox())!;
+  await pen('mousePressed',470,250); await pen('mouseMoved',550,330); await pen('mouseReleased',550,330);
+  await expect.poll(async()=>(await selection.boundingBox())?.x).toBeCloseTo(old.x+80);
+  await expect.poll(content).not.toBe(written);
+  expect(content().match(/<!-- ink /g)).toHaveLength(1);
+  expect(content()).toContain('outline:');
+  const moved=content();
+  await key(true,900); await key(false,990);
+  await expect.poll(menu).toContain('撤销');
+  await expect(selection).toHaveCount(1);
+  await pen('mousePressed',330,390); await pen('mouseMoved',490,445); await pen('mouseReleased',490,445);
+  await expect(selection).toHaveCount(0);
+  await page.waitForTimeout(400);
+  expect(content()).toBe(moved);
+  await board.getByTitle('撤销').click();
+  await expect.poll(content).toBe(written);
+});
+
+test('free toolbar drag, fold, tap and cancellation keep the grip and active pen', async({page})=>{
+  const {board,ui}=await openBoard(page);
+  const tools=board.locator('.board-tools'), handle=tools.locator('.board-handle');
+  const start=(await handle.boundingBox())!;
+  await page.mouse.move(start.x+15,start.y+15);
+  await page.mouse.down();
+  await page.mouse.move(321,257,{steps:6});
+  await page.mouse.up();
+  const at=(await handle.boundingBox())!;
+  expect(at.x).toBeCloseTo(306,0);
+  expect(at.y).toBeCloseTo(242,0);
+  await expect(handle).toHaveAttribute('aria-expanded','true');
+  const cdp=await page.context().newCDPSession(page);
+  for(const expanded of ['false','true','false','true']){
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:321,y:257,id:1}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await expect(handle).toHaveAttribute('aria-expanded',expanded);
+    expect((await handle.boundingBox())!.x).toBeCloseTo(at.x,0);
+    expect((await handle.boundingBox())!.y).toBeCloseTo(at.y,0);
+    await expect(board).toHaveAttribute('data-tool','pencil');
+  }
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:321,y:257,id:1}]});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:521,y:457,id:1}]});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+  expect((await handle.boundingBox())!.x).toBeCloseTo(at.x,0);
+  expect(ui()).not.toHaveProperty('boardToolbarPosition');
+});
+
+test('upper key takes over an active tip, release before pen-up commits once, blur cancels',async({page})=>{
+  const {pen,key,board,content}=await tablet(page);
+  await pen('mousePressed',400,250); await pen('mouseMoved',540,250); await pen('mouseReleased',540,250);
+  await page.waitForFunction(()=>Reflect.get(window,'pending').length>0);
+  await page.evaluate(()=>Reflect.get(window,'finish')());
+  await expect.poll(content).toContain('outline:');
+  const written=content();
+  await pen('mousePressed',360,210);
+  await key(true,500);
+  await expect(board).toHaveAttribute('data-tool','lasso');
+  await pen('mouseMoved',580,210); await pen('mouseMoved',580,310); await pen('mouseMoved',360,310);
+  await key(false,1100);
+  await expect(board.locator('.board-selection')).toHaveCount(1);
+  await pen('mouseReleased',360,210);
+  await key(true,1300);
+  await expect(board).toHaveAttribute('data-tool','lasso');
+  await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+  await key(false,1400);
+  await expect(board).toHaveAttribute('data-tool','pencil');
+  await expect(board.locator('.board-selection')).toHaveCount(1);
+  expect(await page.evaluate(()=>Reflect.get(window,'boardMenu'))).toBeUndefined();
+  expect(content()).toBe(written);
 });

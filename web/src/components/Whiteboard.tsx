@@ -1,19 +1,19 @@
 import { getActiveNavigationId, subscribeActiveNavigation } from '../lib/activeEditor';
 import { useSyncExternalStore } from 'react';
-import { useBoardPenKeys } from '../lib/boardPenKeys';
+import { useBoardPenKeys, type PenPhase } from '../lib/boardPenKeys';
 import BoardToolOptions, { optionNames, type OptionTool } from './BoardToolOptions';
 import type { BoardTools } from '../../../server/src/contracts/uiSettings';
 import { EditorView } from '@codemirror/view';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer } from 'react';
 import { HeadingRail } from './HeadingNav';
-import { useBoardTools, useBoardToolbarPosition, useHeadingLimit } from '../lib/documentViewSettings';
+import { useBoardTools, useHeadingLimit } from '../lib/documentViewSettings';
 import PageTabNav from './PageTabNav';
 import { extractMetadata, type DocumentSession, type SourceChange } from '@shale/markdown-core';
 import type { RenderContext } from '../lib/renderContext';
 import { nativeVimDisabled } from '../lib/nativeVim';
-import { boardBlocks, boardReader, blockLine, cell, editBlock, fragment, inkLine, inside, enclosesInk, moved, snap, type BoardItem, type Block, pointerAction, rectangle } from '../lib/board';
+import { isBoard, boardBlocks, boardReader, blockLine, cell, editBlock, fragment, inkLine, inside, enclosesInk, moved, snap, type BoardItem, type Block, pointerAction, rectangle } from '../lib/board';
 import { boardTransform } from '../lib/boardTransform';
-import { api } from '../lib/api';
+import { useBoardToolbar } from '../lib/useBoardToolbar';
 import { BoardScene } from '../lib/boardScene';
 import { boardContact } from '../lib/boardContact';
 import { BoardEraser } from '../lib/boardEraser';
@@ -32,7 +32,7 @@ const tools = { pencil:'钢笔', eraser:'橡皮', lasso:'套索', hand:'抓手',
 type Tool = keyof typeof tools;
 type Camera = { x: number; y: number; z: number };
 type Gesture = {
-  action: Tool | 'move' | 'resize' | 'direct'; direct:boolean; secondary:boolean; dragged:boolean; pointer: number; origin: Point; points: Point[]; version: number;
+  action: Tool | 'move' | 'resize' | 'direct'; direct:boolean; secondary:boolean; dragged:boolean; pointer: number; origin: Point; points: Point[]; base?: string; sweep?: Point[]; pen?: boolean;
   tools: BoardTools; pressure?: PressureDwell; nativeToken?: number; outline?: string; eraser?: BoardEraser;
   camera: Camera; ids: Set<string>; dx: number; dy: number; hold: HoldToStraighten;
 };
@@ -59,12 +59,12 @@ function fitCanvas(canvas: HTMLCanvasElement, c: Camera) {
   ctx.fillStyle = ctx.strokeStyle = getComputedStyle(canvas).color;
   return ctx;
 }
-function bounds(items: BoardItem[], ids: Set<string>) {
+function bounds(items: BoardItem[], ids: Set<string>, textRight:(block:Block)=>number, textBottom:(block:Block)=>number) {
   if (!ids.size) return null;
   let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity;
   for (const item of items) if (ids.has(item.id)) {
     x = Math.min(x,item.x); y = Math.min(y,item.y);
-    right = Math.max(right,item.right); bottom = Math.max(bottom,item.bottom);
+    right = Math.max(right,item.kind==='text'?textRight(item):item.right); bottom = Math.max(bottom,item.kind==='text'?textBottom(item):item.bottom);
   }
   return x === Infinity ? null : { x,y,right,bottom };
 }
@@ -86,37 +86,6 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   const { tools: prefs, update, error: toolError, flush } = useBoardTools();
   const settingsOpen = useStore(state => state.settingsOpen);
   const [options, setOptions] = useState<OptionTool>();
-  const savedEdge = useBoardToolbarPosition();
-  const [dock, setDock] = useState<typeof savedEdge>();
-  const edge = dock ?? savedEdge;
-  const [collapsed, setCollapsed] = useState(false);
-  const drag = useRef<{id:number; x:number; y:number; edge?:typeof savedEdge}>();
-  const dockRevision = useRef(0);
-  function dragTools(e: ReactPointer) {
-    const start = drag.current;
-    if (!start || e.pointerId !== start.id) return;
-    if (!start.edge && Math.hypot(e.clientX-start.x,e.clientY-start.y)<6) return;
-    const rect = root.current!.getBoundingClientRect();
-    const distances = { left:e.clientX-rect.left, right:rect.right-e.clientX, top:e.clientY-rect.top, bottom:rect.bottom-e.clientY };
-    const edges = Object.keys(distances) as (typeof savedEdge)[];
-    start.edge = edges.reduce((a,b)=>distances[a]<=distances[b]?a:b);
-    setDock(start.edge);
-  }
-  function dropTools(e: ReactPointer, cancel = false) {
-    const start = drag.current;
-    if (!start || start.id !== e.pointerId) return;
-    drag.current = undefined;
-    if (cancel || !start.edge || start.edge === savedEdge) {
-      setDock(undefined);
-      if (!cancel && !start.edge) setCollapsed(value => !value);
-      return;
-    }
-    const revision = ++dockRevision.current;
-    void api.putSettings({ui:{boardToolbarPosition:start.edge}})
-      .catch(error => context.reportError?.(String(error)))
-      .finally(() => { if (!drag.current && revision === dockRevision.current) setDock(undefined); });
-  }
-  const horizontal = edge === 'bottom' || edge === 'top';
   const [hover, setHover] = useState<number>();
   const armed = useRef(false), pressureTimer = useRef<number>();
   const [zoomLocked,setLocked] = useState(false);
@@ -127,10 +96,13 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   const [selected,select] = useState(new Set<string>());
   const [editing,setEditing] = useState('');
   const [size,setSize] = useState({w:0,h:0,font:16});
+  const {bar,edge,horizontal,collapsed,compact,handle}=useBoardToolbar(root,size.w,size.h,options,readOnly,()=>setOptions(undefined));
   const blocks=boardBlocks(items);
   const [themeVersion,repaint] = useState(0);
   const [revision,redraw] = useState(0);
   const gesture = useRef<Gesture | null>(null);
+  const penPoint = useRef<Point>();
+  const secondaryPen = useRef<{ preview?: Gesture }>();
   const pendingInk = useRef<Gesture[]>([]);
   const handoff = useRef<Gesture[]>([]);
   const spaceKey=useRef(false);
@@ -161,10 +133,9 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     });
   }
   const disabled = !!(snapshot.locked || readOnly || model.error);
-  const current = disabled ? 'hand' : gesture.current?.action === 'eraser' ? 'eraser' : tool;
+  const current = disabled ? 'hand' : secondaryPen.current ? 'lasso' : gesture.current?.action === 'eraser' ? 'eraser' : tool;
   const ctx = useMemo(() => ({ ...context, sourceFragment:true, renameTitle:undefined }),[context]);
-  const selection = useMemo(()=>bounds(items,selected),[items,selected]);
-  const g = gesture.current;
+  const g = gesture.current ?? secondaryPen.current?.preview;
   const textItems = useMemo(()=>(draft ? [...blocks,draft] : blocks).map(i=>({block:i,display:fragment(snapshot,i.source)})),[blocks,snapshot,draft]);
   function refresh() {
     if (frame.current === undefined) frame.current = requestAnimationFrame(() => {
@@ -183,6 +154,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     clearTimeout(timer.current); clearTimeout(pressureTimer.current); gesture.current = null; refresh();
   }
   function reset() {
+    secondaryPen.current = undefined;
     setHover(undefined); setOptions(undefined); spaceKey.current=false; cancel(); touches.current.clear(); cancelTransform();
   }
   useEffect(() => {
@@ -250,6 +222,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   },[scene]);
 
   const c = {...cam,z:cam.z * size.font/cell};
+  const selection = useMemo(()=>bounds(items,selected,textRight,bottom),[items,selected,cam.z,size.font]);
   const sheet = useBoardPaper(snapshot.id, items, content, g?.action==='resize');
   const baseline = g?.action === 'space' ? snap(g.points[0].y)
     : current === 'space' && !g && hover !== undefined ? snap((hover-c.y)/c.z) : undefined;
@@ -276,7 +249,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     for (const stroke of handoff.current.splice(0)) endNative(stroke,true);
   },[items,cam,size,preview,active,themeVersion,moving,scene]);
   useLayoutEffect(() => {
-    if (g?.eraser && g.version === snapshot.version) g.eraser.repaint(paper.current!.getContext('2d')!);
+    if (g?.eraser && g.base === snapshot.text) g.eraser.repaint(paper.current!.getContext('2d')!);
   },[revision,g,snapshot.version]);
   useLayoutEffect(() => {
     const wet = fitCanvas(overlay.current!,c);
@@ -304,12 +277,15 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     try { doc.edit(version,changes,'board'); return true; }
     catch (error) { context.reportError?.(String(error)); return false; }
   }
-  function append(line:string,version:number) {
-    const text = doc.snapshot.text, from = text.length;
+  function append(line:string) {
+    const {text,version} = doc.snapshot, from = text.length;
+    if (!isBoard(text)) { context.reportError?.('文档已不再是白板'); return false; }
+    try { reader(text); }
+    catch (error) { context.reportError?.(String(error)); return false; }
     return commit([{from,to:from,insert:(text.endsWith('\n')?'':'\n') + line}],version);
   }
-  // AndroidX may finish several strokes in one callback. Preserve contact order,
-  // and advance only gestures based on the exact version we just appended to.
+  // A finished stroke has its own UUID and no offsets into the previous document.
+  // Keep pen order even when AndroidX delivers several finished outlines at once.
   function flushInk(force = false) {
     const queue = pendingInk.current;
     while (queue.length) {
@@ -320,14 +296,28 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       const line = inkLine(crypto.randomUUID(), straight ? [p[0],p[p.length-1]] : p, straight,
         m.tools.color==='auto' ? undefined : m.tools.color,brushFor(m.tools),straight ? undefined : m.outline);
       if (m.nativeToken !== undefined) handoff.current.push(m);
-      if (!append(line,m.version)) {
+      if (!append(line)) {
         endNative(m);
         continue;
       }
-      for (const next of [...queue,gesture.current]) {
-        if (next?.version === m.version && next.action === 'pencil') next.version = doc.snapshot.version;
+    }
+  }
+  // Resolve offsets by ID at commit time. Only a change to a target object can
+  // invalidate a move or erase. Never patch stale positions into a newer file.
+  function editTargets(m:Gesture, replace:(item:BoardItem)=>string) {
+    const latest = doc.snapshot;
+    const targets = reader(latest.text).filter(i=>m.ids.has(i.id));
+    if (m.base !== undefined && !latest.text.startsWith(m.base)) {
+      const old = new Map(boardReader()(m.base).filter(i=>m.ids.has(i.id)).map(i=>[i.id,i]));
+      if (targets.length !== m.ids.size || targets.some(i=>{
+        const before = old.get(i.id);
+        return !before || m.base!.slice(before.from,before.to) !== latest.text.slice(i.from,i.to);
+      })) {
+        context.reportError?.('操作的白板对象已变化，请重新选择');
+        return false;
       }
     }
+    return commit(targets.map(i=>({from:i.from,to:i.to,insert:replace(i)})),latest.version);
   }
   function remove(ids:Set<string>) {
     commit(items.filter(i=>ids.has(i.id)).map(i=>({from:i.from,to:i.to,insert:''})));
@@ -345,6 +335,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   }
   function world(p:Point) { return {...p,x:(p.x-c.x)/c.z,y:(p.y-c.y)/c.z}; }
   function erase(m:Gesture,a:Point,b:Point) {
+    m.sweep?.push(b);
     m.eraser ??= new BoardEraser(scene.grid,m.ids);
     m.eraser.erase(a,b,m.tools.radius * unitsPerMm);
   }
@@ -354,10 +345,15 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     const delay = m.pressure.sample(p);
     if (delay === undefined) return;
     const activate = () => {
-      if (gesture.current !== m || m.action !== 'pencil' || doc.snapshot.version !== m.version) return;
+      if (gesture.current !== m || m.action !== 'pencil') return;
       clearTimeout(timer.current);
       endNative(m);
       m.action = 'eraser';
+      m.base = doc.snapshot.text;
+      // A preceding Android stroke may still be wet. Replay only this sweep
+      // against its finished geometry on lift, including the contact point.
+      if (pendingInk.current.length) m.sweep = [];
+      scene.sync(reader(m.base));
       m.points = [p];
       erase(m,p,p);
       refresh();
@@ -408,7 +404,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     setDraft({kind:'text',id,x,y,width,source:'',right:x+width,bottom:y+cell*2,start:0,from:0,to:0});
     setEditing(id); setCaret(undefined); select(new Set());
   }
-  function tap(p:Point,e:ReactPointer,secondary=false) {
+  function tap(p:Point,e:Pick<ReactPointer,'clientX'|'clientY'|'pointerType'>,secondary=false) {
     const item=hit(p);
     const width=Math.max(8*cell,Math.min(24*cell,snap((size.w-c.x)/c.z-p.x-cell)));
     if (secondary) {
@@ -443,7 +439,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
 
   function beginGesture(pointer:number, origin:Point, action:Gesture['action'], ids:Set<string>, direct=false, secondary=false):Gesture {
     const m:Gesture = { action, direct, secondary, dragged:false, pointer, origin, points:[world(origin)], camera:cam, ids, dx:0, dy:0,
-      tools:prefs,version:doc.snapshot.version,hold:new HoldToStraighten() };
+      tools:prefs,base:['eraser','move','space','resize'].includes(action)?doc.snapshot.text:undefined,hold:new HoldToStraighten() };
     gesture.current=m;
     boardContact.set(m,doc);
     return m;
@@ -455,12 +451,14 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     const handle = target.closest<HTMLElement>('[data-grip]');
     const host = root.current!, origin = local(e.nativeEvent), p = world(origin);
     const isTouch=e.pointerType==='touch';
+    const pen=e.pointerType==='pen';
+    if (pen) penPoint.current=origin;
     if (isTouch && gesture.current && !touches.current.size) return;
     if (pinch.current && !isTouch) return;
     if (isTouch) {
       touches.current.set(e.pointerId,origin);
       if (touches.current.size>=2) {
-        e.preventDefault(); cancel(); clearEdit(); select(new Set());
+        e.preventDefault(); secondaryPen.current=undefined; cancel(); clearEdit(); select(new Set());
         for (const id of touches.current.keys()) if (host.hasPointerCapture(id)===false) host.setPointerCapture(id);
         if (touches.current.size===2) {
           const [a,b]=touches.current.values();
@@ -471,7 +469,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     }
     const activeBlock = target.closest<HTMLElement>('[data-active=true][data-block]');
     const activeText = activeBlock && blocks.find(block => block.id === activeBlock.dataset.block);
-    if (!readOnly && target.closest('.cm-host') && e.button!==1 && (e.pointerType!=='pen' || current==='type') &&
+    if (!readOnly && target.closest('.cm-host') && e.button!==1 && (!pen || current==='type' && !secondaryPen.current) &&
         ((activeBlock && (!activeText || p.x<=textRight(activeText))) || target.closest('a,iframe,.cm-hmd-internal-link,.cm-link'))) return;
     if (gesture.current) {
       if (e.pointerType!=='pen') return;
@@ -480,22 +478,34 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     e.preventDefault(); host.setPointerCapture(e.pointerId);
     host.focus({preventScroll:true});
     let action:Gesture['action']=pointerAction(e.pointerType,e.button,e.buttons,current,disabled,spaceKey.current || e.altKey);
+    const temporary = pen && !!secondaryPen.current && !disabled;
+    if (temporary) action='lasso';
     if (action !== 'pencil' && pendingInk.current.length) {
       flushInk(true);
       scene.sync(reader(doc.snapshot.text));
     }
     const direct=action==='direct' || action==='space' && e.pointerType!=='pen';
     const ids = new Set<string>();
-    if (handle && !disabled && !draft && (direct || current==='type')) {
+    const margin=8/c.z;
+    const inBox=selection && p.x>=selection.x-margin && p.x<=selection.right+margin &&
+      p.y>=selection.y-margin && p.y<=selection.bottom+margin;
+    if (temporary) {
+      clearEdit();
+    } else if (handle && !disabled && !draft && (direct || current==='type')) {
       action=handle.dataset.grip==='width' ? 'resize' : 'move';
       ids.add(handle.dataset.id!);
     } else {
       clearEdit();
-      if ((action==='direct'|| action==='lasso' && e.button!==2) && selection && inside(p.x,p.y,outline.current)) {
+      if ((action==='direct'|| action==='pencil' || action==='lasso' && e.button!==2) && inBox) {
         action='move'; selected.forEach(id=>ids.add(id));
+      } else if (action==='pencil' && selection && !hit(p)) {
+        select(new Set());
+        return; // The entire contact only dismisses the selection.
       } else if (action!=='direct' && action!=='space' && e.button!==2) select(new Set());
     }
-    const m=beginGesture(e.pointerId,origin,action,ids,direct,e.button===2);
+    const m=beginGesture(e.pointerId,origin,action,ids,direct,temporary || e.button===2);
+    m.pen=pen;
+    if (temporary) secondaryPen.current!.preview=m;
     if (action==='space') {
       for (const item of items) if (item.y>=snap(p.y)) ids.add(item.id);
       m.dy=0;
@@ -541,6 +551,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
   }
   function move(e:ReactPointer) {
     const box=root.current!.getBoundingClientRect(), pos=local(e.nativeEvent,box);
+    if (e.pointerType==='pen') penPoint.current=pos;
     if (!gesture.current && current==='space' && e.pointerType!=='touch' && !e.buttons) {
       setHover((e.target as Element).closest('.board-tools,.board-options') ? undefined : pos.y);
     }
@@ -557,7 +568,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     if (!m || m.pointer!==e.pointerId) return;
     if (!m.dragged && distance(pos,m.origin)>(e.pointerType==='touch'?7:3)) {
       m.dragged=true;
-      if (m.action==='direct' || m.action==='space' || m.secondary) select(new Set());
+      if (m.action==='direct' || m.action==='space' || m.secondary && secondaryPen.current?.preview!==m) select(new Set());
     }
     if (m.action==='hand') {
       if (e.ctrlKey || e.metaKey) {
@@ -591,7 +602,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
         const radius=m.tools.radius*unitsPerMm;
         eraseFrame.current=requestAnimationFrame(()=>{
           eraseFrame.current=undefined;
-          if (gesture.current!==m || m.version!==doc.snapshot.version) return;
+          if (gesture.current!==m || m.base!==doc.snapshot.text) return;
           m.eraser!.repaint(paper.current!.getContext('2d')!);
           const wet=overlay.current!.getContext('2d')!, last=m.points[0];
           const pad=radius+4/c.z;
@@ -631,10 +642,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       if (pos.x>=0 && pos.x<size.w && pos.y>=0 && pos.y<size.h) setHover(pos.y);
     }
     if (m.action==='hand' || disabled) { endNative(m); return; }
-    if (doc.snapshot.version!==m.version) {
-      endNative(m);
-      context.reportError?.('白板已更新，请重新操作'); return;
-    }
+    if (m===secondaryPen.current?.preview) return;
     const p=m.points,first=p[0],last=p[p.length-1];
     if (!m.dragged && (m.direct || m.secondary) && m.action!=='resize') {
       tap(first,e,m.secondary); return;
@@ -652,7 +660,22 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
           }
         }, 1500);
         break;
-      case 'eraser': if (m.ids.size) remove(m.ids); break;
+      case 'eraser': {
+        if (m.sweep) {
+          flushInk(true);
+          const latest=doc.snapshot.text;
+          if (latest.startsWith(m.base!)) {
+            m.base=latest;
+            scene.sync(reader(latest));
+            const sweep=m.sweep;
+            m.sweep=undefined;
+            m.eraser=undefined;
+            for (let i=0;i<sweep.length;i++) erase(m,sweep[i-1] ?? sweep[i],sweep[i]);
+          }
+        }
+        if (m.ids.size) editTargets(m,()=> '');
+        break;
+      }
       case 'type': {
         const width = Math.abs(m.dx)>=cell*5 ? Math.abs(m.dx) : Math.max(8*cell,Math.min(24*cell,snap((size.w-local(e.nativeEvent).x)/c.z-cell)));
         if (hit(first)?.kind==='text') tap(first,e);
@@ -660,35 +683,68 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
         break;
       }
       case 'direct':
-      case 'lasso': {
-        const ring=rectLasso(m) ? rectangle(first,last) : p;
-        const box={left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity};
-        for (const q of ring) {
-          box.left=Math.min(box.left,q.x); box.right=Math.max(box.right,q.x);
-          box.top=Math.min(box.top,q.y); box.bottom=Math.max(box.bottom,q.y);
-        }
-        for (const i of blocks) {
-          if (i.x<box.left || i.x>box.right || i.y<box.top || i.y>box.bottom) continue;
-          const right=textRight(i);
-          if (right>box.right) continue;
-          const path=rectangle({...first,x:i.x,y:i.y},{...first,x:right,y:bottom(i)});
-          if (path.every(q=>inside(q.x,q.y,ring))) m.ids.add(i.id);
-        }
-        scene.grid.candidates(box,({stroke})=>{
-          if (enclosesInk(stroke.points,ring,stroke.brush)) m.ids.add(stroke.id);
-        });
-        outline.current=ring; select(m.ids); break;
-      }
+      case 'lasso': finishLasso(m); break;
       default:
-        if (m.action==='move' && selected.size) {
+        if (!m.dx && !m.dy) return;
+        if (editTargets(m,i=>m.action==='resize' ? moved(i,0,0,m.dx) : moved(i,m.dx,m.dy))
+            && m.action==='move' && selected.size) {
           outline.current=outline.current.map(q=>({...q,x:q.x+m.dx,y:q.y+m.dy}));
         }
-        if (m.dx || m.dy) commit(items.filter(i=>m.ids.has(i.id)).map(i=>({
-          from:i.from,to:i.to,insert:m.action==='resize' ? moved(i,0,0,m.dx) : moved(i,m.dx,m.dy)
-        })),m.version);
     }
   }
-  const changeTool=(value:Tool)=>{ reset(); setTool(value); clearEdit(); select(new Set()); root.current?.focus({preventScroll:true}); };
+  function finishLasso(m:Gesture) {
+    const p=m.points,first=p[0],last=p[p.length-1];
+    const latest=reader(doc.snapshot.text);
+    scene.sync(latest);
+    const ring=rectLasso(m) ? rectangle(first,last) : p;
+    const box={left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity};
+    for (const q of ring) {
+      box.left=Math.min(box.left,q.x); box.right=Math.max(box.right,q.x);
+      box.top=Math.min(box.top,q.y); box.bottom=Math.max(box.bottom,q.y);
+    }
+    for (const i of boardBlocks(latest)) {
+      if (i.x<box.left || i.x>box.right || i.y<box.top || i.y>box.bottom) continue;
+      const right=textRight(i);
+      if (right>box.right) continue;
+      const path=rectangle({...first,x:i.x,y:i.y},{...first,x:right,y:bottom(i)});
+      if (path.every(q=>inside(q.x,q.y,ring))) m.ids.add(i.id);
+    }
+    scene.grid.candidates(box,({stroke})=>{
+      if (enclosesInk(stroke.points,ring,stroke.brush)) m.ids.add(stroke.id);
+    });
+    outline.current=ring; select(m.ids);
+  }
+  function penSecondary(phase: PenPhase) {
+    const held=secondaryPen.current;
+    if (phase==='begin') {
+      if (disabled || pinch.current || touches.current.size) return;
+      setOptions(undefined);
+      secondaryPen.current={};
+      refresh();
+      const active=gesture.current;
+      if (active?.pen && penPoint.current) {
+        cancel();
+        flushInk(true);
+        const preview=beginGesture(active.pointer,penPoint.current,'lasso',new Set(),false,true);
+        preview.pen=true;
+        secondaryPen.current.preview=preview;
+      }
+      return;
+    }
+    secondaryPen.current=undefined;
+    if (!held) return;
+    refresh();
+    if (held.preview && gesture.current===held.preview) cancel();
+    if (phase==='cancel' || disabled || pinch.current) return;
+    if (phase==='commit') {
+      if (held.preview) finishLasso(held.preview);
+      return;
+    }
+    const rect=root.current!.getBoundingClientRect();
+    const pos=penPoint.current ?? {x:rect.width/2,y:rect.height/2,pressure:0,time:0};
+    tap(world(pos),{pointerType:'pen',clientX:rect.left+pos.x, clientY:rect.top+pos.y},true);
+  }
+  const changeTool=(value:Tool)=>{ reset(); setTool(value); clearEdit(); if (value!=='pencil') select(new Set()); root.current?.focus({preventScroll:true}); };
   function choosePen(color: BoardTools['color']) {
     if (prefs.color === color) return choose('pencil');
     changeTool('pencil');
@@ -707,7 +763,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     setOptions(undefined);
     setTool(value);
   }
-  useBoardPenKeys(!settingsOpen && !disabled && active!==false && activeView===(context.navigationId??'main'),tool,shortcut,history);
+  useBoardPenKeys(!settingsOpen && !disabled && active!==false && activeView===(context.navigationId??'main'),tool,shortcut,history,penSecondary);
   const button=(name:string,label:string,action:()=>void,pressed?:boolean,off=false)=>
     <button key={name} type="button" title={label} aria-label={label} aria-pressed={pressed} disabled={off}
       onClick={action}><Icon name={name} size={20}/></button>;
@@ -731,14 +787,14 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     setLocation(identity(mark));
   };
   return <><div ref={root} tabIndex={0} className="whiteboard" data-tool={current}
-    data-reading={readOnly} data-toolbar={edge} data-compact-tools={!collapsed && (horizontal ? size.w : size.h) < 670}
+    data-reading={readOnly} data-toolbar={edge} data-compact-tools={compact}
     onPointerDownCapture={down} onPointerMove={move} onPointerUpCapture={up}
     onPointerLeave={()=>setHover(undefined)}
     onContextMenu={e=>{if (!(e.target as Element).closest('.cm-host')) e.preventDefault();}}
     onKeyUp={e=>{if(e.code==='Space') spaceKey.current=false;}}
     onPointerCancel={e=>{if (touches.current.has(e.pointerId) || gesture.current?.pointer===e.pointerId) reset();}} onLostPointerCapture={e=>{ if (gesture.current?.pointer===e.pointerId) reset(); }}
     onKeyDown={e=>{
-      if (e.key==='Escape') { changeTool(tool); return; }
+      if (e.key==='Escape') { changeTool(tool); select(new Set()); return; }
       if ((e.target as Element).closest('.cm-host,.board-options')) return;
       if (e.code==='Space') { e.preventDefault(); spaceKey.current=true; }
       if (!disabled && (e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='z') { e.preventDefault(); history(e.shiftKey); }
@@ -762,7 +818,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
               for(const change of [...changes].reverse()) text=text.slice(0,change.from)+change.insert+text.slice(change.to);
               if (!text.trim()) setDraft({...i,source:text});
               else {
-                append(blockLine(i.id,i.x,i.y,i.width,text),v);
+                append(blockLine(i.id,i.x,i.y,i.width,text));
                 setDraft(undefined);
               }
               return fragment(doc.snapshot,text);
@@ -783,7 +839,7 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
       {g?.action==='space' && g.dy>0 && <span style={{height:g.dy*c.z}}><output>+{g.dy/cell} 格</output></span>}
     </div>}
     {selection && <div className="board-selection" style={{
-      left:(selection.x+(g?.dx??0))*c.z+c.x-6,top:(selection.y+(g?.dy??0))*c.z+c.y-6,
+      left:(selection.x+(g?.action==='move'?g.dx:0))*c.z+c.x-6,top:(selection.y+(g?.action==='move'?g.dy:0))*c.z+c.y-6,
       width:(selection.right-selection.x)*c.z+12,height:(selection.bottom-selection.y)*c.z+12}}>
       <button className="board-delete" title="删除选区" onClick={()=>remove(selected)}><Icon name="trash"/></button>
       <button className="board-pin" title="钉到 AI 对话" aria-label="钉到 AI 对话" onClick={e=>{
@@ -796,19 +852,11 @@ export default function Whiteboard({ doc, context, active, readOnly }: {
     </div>}
     {model.error && <div role="alert" className="editor-error">{model.error}，请切到源码模式检查。</div>}
     {toolError && <div role="alert" className="editor-error">{toolError} <button onClick={()=>void flush()}>重试</button></div>}
-    {!readOnly && <div className="board-tools" role="toolbar" aria-label="白板工具" aria-orientation={horizontal ? 'horizontal' : 'vertical'}>
+    {!readOnly && <div ref={bar} className="board-tools" role="toolbar" aria-label="白板工具" aria-orientation={horizontal ? 'horizontal' : 'vertical'}>
       <button type="button" className="board-handle" aria-expanded={!collapsed}
-        title={collapsed?'展开工具栏（拖动停靠）':'收起工具栏（拖动停靠）'}
+        title={collapsed?'展开工具栏（可自由拖动）':'收起工具栏（可自由拖动）'}
         aria-label={collapsed?'展开工具栏':'收起工具栏'}
-        onPointerDown={e=>{
-          if (e.button || drag.current) return;
-          setOptions(undefined);
-          e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current={id:e.pointerId,x:e.clientX,y:e.clientY};
-        }}
-        onPointerMove={dragTools} onPointerUp={e=>{dragTools(e);dropTools(e);}}
-        onPointerCancel={e=>dropTools(e,true)} onLostPointerCapture={e=>dropTools(e,true)}
-        onClick={e=>{if(!e.detail){setOptions(undefined);setCollapsed(value=>!value);}}}>
+        {...handle}>
         {collapsed ? <Icon name={current} size={20}/> : <span/>}
       </button>
       {!collapsed && <>

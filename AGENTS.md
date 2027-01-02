@@ -12,15 +12,15 @@
 - **不保留旧实现与兼容分支（2026-12-11 / 2026-11-26）**：新组件或模式接管后，在同次改动删除旧实现、内部兼容分支、回退路径及旧开关；配置/数据格式变更直接迁移，不保留旧格式兼容读取，确需兼容先询问用户。
 - **配色与加载规范（2026-12-03）**：页面/Callout/内嵌层深色 RGB 每层 `+7`、浅色每层 `−5`；页面色与主题色分离，反色将白色映射到实际深色背景（见 `docs/design/page-colors.md`）。普通加载只显示旋转几何形变动画，不加“正在加载”等配字；不扩展无障碍设计工作。
 - **正式产品交付标准（2026-12-03 / 2026-12-02）**：界面及交付预览不出现设计体系/组件库/分支名或实现说明文案；验收须检查实际展示内容。文档编辑/阅读/操作页明显变化先讨论；主页、设置、菜单、对话框可充分重构；桌面外壳紧凑，手机设置禁止桌面分类横向挤压。
-- **部署预授权（2026-11-25）**：后续 Shale 构建、发布及已有设备原位更新无需再次确认；保留现有数据和工作区，其他程序与代理配置权限边界不变。
+- **部署预授权（2026-11-25）**：后续 Shale 构建、发布及已有设备原位更新无需再次确认。2027-01-02 用户重申直接更新，不询问安装时机。平板先备妥安装包，自动触发后台保存并检查同步，再原位安装、重启验收。保留现有数据和工作区，其他程序与代理配置权限边界不变。
 - **日志提交（2026-11-15）**：本项目的 `AGENTS.md`、`docs/design/`、`docs/log/` 及验收记录一起提交并推送 GitHub（临时文件与密钥保持忽略）。
 
 ## Current State
 - **仓库与身份**：远程 `AlexbeatsZ/Shale`；Mac 主检出 `/Users/meta/Developer/Shale`，OMEN 主检出 `C:\Users\Meta\source\repos\Shale`。原生 `identifier/applicationId=io.github.alexbeatsz.shale`，profile=`<appData>/Shale`，Vault 配置=`.shale/`，同步路径=`/shale-sync/v1/`。
-- **0.2.112（PRD 1.236–1.239）** 桌面订阅回答配合运行中的 codex-plus 0.3.70 及以上取消静默超时。 外观、编辑器和白板偏好通过 `.shale/ui.jsonc` 随库同步。 新建白板扩展名为 `.board`，已有 `.md` 白板继续按标记识别。两者共用读写和钉选。详见 [白板](docs/design/whiteboard.md)、[对话](docs/design/agent-page.md)。
+- **0.2.113（PRD 1.236–1.240）** 白板支持浮动工具栏与小米笔短按右键、长按套索。 桌面订阅回答配合运行中的 codex-plus 0.3.70 及以上取消静默超时。 外观、编辑器和白板偏好通过 `.shale/ui.jsonc` 随库同步。 新建白板扩展名为 `.board`，已有 `.md` 白板继续按标记识别。两者共用读写和钉选。详见 [白板](docs/design/whiteboard.md)、[对话](docs/design/agent-page.md)。
 - **各端当前版本（截至 2027-01-02）**：
   - **Mac arm64**：`0.2.112`（至 PRD 1.239，含全屏窗口控件、流式选区、稳定引用和跨端外观）。**Windows（OMEN / ROG）**：`0.2.89`（PRD 1.206，学习对话前缀缓存架构优化：`developer` 静态系统前缀、动态记忆/技能增量分离、跨轮内存工具历史与内联视觉图片顺序、稳定工具排序、逐请求脱敏缓存诊断及 `codex-plus 0.3.68+` `developerInput`/`orderedInput`/`turnState` 接入）。
-  - **Android（小米平板 6 Pro）**：`0.2.112` / `versionCode=162`（至 PRD 1.239，原签名非调试 release，arm64，16KB 对齐，1792MiB 老生代上限），含分片检索、AndroidX 完成轮廓、分块绘制与擦除索引。K70 本次未更新，原签名密钥在 OMEN。
+  - **Android（小米平板 6 Pro）**：`0.2.113` / `versionCode=163`（至 PRD 1.240，原签名非调试 release，arm64，16KB 对齐，1792MiB 老生代上限），含分片检索、AndroidX 完成轮廓、分块绘制与擦除索引。K70 本次未更新，原签名密钥在 OMEN。
   - **ROG 独立同步服务**：`sync-server-v0.6.0` / `file-sync-core v0.4.0`，端口 `18744`，`workspaceId=76fcca29-885b-4dd1-832e-cfac4f07cc09`（同一数据根/凭据/回执必须保留）。
 - **核心现状摘要**：
   - **Agent Page（0.2.63–0.2.76）**：统一格式 3（`@名称{参数}`）消息头；回答流式与保存均原样保留，不再自动套 `text` 围栏或因嵌入改写正文，阅读时仅等长恢复旧回答误加围栏；支持分批流式写入、生成中引用完整图表、`/compact`/`/rename`/`/dive`、动态 Topics 长期记忆、原生工具/MCP 与 sandbox 成品定位复制；macOS Agent/MCP 密文统一迁至固定签名 `mcp-keychain` 助手。
@@ -29,6 +29,7 @@
 - **历史发版明细**：2026-11-23 至 2026-12-19 历次版本与验收记录已完整归档至 `docs/log/2026-11.md`、`docs/log/2026-12.md` 与 `tests/reports/`。
 
 ## Active Work
+- **白板操作（PRD 1.240）** 工具栏手柄自由拖动，单击折叠与展开。小米笔默认上键短按右键、长按临时套索，钢笔可拖选框。避免对整板做跨手势的版本比较，按 ID 校验被修改的对象。见 [白板](docs/design/whiteboard.md) 与 tests/browser/whiteboard.spec.ts。
 - **临时对话（PRD 1.223）** 新建只建立内存会话，首次提问或主动保存、命名、加入任务才写盘。初始化推理强度和其他默认值不能触发空文件保存。见 `docs/design/agent-page.md` 和 `tests/browser/file-defaults.spec.ts`。
 - **页面导航（PRD 1.227）** 同一标签可加入多个颜色组，左侧一次只显示当前组和一个「新建」。Agent Page 只按普通分组切换，组内加号在实际同目录新建对话，其他页面新开主页。按住 Command（Windows/Linux 用 Ctrl）点击侧边或顶部加号，内容和目录不变，改在浮窗显示。顶部始终新建主页。改动新建流程时保留 `store.addGroupMember` 的组和栏位，回归 `tests/desktop-agent-switch.mjs`、`tests/browser/tab-groups.spec.ts` 与 `tests/browser/agent-floating.spec.ts`。见 [工作区](docs/design/workspace-sidebars.md) 和 [标题导航](docs/design/document-navigation.md)。
 - **Agent 目录与任务（PRD 1.225）** 各层继承上级提示词、技能开关和记忆，只写当前层。/task 从当前目录向上选择 _Task/Task 名称.md。直属置顶只在新建时加入一次。唯一关联依据是对话的 agent-tasks 双链，任务正文在发送时读取，任务页维护反向引用。保留临时空页不写盘。见 docs/design/agent-page.md，回归 tests/desktop-agent-switch.mjs 与 tests/desktop-agent-stream-end.mjs。

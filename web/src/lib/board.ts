@@ -1,6 +1,6 @@
 import { visitOutline } from './boardOutline';
 import type { DocumentSession, DocumentSnapshot, SourceChange } from '@shale/markdown-core';
-import { inkRecord, type Brush, type InkColor } from '../../../server/src/contracts/board';
+import { isBoard, inkRecord, type Brush, type InkColor } from '../../../server/src/contracts/board';
 import { smoothPoint, type Point } from './boardInk';
 
 export const boardHeader = '---\nshale-board: 1\n---\n\n';
@@ -152,12 +152,18 @@ export function fragment(snapshot: DocumentSnapshot, source: string) {
   return { ...snapshot, raw: source, text: source, historyState: undefined };
 }
 export function editBlock(doc: DocumentSession, block: Block, changes: SourceChange[], version: number, origin: string) {
-  if (doc.snapshot.conflict || doc.snapshot.version !== version) throw Error('白板内容已更新，请重新编辑');
+  const latest = doc.snapshot;
+  if (latest.conflict || !isBoard(latest.text)) throw Error('请先检查白板的磁盘版本');
+  if (latest.version !== version) {
+    const current = boardBlocks(boardReader()(latest.text)).find(item => item.id === block.id);
+    if (!current || current.source !== block.source) throw Error('这个文本块已被修改，请检查内容后重新编辑');
+    block = current;
+  }
   const mapped = changes.map(({from,to,insert}) => {
     if (from < 0 || to > block.source.length || from > to) throw Error('编辑超出文本块范围');
     return {from: block.start + from, to: block.start + to, insert: insert.replace(/\r\n?/g,'\n')};
   });
-  doc.edit(version, mapped, origin + ':' + block.id);
+  doc.edit(latest.version, mapped, origin + ':' + block.id);
   const end = doc.snapshot.text.indexOf('\n<!-- end ' + block.id + ' -->', block.start);
   return fragment(doc.snapshot, doc.snapshot.text.slice(block.start, end));
 }

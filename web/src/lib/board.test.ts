@@ -70,3 +70,16 @@ it('retains the brush snapshot across moving and reopening, independent of the a
   expect(boardReader()(boardHeader+shifted)[0]).toMatchObject({brush,color:'blue',y:34});
   expect(()=>boardReader()(boardHeader+ink.replace('notein:7','notein:99'))).toThrow();
 });
+
+it('maps an edit after another block changes length but refuses an edit to a changed target',()=>{
+  const raw=boardHeader+blockLine('a',0,0,160,'a')+blockLine('b',160,0,160,'b');
+  const doc=new DocumentSession('x.board',raw,undefined,async()=>({}));
+  const [a,b]=boardReader()(raw);
+  if (a.kind!=='text' || b.kind!=='text') throw Error();
+  const v=doc.snapshot.version;
+  const edit=[{from:1,to:1,insert:' new'}];
+  editBlock(doc,a,edit,v,'edit');
+  editBlock(doc,b,edit,v,'edit');
+  expect(boardReader()(doc.snapshot.text)).toMatchObject([{source:'a new'},{source:'b new'}]);
+  expect(()=>editBlock(doc,b,edit,v,'edit')).toThrow(/文本块/);
+});

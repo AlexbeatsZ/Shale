@@ -14,7 +14,7 @@ export default function BoardPenSettings() {
   async function save() {
     if (!draft || saving) return;
     setSaving(true);
-    try { await host.penSettings(draft); setSaved(draft); setError(''); }
+    try { await host.penSettings({ ...draft, profileVersion: 2 }); setSaved(draft); setError(''); }
     catch { setError('保存失败，请重试'); }
     finally { setSaving(false); }
   }
@@ -24,15 +24,15 @@ export default function BoardPenSettings() {
       {draft && <>
         {(['upper', 'lower'] as const).map(key => <fieldset key={key} disabled={saving}>
           <legend>{key === 'upper' ? '上键（远离笔尖）· PageUp' : '下键（靠近笔尖）· PageDown'}</legend>
-          {(['single', 'double', 'hold'] as const).map(kind => <label key={kind}>
-            {{single: '单击', double: '双击', hold: '按住'}[kind]}
+          {(['single', 'double', 'hold'] as const).filter(kind => kind === 'single' || draft[key].single !== 'contextLasso').map(kind => <label key={kind}>
+            {draft[key].single === 'contextLasso' ? '按键' : {single: '单击', double: '双击', hold: '按住'}[kind]}
             <select value={draft[key][kind]} onChange={e =>
               setDraft({ ...draft, [key]: { ...draft[key], [kind]: e.target.value } })}>
-              {Object.entries(actions).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+              {Object.entries(actions).filter(([value]) => kind === 'single' || value !== 'contextLasso').map(([value, name]) => <option key={value} value={value}>{name}</option>)}
             </select>
           </label>)}
         </fieldset>)}
-        <p>仅在本机白板生效。单击或双击切换工具，再按一次恢复。按住切换工具时，松开即恢复。</p>
+        <p>短按右键，长按套索时，笔尖接触即预览，松键按时长判定。单独绑定「套索」可切换工具，再按一次恢复。</p>
         {(['doubleMs', 'holdMs'] as const).map(name => <label className="pen-delay" key={name}>
           {name === 'doubleMs' ? '双击间隔' : '按住阈值'}<output>{draft[name]} 毫秒</output>
           <input type="range" min={name === 'doubleMs' ? 150 : 200} max={name === 'doubleMs' ? 600 : 1200}

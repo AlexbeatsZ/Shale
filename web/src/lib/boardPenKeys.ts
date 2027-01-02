@@ -4,15 +4,15 @@ import { isAndroid } from './platform';
 
 type Tool = 'pencil' | 'hand' | 'type' | 'eraser' | 'lasso' | 'space';
 type Key = 'upper' | 'lower';
-type Action = Tool | 'undo' | 'redo' | 'none';
+type Action = Tool | 'contextLasso' | 'undo' | 'redo' | 'none';
 type Bindings = Record<'single' | 'double' | 'hold', Action>;
 export type PenSettings = Record<Key, Bindings> & { doubleMs: number; holdMs: number };
 export const actions: Record<Action, string> = {
-  pencil: '钢笔', hand: '抓手', type: '插入文本块', eraser: '橡皮', lasso: '套索', space: '插入空白空间',
+  contextLasso: '短按右键，长按套索', pencil: '钢笔', hand: '抓手', type: '插入文本块', eraser: '橡皮', lasso: '套索', space: '插入空白空间',
   undo: '撤销', redo: '重做', none: '无操作',
 };
 export const defaults: PenSettings = {
-  upper: { single: 'lasso', double: 'eraser', hold: 'lasso' },
+  upper: { single: 'contextLasso', double: 'eraser', hold: 'lasso' },
   lower: { single: 'undo', double: 'redo', hold: 'eraser' },
   doubleMs: 260, holdMs: 450,
 };
@@ -23,8 +23,11 @@ export function readPenSettings(value: unknown): PenSettings {
     const result = { ...defaults[key] };
     for (const kind of ['single', 'double', 'hold'] as const) {
       const action = input[key]?.[kind];
-      if (typeof action === 'string' && Object.hasOwn(actions, action)) result[kind] = action;
+      if ((kind === 'single' || action !== 'contextLasso') && typeof action === 'string' && Object.hasOwn(actions, action)) result[kind] = action;
     }
+    // Upgrade the shipped profile only. An explicit tool switch remains a separate binding.
+    if (key === 'upper' && !('profileVersion' in Object(input)) && result.single === 'lasso'
+        && result.double === 'eraser' && result.hold === 'lasso') result.single = 'contextLasso';
     return result;
   };
   const clamp = (n: unknown, fallback: number, min: number, max: number) =>
@@ -36,13 +39,15 @@ export function readPenSettings(value: unknown): PenSettings {
   };
 }
 
-type Controls = { tool: Tool; change: (tool: Tool) => void; history: (redo: boolean) => void };
+export type PenPhase = 'begin' | 'menu' | 'commit' | 'cancel';
+type Controls = { secondary: (phase: PenPhase) => void; tool: Tool; change: (tool: Tool) => void; history: (redo: boolean) => void };
 type State = { down?: number; pending?: number; second?: boolean; held?: boolean; timer?: ReturnType<typeof setTimeout> };
 
 // Android event times decide boundary cases even when WebView delivers a burst of events together.
 export function penController(settings: PenSettings, controls: Controls) {
   const states: Record<Key, State> = { upper: {}, lower: {} };
   const holds = new Map<Key, Tool>();
+  let secondaryKey: Key | undefined;
   let base: Tool | undefined;
   let toggle: { target: Tool; previous: Tool } | undefined;
 
@@ -53,7 +58,7 @@ export function penController(settings: PenSettings, controls: Controls) {
   }
 
   function perform(action: Action, holding?: Key) {
-    if (action === 'none') return;
+    if (action === 'none' || action === 'contextLasso') return;
     if (action === 'undo' || action === 'redo') return controls.history(action === 'redo');
     if (holding) {
       base ??= controls.tool;
@@ -76,6 +81,8 @@ export function penController(settings: PenSettings, controls: Controls) {
   }
 
   function reset() {
+    if (secondaryKey) controls.secondary('cancel');
+    secondaryKey = undefined;
     for (const key of ['upper', 'lower'] as const) {
       clearTimeout(states[key].timer);
       states[key] = {};
@@ -90,6 +97,20 @@ export function penController(settings: PenSettings, controls: Controls) {
     if (key === 'reset') return reset();
     const state = states[key], binding = settings[key];
     if (down === (state.down !== undefined)) return;
+    if (binding.single === 'contextLasso') {
+      if (down) {
+        if (secondaryKey) return;
+        secondaryKey = key;
+        state.down = time;
+        controls.secondary('begin');
+      } else if (secondaryKey === key) {
+        secondaryKey = undefined;
+        const elapsed = time - state.down!;
+        state.down = undefined;
+        controls.secondary(elapsed >= settings.holdMs ? 'commit' : 'menu');
+      }
+      return;
+    }
     clearTimeout(state.timer);
     if (down) {
       if (state.pending !== undefined) {
@@ -122,9 +143,9 @@ export function penController(settings: PenSettings, controls: Controls) {
   return { signal, reset };
 }
 
-export function useBoardPenKeys(enabled: boolean, tool: Tool, change: Controls['change'], history: Controls['history']): void {
-  const controls = useRef({ tool, change, history });
-  Object.assign(controls.current, { tool, change, history });
+export function useBoardPenKeys(enabled: boolean, tool: Tool, change: Controls['change'], history: Controls['history'], secondary: Controls['secondary']): void {
+  const controls = useRef({ tool, change, history, secondary });
+  Object.assign(controls.current, { tool, change, history, secondary });
   useEffect(() => {
     if (!isAndroid() || !enabled) return;
     let disposed = false;

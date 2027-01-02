@@ -1,21 +1,35 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaults, penController, readPenSettings } from './boardPenKeys';
 
-function setup(settings = defaults) {
-  const change = vi.fn(), history = vi.fn();
-  const { signal, reset } = penController(settings, { tool: 'pencil', change, history });
+const customToggle = { ...defaults, upper: { ...defaults.upper, single: 'lasso' as const } };
+function setup(settings: typeof defaults = customToggle) {
+  const change = vi.fn(), history = vi.fn(), secondary = vi.fn();
+  const { signal, reset } = penController(settings, { tool: 'pencil', change, history, secondary });
   const send = (key: 'upper' | 'lower', down: boolean, time = Date.now()) => signal({ key, down, time });
   function tap(key: 'upper' | 'lower') {
     send(key, true);
     vi.advanceTimersByTime(30);
     send(key, false);
   }
-  return { change, history, send, tap, reset };
+  return { secondary, change, history, send, tap, reset };
 }
 
 describe('Xiaomi pen shortcuts', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
+
+  it('uses physical key times for immediate menu or lasso and cancels on blur', () => {
+    expect(readPenSettings(customToggle)).toEqual(defaults);
+    expect(readPenSettings({ ...customToggle, profileVersion: 2 })).toEqual(customToggle);
+    const { secondary, change, send, reset } = setup(defaults);
+    send('upper', true, 0); send('upper', true, 100);
+    vi.advanceTimersByTime(1000);
+    send('upper', false, 449);
+    send('upper', true, 500); send('upper', false, 950);
+    send('upper', true, 1000); reset(); send('upper', false, 1600);
+    expect(secondary.mock.calls.flat()).toEqual(['begin','menu','begin','commit','begin','cancel']);
+    expect(change).not.toHaveBeenCalled();
+  });
 
   it('waits for a second press and toggles the lasso back on another single tap', () => {
     const { change, tap } = setup();
